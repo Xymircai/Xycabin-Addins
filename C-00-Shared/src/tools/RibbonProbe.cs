@@ -230,9 +230,9 @@ namespace WpsShared.Tools
             string[] groupLabels = Id.AssemblyName == "Excel_Iterate" ? new string[] { "数据", "操作", "反馈" } : new string[] { "链接", "操作", "反馈" };
             for (int i = 0; i < 3; i++) Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order");
             XmlElement group = (XmlElement)groups[0];
-            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "btnTracePrecedents", "btnTraceDependents", "menuFilterEnhanced", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
-            Assert(group.ChildNodes.Count == rowIds.Length, "Native small rows");
-            string[] rowSizes = Id.AssemblyName == "Excel_Iterate" ? new string[] { "normal", "normal", "normal", "large" } : new string[] { "normal", "normal", "normal" };
+            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
+            Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
+            string[] rowSizes = Id.AssemblyName == "Excel_Iterate" ? new string[] { "large", "large", "large", "large" } : new string[] { "normal", "normal", "normal" };
             for (int i = 0; i < rowIds.Length; i++) { XmlElement row = (XmlElement)group.ChildNodes[i]; Assert(row.GetAttribute("id") == rowIds[i] && row.GetAttribute("size") == rowSizes[i], "Native row " + rowIds[i]); }
             int[] rootCounts = Id.AssemblyName == "Excel_Iterate" ? new int[] { 5, 1 } : new int[] { 2, 1 };
             for (int i = 1; i < 3; i++) { Assert(groups[i].ChildNodes.Count == rootCounts[i - 1], "Action/feedback root counts"); foreach (XmlElement item in groups[i].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action/feedback root"); }

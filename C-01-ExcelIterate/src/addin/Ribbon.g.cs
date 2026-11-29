@@ -59,12 +59,12 @@ namespace Excel_Iterate
     <tabs>
       <tab id=""tabEtTrace"" label=""Excel-Iterate"">
         <group id=""grpTrace"" label=""数据"">
-          <button id=""btnTracePrecedents"" label=""追踪引用"" size=""normal"" getImage=""GetImage_btnTracePrecedents"" screentip=""解析当前单元格公式，逐项展开被引用单元格的详情"" supertip=""选中含公式的单元格后点击，列出该公式直接引用的全部单元格：&#13;&#10;工作簿、工作表、地址、引用类型（同表/跨表/跨簿）、绝对/相对。&#13;&#10;&#13;&#10;双击列表某条记录可跳转并高亮闪烁；跨簿未打开时会提示后打开再跳。"" onAction=""OnTracePrecedents"" />
-          <button id=""btnTraceDependents"" label=""追踪从属"" size=""normal"" getImage=""GetImage_btnTraceDependents"" screentip=""遍历所有已打开工作簿，找出哪些单元格的公式引用了当前单元格"" supertip=""选中单元格后点击，遍历所有已打开工作簿的所有工作表公式，&#13;&#10;反向找出引用了当前单元格的单元格并列出详情。&#13;&#10;&#13;&#10;大表扫描时显示进度条并可取消；双击列表记录跳转高亮。"" onAction=""OnTraceDependents"" />
-          <menu id=""menuFilterEnhanced"" label=""筛选增强"" size=""normal"" getImage=""GetImage_menuFilterEnhanced"" screentip=""按活动单元格所在表格的表头选择显示列"" itemSize=""normal"">
+          <menu id=""menuFilterEnhanced"" label=""筛选增强"" size=""large"" getImage=""GetImage_menuFilterEnhanced"" screentip=""按活动单元格所在表格的表头选择显示列"" itemSize=""normal"">
             <button id=""btnFilterColumns"" label=""按列筛选"" getImage=""GetImage_btnFilterColumns"" onAction=""OnFilterColumns"" />
             <button id=""btnQuickAdvancedFilter"" label=""快捷高筛"" getImage=""GetImage_btnQuickAdvancedFilter"" onAction=""OnQuickAdvancedFilter"" />
           </menu>
+          <button id=""btnTracePrecedents"" label=""追踪引用"" size=""large"" getImage=""GetImage_btnTracePrecedents"" screentip=""解析当前单元格公式，逐项展开被引用单元格的详情"" supertip=""选中含公式的单元格后点击，列出该公式直接引用的全部单元格：&#13;&#10;工作簿、工作表、地址、引用类型（同表/跨表/跨簿）、绝对/相对。&#13;&#10;&#13;&#10;双击列表某条记录可跳转并高亮闪烁；跨簿未打开时会提示后打开再跳。"" onAction=""OnTracePrecedents"" />
+          <button id=""btnTraceDependents"" label=""追踪从属"" size=""large"" getImage=""GetImage_btnTraceDependents"" screentip=""遍历所有已打开工作簿，找出哪些单元格的公式引用了当前单元格"" supertip=""选中单元格后点击，遍历所有已打开工作簿的所有工作表公式，&#13;&#10;反向找出引用了当前单元格的单元格并列出详情。&#13;&#10;&#13;&#10;大表扫描时显示进度条并可取消；双击列表记录跳转高亮。"" onAction=""OnTraceDependents"" />
           <menu id=""menuAuditToolbox"" label=""审计工具箱"" size=""large"" getImage=""GetImage_menuAuditToolbox"" screentip=""审计辅助工具集合：表头匹配合并、合并抵消、批量复制数据"" supertip=""表头匹配：按表头列名（忽略大小写与首尾空格）匹配列，&#13;&#10;把来源工作簿的列数据合并到目标工作簿同名列下。&#13;&#10;&#13;&#10;合并抵消：往来抵消按单位对冲生成分录；收入成本抵消按（核算主体,客商,年度）三维聚合生成矩阵式底稿。&#13;&#10;两者列映射角色均可改，写入前备份、可一键还原。"" itemSize=""normal"">
             <button id=""btnMergeHeaders"" label=""表头匹配"" getImage=""GetImage_btnMergeHeaders"" screentip=""按表头列名匹配，把多个来源工作簿的列追加到目标工作簿同名列下"" supertip=""选择目标工作簿与若干来源工作簿，按表头列名匹配列，&#13;&#10;把来源列的数据追加到目标工作簿同名列已有数据的下方。&#13;&#10;&#13;&#10;每一列各自追加到该列已有数据的末尾；目标缺失的列名会先列出并请你确认，&#13;&#10;不会自动新建列。公式按目标位置重写同表引用；跨表与跨簿前缀及列不变，相对行按行差偏移。&#13;&#10;写入前自动备份目标工作簿，完成后可点「取消操作」还原。"" onAction=""OnMergeHeaders"" />
             <menu id=""menuElimination"" label=""合并抵消"" getImage=""GetImage_menuElimination"" screentip=""合并报表抵消分录辅助（往来抵消 / 收入成本抵消）"" supertip=""往来抵消按单位对冲出凭证式分录；收入成本抵消按三维聚合出矩阵式底稿（年度列动态、金额写活公式）。&#13;&#10;列映射角色可改，写入前备份、可一键还原。"" itemSize=""normal"">
@@ -262,11 +262,11 @@ namespace Excel_Iterate
         private static Dictionary<string, int> MakeSizes()
         {
             var d = new Dictionary<string, int>();
-            d["btnTracePrecedents"] = 16;
-            d["btnTraceDependents"] = 16;
-            d["menuFilterEnhanced"] = 16;
+            d["menuFilterEnhanced"] = 32;
             d["btnFilterColumns"] = 16;
             d["btnQuickAdvancedFilter"] = 16;
+            d["btnTracePrecedents"] = 32;
+            d["btnTraceDependents"] = 32;
             d["menuAuditToolbox"] = 32;
             d["btnMergeHeaders"] = 16;
             d["menuElimination"] = 16;
@@ -346,11 +346,11 @@ namespace Excel_Iterate
         private static Dictionary<string, string> MakeBuiltinIcons()
         {
             var d = new Dictionary<string, string>();
-            d["btnTracePrecedents"] = BuiltinView;
-            d["btnTraceDependents"] = BuiltinView;
             d["menuFilterEnhanced"] = BuiltinFilter;
             d["btnFilterColumns"] = BuiltinFilter;
             d["btnQuickAdvancedFilter"] = BuiltinFilter;
+            d["btnTracePrecedents"] = BuiltinView;
+            d["btnTraceDependents"] = BuiltinView;
             d["menuAuditToolbox"] = BuiltinTable;
             d["btnMergeHeaders"] = BuiltinTable;
             d["menuElimination"] = BuiltinTable;

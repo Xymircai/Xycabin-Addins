@@ -3,12 +3,12 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public string GetLabel_btnTracePrecedents(object control) { return RibbonCustomization.Label("btnTracePrecedents"); }
-        public string GetLabel_btnTraceDependents(object control) { return RibbonCustomization.Label("btnTraceDependents"); }
         public string GetLabel_menuFilterEnhanced(object control) { return RibbonCustomization.Label("menuFilterEnhanced"); }
         public string GetContent_menuFilterEnhanced(object control) { return RibbonCustomization.Content("menuFilterEnhanced"); }
         public string GetLabel_btnFilterColumns(object control) { return RibbonCustomization.Label("btnFilterColumns"); }
         public string GetLabel_btnQuickAdvancedFilter(object control) { return RibbonCustomization.Label("btnQuickAdvancedFilter"); }
+        public string GetLabel_btnTracePrecedents(object control) { return RibbonCustomization.Label("btnTracePrecedents"); }
+        public string GetLabel_btnTraceDependents(object control) { return RibbonCustomization.Label("btnTraceDependents"); }
         public string GetLabel_menuAuditToolbox(object control) { return RibbonCustomization.Label("menuAuditToolbox"); }
         public string GetContent_menuAuditToolbox(object control) { return RibbonCustomization.Content("menuAuditToolbox"); }
         public string GetLabel_btnMergeHeaders(object control) { return RibbonCustomization.Label("btnMergeHeaders"); }

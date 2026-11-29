@@ -462,6 +462,23 @@ internal static class NotesLinksProbe
                         .Select(c => c.Text + "=" + (c.Top + c.Height / 2.0)).ToArray();
                     Check(row.Controls.Cast<System.Windows.Forms.Control>().All(c => Math.Abs(c.Top + c.Height / 2.0 - center) <= 1),
                         "worksheet labels, selectors and buttons are vertically centered: " + string.Join(", ", positions));
+                    var placement = form.Controls.Find("notesPlacement", true).Single();
+                    var settings = placement.Parent;
+                    foreach (int width in new[] { form.Width, form.MinimumSize.Width })
+                    {
+                        form.Width = width;
+                        form.PerformLayout();
+                        System.Windows.Forms.Application.DoEvents();
+                        double placementCenter = placement.ClientSize.Height / 2.0;
+                        var fields = placement.Controls.Cast<System.Windows.Forms.Control>();
+                        Check(placement.Controls.Count == 6 && placement.Right <= settings.ClientSize.Width &&
+                            fields.All(c => c.Visible && c.Width > 0 && c.Right <= placement.ClientSize.Width &&
+                                Math.Abs(c.Top + c.Height / 2.0 - placementCenter) <= 1),
+                            "all placement fields fit and align on one row at window width " + width);
+                    }
+                    form.Width = 1280;
+                    form.PerformLayout();
+                    System.Windows.Forms.Application.DoEvents();
                     using(var bitmap=new System.Drawing.Bitmap(form.Width,form.Height)){form.DrawToBitmap(bitmap,new System.Drawing.Rectangle(0,0,form.Width,form.Height));string image=Path.Combine(session.DirectoryPath,"NotesLinksForm.png");bitmap.Save(image,System.Drawing.Imaging.ImageFormat.Png);Console.WriteLine("PREVIEW: "+image);}form.Hide();
                 }
                 if(Array.IndexOf(args,"--live")>=0)

@@ -21,7 +21,7 @@ namespace Excel_Iterate
         private readonly DataGridView files = new ResultGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false };
         private readonly RichTextBox log = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true };
         private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Top };
-        private readonly RoundedButton preview = Ui.Button("批量预检", 120), execute = Ui.Button("执行并另存", 135), stop = Ui.Button("停止", 90);
+        private readonly RoundedButton preview = BatchFormStyle.Button("批量预检", 120), execute = Ui.Button("执行并另存", 135), stop = Ui.Button("停止", 90);
         private readonly Timer timer = new Timer { Interval = 40 };
         private readonly TextBox templateName=new TextBox{Text="单体数据汇总"},templateArea=new TextBox{Text="A3:E6;A8:E208"},leadName=new TextBox{Text="Lead"},leadArea=new TextBox{Text="L3:L17"},pasteStart=new TextBox{Text="L3"};
         private readonly TextBox linkFileColumn=new TextBox{Text="N",Width=65};
@@ -85,25 +85,27 @@ namespace Excel_Iterate
         {
             sourceApp = app = application; dialog.Text = "合并批量链接 · 多文件";
             DialogSizing.Prepare(dialog, "summary.single", "table", Ui.Blue);
+            BatchFormStyle.Paths(dialog, input, output, presetPath);
+            Ui.StylePrimary(execute);
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var chooseInput = Ui.Button("选择文件夹", 155);
+            var chooseInput = BatchFormStyle.Button("选择文件夹", 155);
             chooseInput.Click += delegate { Attempt(delegate {
                 string path = HostDialogService.Folder(dialog, "选择待处理工作簿文件夹", false); if (string.IsNullOrEmpty(path)) return;
                 input.Text = path; LoadFiles();
             }); };
-            var loadInput = Ui.Button("读取文件", 115); loadInput.Click += delegate { Attempt(LoadFiles); };
+            var loadInput = BatchFormStyle.Button("读取文件", 115); loadInput.Click += delegate { Attempt(LoadFiles); };
             input.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Enter) { e.SuppressKeyPress = true; Attempt(LoadFiles); } };
             input.TextChanged += delegate { if (queue == null) { loadedInput = null;parentChildren=null;files.Rows.Clear(); } };
-            var choosePreset = Ui.Button("选择已保存预设", 155);
+            var choosePreset = BatchFormStyle.Button("选择已保存预设", 155);
             choosePreset.Click += delegate { Attempt(delegate {
                 string json = HostDialogService.ShowIsolatedResult<string>(dialog,
                     delegate { return new BatchPresetManagerForm("summary"); },
                     delegate(Form chooser) { var value = ((BatchPresetManagerForm)chooser).Chosen; return value == null ? null : BatchPresetStore.Encode(value); }, null);
                 if (json != null) UsePreset(BatchPresetStore.Decode(json, "summary"), "已保存：");
             }); };
-            var importPreset = Ui.Button("导入预设", 115);
+            var importPreset = BatchFormStyle.Button("导入预设", 115);
             importPreset.Click += delegate { Attempt(delegate { string[] paths = HostDialogService.OpenFiles(dialog, "合并链接预设 (*.xybatch.json)|*.xybatch.json"); if (paths.Length != 1) return; UsePreset(BatchPresetStore.Read(paths[0], "summary"), "已导入："); }); };
-            var chooseOutput = Ui.Button("选择输出文件夹", 155);
+            var chooseOutput = BatchFormStyle.Button("选择输出文件夹", 155);
             chooseOutput.Click += delegate { string path = HostDialogService.Folder(dialog, "选择结果输出文件夹", true); if (!string.IsNullOrEmpty(path)) output.Text = path; };
             AddRow("输入文件夹", input, chooseInput, loadInput); AddRow("使用预设", presetPath, choosePreset, importPreset); AddRow("输出文件夹", output, chooseOutput);
             AddParameterRow("路径来源表", pathSheet, "单元格", pathCell);
@@ -120,6 +122,7 @@ namespace Excel_Iterate
             files.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "处理", Width = 60 });
             files.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "文件", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
             files.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "状态", ReadOnly = true, Width = 200 }); Ui.StyleGrid(files);
+            BatchFormStyle.PathColumn(files.Columns[1]);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(16) };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));

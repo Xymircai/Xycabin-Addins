@@ -55,11 +55,14 @@ namespace Excel_Iterate
         internal CompanyWorkbookForm()
         {
             Text = "单体模板生成"; DialogSizing.Prepare(this, "company.workbooks", "table", Ui.Blue);
+            BatchFormStyle.Paths(this, template, output);
+            BatchFormStyle.Accent(PreviewNames);
+            Ui.StylePrimary(start);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 62)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 38)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var browse = Ui.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
-            var current = Ui.Button("使用当前工作簿", 145);
+            var browse = BatchFormStyle.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
+            var current = BatchFormStyle.Button("使用当前工作簿", 145);
             current.Click += delegate { LoadTemplate(null); };
             AddRow("模板文件", template, browse, current);
             structureSettings.Visible=false;structureSettings.Click+=delegate{showStructureSetup=!showStructureSetup;SetStructureMode();};
@@ -76,7 +79,7 @@ namespace Excel_Iterate
             AddRow("目标工作表", target, Label("表头行"), leadHeader, PickButton("targetHeader"));
             AddRow("目标字段", Label("编码"), targetCode, PickButton("targetCode"), Label("全称"), targetName, PickButton("targetName"));
             AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：仅替换该行两个字段，其他行保留"));
-            var chooseOutput = Ui.Button("选择文件夹…", 115); chooseOutput.Click += delegate
+            var chooseOutput = BatchFormStyle.Button("选择文件夹…", 115); chooseOutput.Click += delegate
             { string selected = HostDialogService.Folder(this, "选择过程表输出文件夹", true); if (!string.IsNullOrEmpty(selected)) output.Text = selected; };
             AddRow("输出文件夹", output, chooseOutput);
             AddRow("核对", confirmed);
@@ -292,7 +295,7 @@ namespace Excel_Iterate
         }
         private Control PickButton(string kind)
         {
-            var button = Ui.Button("在表中选择…", 116); button.Name = "companyPick_" + kind;
+            var button = BatchFormStyle.Button("在表中选择…", 116); button.Name = "companyPick_" + kind;
             button.Click += delegate { PickParameter(kind); };
             selectionButtons.Add(kind, button); return button;
         }

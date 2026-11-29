@@ -25,7 +25,7 @@ namespace Excel_Iterate
         private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true};
         private readonly Timer timer=new Timer{Interval=40};
         private readonly ProgressBar progress=new ProgressBar{Dock=DockStyle.Bottom};
-        private readonly RoundedButton preview=Ui.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
+        private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
         private CompanyWorkbookHost singleHost,groupHost;
         private readonly List<Job> jobs=new List<Job>();
         private int position;private bool running,cancelled,closePending;private string frozen, loadedStructurePath;
@@ -35,7 +35,7 @@ namespace Excel_Iterate
         private void Row(string title,params Control[] controls){var line=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Width=1080};line.Controls.Add(new Label{Text=title,Width=155,Height=28,TextAlign=ContentAlignment.MiddleLeft});line.Controls.AddRange(controls);settings.Controls.Add(line);}
         private RoundedButton Browse(TextBox field, Action afterSelection = null)
         {
-            var button = Ui.Button("选择工作簿", 120);
+            var button = BatchFormStyle.Button("选择工作簿", 120);
             button.Click += delegate
             {
                 Attempt(delegate
@@ -51,13 +51,16 @@ namespace Excel_Iterate
         internal ConsolidatedWorkbookForm()
         {
             Text="报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
+            BatchFormStyle.Paths(this, structure, single, group, output);
+            Ui.StylePrimary(start);
             Row("股权架构工作簿",structure,Browse(structure, RefreshStructureSheets));Row("架构工作表",sheet);
             Row("架构字段列",columns,new Label{AutoSize=true,Text="依次：序号、公司简称、公司全称、完整文件名；填写列字母，用逗号分隔"});
             Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="依次：序号、简称、全称、文件名（四个单元格）"});
             Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="四个单列区域或起点；按直系子公司数向下填充，第2行同列更新母公司，尾部旧名单清空"});
-            var folder=Ui.Button("选择文件夹",120);folder.Click+=delegate{string path=HostDialogService.Folder(this,"报表输出文件夹",true);if(!string.IsNullOrEmpty(path))output.Text=path;};Row("输出文件夹",output,folder);
+            var folder=BatchFormStyle.Button("选择文件夹",120);folder.Click+=delegate{string path=HostDialogService.Folder(this,"报表输出文件夹",true);if(!string.IsNullOrEmpty(path))output.Text=path;};Row("输出文件夹",output,folder);
             Row("格式",new Label{AutoSize=true,Text="完整复制模板，保留千分位、金额精度、字体及合并格式；序号、名称、文件名按文本写入。原文件不变，同名不覆盖。"});
             grid.Columns.Add("kind","类型");grid.Columns.Add("company","公司");grid.Columns.Add("rows","Lead 行数");grid.Columns.Add("path","输出文件");grid.Columns.Add("status","状态");Ui.StyleGrid(grid);
+            BatchFormStyle.PathColumn(grid.Columns["path"]);
             var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal};split.Panel1.Controls.Add(grid);split.Panel2.Controls.Add(log);
             var root=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Padding(12)};root.RowStyles.Add(new RowStyle(SizeType.Absolute,440));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};scroll.Controls.Add(settings);root.Controls.Add(scroll,0,0);root.Controls.Add(split,0,1);

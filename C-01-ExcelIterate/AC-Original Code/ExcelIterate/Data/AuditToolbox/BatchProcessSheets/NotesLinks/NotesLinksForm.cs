@@ -23,7 +23,7 @@ namespace Excel_Iterate
         private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Color.White};
         private readonly ProgressBar progress=new ProgressBar{Dock=DockStyle.Fill,Style=ProgressBarStyle.Continuous};
         private readonly Label state=new Label{AutoSize=true,Text="选择父公司，读取名单，再预检。结束行0表示自动。"};
-        private readonly RoundedButton read=Ui.Button("读取公司",115),preview=Ui.Button("预检查",100),execute=Ui.Button("备份后更新",130),cancel=Ui.Button("停止",90),undo=Ui.Button("还原本次更新",135);
+        private readonly RoundedButton read=BatchFormStyle.Button("读取公司",115),preview=BatchFormStyle.Button("预检查",100),execute=Ui.Button("备份后更新",130),cancel=Ui.Button("停止",90),undo=Ui.Button("还原本次更新",135);
         private readonly Timer timer=new Timer{Interval=25};
         private List<NotesLinkTask> tasks=new List<NotesLinkTask>();
         private readonly CheckBox batchMode=new CheckBox{Text="批量处理多个汇总文件",AutoSize=true};
@@ -45,18 +45,19 @@ namespace Excel_Iterate
         internal NotesLinksForm()
         {
             Text="Notes 批量链接";DialogSizing.Prepare(this,"notes.links","table",Ui.Blue);
+            BatchFormStyle.Paths(this, parent, folder);
+            Ui.StylePrimary(execute);
             var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(14)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute,400));root.RowStyles.Add(new RowStyle(SizeType.Percent,60));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Absolute,18));root.RowStyles.Add(new RowStyle(SizeType.Percent,40));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var chooseParent=Ui.Button("选择汇总文件",125);chooseParent.Click+=delegate{Attempt(delegate{var paths=HostDialogService.OpenFiles(this,"Excel工作簿 (*.xlsx;*.xlsm)|*.xlsx;*.xlsm");if(paths.Length==0)return;if(paths.Length>1||batchMode.Checked){batchMode.Checked=true;AddBatchFiles(paths);}else{parent.Text=paths[0];if(folder.Text.Length==0)folder.Text=Path.GetDirectoryName(paths[0]);RefreshSheets();}});};
-            var addFolder=Ui.Button("从文件夹添加",130);addFolder.Click+=delegate{Attempt(delegate{string path=HostDialogService.Folder(this,"选择汇总文件所在的文件夹（不含子文件夹）",true);if(string.IsNullOrEmpty(path))return;batchMode.Checked=true;AddBatchFiles(Directory.GetFiles(path));});};
+            var chooseParent=BatchFormStyle.Button("选择汇总文件",125);chooseParent.Click+=delegate{Attempt(delegate{var paths=HostDialogService.OpenFiles(this,"Excel工作簿 (*.xlsx;*.xlsm)|*.xlsx;*.xlsm");if(paths.Length==0)return;if(paths.Length>1||batchMode.Checked){batchMode.Checked=true;AddBatchFiles(paths);}else{parent.Text=paths[0];if(folder.Text.Length==0)folder.Text=Path.GetDirectoryName(paths[0]);RefreshSheets();}});};
+            var addFolder=BatchFormStyle.Button("从文件夹添加",130);addFolder.Click+=delegate{Attempt(delegate{string path=HostDialogService.Folder(this,"选择汇总文件所在的文件夹（不含子文件夹）",true);if(string.IsNullOrEmpty(path))return;batchMode.Checked=true;AddBatchFiles(Directory.GetFiles(path));});};
             var removeFiles=Ui.Button("移除所选行",115);removeFiles.Enabled=false;removeFiles.Click+=delegate{if(busy)return;var item=SelectedBatchItem();if(item==null)return;batchItems.Remove(item);Changed();RenderBatch();};
             Row("处理方式",batchMode,addFolder,removeFiles);
-            var chooseFolder=Ui.Button("选择文件夹",125);chooseFolder.Click+=delegate{string path=HostDialogService.Folder(this,"子公司工作簿所在目录",true);if(!string.IsNullOrEmpty(path))folder.Text=path;};
+            var chooseFolder=BatchFormStyle.Button("选择文件夹",125);chooseFolder.Click+=delegate{string path=HostDialogService.Folder(this,"子公司工作簿所在目录",true);if(!string.IsNullOrEmpty(path))folder.Text=path;};
             Row("汇总文件",parent,chooseParent);Row("明细文件夹",folder,chooseFolder);
             AddWorksheetRow();
-            Row("每家取数范围",sourceRange,Pick("明细取数范围",SampleFile,SampleSheet,delegate(MigrationArea a){sourceRange.Text=a.Address;SyncRange();},()=>sourceRange.Text,"在明细文件中选"));
-            Row("第一家放在",firstStart,Pick("汇总表放置起点",ParentFileForPick,delegate{return targetSheet.Text;},delegate(MigrationArea a){TargetAnchor(a);firstStart.Text=CellAddress.Name(a.Row,a.Column);},()=>firstStart.Text,"在汇总文件中选"));
-            Row("列间距",columnSpacing,Label("相邻两家公司的起始列相差多少列。例：AV到BR填22，不是中间留空的列数。"));
+            AddPlacementRow();
+            Row("列间距",columnSpacing,Label("列（按相邻两家的起始列计算）"));
             Row("放置预览",placementHint);
             var advanced=Ui.Button("高级设置 ▼",150);Row("",advanced);int advancedStart=settings.Controls.Count;
             Row("粘贴方式",nativePaste);nativePaste.CheckedChanged+=delegate{Changed();};
@@ -69,13 +70,16 @@ namespace Excel_Iterate
             Row("规则",Label("公司按名单顺序从左向右排放。取消一家后保留它的空位，后面的公司不前移。表名或合并格与预期不同时，请先打开文件核对，再勾选“已核对特殊表格”。保留合并格、边框和行列大小，只粘贴链接，保留原数字格式；不更新外链、不重新计算。"));
             grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="selected",HeaderText="执行",Width=48});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="code",HeaderText="编码",Width=85,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="company",HeaderText="公司",Width=160,ReadOnly=true});
             grid.Columns.Add(new DataGridViewTextBoxColumn{Name="file",HeaderText="来源文件（可修改）",Width=220});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="sheet",HeaderText="来源工作表",Width=140});grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="confirmed",HeaderText="已核对特殊表格",Width=75});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="target",HeaderText="汇总文件放置范围",Width=160,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="status",HeaderText="状态",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,ReadOnly=true});Ui.StyleGrid(grid);
-            var chooseSource=Ui.Button("指定所选来源文件",170);chooseSource.Click+=delegate{Attempt(ChangeFile);};var all=Ui.Button("全选",85);var clear=Ui.Button("取消全选",100);all.Click+=delegate{SelectAll(true);};clear.Click+=delegate{SelectAll(false);};
+            var chooseSource=BatchFormStyle.Button("指定所选来源文件",170);chooseSource.Click+=delegate{Attempt(ChangeFile);};var all=Ui.Button("全选",85);var clear=Ui.Button("取消全选",100);all.Click+=delegate{SelectAll(true);};clear.Click+=delegate{SelectAll(false);};
             var actions=Ui.ActionBar();var close=Ui.Button("关闭",90);actions.Controls.AddRange(new Control[]{read,chooseSource,all,clear,preview,execute,cancel,undo,close});
             batchGrid.Columns.Add(new DataGridViewCheckBoxColumn{Name="batchSelected",HeaderText="处理",Width=50});
             batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchPath",HeaderText="汇总文件完整路径",Width=340,ReadOnly=true});
             batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchCount",HeaderText="公司数量",Width=85,ReadOnly=true});
             batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchStatus",HeaderText="预检及处理结果",Width=260,ReadOnly=true});
             batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchBackup",HeaderText="恢复备份位置",Width=300,ReadOnly=true});Ui.StyleGrid(batchGrid);
+            BatchFormStyle.PathColumn(grid.Columns["file"]);
+            BatchFormStyle.PathColumn(batchGrid.Columns["batchPath"]);
+            BatchFormStyle.PathColumn(batchGrid.Columns["batchBackup"]);
             var data=new Panel{Dock=DockStyle.Fill};data.Controls.Add(grid);data.Controls.Add(batchGrid);
             batchGrid.CurrentCellDirtyStateChanged+=delegate{if(batchGrid.IsCurrentCellDirty)batchGrid.CommitEdit(DataGridViewDataErrorContexts.Commit);};
             batchGrid.CellValueChanged+=delegate(object sender,DataGridViewCellEventArgs e){if(loading||busy||e.RowIndex<0||e.ColumnIndex!=0)return;var item=(NotesLinkBatchItem)batchGrid.Rows[e.RowIndex].Tag;item.Selected=object.Equals(batchGrid.Rows[e.RowIndex].Cells[0].Value,true);Changed();};
@@ -92,8 +96,8 @@ namespace Excel_Iterate
             grid.CurrentCellDirtyStateChanged+=delegate{if(grid.IsCurrentCellDirty)grid.CommitEdit(DataGridViewDataErrorContexts.Commit);};grid.CellValueChanged+=Edited;grid.DataError+=delegate(object sender,DataGridViewDataErrorEventArgs e){e.ThrowException=false;};
             timer.Tick+=delegate{Tick();};FormClosing+=delegate(object sender,FormClosingEventArgs e){if(busy){e.Cancel=true;closePending=true;stop=true;if(execution!=null)execution.Cancelled=true;if(batchRun!=null)batchRun.Cancelled=true;}};
             var help=new ToolTip{AutoPopDelay=20000,InitialDelay=300};
-            help.SetToolTip(parent,"接收所有公司数据的Excel文件，更新前会自动备份。");
-            help.SetToolTip(folder,"各公司明细Excel文件所在的文件夹，文件名要与名单一致。");
+            parent.AccessibleDescription = "接收所有公司数据的 Excel 文件，更新前会自动备份。";
+            folder.AccessibleDescription = "各公司明细 Excel 文件所在的文件夹，文件名要与名单一致。";
             help.SetToolTip(sourceSheet,"每家公司文件中提供数据的工作表名称，通常是Notes。");
             help.SetToolTip(targetSheet,"汇总文件中接收数据的工作表名称。");
             help.SetToolTip(sourceRange,"D1:X1700表示从D1到X1700，共21列、1700行。所有公司使用同一范围。");
@@ -112,6 +116,46 @@ namespace Excel_Iterate
         }
         private void Row(string name,params Control[] fields)
         {var line=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Margin=new Padding(0,1,0,1),Width=1120};line.Controls.Add(new Label{Text=name,AutoSize=false,Width=90,Height=28,TextAlign=ContentAlignment.MiddleLeft});line.Controls.AddRange(fields);settings.Controls.Add(line);}
+
+        private void AddPlacementRow()
+        {
+            var pickSource = Pick("明细取数范围", SampleFile, SampleSheet,
+                delegate(MigrationArea area) { sourceRange.Text = area.Address; SyncRange(); },
+                () => sourceRange.Text, "从明细选");
+            var pickTarget = Pick("汇总表放置起点", ParentFileForPick, () => targetSheet.Text,
+                delegate(MigrationArea area) { TargetAnchor(area); firstStart.Text = CellAddress.Name(area.Row, area.Column); },
+                () => firstStart.Text, "从汇总选");
+            pickSource.Width = pickTarget.Width = 104;
+
+            var line = new TableLayoutPanel
+            {
+                Name = "notesPlacement", ColumnCount = 6, RowCount = 1,
+                Height = 44, Margin = new Padding(0, 1, 0, 1), GrowStyle = TableLayoutPanelGrowStyle.FixedSize
+            };
+            var fields = new Control[] { Label("每家取数范围"), sourceRange, pickSource,
+                Label("第一家放在"), firstStart, pickTarget };
+            sourceRange.AccessibleName = fields[0].Text;
+            firstStart.AccessibleName = fields[3].Text;
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var field = fields[i];
+                bool input = field is TextBox;
+                field.Anchor = input ? AnchorStyles.Left | AnchorStyles.Right : AnchorStyles.Left;
+                field.Margin = i == 3 ? new Padding(20, 3, 6, 3) : new Padding(3);
+                line.ColumnStyles.Add(input
+                    ? new ColumnStyle(SizeType.Percent, i == 1 ? 65 : 35)
+                    : new ColumnStyle(SizeType.AutoSize));
+                line.Controls.Add(field, i, 0);
+            }
+            settings.Controls.Add(line);
+            EventHandler availableWidthChanged = delegate
+            {
+                line.Width = Math.Max(0, settings.ClientSize.Width - settings.Padding.Horizontal -
+                    line.Margin.Horizontal - SystemInformation.VerticalScrollBarWidth);
+            };
+            settings.ClientSizeChanged += availableWidthChanged;
+            availableWidthChanged(settings, EventArgs.Empty);
+        }
 
         private void AddWorksheetRow()
         {
@@ -216,7 +260,7 @@ namespace Excel_Iterate
         }
         private RoundedButton SheetPick(ComboBox field,Func<string> file)
         {
-            var button=Ui.Button("选择工作表",130);button.Click+=delegate{Attempt(delegate{
+            var button=BatchFormStyle.Button("选择工作表",130);button.Click+=delegate{Attempt(delegate{
                 string path=file();var names=DataMigrationHost.PackageSheets(path);
                 using(var dialog=new Form{Text="选择工作表 · "+Path.GetFileName(path),Width=340,Height=350,StartPosition=FormStartPosition.CenterParent})
                 {var list=new ListBox{Dock=DockStyle.Fill};list.Items.AddRange(names.Cast<object>().ToArray());var ok=new Button{Text="确定",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(list);dialog.Controls.Add(ok);dialog.AcceptButton=ok;
@@ -380,7 +424,7 @@ namespace Excel_Iterate
         }
         private RoundedButton Pick(string role,Func<string> file,Func<string> sheet,Action<MigrationArea> apply,Func<string> current=null,string caption=null)
         {
-            var button=Ui.Button(caption??"在Excel中选择",145);button.Click+=delegate{Attempt(delegate{string path=file(),name=NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(path),sheet());string initial=current==null?"A1":current();Append("选取"+role+"｜"+Path.GetFileName(path)+"｜"+name+"!"+initial);string address=null;bool previousTop=TopMost;TopMost=false;Hide();try{using(var host=new DataMigrationHost(Application))address=host.PickSourceRange(path,name,initial,null,role,delegate(Action restore){MigrationForeground.Bring(MigrationForeground.ActiveFrame(Application,IntPtr.Zero));restore();});}finally{TopMost=previousTop;Show();Activate();}if(address!=null)apply(MigrationArea.Parse(address));});};return button;
+            var button=BatchFormStyle.Button(caption??"在Excel中选择",145);button.Click+=delegate{Attempt(delegate{string path=file(),name=NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(path),sheet());string initial=current==null?"A1":current();Append("选取"+role+"｜"+Path.GetFileName(path)+"｜"+name+"!"+initial);string address=null;bool previousTop=TopMost;TopMost=false;Hide();try{using(var host=new DataMigrationHost(Application))address=host.PickSourceRange(path,name,initial,null,role,delegate(Action restore){MigrationForeground.Bring(MigrationForeground.ActiveFrame(Application,IntPtr.Zero));restore();});}finally{TopMost=previousTop;Show();Activate();}if(address!=null)apply(MigrationArea.Parse(address));});};return button;
         }
         private RoundedButton Current(string role,Func<string> file,Func<string> expectedSheet,Action<MigrationArea> apply)
         {

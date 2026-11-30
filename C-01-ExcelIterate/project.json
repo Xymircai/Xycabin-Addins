@@ -143,6 +143,7 @@
     "AC-Original Code/ExcelIterate/Data/_Shared/HostBatchRunner.cs",
     "AC-Original Code/ExcelIterate/Data/_Shared/SourceChangeWatch.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistant.cs",
+    "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistantBackground.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkOperationLog.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBatch.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBreakActions.cs",
@@ -239,7 +240,7 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkModel.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinksForm.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesSheetFacts.cs",
-    "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/HiddenWorkbookApplication.cs"
+    "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs"
   ],
   "tools": [
     {
@@ -802,7 +803,7 @@
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaView.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/CompanyStructureTasks.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/CompanyStructurePicker.cs",
-        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/HiddenWorkbookApplication.cs"
+        "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs"
       ],
       "tests": [
         "src/testharness/SingleSummaryProbe.cs",
@@ -1027,6 +1028,8 @@
       "entry": "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistant.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistantBackground.cs",
+        "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkOperationLog.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBatch.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBreakActions.cs",
@@ -1557,7 +1560,7 @@
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesSheetFacts.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkExecution.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinksForm.cs",
-        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/HiddenWorkbookApplication.cs",
+        "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/CompanyStructureTasks.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/CompanyWorkbooks/CompanyWorkbookEngine.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaHost.cs",

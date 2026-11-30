@@ -36,15 +36,20 @@ namespace Excel_Iterate
         }
         internal static CompanyStructureSelection ChooseSelection(Form owner,Func<string,CompanyWorkbookHost> open,bool useLevel)
         {
-            using(var dialog=new Form())using(var picker=new CompanyStructurePicker{Dock=DockStyle.Fill,OpenSource=open,UseLevel=useLevel,SimpleMode=true})
-            {
-                dialog.Text="选择架构任务";DialogSizing.Prepare(dialog,"summary.single","table",Ui.Blue);
-                var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(16)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                var confirm=Ui.Button("使用选中任务",140);var cancel=Ui.Button("取消",90);var actions=Ui.ActionBar();actions.Controls.AddRange(new Control[]{confirm,cancel});root.Controls.Add(picker,0,0);root.Controls.Add(actions,0,1);dialog.Controls.Add(root);
-                picker.Log=delegate(string text){UiDialog.Show(dialog,text,"架构任务",MessageBoxButtons.OK,MessageBoxIcon.Information);};
-                confirm.Click+=delegate{if(picker.Selected().Count==0){picker.Log("请至少勾选一个任务。");return;}dialog.DialogResult=DialogResult.OK;};cancel.Click+=delegate{dialog.DialogResult=DialogResult.Cancel;};
-                return dialog.ShowDialog(owner)==DialogResult.OK?new CompanyStructureSelection{All=picker.All(),Selected=picker.Selected()}:null;
-            }
+            CompanyStructurePicker picker=null;
+            return HostDialogService.ShowIsolatedResult<CompanyStructureSelection>(owner,
+                delegate
+                {
+                    var dialog=new Form{Text="选择架构任务"};DialogSizing.Prepare(dialog,"summary.single","table",Ui.Blue);
+                    picker=new CompanyStructurePicker{Dock=DockStyle.Fill,OpenSource=open,UseLevel=useLevel,SimpleMode=true};
+                    var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(16)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                    var confirm=Ui.Button("使用选中任务",140);var cancel=Ui.Button("取消",90);var actions=Ui.ActionBar();actions.Controls.AddRange(new Control[]{confirm,cancel});root.Controls.Add(picker,0,0);root.Controls.Add(actions,0,1);dialog.Controls.Add(root);
+                    picker.Log=delegate(string text){UiDialog.Show(dialog,text,"架构任务",MessageBoxButtons.OK,MessageBoxIcon.Information);};
+                    confirm.Click+=delegate{if(picker.Selected().Count==0){picker.Log("请至少勾选一个任务。");return;}dialog.DialogResult=DialogResult.OK;};cancel.Click+=delegate{dialog.DialogResult=DialogResult.Cancel;};
+                    return dialog;
+                },
+                delegate(Form form){return new CompanyStructureSelection{All=picker.All(),Selected=picker.Selected()};},
+                null);
         }
         internal CompanyStructurePicker()
         {

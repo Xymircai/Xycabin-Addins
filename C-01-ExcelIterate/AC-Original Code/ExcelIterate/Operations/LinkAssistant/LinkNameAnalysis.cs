@@ -29,9 +29,14 @@ namespace Excel_Iterate
         }
         private static readonly Regex Prefix = new Regex(@"'(?:[^']|'')*'!|\[[^\[\]\r\n]+\][\p{L}\p{N}_\.]*!", RegexOptions.Compiled);
         private static readonly Regex Qualifier = new Regex(@"'(?:[^']|'')*'!|(?:\[[^\[\]\r\n]+\][\p{L}\p{N}_\.]*|[\p{L}\p{N}_\.]+)!", RegexOptions.Compiled);
+        private static readonly Regex LocalCellReference = new Regex(
+            @"^(?:'(?<sheet>[\p{L}\p{N}_.]+)'|(?<sheet>[\p{L}\p{N}_.]+))!(?<address>\$?[A-Za-z]{1,3}\$?[1-9][0-9]*(?::\$?[A-Za-z]{1,3}\$?[1-9][0-9]*)?)\z",
+            RegexOptions.Compiled);
         private static readonly Regex DynamicName = new Regex(@"(?<![\p{L}\p{N}_\.])(?:_xlfn\.)?(?:INDIRECT|EVALUATE|GET\.CELL|GET\.WORKBOOK|GET\.WINDOW|CALL|REGISTER)\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private readonly Dictionary<int, string> sources = new Dictionary<int, string>();
         private readonly List<FormulaUse> formulas = new List<FormulaUse>();
+        private readonly HashSet<string> referencedBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<LinkDefinedName> Names = new List<LinkDefinedName>();
         private string owner, uncertain;
 
@@ -92,9 +97,23 @@ namespace Excel_Iterate
         {
             var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (Match match in Prefix.Matches(MaskStrings(formula)))
-            { string path, sheet; if (SourcePrefix(formula.Substring(match.Index, match.Length), out path, out sheet)) result.Add(path); }
+            {
+                string path, sheet;
+                if (SourcePrefix(formula.Substring(match.Index, match.Length), out path, out sheet)) result.Add(path);
+                if (path != null) referencedBooks.Add(path);
+            }
             return result;
         }
+        internal bool CanReuseAt(string file)
+        {
+            string path = Path.GetFullPath(file);
+            // Relative sources resolve the same way in the same directory. Changing the
+            // workbook name can still change which explicit references count as self references.
+            return string.Equals(owner, path, StringComparison.OrdinalIgnoreCase) ||
+                (string.Equals(Path.GetDirectoryName(owner), Path.GetDirectoryName(path), StringComparison.OrdinalIgnoreCase)
+                    && !referencedBooks.Contains(owner) && !referencedBooks.Contains(path));
+        }
+
         internal string Semantic(string formula)
         {
             return NormalizeFormula(formula, null, null);
@@ -102,6 +121,12 @@ namespace Excel_Iterate
         private string NormalizeFormula(string formula, string previous, string replacement)
         {
             formula = (formula ?? "").Trim(); if (formula.StartsWith("=")) formula = formula.Substring(1);
+            // WPS removes optional single quotes from direct same-book sheet references on Save.
+            // Recognize only a real local sheet and a plain A1 address or range.
+            var local = LocalCellReference.Match(formula);
+            if (local.Success && sheetNames.Contains(local.Groups["sheet"].Value))
+                return "'" + local.Groups["sheet"].Value.ToUpperInvariant() + "'!" + local.Groups["address"].Value;
+
             var result = new StringBuilder(formula);
             foreach (Match match in Prefix.Matches(MaskStrings(formula)).Cast<Match>().Reverse())
             {
@@ -125,6 +150,7 @@ namespace Excel_Iterate
                 XmlDocument workbook = Document(zip, "xl/workbook.xml");
                 XmlElement root = workbook.DocumentElement;
                 var sheetNodes = Children(root, "sheets").SelectMany(n => Children(n, "sheet")).ToList();
+                result.sheetNames.UnionWith(sheetNodes.Select(node => node.GetAttribute("name")));
                 var refs = Children(root, "externalReferences").SelectMany(n => Children(n, "externalReference")).ToList();
                 var rels = new Dictionary<string, string>(StringComparer.Ordinal);
                 if (refs.Count > 0 || sheetNodes.Count > 0)
@@ -275,7 +301,8 @@ namespace Excel_Iterate
             catch (Exception error)
             { foreach (var link in links.Where(l => l.SourcePath != null)) link.Status = "来源记录存在，名称引用待核对：" + error.Message; }
         }
-        internal List<object> NativeNames(object book, List<LinkDefinedName> plan, ComBag references)
+        internal List<object> NativeNames(object book, List<LinkDefinedName> plan, ComBag references,
+            string nativeSource = null, string savedSource = null)
         {
             var result = new List<object>(); if (plan.Count == 0) return result;
             dynamic names = references.Own(((dynamic)book).Names);
@@ -287,7 +314,7 @@ namespace Excel_Iterate
                 if (scope.StartsWith("'") && scope.EndsWith("'")) scope = scope.Substring(1, scope.Length - 2).Replace("''", "'");
                 string identity = scope + "\n" + (bang < 0 ? label : label.Substring(bang + 1));
                 if (!string.Equals(identity, planned.Key, StringComparison.OrdinalIgnoreCase)
-                    || Semantic(formula) != Semantic(planned.Formula)) throw new IOException("待清理名称的身份或引用已变化：" + planned.HostName);
+                    || NormalizeFormula(formula, nativeSource, savedSource) != Semantic(planned.Formula)) throw new IOException("待清理名称的身份或引用已变化：" + planned.HostName);
                 result.Add((object)actual);
             }
             return result;
@@ -300,14 +327,30 @@ namespace Excel_Iterate
                 .ToDictionary(g => g.Key, g => string.Join("\n", g.Select(n => a.Semantic(n.Formula)).OrderBy(t => t, StringComparer.Ordinal)), StringComparer.OrdinalIgnoreCase);
             var beforeNames = signatures(this, Names.Where(n => !keys.Contains(n.Key)));
             var afterNames = signatures(after, after.Names);
-            if (beforeNames.Count != afterNames.Count || beforeNames.Any(n => !afterNames.ContainsKey(n.Key) || afterNames[n.Key] != n.Value)) throw new IOException("保存后其他名称定义发生变化，备份已保留。");
+            var changed = beforeNames.FirstOrDefault(name => !afterNames.ContainsKey(name.Key) || afterNames[name.Key] != name.Value);
+            if (changed.Key != null)
+                throw new IOException("保存后其他名称定义发生变化：" + DisplayName(changed.Key) +
+                    (afterNames.ContainsKey(changed.Key) ? "（引用变化）。" : "（名称缺失）。"));
+            var added = afterNames.Keys.FirstOrDefault(key => !beforeNames.ContainsKey(key));
+            if (added != null)
+                throw new IOException("保存后其他名称定义发生变化：" + DisplayName(added) + "（出现新名称）。");
             var cells = after.formulas.Where(f => f.Cell).ToDictionary(f => f.Key, StringComparer.Ordinal);
-            foreach (var before in formulas.Where(f => f.Cell && !f.Sources.Contains(source)))
+            foreach (var before in formulas.Where(f => f.Cell))
             {
+                if (before.Sources.Contains(source))
+                {
+                    if (cells.ContainsKey(before.Key)) throw new IOException("保存后所选来源的单元格公式尚未转为值：" + before.Key);
+                    continue;
+                }
                 FormulaUse current;
                 if (!cells.TryGetValue(before.Key, out current) || Semantic(before.Text) != after.Semantic(current.Text)) throw new IOException("保存后其他单元格的公式映射发生变化：" + before.Key);
             }
         }
+        private static string DisplayName(string key)
+        {
+            return (key[0] == '\n' ? "工作簿" + key : key).Replace('\n', '!');
+        }
+
         internal void VerifyReplacement(LinkNameAnalysis after, string source, string destination)
         {
             var saved = after.formulas.Where(UsesCellOrName).ToLookup(FormulaIdentity, StringComparer.OrdinalIgnoreCase);
@@ -315,7 +358,7 @@ namespace Excel_Iterate
             {
                 string expected = NormalizeFormula(before.Text, source, destination);
                 if (saved[FormulaIdentity(before)].Count(formula => after.Semantic(formula.Text) == expected) != 1)
-                    throw new IOException("保存后无法核对外链公式，恢复备份已保留：" + FormulaIdentity(before));
+                    throw new IOException("保存后无法核对外链公式：" + FormulaIdentity(before));
             }
         }
         private static bool UsesCellOrName(FormulaUse formula)

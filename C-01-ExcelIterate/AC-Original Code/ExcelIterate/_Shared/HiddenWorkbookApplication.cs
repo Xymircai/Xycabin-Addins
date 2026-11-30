@@ -1,4 +1,6 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
 using System.Runtime.InteropServices;
 
 namespace Excel_Iterate
@@ -9,6 +11,14 @@ namespace Excel_Iterate
         [DllImport("user32.dll")]private static extern uint GetWindowThreadProcessId(IntPtr window,out uint process);
         private readonly ComBag references=new ComBag();
         internal object Application {get;private set;}
+        internal uint ProcessId {get;private set;}
+
+        internal struct HostIdentity
+        {
+            internal readonly string ProgId;
+            internal readonly uint ProcessId;
+            internal HostIdentity(string progId, uint processId) { ProgId = progId; ProcessId = processId; }
+        }
         private bool owns;
         internal static string HostProgId(string name,string path,string processName)
         {
@@ -23,19 +33,32 @@ namespace Excel_Iterate
             try{uint pid;GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)application).Hwnd)),out pid);process=System.Diagnostics.Process.GetProcessById((int)pid).ProcessName;}catch{}
             return HostProgId(Convert.ToString(((dynamic)application).Name),path,process)=="ket.Application";
         }
-        internal HiddenWorkbookApplication(object source)
+        internal static HostIdentity Identify(object source)
+        {
+            uint process;
+            GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)source).Hwnd)), out process);
+            if (process == 0) throw new InvalidOperationException("无法识别当前表格宿主进程。");
+            return new HostIdentity(IsWps(source) ? "ket.Application" : "Excel.Application", process);
+        }
+
+        internal HiddenWorkbookApplication(object source) : this(Identify(source)) { }
+
+        internal HiddenWorkbookApplication(HostIdentity source)
         {
             object candidate=null;
             try
             {
-                string progId=IsWps(source)?"ket.Application":"Excel.Application";
-                Type type=Type.GetTypeFromProgID(progId);if(type==null)throw new InvalidOperationException("无法创建独立后台表格进程。");
-                candidate=references.Own(Activator.CreateInstance(type));uint original,worker;
-                GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)source).Hwnd)),out original);
+                var existing = new HashSet<uint>();
+                foreach (string host in new[] { "et", "ket", "EXCEL" })
+                    foreach (Process process in Process.GetProcessesByName(host))
+                        using (process) existing.Add((uint)process.Id);
+                Type type=Type.GetTypeFromProgID(source.ProgId);if(type==null)throw new InvalidOperationException("无法创建独立后台表格进程。");
+                candidate=references.Own(Activator.CreateInstance(type));uint worker;
                 GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)candidate).Hwnd)),out worker);
-                if(original==0||worker==0||original==worker)throw new InvalidOperationException("宿主未提供独立后台进程，已停止，避免隐藏或关闭你的操作窗口。");
+                if(source.ProcessId==0||worker==0||source.ProcessId==worker||existing.Contains(worker))
+                    throw new InvalidOperationException("宿主未提供独立后台进程，已停止，避免隐藏或关闭现有表格窗口。");
                 using(var bag=new ComBag()){dynamic books=bag.Own(((dynamic)candidate).Workbooks);if(Convert.ToBoolean(((dynamic)candidate).Visible)||Convert.ToInt32(books.Count)!=0)throw new InvalidOperationException("后台进程已含工作簿，未接管或关闭该进程。");}
-                owns=true;Application=candidate;
+                owns=true;Application=candidate;ProcessId=worker;
                 dynamic app=candidate;app.Visible=false;app.DisplayAlerts=false;app.EnableEvents=false;app.ScreenUpdating=false;app.AskToUpdateLinks=false;app.AutomationSecurity=3;
             }
             catch{try{if(owns&&candidate!=null)((dynamic)candidate).Quit();}finally{owns=false;Application=null;references.Dispose();}throw;}

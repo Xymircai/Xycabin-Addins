@@ -10,7 +10,7 @@ using Excel_Iterate;
 partial class WorkbookToolsProbe
 {
     private static string Esc(string text) { return System.Security.SecurityElement.Escape(text); }
-    private static void NamePackage(string file, string a, string b, string formula, string extraNames = "", string objectFormula = null, bool missing = false, string firstSheet = "S1")
+    private static void NamePackage(string file, string a, string b, string formula, string extraNames = "", string objectFormula = null, bool missing = false, string firstSheet = "S1", string secondFormula = "Same")
     {
         const string s = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
         const string r = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
@@ -28,7 +28,7 @@ partial class WorkbookToolsProbe
                 Part(zip, "xl/externalLinks/_rels/externalLink" + part + ".xml.rels", "<Relationships><Relationship Id='p' Type='" + (missing && part == 4 ? "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing" : r + "/externalLinkPath") + "' Target='" + Esc(part == 9 ? a : b) + "' TargetMode='External'/></Relationships>");
             }
             Part(zip, "xl/worksheets/sheet1.xml", "<worksheet xmlns='" + s + "'><sheetData><row r='1'><c r='A1'><f>" + Esc(formula) + "</f><v>17</v></c></row></sheetData></worksheet>");
-            Part(zip, "xl/worksheets/sheet2.xml", "<worksheet xmlns='" + s + "'><sheetData><row r='1'><c r='A1'><f>Same</f><v>9</v></c></row></sheetData></worksheet>");
+            Part(zip, "xl/worksheets/sheet2.xml", "<worksheet xmlns='" + s + "'><sheetData><row r='1'><c r='A1'><f>" + Esc(secondFormula) + "</f><v>9</v></c></row></sheetData></worksheet>");
             if (objectFormula != null) Part(zip, "xl/charts/chart1.xml", "<chart><f>" + Esc(objectFormula) + "</f></chart>");
         }
     }
@@ -36,6 +36,8 @@ partial class WorkbookToolsProbe
     {
         AddressNameChecks(folder, a, b, report);
         MissingPathReportChecks(folder, a, b, report);
+        MissingPathBreakChecks(folder, a, b, report);
+        LocalSheetQuotationChecks(folder, a, b);
         string target = Path.Combine(folder, "names.xlsx");
         NamePackage(target, a, b, "\"Unused\"&UnusedMore");
         var analysis = LinkNameAnalysis.Read(target); var plan = analysis.Plan(a);
@@ -45,6 +47,13 @@ partial class WorkbookToolsProbe
         var described = XlsxLinkPackage.Scan(target); LinkNameAnalysis.Describe(target, described);
         Check(described.First(n => n.SourcePath == a).Status == "仅名称管理器定义引用（2 个名称）", "scan explains name-only links and their count");
         Check(analysis.Semantic("='" + Path.GetDirectoryName(a) + Path.DirectorySeparatorChar + "[" + Path.GetFileName(a) + "]Data'!#REF!") == analysis.Semantic("[1]Data!#REF!"), "native full-path and package index forms identify the same source");
+        string stage = Path.Combine(folder, "renamed-stage.xlsx");
+        Check(analysis.CanReuseAt(stage) && !analysis.CanReuseAt(Path.Combine(folder, "other", "renamed-stage.xlsx")),
+            "analysis can reuse the same verified bytes in a same-directory stage");
+        NamePackage(target, a, b, "'[names.xlsx]S1'!A1");
+        var selfQualified = LinkNameAnalysis.Read(target);
+        Check(selfQualified.CanReuseAt(target) && !selfQualified.CanReuseAt(stage),
+            "a self-qualified formula is reanalyzed when the staged workbook has a different name");
         foreach (string use in new[] { "Unused", "SUM(Unused)", "S1!Same", "'S1'!Same", "INDIRECT(\"Unused\")", "EVALUATE(A1)" })
         { NamePackage(target, a, b, use); var value = LinkNameAnalysis.Read(target); Reject(() => value.Plan(a), "used or dynamic name is refused: " + use); }
         NamePackage(target, a, b, "S2!Same"); Check(LinkNameAnalysis.Read(target).Plan(a).Count == 2, "explicit other-sheet scope does not use the selected sheet's same name");
@@ -122,7 +131,6 @@ partial class WorkbookToolsProbe
         foreach (string target in new[] { XlsxLinkPackage.WpsFileUri(replacement), "未定位来源.xlsx" })
         {
             NamePackage(workbook, source, target, "[2]Data!A1", missing: true);
-            string before = XlsxLinkPackage.Hash(workbook);
             var session = JournalSession(report, new[] { workbook }, source, replacement, true);
             Check(session.Scan(new[] { workbook }) == 2, "report includes ordinary and xlPathMissing relationships");
             var app = (LinkFakeApp)session.App;
@@ -132,11 +140,8 @@ partial class WorkbookToolsProbe
             int missingRow = reopened.Links.IndexOf(missing) + 1;
             int normalRow = reopened.Links.FindIndex(link => link.SourcePath == source) + 1;
             Check(missing.SourcePath == null && (string)sheet.Values[missingRow, 1] == target
-                && ((string)sheet.Values[missingRow, 3]).Contains("可填写新链接"), "missing source keeps its original target and report status after reopen");
+                && ((string)sheet.Values[missingRow, 3]).Contains("可断开或填写新链接"), "missing source keeps its original target and report status after reopen");
             sheet.Values[normalRow, 2] = report;
-            sheet.Values[missingRow, 2] = LinkAssistantSession.BreakCommand;
-            Reject(() => reopened.Execute(null), "editing an unverified source is stopped before applying any mapping");
-            Check(XlsxLinkPackage.Hash(workbook) == before, "rejected missing-source edit leaves the workbook intact");
             sheet.Values[missingRow, 2] = "";
             reopened.Execute(null);
             Check(XlsxLinkPackage.Scan(workbook).Single().SourcePath == report
@@ -181,6 +186,102 @@ partial class WorkbookToolsProbe
                 "automatic rollback restores the actual saved pre-replacement identity");
         }
     }
+    private static void MissingPathBreakChecks(string folder, string source, string replacement, string report)
+    {
+        string workbook = Path.Combine(folder, "missing-path-break.xlsx");
+        const string legacyName = "审核2.XLS";
+        const string names = "<definedName name='Y'>[2]Data!#REF!</definedName>" +
+            "<definedName name='Y' localSheetId='0'>[2]Data!#REF!</definedName>";
+        foreach (string target in new[] { legacyName, XlsxLinkPackage.WpsFileUri(replacement) })
+        {
+            NamePackage(workbook, source, target, "[2]Data!A1", names, missing: true, secondFormula: "Y$5");
+            var session = JournalSession(report, new[] { workbook }, source, "", true);
+            var app = (LinkFakeApp)session.App;
+            var book = new NameAwareBook { FullName = workbook, Owner = app.Workbooks, Sheet = app.Workbooks.Items[1].Sheet };
+            app.Workbooks.Items[1] = book;
+            session.Scan(new[] { workbook });
+            var sheet = ((LinkFakeBook)app.ActiveWorkbook).Sheet;
+            int row = session.Links.FindIndex(l => l.IsMissingPath) + 1;
+            Check(row > 0, "missing-path break fixture has a real xlPathMissing report row");
+            sheet.Values[row, 2] = "  " + LinkAssistantSession.BreakCommand + "  ";
+            string result = session.Execute(null);
+            Check(result.Contains("成功1条，跳过1条，失败0条") && ((string)sheet.Values[row, 3]).Contains("已断开"),
+                "exact C-column command saves the missing-path break: " + result);
+            Check(XlsxLinkPackage.ScanReportParts(workbook).Single().SourcePath == source && book.CloseCount == 0,
+                "only the selected relationship is removed and the open workbook remains open");
+            var remainingNames = LinkNameAnalysis.Read(workbook).Names;
+            Check(book.NameDeletes == 3 && remainingNames.Count == 3 && remainingNames.All(n => n.Name != "Y"),
+                "both scoped Y names and the selected source's Same are removed, other names survive");
+            XmlDocument data = SheetXml(workbook);
+            Check(data.SelectSingleNode("//*[local-name()='f']") == null &&
+                  data.SelectSingleNode("//*[local-name()='v']").InnerText == "17",
+                "direct external cell formula freezes its existing value");
+            Check(session.Scan(new[] { workbook }) == 1 && !session.Links[0].IsMissingPath,
+                "a fresh scan lists just the preserved link");
+        }
+
+        foreach (bool normalizeOnSave in new[] { false, true })
+        {
+            string target = normalizeOnSave ? XlsxLinkPackage.WpsFileUri(replacement) : legacyName;
+            NamePackage(workbook, source, target, "[2]Data!A1", names, missing: true, secondFormula: "Y$5");
+            var mixed = JournalSession(report, new[] { workbook }, source, "", true);
+            var mixedApp = (LinkFakeApp)mixed.App;
+            mixedApp.Workbooks.Items[1] = new NameAwareBook { FullName = workbook, Owner = mixedApp.Workbooks,
+                Sheet = mixedApp.Workbooks.Items[1].Sheet, NormalizeMissingTarget = normalizeOnSave ? replacement : null };
+            mixed.Scan(new[] { workbook });
+            var mixedSheet = ((LinkFakeBook)mixedApp.ActiveWorkbook).Sheet;
+            mixedSheet.Values[1, 2] = mixedSheet.Values[2, 2] = LinkAssistantSession.BreakCommand;
+            Check(mixed.Execute(null).Contains("成功2条") && XlsxLinkPackage.ScanReportParts(workbook).Count == 0 &&
+                LinkNameAnalysis.Read(workbook).Names.Single().Name == "Keep",
+                normalizeOnSave ? "batch follows the same absolute source when a save reclassifies the pending link" :
+                    "ordinary and missing-path break work together even when WPS renumbers relationships");
+        }
+
+        foreach (bool ambiguous in new[] { false, true })
+        {
+            string first = ambiguous ? Path.Combine(folder, "另一目录", legacyName) : source;
+            NamePackage(workbook, first, legacyName, ambiguous ? "17" : "Y", names, missing: true, secondFormula: "17");
+            var session = JournalSession(report, new[] { workbook }, first, "", true);
+            var app = (LinkFakeApp)session.App;
+            var book = new NameAwareBook { FullName = workbook, Owner = app.Workbooks, Sheet = app.Workbooks.Items[1].Sheet };
+            app.Workbooks.Items[1] = book;
+            session.Scan(new[] { workbook });
+            var sheet = ((LinkFakeBook)app.ActiveWorkbook).Sheet;
+            sheet.Values[session.Links.FindIndex(l => l.IsMissingPath) + 1, 2] = LinkAssistantSession.BreakCommand;
+            string before = XlsxLinkPackage.Hash(workbook);
+            session.Execute(null);
+            Check(book.NameDeletes == 0 && XlsxLinkPackage.Hash(workbook) == before &&
+                session.Operations.Text.Contains(ambiguous ? "无法唯一识别" : "检测到名称引用"),
+                "source ambiguity or a live name dependency protects the source before any edit");
+        }
+    }
+
+    private static void LocalSheetQuotationChecks(string folder, string a, string b)
+    {
+        string original = Path.Combine(folder, "quoted-name.xlsx");
+        string saved = Path.Combine(folder, "unquoted-name.xlsx");
+        const string quoted = "'S1'!$A$1";
+        const string unquoted = "S1!$A$1";
+        const string format = "<definedName name='LocalAddress'>{0}</definedName>";
+        NamePackage(original, a, b, quoted, string.Format(format, quoted));
+        NamePackage(saved, a, b, unquoted, string.Format(format, unquoted));
+        var before = LinkNameAnalysis.Read(original);
+        var removed = new List<LinkDefinedName>();
+        string differentSource = Path.Combine(folder, "unselected.xlsx");
+        before.Verify(LinkNameAnalysis.Read(saved), differentSource, removed);
+        Check(before.Semantic(quoted) == before.Semantic(unquoted), "WPS quote normalization preserves the known local sheet address");
+        Check(before.Semantic("\"'S1'!$A$1\"") != before.Semantic("\"S1!$A$1\"") &&
+              before.Semantic("'Missing'!$A$1") != before.Semantic("Missing!$A$1"),
+              "literal strings and unknown sheet identifiers are not normalized as known local references");
+
+        NamePackage(saved, a, b, unquoted, string.Format(format, "S2!$A$1"));
+        Reject(() => before.Verify(LinkNameAnalysis.Read(saved), differentSource, removed),
+            "redirecting an unrelated defined name to a different real sheet remains a verification failure");
+        NamePackage(saved, a, b, unquoted, string.Format(format, "S1!$B$1"));
+        Reject(() => before.Verify(LinkNameAnalysis.Read(saved), differentSource, removed),
+            "changing an unrelated defined name's address remains a verification failure");
+    }
+
     private static void AddressNameChecks(string folder, string a, string b, string report)
     {
         string target = Path.Combine(folder, "address-names.xlsx");
@@ -254,6 +355,7 @@ public partial class LinkFakeBook
 public sealed class NameAwareBook : LinkFakeBook
 {
     public byte[] Pending;
+    public string NormalizeMissingTarget;
     public bool FailNameRead, FailNameSave, WrongNameIdentity, WrongNameFormula, NoNameDelete, EditOnNameRead, StripScopeQuote;
     public int FailNameDeleteAt, NameDeletes;
     public new object Names { get { return new NameAwareNames { Book = this }; } }
@@ -277,6 +379,25 @@ public sealed class NameAwareBook : LinkFakeBook
     public new void Save()
     {
         if (FailNameSave) throw new IOException("injected name Save failure");
+        if (Pending != null && NormalizeMissingTarget != null)
+        {
+            string target = NormalizeMissingTarget;
+            NormalizeMissingTarget = null;
+            Edit(zip =>
+            {
+                foreach (string part in zip.Entries.Where(e => e.FullName.StartsWith("xl/externalLinks/_rels/", StringComparison.Ordinal))
+                    .Select(e => e.FullName).ToList())
+                {
+                    var doc = Doc(zip, part);
+                    var rel = doc.DocumentElement.ChildNodes.OfType<XmlElement>().Single();
+                    if (!rel.GetAttribute("Type").EndsWith(XlsxLinkPackage.MissingPathSuffix, StringComparison.Ordinal) ||
+                        XlsxLinkPackage.AbsoluteFileTarget(rel.GetAttribute("Target")) != target) continue;
+                    rel.SetAttribute("Type", "http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath");
+                    rel.SetAttribute("Target", Path.GetFileName(target));
+                    Put(zip, part, doc);
+                }
+            });
+        }
         if (Pending != null) { File.WriteAllBytes(FullName, Pending); Pending = null; }
         base.Save();
     }
@@ -293,7 +414,11 @@ public sealed class NameAwareBook : LinkFakeBook
                 string relative = rels.DocumentElement.ChildNodes.OfType<XmlElement>().Single(r => r.GetAttribute("Id") == id).GetAttribute("Target");
                 string full = "xl/" + relative, rp = "xl/externalLinks/_rels/" + Path.GetFileName(relative) + ".rels";
                 var link = Doc(zip, rp).DocumentElement.ChildNodes.OfType<XmlElement>().Single();
-                if (string.Equals(XlsxLinkPackage.Resolve(FullName, link.GetAttribute("Target")), source, StringComparison.OrdinalIgnoreCase)) { index = i + 1; part = full; relPart = rp; relationId = id; break; }
+                string target = link.GetAttribute("Target");
+                string nativeName = link.GetAttribute("Type").EndsWith(XlsxLinkPackage.MissingPathSuffix, StringComparison.Ordinal)
+                    ? XlsxLinkPackage.AbsoluteFileTarget(target) ?? Uri.UnescapeDataString(target)
+                    : XlsxLinkPackage.Resolve(FullName, target);
+                if (string.Equals(nativeName, source, StringComparison.OrdinalIgnoreCase)) { index = i + 1; part = full; relPart = rp; relationId = id; break; }
             }
             if (index == 0) throw new IOException("fake source missing");
             if (workbook.SelectNodes("//*[local-name()='definedName']").Cast<XmlElement>().Any(n => n.InnerText.Contains("[" + index + "]"))) return;

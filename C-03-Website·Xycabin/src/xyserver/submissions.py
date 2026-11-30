@@ -1,0 +1,192 @@
+"""Private upload storage and publication into the existing resource catalog."""
+
+from codecs import BOM_UTF16_BE, BOM_UTF16_LE, BOM_UTF8, getincrementaldecoder
+from pathlib import Path
+import re
+from zipfile import is_zipfile
+
+from django.conf import settings
+from django.core.exceptions import ValidationError
+from django.http import FileResponse, Http404
+
+from .models import Category, Resource, SiteSettings, UploadSubmission
+from .services import text
+
+
+SUBMISSION_TYPES = {
+    'skills': ('md',),
+    'tools': ('exe', 'py', 'bat', 'cmd', 'ps1', 'ahk', 'sh', 'vbs', 'js', 'zip'),
+}
+NON_TEXT = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
+EXTENSION = re.compile(r'[a-z0-9]+(?:\.[a-z0-9]+)*')
+POLICY_KEY = 'submission_formats'
+
+
+def submission_formats():
+    stored = SiteSettings.objects.filter(key=POLICY_KEY).values_list('data', flat=True).first() or {}
+    return {slug: stored.get(slug, list(default)) for slug, default in SUBMISSION_TYPES.items()}
+
+
+def validate_submission_formats(data):
+    if set(data) != SUBMISSION_TYPES.keys():
+        raise ValidationError('请设置 Skill 仓库和效率工具的投稿格式')
+    formats = {}
+    for slug, values in data.items():
+        if values is None:
+            formats[slug] = None
+            continue
+        if not isinstance(values, list) or not 1 <= len(values) <= 80:
+            raise ValidationError('指定格式时，请填写 1 至 80 个文件后缀')
+        normalized = []
+        for value in values:
+            ext = value.strip().lower().removeprefix('.') if isinstance(value, str) else ''
+            if len(ext) > 32 or not EXTENSION.fullmatch(ext):
+                raise ValidationError('后缀只能包含英文字母、数字和分隔多段后缀的点')
+            if ext not in normalized:
+                normalized.append(ext)
+        formats[slug] = normalized
+    return formats
+
+
+def upload_categories():
+    formats = submission_formats()
+    return [{'id': category.slug, 'name': category.name, 'file_types': formats[category.slug]}
+            for category in Category.objects.filter(visible=True, slug__in=SUBMISSION_TYPES)]
+
+
+def submission_data(item, review=False):
+    resource = item.resource
+    published = bool(resource and resource.visible and resource.category.visible)
+    data = {
+        'id': str(item.pk), 'title': item.title, 'version': item.version, 'description': item.description,
+        'filename': item.filename, 'size': item.size, 'category': item.category_name, 'status': item.status,
+        'status_label': item.get_status_display(),
+        'review_note': item.review_note, 'created_at': item.created_at.isoformat(),
+        'reviewed_at': item.reviewed_at.isoformat() if item.reviewed_at else None,
+        'published_slug': resource.slug if published else '',
+        'can_edit_guide': bool(item.status == UploadSubmission.Status.APPROVED and resource) if not review else False,
+    }
+    if review:
+        data['uploader'] = item.uploader_name
+        data['review_download'] = f'/downloads/review/{item.pk}'
+    return data
+
+
+def storage_path(submission):
+    return settings.RUNTIME_ROOT / 'submissions' / (submission.pk.hex + '.blob')
+
+
+def valid_pe(upload):
+    header = upload.read(64)
+    if len(header) != 64 or header[:2] != b'MZ':
+        return False
+    offset = int.from_bytes(header[60:64], 'little')
+    if not 64 <= offset <= upload.size - 4:
+        return False
+    upload.seek(offset)
+    return upload.read(4) == b'PE\x00\x00'
+
+
+def valid_text(upload):
+    prefix = upload.read(3)
+    encodings = ('utf-8', 'gb18030')
+    if prefix.startswith((BOM_UTF16_LE, BOM_UTF16_BE)):
+        encodings = ('utf-16',)
+    elif prefix.startswith(BOM_UTF8):
+        encodings = ('utf-8-sig',)
+    for encoding in encodings:
+        decoder = getincrementaldecoder(encoding)()
+        try:
+            if not any(NON_TEXT.search(decoder.decode(chunk)) for chunk in upload.chunks()):
+                if not NON_TEXT.search(decoder.decode(b'', final=True)):
+                    return True
+        except UnicodeError:
+            continue
+    return False
+
+
+def valid_content(kind, upload):
+    if kind == 'exe':
+        return valid_pe(upload)
+    if kind == 'zip':
+        return is_zipfile(upload)
+    if kind in ('md', 'py', 'bat', 'cmd', 'ps1', 'ahk', 'sh', 'vbs', 'js'):
+        return valid_text(upload)
+    return True
+
+
+def save_submission(user, fields, upload):
+    slug = text(fields, 'category', 48)
+    category = Category.objects.filter(slug=slug, slug__in=SUBMISSION_TYPES, visible=True).first()
+    if category is None:
+        raise ValidationError({'category': '投稿仅支持已公开的 Skill 仓库和效率工具分类'})
+    title = text(fields, 'title', 100)
+    description = text(fields, 'description', 400)
+    version = text(fields, 'version', 40, required=False)
+    name = upload_filename(upload)
+    allowed = submission_formats()[slug]
+    kind = text(fields, 'file_type', 32, required=allowed is not None)
+    if allowed is not None and (kind not in allowed or not name.lower().endswith('.' + kind)):
+        formats = '、'.join('.' + ext for ext in allowed)
+        raise ValidationError({'file': f'此分类支持 {formats}，请选择与文件类型匹配的文件'})
+    if not 0 < upload.size <= settings.SUBMISSION_MAX_BYTES:
+        raise ValidationError({'file': f'请选择非空文件，单个文件上限为 {settings.SUBMISSION_MAX_BYTES // (1024 * 1024)} MB'})
+    kind = Path(name).suffix.lower().lstrip('.') if allowed is None else kind
+    if not valid_content(kind, upload):
+        raise ValidationError({'file': f'文件内容与 .{kind} 格式不符，请检查原文件'})
+    upload.seek(0)
+    item = UploadSubmission(uploader=user, uploader_name=user.username, category=category,
+                            category_name=category.name, title=title, description=description,
+                            version=version, filename=name, size=upload.size)
+    store_upload(storage_path(item), upload, lambda: item.save(force_insert=True))
+    return item
+
+
+def upload_filename(upload):
+    name = Path(upload.name).name
+    if not name or name in ('.', '..') or len(name) > 160 or '\\' in name or any(
+        ord(char) < 32 or ord(char) == 127 for char in name
+    ):
+        raise ValidationError({'file': '文件名无效或过长'})
+    return name
+
+
+def store_upload(path, upload, persist):
+    path.parent.mkdir(mode=0o700, parents=True, exist_ok=True)
+    target = path.open('xb')
+    try:
+        with target:
+            for chunk in upload.chunks():
+                target.write(chunk)
+        persist()
+    except BaseException:
+        path.unlink(missing_ok=True)
+        raise
+
+
+def publish_submission(item, category):
+    if not storage_path(item).is_file():
+        raise ValidationError('上传文件已不可用，无法发布')
+    return Resource.objects.create(
+        slug='submission-' + item.pk.hex, category=category, position=1000,
+        data={
+            'name': item.title, 'summary': item.description, 'purpose': item.description,
+            'version': item.version or '待补充', 'author': item.uploader_name, 'license': '',
+            'filename': item.filename, 'guides': [{
+                'title': '下载与使用', 'summary': item.description,
+                'steps': ['登录后下载文件，按投稿者提供的说明使用。'], 'note': '',
+            }],
+        },
+    )
+
+
+def submission_attachment(item):
+    return upload_attachment(storage_path(item), item.filename)
+
+
+def upload_attachment(path, filename):
+    try:
+        stream = path.open('rb')
+    except FileNotFoundError:
+        raise Http404() from None
+    return FileResponse(stream, as_attachment=True, filename=filename, content_type='application/octet-stream')

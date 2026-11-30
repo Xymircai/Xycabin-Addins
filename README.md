@@ -1,6 +1,6 @@
 # WPS Office 加载项与 XyCabin 站点
 
-本项目包含三个相互关联的子项目：两个面向 WPS Office 的 VSTO 加载项，以及一个用于展示与分发这两款加载项的离线站点生成器。
+本项目包含两个面向 WPS Office 的 VSTO 加载项及 AuditCabin 资源网站。
 
 三者共享文档与交付门禁。`main` 当前源码版本为 `0.9.9.8`，适用于两款加载项及离线站点携带的安装包。当前交付和接手步骤见 [B1-Project-Files.md](C-04-Devlog/B1-Project-Files.md)，可复现的实现与验证步骤见 [B2-DevExperience.md](C-04-Devlog/B2-DevExperience.md)。
 
@@ -11,7 +11,7 @@
 | `C-00-Shared` | 共用源码与构建实现 | 编译到两个加载项 | 单一公共实现、窗口与网格组件、配置生成、PDF 工具、安装器及验证工具 |
 | `C-01-ExcelIterate` | VSTO 加载项 | WPS 表格 / Excel | 公式引用与从属追踪、一键公式封装与数值计算、按列控制显示、文件批量整理与重命名、OCR 文本提取、同名工作表批量操作与窗口内撤销、外链扫描、换链与断链（含当前窗口批量扫描与独立后台处理）、输出表列宽按实测文字宽校准 |
 | `C-02-WordUpdater` | VSTO 加载项 | WPS 文字 / Word | 将 Excel 区域粘贴为表格链接、对选中范围的链接批量更新 |
-| `C-03-Website·Xycabin` | 站点生成器 | 浏览器 | 生成单文件离线站点，展示两款加载项的介绍、使用指南、版本与下载 |
+| `C-03-Website·Xycabin` | 站点生成器与 Django 服务 | 浏览器 | 加载项指南、资源下载、账号与后台管理、投稿审核及启学指南 |
 
 两个加载项通过 `project.json` 中的 `@shared/` 引用直接编译公共源码，产品脚本只保留传入产品根目录的薄入口，不增加运行时共享 DLL。`verify_shared.py` 校验公共实现唯一、引用有效、入口纯转发及必要依赖一致；`verify_devlog.py` 校验统一文档与门禁。开发入口见 [B0-Entry.md](C-04-Devlog/B0-Entry.md)。
 
@@ -64,6 +64,20 @@
 ├── verify_shared.py       公共实现、源引用和产品薄入口校验
 └── AGENTS.md              仅指向 B0-Entry.md
 ```
+
+## 本地运行 AuditCabin
+
+在网站项目目录中，安装在线服务的依赖，初始化数据库和页面，再启动本地服务。
+
+```powershell
+python -m pip install -r src/requirements-server.txt
+python src/run_server.py setup
+python src/run_server.py serve
+```
+
+打开 [AuditCabin 本地站点](http://127.0.0.1:8770/)。管理员可在该目录运行 `python src/run_server.py setup --accounts-stdin` 并通过私有标准输入传入初始账号的 JSON 列表，各项包含 `username`、`password`、`role`，角色填 `admin` 或 `user`。本地数据库及上传文件默认位于忽略的 `build/runtime/`。
+
+只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 
 ## 构建
 

@@ -3,31 +3,181 @@ from pathlib import Path
 import copy
 import base64
 import html
-import importlib.util
 import json
 import math
 import hashlib
 import re
 import sys
-from urllib.parse import urlsplit
+from tempfile import NamedTemporaryFile
+from types import ModuleType
+from urllib.parse import quote, urlsplit
 from configurators import CONFIGURE, BY_PRODUCT
 sys.dont_write_bytecode = True
 
 
 def load(path):
-    spec = importlib.util.spec_from_file_location("_xy_site_config", path)
-    module = importlib.util.module_from_spec(spec)
-    previous = sys.dont_write_bytecode
-    sys.dont_write_bytecode = True
-    try:
-        spec.loader.exec_module(module)
-    finally:
-        sys.dont_write_bytecode = previous
+    path = Path(path).resolve()
+    module = ModuleType("_xy_site_config")
+    module.__file__ = str(path)
+    exec(compile(path.read_bytes(), str(path), "exec"), vars(module))
     return module
+
+
+MEDIA_FOLDERS = {
+    'welcome': '01-A-Cabin', 'addins': '02-WPS插件', 'skills': '03-Skill仓库',
+    'tools': '04-效率工具', 'upload': '05-欢迎上传', 'team': '06-开发团队', 'feedback': '07-问题反馈',
+}
+IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
+               '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml'}
+VIDEO_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm'}
+TUTORIAL_TYPES = {**VIDEO_TYPES, '.gif': IMAGE_TYPES['.gif'], '.webp': IMAGE_TYPES['.webp']}
+GUIDE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
+
+
+def identify_guides(resource):
+    """Legacy guides use their previous position as the initial, stable identifier."""
+    used = set()
+    for index, guide in enumerate(resource.get('guides', []), 1):
+        identity = guide.get('id', f'{index:02d}')
+        if not isinstance(identity, str) or not GUIDE_ID.fullmatch(identity) or identity in used:
+            raise ValueError(f"{resource['id']} 的功能标识须有效且唯一")
+        guide['id'] = identity
+        used.add(identity)
+
+
+def tutorial_directory(resource, identity):
+    if not GUIDE_ID.fullmatch(identity) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', resource['id']):
+        raise ValueError('无效的资源或功能标识')
+    category = resource.get('category', 'addins')
+    page = category if category in ('addins', 'skills', 'tools') else 'upload'
+    return Path('AB-Graphic') / MEDIA_FOLDERS[page] / '功能介绍' / resource['id'] / identity
+
+
+def tutorial_files(root, resource, identity):
+    folder = root.resolve() / tutorial_directory(resource, identity)
+    if not folder.is_dir() or folder.resolve() != folder:
+        return []
+    return sorted((path for path in folder.iterdir() if path.is_file() and not path.is_symlink()
+                   and path.suffix.lower() in TUTORIAL_TYPES), key=lambda path: path.name.casefold())
+
+
+def attach_tutorials(root, resource, *, offline=False):
+    for guide in resource['guides']:
+        items = []
+        for path in tutorial_files(root, resource, guide['id']):
+            image = path.suffix.lower() not in VIDEO_TYPES
+            url = f"/media/tutorials/{resource['id']}/{guide['id']}/{quote(path.name, safe='')}"
+            items.append({
+                'kind': 'image' if image else 'video',
+                'src': inline_image(path) if offline and image else url,
+                'alt': guide['title'],
+            })
+        if items:
+            guide['tutorials'] = items
+    return resource
+
+
+def graphic_path(root, relative, suffixes, section=None):
+    if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
+        raise ValueError('素材须填写 AB-Graphic 内的相对路径')
+    graphics = (root / 'AB-Graphic').resolve()
+    source = (root / relative).resolve()
+    folder = graphics / section if section else graphics
+    if not graphics.is_relative_to(root.resolve()) or not source.is_relative_to(folder) or source.suffix.lower() not in suffixes or not source.is_file():
+        raise ValueError('素材缺失、格式不支持或越出对应栏目：' + relative)
+    return source
+
+
+def inline_image(path):
+    return 'data:' + IMAGE_TYPES[path.suffix.lower()] + ';base64,' + base64.b64encode(path.read_bytes()).decode('ascii')
+
+
+def page_media(config, root):
+    groups = config.get('MEDIA', {})
+    if not isinstance(groups, dict) or not set(groups).issubset(MEDIA_FOLDERS):
+        raise ValueError('MEDIA 须按网站标签配置素材列表')
+    presentation, videos = {}, {}
+    for page, items in groups.items():
+        if not isinstance(items, list):
+            raise ValueError('栏目素材须为列表：' + page)
+        blocks = []
+        for item in items:
+            if not isinstance(item, dict) or any(not isinstance(item.get(key, ''), str) for key in ('alt', 'caption', 'poster')):
+                raise ValueError('素材条目需填写文件路径及可选图片说明、封面')
+            path = graphic_path(root, item.get('file'), IMAGE_TYPES.keys() | VIDEO_TYPES.keys(), MEDIA_FOLDERS[page])
+            caption = item.get('caption', '')
+            block = {'caption': caption, 'alt': item.get('alt') or caption}
+            if path.suffix.lower() in VIDEO_TYPES:
+                media_id = hashlib.sha256(path.relative_to(root.resolve()).as_posix().encode('utf-8')).hexdigest()[:24]
+                videos[media_id] = (path, VIDEO_TYPES[path.suffix.lower()])
+                block.update(kind='video', src='/media/' + media_id)
+                if item.get('poster'):
+                    block['poster'] = inline_image(graphic_path(root, item['poster'], IMAGE_TYPES, MEDIA_FOLDERS[page]))
+            else:
+                block.update(kind='image', src=inline_image(path))
+            blocks.append(block)
+        if blocks:
+            presentation[page] = blocks
+    return presentation, videos
 
 
 def payload(config, root):
     data = {key.lower(): copy.deepcopy(config[key]) for key in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "SOUND", "BACKGROUND", "DOWNLOAD_GUIDE", "FEEDBACK", "DOWNLOADS")}
+    data['categories'] = copy.deepcopy(config.get('CATEGORIES', []))
+    members = config.get('TEAM_MEMBERS', [])
+    if not isinstance(members, list):
+        raise ValueError('TEAM_MEMBERS 须为团队成员列表')
+    data['team_members'] = []
+    fields = ('name', 'signature', 'responsibility', 'school', 'photo')
+    for member in members:
+        if not isinstance(member, dict) or any(not isinstance(member.get(key, ''), str) for key in fields) or not member.get('name', '').strip():
+            raise ValueError('团队成员须填写姓名，其余资料须为字符串')
+        details = {key: member.get(key, '') for key in fields}
+        if details['photo']:
+            details['photo'] = inline_image(graphic_path(root, details['photo'], IMAGE_TYPES, MEDIA_FOLDERS['team']))
+        data['team_members'].append(details)
+    icons = config.get('ICONS', {})
+    if not isinstance(icons, dict):
+        raise ValueError('ICONS 必须是图标路径字典')
+    data['icons'] = {}
+    for identity, relative in icons.items():
+        if identity not in ('home', 'guide', 'feedback', 'addins', 'skills', 'tools', 'theme', 'music', 'admin') or not isinstance(relative, str) or Path(relative).is_absolute():
+            raise ValueError('图标必须使用已支持的名称和项目内相对 PNG 路径')
+        asset = graphic_path(root, relative, ('.png',))
+        content = asset.read_bytes()
+        if not content.startswith(b'\x89PNG\r\n\x1a\n'):
+            raise ValueError('图标不是有效 PNG：' + relative)
+        data['icons'][identity] = 'data:image/png;base64,' + base64.b64encode(content).decode('ascii')
+    data['catalog'] = copy.deepcopy(config.get('CATALOG', []))
+    if not isinstance(data['catalog'], list):
+        raise ValueError('CATALOG 必须是资源列表')
+    catalog_ids = {'word', 'excel'}
+    for resource in data['catalog']:
+        if not isinstance(resource, dict):
+            raise ValueError('CATALOG 资源必须是字典')
+        identity = resource.get('id', '')
+        if not isinstance(identity, str) or not re.fullmatch(r'[a-z][a-z0-9_-]*', identity) or identity in catalog_ids:
+            raise ValueError('资源 id 必须唯一且为小写字母、数字、下划线或连字符')
+        catalog_ids.add(identity)
+        if resource.get('category') not in ('skills', 'tools'):
+            raise ValueError('资源分类必须是 skills 或 tools')
+        for key in ('name', 'version', 'summary', 'purpose', 'filename'):
+            if not isinstance(resource.get(key), str) or not resource[key].strip():
+                raise ValueError('资源字段缺失：' + key)
+        if not re.fullmatch(r'[A-Za-z0-9][A-Za-z0-9._-]*\.(zip|exe)', resource['filename']):
+            raise ValueError('资源下载文件名必须是单一 ZIP 或 EXE 文件名')
+        url = resource.get('download_url', '')
+        if not isinstance(url, str):
+            raise ValueError('资源下载地址必须是字符串')
+        if url:
+            parsed = urlsplit(url)
+            if re.search(r'[\s\x00-\x1f]', url) or parsed.scheme != 'https' or not parsed.hostname or parsed.username is not None or parsed.password is not None:
+                raise ValueError('资源下载地址必须为无账号密码的 HTTPS 地址')
+        if not isinstance(resource.get('guides'), list) or not resource['guides']:
+            raise ValueError('资源至少需要一条功能介绍')
+        for guide in resource['guides']:
+            if not isinstance(guide, dict) or any(not isinstance(guide.get(k), str) for k in ('title', 'summary', 'note')) or not isinstance(guide.get('steps'), list) or not guide['steps'] or any(not isinstance(step, str) or not step.strip() for step in guide['steps']):
+                raise ValueError('资源功能介绍必须包含标题、摘要、步骤和说明')
     if not data["products"] or not data["workflow"] or not data["future"]:
         raise ValueError("网站的项目、开发流程和未来计划不能为空")
     sound = data["sound"]
@@ -65,9 +215,7 @@ def payload(config, root):
             relative = scene.get("audio_file")
             if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
                 raise ValueError("audio_file 必须是网站项目内的相对MP3路径")
-            asset = (root / relative).resolve()
-            if not asset.is_relative_to(root.resolve()) or asset.suffix.lower() != ".mp3" or not asset.is_file():
-                raise ValueError("网站音频资产缺失或越出项目：" + relative)
+            asset = graphic_path(root, relative, ('.mp3',))
             scene["audio_base64"] = base64.b64encode(asset.read_bytes()).decode("ascii")
     if background["default_scene"] not in ids:
         raise ValueError("默认背景音必须在scenes中")
@@ -82,9 +230,7 @@ def payload(config, root):
     relative = guide["image_file"]
     if Path(relative).is_absolute():
         raise ValueError("image_file 必须是网站项目内的相对PNG路径")
-    image = (root / relative).resolve()
-    if not image.is_relative_to(root.resolve()) or image.suffix.lower() != ".png" or not image.is_file():
-        raise ValueError("下载指引图片缺失或越出项目：" + relative)
+    image = graphic_path(root, relative, ('.png',))
     guide["image_base64"] = base64.b64encode(image.read_bytes()).decode("ascii")
     for key in ("download_guide_title", "download_guide_lead", "download_guide_continue", "download_guide_cancel"):
         value = data["text"].get(key)
@@ -139,18 +285,33 @@ def payload(config, root):
                 raise ValueError("网站版本须为四段数字")
         if not product["guides"] or not product["features"]:
             raise ValueError("每个项目至少需要一条功能与使用指南")
+        indexes = product.get('feature_guides', [])
+        if indexes and (len(indexes) != len(product['features']) or any(type(i) is not int or not 0 <= i < len(product['guides']) for i in indexes)):
+            raise ValueError('feature_guides 必须逐一对应已有功能与指南')
         for guide in product["guides"]:
             for key in ("title", "summary", "note"):
                 if not isinstance(guide[key], str):
                     raise ValueError("指南文案必须是字符串")
             if not guide["steps"] or any(not isinstance(s, str) for s in guide["steps"]):
                 raise ValueError("指南步骤必须是非空字符串列表")
+    for resource in data['products'] + data['catalog']:
+        identify_guides(resource)
     return data
 
 
 def render(config, root):
     data = payload(config, root)
+    data['media'], _ = page_media(config, root)
+    # The server publishes download entry points separately from the static guide.
+    data['downloads'] = {}
+    for resource in data['products'] + data['catalog']:
+        resource.pop('download_url', None)
+        attach_tutorials(root, resource, offline=True)
     template = (root / "src/site_template.html").read_text(encoding="utf-8")
+    text_keys = set(re.findall(r'\bdata-(?:text|label-text|placeholder-text|title-text)="([^"]+)"', template))
+    missing_text = sorted(key for key in text_keys if not isinstance(data['text'].get(key), str))
+    if missing_text:
+        raise ValueError('模板引用未配置的文案键：' + ', '.join(missing_text))
     # JSON text is never interpreted as HTML, including user-authored </script>.
     serialized = json.dumps(data, ensure_ascii=False, separators=(",", ":")).replace("<", "\\u003c").replace(">", "\\u003e").replace("&", "\\u0026")
     theme = config["THEME"]
@@ -171,6 +332,15 @@ def render(config, root):
         "__SITE_DATA__": serialized,
         "__SITE_DOWNLOADS__": (root / "src/site_downloads.js").read_text(encoding="utf-8"),
         "__SITE_AUDIO__": (root / "src/site_audio.js").read_text(encoding="utf-8"),
+        "__SITE_AUTH__": (root / "src/site_auth.js").read_text(encoding="utf-8"),
+        "__SITE_GUIDE_EDITOR__": (root / "src/site_guide_editor.js").read_text(encoding="utf-8"),
+        "__SITE_UPLOADS__": (root / "src/site_uploads.js").read_text(encoding="utf-8"),
+        "__SITE_LEARNING__": (root / "src/site_learning.js").read_text(encoding="utf-8"),
+        "__SITE_API__": (root / "src/site_api.js").read_text(encoding="utf-8"),
+        "__SITE_MOTION__": (root / "src/site_motion.js").read_text(encoding="utf-8"),
+        "__SITE_ADMIN__": (root / "src/site_admin.js").read_text(encoding="utf-8"),
+        "__SITE_APP__": (root / "src/site_app.js").read_text(encoding="utf-8"),
+        "__SITE_CSS__": (root / "src/site_style.css").read_text(encoding="utf-8") + '\n' + (root / "src/site_admin.css").read_text(encoding="utf-8"),
         "__SITE_DEFAULT_THEME__": theme["default_mode"],
         "__SITE_TITLE__": html.escape(data["site"]["title"]),
         "__SITE_DESCRIPTION__": html.escape(data["site"]["intro"], quote=True),
@@ -242,7 +412,13 @@ def generate(config, root, target=None, standalone=True):
     target = Path(target).resolve() if target is not None else root / "AA-Program/XyCabin.html"
     target.parent.mkdir(parents=True, exist_ok=True)
     if not target.is_file() or target.read_bytes() != content:
-        target.write_bytes(content)
+        with NamedTemporaryFile(dir=target.parent, prefix='.site-', delete=False) as temporary:
+            temporary.write(content)
+        staged = Path(temporary.name)
+        try:
+            staged.replace(target)
+        finally:
+            staged.unlink(missing_ok=True)
     print("网站预览：" + str(target))
     return target
 
@@ -273,3 +449,8 @@ def validate_snapshot(path, project=None, require_embedded=False):
         if ids["word" if host == "Word" else "excel"]["version"] != expected:
             raise ValueError("网站快照与程序版本不一致：" + str(project))
     return path
+
+
+if __name__ == "__main__":
+    site_root = Path(__file__).resolve().parents[1]
+    generate(vars(load(site_root / "AA-Program/C3-XycabinSite_Configure.py")), site_root)

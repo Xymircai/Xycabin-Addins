@@ -157,8 +157,8 @@ def main():
         shutil.copytree(ROOT.parent/'C-04-Devlog',stage/'C-04-Devlog')
         config=website/'AA-Program/C3-XycabinSite_Configure.py'
         text=config.read_text(encoding='utf-8')
-        assert '"title": "XyCabin"' in text
-        config.write_text(text.replace('"title": "XyCabin"','"title": "统一来源隔离验证"',1),encoding='utf-8',newline='\r\n')
+        assert '"title": "AuditCabin"' in text
+        config.write_text(text.replace('"title": "AuditCabin"','"title": "统一来源隔离验证"',1),encoding='utf-8',newline='\r\n')
         setups=[stage/'C-01-ExcelIterate/AA-Program/Excel_Iterate_Setup.exe',stage/'C-02-WordUpdater/AA-Program/WordUpdater_Setup.exe']
         originals=[digest(p) for p in setups]
         run(website/'rebuild.py',['--background'])

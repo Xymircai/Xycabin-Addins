@@ -1,0 +1,160 @@
+from uuid import uuid4
+
+from django.contrib.auth.models import AbstractUser
+from django.db import models
+
+
+class User(AbstractUser):
+    username_key = models.CharField(max_length=64, unique=True)
+    email_key = models.CharField(max_length=254, unique=True, null=True, blank=True)
+    email_verified = models.BooleanField(default=False)
+
+    def save(self, *args, **kwargs):
+        self.username = self.username.strip()
+        self.username_key = self.username.casefold()
+        self.email = self.email.strip().lower()
+        self.email_key = self.email or None
+        super().save(*args, **kwargs)
+
+
+class Category(models.Model):
+    slug = models.SlugField(max_length=48, unique=True)
+    name = models.CharField(max_length=60)
+    caption = models.CharField(max_length=160, blank=True)
+    icon = models.CharField(max_length=24, default='tools')
+    position = models.PositiveIntegerField(default=0)
+    visible = models.BooleanField(default=True)
+    protected = models.BooleanField(default=False)
+
+    class Meta:
+        ordering = ['position', 'id']
+
+
+class Resource(models.Model):
+    slug = models.SlugField(max_length=64, unique=True)
+    category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='resources')
+    data = models.JSONField(default=dict)
+    position = models.PositiveIntegerField(default=0)
+    visible = models.BooleanField(default=True)
+    builtin = models.BooleanField(default=False)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ['position', 'id']
+
+
+class UploadSubmission(models.Model):
+    class Status(models.TextChoices):
+        PENDING = 'pending', '待审核'
+        APPROVED = 'approved', '已通过'
+        REJECTED = 'rejected', '未通过'
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    uploader = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='submissions')
+    uploader_name = models.CharField(max_length=64)
+    category = models.ForeignKey(Category, null=True, on_delete=models.SET_NULL)
+    category_name = models.CharField(max_length=60)
+    title = models.CharField(max_length=100)
+    version = models.CharField(max_length=40, blank=True)
+    description = models.CharField(max_length=400)
+    filename = models.CharField(max_length=160)
+    size = models.PositiveBigIntegerField()
+    status = models.CharField(max_length=12, choices=Status.choices, default=Status.PENDING, db_index=True)
+    review_note = models.CharField(max_length=400, blank=True)
+    reviewed_by = models.ForeignKey(User, null=True, on_delete=models.SET_NULL, related_name='submission_reviews')
+    reviewed_at = models.DateTimeField(null=True)
+    resource = models.OneToOneField(Resource, null=True, on_delete=models.SET_NULL, related_name='submission')
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-created_at', '-id']
+
+
+class SubmissionTutorial(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name='submission_tutorials')
+    guide_id = models.CharField(max_length=32)
+    filename = models.CharField(max_length=160)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['created_at', 'id']
+
+
+class LearningItem(models.Model):
+    class Kind(models.TextChoices):
+        FOLDER = 'folder', '文件夹'
+        FILE = 'file', '文件'
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    parent = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='children')
+    owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    kind = models.CharField(max_length=6, choices=Kind.choices)
+    name = models.CharField(max_length=160)
+    name_key = models.CharField(max_length=480, editable=False)
+    size = models.PositiveBigIntegerField(default=0)
+    created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        ordering = ['-kind', 'name_key', 'id']
+        constraints = [
+            models.UniqueConstraint(fields=['parent', 'name_key'], name='learning_item_unique_sibling'),
+            models.UniqueConstraint(fields=['name_key'], condition=models.Q(parent__isnull=True),
+                                    name='learning_item_unique_root'),
+        ]
+
+
+class SiteSettings(models.Model):
+    key = models.CharField(max_length=32, unique=True, default='main')
+    data = models.JSONField(default=dict)
+
+
+class WelcomeDownload(models.Model):
+    GROUPS = (('addins', 'WPS 加载项'), ('skills', 'Skill 文件'), ('tools', '效率工具'))
+
+    resource_slug = models.SlugField(max_length=64, blank=True)
+    category = models.CharField(max_length=16, choices=GROUPS, default='tools')
+    name = models.CharField(max_length=100, blank=True)
+    summary = models.CharField(max_length=400, blank=True)
+    download_url = models.URLField(max_length=2000, blank=True)
+    position = models.PositiveIntegerField(default=0)
+    visible = models.BooleanField(default=True)
+
+    class Meta:
+        ordering = ['position', 'id']
+
+
+class MailSettings(models.Model):
+    key = models.CharField(max_length=32, unique=True, default='main')
+    from_email = models.EmailField(blank=True)
+    from_name = models.CharField(max_length=100, default='XyCabin')
+    smtp_host = models.CharField(max_length=253, blank=True)
+    smtp_port = models.PositiveIntegerField(default=465)
+    smtp_security = models.CharField(max_length=16, default='ssl')
+    smtp_username = models.CharField(max_length=254, blank=True)
+    auth_code_encrypted = models.TextField(blank=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+
+class Throttle(models.Model):
+    key = models.CharField(max_length=64, unique=True)
+    count = models.PositiveIntegerField(default=0)
+    expires_at = models.DateTimeField()
+
+
+class EmailVerification(models.Model):
+    binding_hash = models.CharField(max_length=64, unique=True)
+    email = models.EmailField()
+    code_digest = models.CharField(max_length=64)
+    requested_at = models.DateTimeField()
+    sent_at = models.DateTimeField(null=True)
+    expires_at = models.DateTimeField()
+    attempts = models.PositiveIntegerField(default=0)
+    consumed = models.BooleanField(default=False)
+
+
+class AuditEvent(models.Model):
+    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    action = models.CharField(max_length=64)
+    target = models.CharField(max_length=100)
+    created_at = models.DateTimeField(auto_now_add=True)

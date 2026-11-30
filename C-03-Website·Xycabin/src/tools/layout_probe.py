@@ -12,6 +12,7 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT / 'src'))
 from document_assets import collect as collect_document_assets
+from site_core import IMAGE_TYPES, MEDIA_FOLDERS, VIDEO_TYPES
 PROGRAM, DESIGN = 'AA-Program', 'AB-Graphic'
 DOCS = {'B0-Entry.md', 'A-UserGuide.md', 'B1-Project-Files.md',
         'B2-DevExperience.md', 'B3-Spec Coding.md', 'B4-Code Index.md'}
@@ -67,11 +68,17 @@ def verify(parent=ROOT.parent, source_only=False, folders=None, strict_evidence=
         art = base / DESIGN
         if not art.is_dir():
             raise ValueError('图形目录必须存在：' + str(art))
-        for item in art.iterdir():
-            allowed = item.is_file() and not item.is_symlink() and (
-                item.suffix.lower() in ('.png', '.svg') or item.name in ('README.txt', '.gitkeep'))
+        website = assembly is None
+        folders = {'00-全站', *MEDIA_FOLDERS.values()}
+        formats = IMAGE_TYPES.keys() | VIDEO_TYPES.keys() | {'.mp3'} if website else {'.png', '.svg'}
+        for item in art.rglob('*') if website else art.iterdir():
+            relative = item.relative_to(art)
+            allowed = not item.is_symlink() and item.resolve().is_relative_to(art.resolve()) and (
+                (item.is_dir() and website and relative.parts[0] in folders)
+                or (item.is_file() and (item.name in ('README.txt', '.gitkeep')
+                    or (item.suffix.lower() in formats and (not website or relative.parts[0] in folders)))))
             if not allowed:
-                raise ValueError('图形目录只允许 PNG、SVG、README.txt 与 .gitkeep：' + str(item))
+                raise ValueError('图形目录文件类型或栏目位置无效：' + str(item))
         for obsolete in ('AP1-程序', 'AP2-美工', 'AP3-说明', 'icons', 'src/documentation',
                          '输出文件—程序整合', '输出文件—美工设计', '输出文件—使用说明', '输出',
                          'README.md', '开发日志.md', 'AGENTS.md', 'Configure_program.py',

@@ -1,125 +1,302 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="__SITE_DEFAULT_THEME__">
+<html lang="zh-CN" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="__SITE_DESCRIPTION__">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data:; connect-src 'none'; object-src 'none'; base-uri 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>__SITE_TITLE__</title>
-<style>
-.search-wrap:focus-within{outline:2px solid var(--accent);outline-offset:3px}
-:root{__SITE_THEME__;--bg:#f5f8ff;--surface:#fff;--ink:#182a47;--muted:#586c89;--line:#dce5f3;--soft:#eaf1ff;--shadow:0 22px 60px #1632640b;--hero:#eaf1ff;--mono:Consolas,monospace;color-scheme:light}
-[data-theme=dark]{--accent:var(--accent-dark);--bg:#0b1425;--surface:#111f34;--ink:#edf3ff;--muted:#a6b8d2;--line:#2a3b53;--soft:#192e4c;--hero:#122643;--shadow:0 22px 60px #0003;color-scheme:dark}
-*{box-sizing:border-box}html{scroll-behavior:smooth;scroll-padding-top:100px}body{margin:0;background:var(--bg);color:var(--ink);font-family:"Segoe UI","Microsoft YaHei UI","Microsoft YaHei",sans-serif;line-height:1.7;font-size:15px}button,input,select,textarea{font:inherit}button,a,input,summary{touch-action:manipulation}button{cursor:pointer}a{color:inherit;text-decoration:none}button{border:0}button:focus-visible,a:focus-visible,input:focus-visible,summary:focus-visible{outline:3px solid var(--accent);outline-offset:4px}button:disabled{cursor:default;opacity:.5}[hidden]{display:none!important}.wrap{width:min(1180px,calc(100% - 64px));margin:auto}header{position:sticky;top:0;z-index:20;background:var(--surface);border-bottom:1px solid var(--line)}.nav{min-height:76px;display:flex;align-items:center;gap:28px}.brand{display:flex;align-items:center;gap:12px;white-space:nowrap;font-size:19px;font-weight:750}.mark{display:grid;place-items:center;width:37px;height:37px;background:var(--accent);border-radius:12px;color:var(--surface)}.mark svg{width:24px;height:24px}.nav-links{display:flex;gap:25px;margin-left:auto;color:var(--muted);font-size:13px}.nav-links a:hover{color:var(--accent)}.theme-button{width:40px;height:40px;background:var(--soft);color:var(--accent);border:1px solid var(--line);border-radius:50%;font-size:20px}.hero{padding:88px 0 76px;position:relative;overflow:hidden;background:radial-gradient(ellipse at 78% 30%,var(--hero),transparent 70%)}.hero-grid{display:grid;grid-template-columns:1.03fr 1fr;gap:48px;align-items:center}.eyebrow{font-family:var(--mono);letter-spacing:.16em;font-size:11px;font-weight:700;color:var(--accent)}h1{font-size:clamp(37px,4.1vw,57px);line-height:1.22;letter-spacing:-.045em;margin:22px 0 24px;font-weight:750}h1 span{display:block;color:var(--accent)}.hero p{max-width:480px;font-size:16px;line-height:1.95;color:var(--muted);margin:0 0 30px}.actions{display:flex;align-items:center;gap:12px;flex-wrap:wrap}.button{display:inline-flex;align-items:center;justify-content:center;gap:12px;min-height:45px;padding:10px 21px;border-radius:9px;font-weight:650;font-size:13px;background:var(--surface);color:var(--ink);border:1px solid var(--line);transition:transform .18s,background .18s}.button:hover{transform:translateY(-2px);background:var(--soft)}.primary{background:var(--accent);color:var(--surface);border-color:var(--accent)}[data-theme=dark] .primary{color:#0b1425}.primary:hover{filter:brightness(1.06);background:var(--accent)}.hero-meta{display:flex;gap:20px;align-items:center;margin-top:27px;color:var(--muted);font-size:12px}.dot{width:7px;height:7px;background:#29977b;border-radius:50%;display:inline-block;margin-right:7px}.workbench{border:1px solid var(--line);background:var(--surface);border-radius:20px;box-shadow:var(--shadow);transform:rotate(-2deg);overflow:hidden}.workbench-top{display:flex;align-items:center;padding:15px 19px;gap:6px;border-bottom:1px solid var(--line);font-family:var(--mono);font-size:10px;color:var(--muted)}.window-dot{width:7px;height:7px;border-radius:50%;background:var(--line)}.workbench-top span:last-child{margin-left:auto}.bench-body{padding:25px 25px 23px;background:linear-gradient(125deg,var(--surface),var(--hero))}.bench-label{display:flex;justify-content:space-between;gap:12px;margin-bottom:14px;font-size:13px;font-weight:650}.mini-tag{font:10px var(--mono);padding:4px 7px;border-radius:5px;background:var(--soft);color:var(--accent)}.sheet{display:grid;grid-template-columns:34px repeat(3,1fr);border:1px solid var(--line);border-radius:9px;overflow:hidden;font-size:11px;background:var(--surface)}.sheet div{border-right:1px solid var(--line);border-bottom:1px solid var(--line);padding:10px;text-align:center}.sheet .axis{font:10px var(--mono);background:var(--soft);color:var(--muted)}.sheet .cell-blue{color:var(--accent);font-weight:700;background:var(--soft)}.connector{height:48px;display:flex;align-items:center;justify-content:center;gap:13px;color:var(--accent);font-size:11px}.connector svg{width:80px;height:32px}.doc-preview{background:var(--surface);border:1px solid var(--line);border-radius:9px;padding:16px 18px}.doc-row{display:flex;gap:14px;align-items:center;font-size:12px}.doc-icon{font:700 17px var(--mono);color:var(--accent);border-right:1px solid var(--line);padding-right:15px}.doc-lines{flex:1}.doc-lines i{display:block;height:5px;margin-top:7px;background:var(--line);border-radius:9px}.doc-lines i:first-child{width:77%}.doc-lines i:last-child{width:57%}.bench-bottom{display:flex;justify-content:space-between;border-top:1px solid var(--line);padding:12px 21px;font-size:10px;color:var(--muted)}.project-strip{border-top:1px solid var(--line);border-bottom:1px solid var(--line);padding:23px 0;background:var(--surface)}.strip-inner{display:flex;align-items:center;justify-content:space-between;gap:24px}.strip-product{display:flex;gap:12px;align-items:center}.strip-product strong{font-size:14px}.strip-product span{font-size:11px;color:var(--muted)}.strip-index{color:var(--accent);font:12px var(--mono);border:1px solid var(--line);border-radius:50%;width:34px;height:34px;display:grid;place-items:center}.strip-sep{height:28px;width:1px;background:var(--line)}main section{padding:76px 0;scroll-margin-top:80px}.section-head{max-width:680px;margin-bottom:34px}#versions .section-head{margin-bottom:17px}.section-num{font:11px var(--mono);color:var(--accent);letter-spacing:.14em;margin-bottom:9px}h2{font-size:30px;letter-spacing:-.03em;line-height:1.35;margin:0 0 13px}p{margin:0}.section-head p{color:var(--muted);line-height:1.85}.products-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.product-card{padding:30px;border:1px solid var(--line);border-radius:16px;background:var(--surface);box-shadow:var(--shadow);display:flex;flex-direction:column;align-items:flex-start}.product-top{display:flex;justify-content:space-between;align-items:center;width:100%;margin-bottom:27px}.product-symbol{font:700 24px var(--mono);width:53px;height:53px;display:grid;place-items:center;background:var(--soft);border-radius:13px;color:var(--accent)}.badge{display:inline-block;font-size:11px;padding:4px 10px;border:1px solid var(--line);border-radius:50px;color:var(--muted)}.product-card h3{font-size:24px;margin:0 0 5px;letter-spacing:-.02em}.tagline{font-size:17px;font-weight:600;margin:0 0 14px}.product-card .description{color:var(--muted);font-size:14px;line-height:1.9;margin-bottom:21px}.features{display:flex;gap:8px;flex-wrap:wrap;padding:0;list-style:none;margin:0 0 27px}.features li{font-size:11px;border:1px solid var(--line);border-radius:6px;padding:4px 9px;color:var(--muted)}.product-card .button{margin-top:auto}.guide-section{background:var(--surface);border-top:1px solid var(--line);border-bottom:1px solid var(--line)}.guide-layout{display:grid;grid-template-columns:235px 1fr;gap:40px}.guide-sidebar{display:flex;flex-direction:column;gap:11px;align-items:stretch}.product-tab{text-align:left;padding:16px 18px;background:var(--bg);color:var(--muted);border:1px solid var(--line);border-radius:10px}.product-tab strong,.product-tab small{display:block}.product-tab strong{font-size:14px}.product-tab small{margin-top:3px;font-size:11px}.product-tab[aria-selected=true]{background:var(--soft);color:var(--accent);border-color:var(--accent)}.release-note{color:var(--muted);font-size:12px;margin-top:17px;line-height:1.9;border-left:2px solid var(--line);padding-left:13px}.guide-toolbar{display:flex;align-items:center;gap:12px;margin-bottom:19px}.search-wrap{display:flex;gap:5px;flex:1;border:1px solid var(--line);border-radius:9px;padding:3px 7px 3px 14px;align-items:center;background:var(--bg)}.search-wrap input{border:0;outline:0;min-width:0;width:100%;background:transparent;color:var(--ink);height:39px;font-size:13px}.clear{border-radius:6px;width:30px;height:30px;color:var(--muted);background:transparent}.clear:hover{background:var(--soft)}details.guide-item{border-bottom:1px solid var(--line);padding:0 0 17px;margin-bottom:19px}summary{list-style:none;cursor:pointer;display:flex;gap:17px;align-items:flex-start}summary::-webkit-details-marker{display:none}.guide-number{font:11px var(--mono);color:var(--accent);padding-top:5px;width:19px}.guide-summary{flex:1}.guide-summary strong{font-size:16px}.guide-summary p{font-size:13px;color:var(--muted);margin-top:4px}.chevron{color:var(--muted);font-size:20px;line-height:1.2;transition:transform .15s}details[open] .chevron{transform:rotate(45deg)}.guide-body{padding:18px 25px 4px 36px;font-size:13px;line-height:1.95}.guide-body ol{margin:0;padding-left:20px}.guide-body li{padding:4px 0}.note{background:var(--bg);border-left:2px solid var(--accent);padding:11px 15px;margin-top:16px;color:var(--muted)}.note strong{color:var(--ink);display:block;font-size:11px}.empty{padding:30px;border:1px dashed var(--line);border-radius:12px;color:var(--muted);text-align:center}.section-toolbar{display:flex;gap:12px;align-items:center;justify-content:space-between;margin-bottom:27px;flex-wrap:wrap}.filters{display:flex;gap:6px;flex-wrap:wrap}.filter{background:transparent;border:1px solid var(--line);border-radius:7px;color:var(--muted);padding:8px 13px;font-size:12px}.filter[aria-pressed=true]{color:var(--accent);background:var(--soft);border-color:var(--accent)}.timeline{border-left:1px solid var(--line);margin-left:7px;padding-left:30px}.version-row{position:relative;display:grid;grid-template-columns:140px 1fr;gap:25px;margin-bottom:27px}.version-row:before{content:"";position:absolute;left:-35px;top:7px;width:9px;height:9px;border:2px solid var(--accent);border-radius:50%;background:var(--bg)}.version-number{font:700 19px var(--mono);color:var(--ink)}.version-project{color:var(--accent);font-size:12px;margin-bottom:7px;font-weight:600}.version-row p{font-size:13px;line-height:1.85;color:var(--muted)}.workflow-section{background:var(--surface);border-block:1px solid var(--line)}.workflow{display:grid;grid-template-columns:repeat(5,1fr);gap:20px}.step-index{font:32px var(--mono);color:var(--line);border-top:2px solid var(--accent);padding-top:18px;margin-bottom:14px}.step h3{font-size:16px;margin:0 0 10px}.step p{font-size:12px;line-height:1.9;color:var(--muted)}.step .badge{margin-top:19px;font-size:10px}.future-grid{display:grid;grid-template-columns:repeat(3,1fr);gap:27px}.future{border-top:1px solid var(--line);padding-top:22px}.future h3{font-size:18px;margin:0 0 12px}.future p{color:var(--muted);font-size:13px;line-height:1.95}.future .badge{margin-top:20px;color:var(--accent)}.about{display:grid;grid-template-columns:1fr 1.6fr;gap:35px;padding:34px;border-radius:17px;background:var(--hero);border:1px solid var(--line);margin-top:70px}.author{display:flex;gap:18px;align-items:center}.avatar{background:var(--accent);color:var(--surface);width:59px;height:59px;border-radius:17px;font:700 22px var(--mono);display:grid;place-items:center}.author h3{margin:0;font-size:20px}.author p{font-size:12px;color:var(--muted)}.author-note{color:var(--muted);font-size:14px;line-height:1.9;align-self:center}footer{border-top:1px solid var(--line);padding:27px 0;color:var(--muted);font-size:11px}.footer-inner{display:flex;justify-content:space-between;gap:15px}.top-button{position:fixed;bottom:24px;right:24px;border:1px solid var(--line);border-radius:12px;width:43px;height:43px;color:var(--accent);background:var(--surface);box-shadow:var(--shadow);z-index:12}dialog{border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:14px;max-width:540px;width:calc(100% - 40px);padding:26px}dialog::backdrop{background:#0b142588}dialog textarea{width:100%;height:140px;border:1px solid var(--line);border-radius:8px;margin:14px 0;background:var(--bg);color:var(--ink);padding:14px;font:12px var(--mono);resize:vertical}.toast{position:fixed;bottom:25px;left:50%;transform:translateX(-50%);padding:11px 20px;border:1px solid var(--line);background:var(--ink);color:var(--bg);border-radius:10px;z-index:30;font-size:13px}
-@media(max-width:980px){.nav-links{gap:14px}.hero{padding:60px 0}.hero-grid{gap:28px}.hero h1{font-size:41px}.workflow{grid-template-columns:repeat(3,1fr)}.guide-layout{grid-template-columns:190px 1fr;gap:25px}.nav{gap:16px}}
-@media(max-width:760px){.wrap{width:calc(100% - 36px)}.nav{flex-wrap:wrap;gap:10px;padding:14px 0}.brand{font-size:17px}.theme-button{margin-left:auto;width:35px;height:35px}.nav-links{order:3;margin:0;width:100%;justify-content:space-between;overflow:auto;gap:18px;font-size:11px;padding-top:4px}.nav-links a{white-space:nowrap}.hero-grid{grid-template-columns:1fr;gap:40px}.hero h1{font-size:44px;max-width:500px}.hero p{font-size:14px}.workbench{max-width:490px;transform:none}.hero{padding:48px 0}.strip-inner{gap:12px;flex-wrap:wrap}.strip-sep{display:none}.strip-product{gap:10px;flex:1 1 170px}.strip-product strong{font-size:12px}.products-grid{grid-template-columns:1fr}.product-card{padding:25px}main section{padding:50px 0}h2{font-size:26px}.guide-layout{grid-template-columns:1fr;gap:23px}.guide-sidebar{display:grid;grid-template-columns:1fr 1fr;gap:10px}.release-note{grid-column:1/-1;margin-top:4px}.guide-toolbar{flex-wrap:wrap}.search-wrap{flex-basis:100%}.guide-toolbar .button{min-height:38px}.guide-body{padding-left:34px;padding-right:0}.version-row{grid-template-columns:100px 1fr;gap:13px}.version-number{font-size:15px}.workflow{grid-template-columns:1fr 1fr;gap:26px}.future-grid{grid-template-columns:1fr;gap:28px}.about{grid-template-columns:1fr;margin-top:45px;padding:25px}.footer-inner{flex-direction:column}.hero-meta{gap:14px;font-size:11px}}
-.nav-actions{display:flex;gap:8px;flex-shrink:0}.nav-links a{white-space:nowrap}.feedback-section{background:var(--surface);border-top:1px solid var(--line)}.feedback-grid{display:grid;grid-template-columns:1fr 1fr;gap:24px}.feedback-card{padding:27px;border:1px solid var(--line);border-radius:16px;background:var(--bg)}.feedback-email{display:block;font:600 19px var(--mono);overflow-wrap:anywhere;margin:0 0 23px;color:var(--accent)}.feedback-hint{margin-top:26px;color:var(--muted);font-size:13px;line-height:1.9;width:100%;max-width:none;overflow-wrap:anywhere}.sound-button svg{width:21px;height:21px;vertical-align:middle}.sound-button[aria-pressed=false]{color:var(--muted)}
-@media(max-width:760px){.nav-actions{margin-left:auto}.nav-actions .theme-button{margin-left:0}.feedback-grid{grid-template-columns:1fr}.feedback-card{padding:23px}.feedback-email{font-size:17px}}
-@media(prefers-reduced-motion:reduce){html{scroll-behavior:auto}*,*:before,*:after{transition:none!important;animation:none!important}}
-@media print{body{background:white;color:black}.wrap{width:100%}header,.hero,.project-strip,#products,#versions,#workflow,#future,#feedback,footer,.guide-sidebar,.guide-toolbar,.top-button,.toast,dialog{display:none!important}main section{padding:0}.guide-section{border:0}.guide-layout{display:block}.section-head{margin-bottom:22px}#versions .section-head{margin-bottom:11px}.guide-item{break-inside:avoid}.guide-body{display:block!important}.note{background:white;color:#333}.chevron{display:none}h2{color:black}.guide-summary p{color:#333}.guide-summary strong{color:black}}
-
-.audio-wrap{position:relative}.audio-panel{position:absolute;right:0;top:52px;width:360px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 110px);overflow-y:auto;padding:20px;border:1px solid var(--line);border-radius:18px;background:var(--surface);box-shadow:0 18px 65px #0004;line-height:1.55;font-size:13px}.audio-heading{display:flex;align-items:center;justify-content:space-between;gap:12px}.audio-heading strong{font-size:17px}.audio-close{background:var(--soft);border-radius:7px;color:var(--muted);padding:6px 10px;font-size:11px}.audio-hint{color:var(--muted);font-size:12px;margin:12px 0 17px}.audio-fieldset{border:0;padding:0;margin:0}.audio-fieldset legend{color:var(--muted);margin-bottom:9px}.audio-scenes{display:grid;grid-template-columns:1fr 1fr;gap:9px}.audio-scene{display:flex;gap:8px;align-items:flex-start;border:1px solid var(--line);border-radius:10px;padding:11px 8px;cursor:pointer;background:var(--bg)}.audio-scene:has(input:checked){border-color:var(--accent);background:var(--soft)}.audio-scene input{margin:4px 0 0;accent-color:var(--accent)}.audio-scene strong,.audio-scene small{display:block}.audio-scene strong{font-size:13px}.audio-scene small{color:var(--muted);font-size:10px;line-height:1.65;margin-top:3px}.audio-playback{display:flex;gap:9px;margin:17px 0}.audio-playback .button{font-size:12px;padding:9px 12px;flex:1;min-height:40px}.audio-slider{display:grid;grid-template-columns:1fr auto;gap:8px;align-items:center;margin:11px 0}.audio-slider output{color:var(--accent);font:12px var(--mono)}.audio-slider input{grid-column:1/-1;width:100%;accent-color:var(--accent);cursor:pointer}.audio-check{display:flex;gap:8px;align-items:center;border-top:1px solid var(--line);padding-top:17px;margin-top:16px}.audio-check input{accent-color:var(--accent)}.audio-status{font-size:11px;color:var(--muted);margin:16px 0 0}.audio-panel:focus-within{border-color:var(--accent)}
-@media(max-width:480px){.audio-panel{position:fixed;top:78px;right:16px;max-height:calc(100dvh - 94px);width:calc(100vw - 32px)}}
-@media print{.audio-panel{display:none!important}}
-.version-actions{display:flex;align-items:center;gap:10px;flex-wrap:wrap}.download-split{display:flex;position:relative}.download-main{border-radius:8px 0 0 8px}.download-toggle{border-radius:0 8px 8px 0;padding:10px 12px;border-left:0}.download-menu{position:absolute;top:calc(100% + 8px);right:0;min-width:0;width:245px;max-width:calc(100vw - 16px);overflow-wrap:anywhere;background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:6px;box-shadow:var(--shadow);z-index:15}.download-option{display:block;width:100%;padding:11px 12px;background:transparent;color:var(--ink);text-align:left;border-radius:6px}.download-option:hover,.download-option:focus-visible{background:var(--soft)}.download-option:disabled{color:var(--muted);cursor:default;opacity:.65}
-#download-guide{max-width:620px;padding:24px 26px 22px}.guide-dialog-head strong{font-size:18px}.guide-dialog-lead{margin:12px 0 0;color:var(--muted);font-size:13px;line-height:1.85}.guide-dialog-steps{margin:16px 0 0;padding-left:1.5em;font-size:13.5px;line-height:1.9;color:var(--ink)}.guide-dialog-steps li{margin-bottom:7px}.guide-dialog-image{display:block;width:100%;max-height:46vh;object-fit:contain;margin:16px 0 0;border:1px solid var(--line);border-radius:10px;background:var(--bg)}.guide-dialog-actions{display:flex;gap:10px;flex-wrap:wrap;margin-top:20px}.guide-dialog-actions .button{font-size:13px}@media(max-width:520px){#download-guide{padding:20px}.guide-dialog-image{max-height:38vh}}
-/* Dedicated action colors leave the site's blue theme and other controls intact. */
-.button[data-text="hero_immediate"],#download-main,#download-toggle{background:var(--action-fill);border-color:var(--action-fill);color:#182a47}
-.button[data-text="hero_immediate"]:hover,#download-main:hover,#download-toggle:hover{background:var(--action-fill);filter:brightness(1.06)}
-#copy-versions{background:var(--copy-fill);border-color:var(--copy-fill);color:#182a47}
-#copy-versions:hover{background:var(--copy-fill);filter:brightness(1.06)}
-/* Match the download/copy controls without changing guide tabs or mobile wrapping. */
-#versions .section-toolbar .filter,#versions .section-toolbar .button{min-height:45px;padding-top:10px;padding-bottom:10px;line-height:1.7;font-size:13px}
-#version-filters .filter{display:inline-flex;align-items:center;justify-content:center;background:var(--version-fill);color:var(--version-text);font-weight:700;border-color:var(--version-fill);font-size:14px;padding:9px 14px}
-#version-filters .filter:hover{background:var(--version-selected-fill)}
-#version-filters .filter[aria-pressed=true]{background:var(--version-selected-fill);color:var(--version-text);border-color:var(--version-text)}
-.version-summary{margin:0;padding-left:1.7em;font-size:13px;line-height:1.85;color:var(--muted)}
-.version-summary li{padding:0 0 3px 0}
-</style>
-<script>try{var savedTheme=localStorage.getItem("xy-home-theme");if(savedTheme==="dark"||savedTheme==="light")document.documentElement.dataset.theme=savedTheme}catch(e){}</script>
-</head>
-<body>
-<a href="#main" class="button" style="position:absolute;left:-10000px" onfocus="this.style.left='8px'" onblur="this.style.left='-10000px'">跳转到内容</a>
-<header><div class="wrap nav"><a class="brand" href="#top"><span class="mark" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="m3 10 9-7 9 7M6 9v11h12V9M10 20v-7h4v7" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span data-site="title"></span></a><nav class="nav-links" aria-label="网站导航"><a href="#products" data-text="nav_products"></a><a href="#guide" data-text="nav_guide"></a><a href="#versions" data-text="nav_versions"></a><a href="#workflow" data-text="nav_workflow"></a><a href="#future" data-text="nav_future"></a><a href="#feedback" data-text="nav_feedback"></a></nav><div class="nav-actions"><button id="theme-toggle" class="theme-button" type="button">☾</button><div class="audio-wrap"><button id="sound-toggle" class="theme-button sound-button" type="button"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M4 9h4l5-4v14l-5-4H4z" stroke-linejoin="round"/><path id="sound-waves" d="M16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14" stroke-linecap="round"/><path id="sound-off" d="m17 10 4 4m0-4-4 4" stroke-linecap="round"/></svg></button><section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title"><div class="audio-heading"><strong id="audio-title" data-text="audio_title"></strong><button id="audio-close" class="audio-close" type="button" data-text="audio_close"></button></div><p class="audio-hint" data-text="audio_hint"></p><fieldset class="audio-fieldset"><legend data-text="audio_scenes"></legend><div id="audio-scenes" class="audio-scenes"></div></fieldset><div class="audio-playback"><button id="music-play" class="button primary" type="button"></button><button id="audio-mute" class="button" type="button"></button></div><div class="audio-slider"><label for="background-volume" data-text="audio_background"></label><output id="background-value" for="background-volume"></output><input id="background-volume" type="range" min="0" max="100" step="any"></div><label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label><div class="audio-slider"><label for="effects-volume" data-text="audio_volume"></label><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="any"></div><p id="audio-status" class="audio-status" role="status" aria-live="polite"></p></section></div></div></div></header>
-<div id="top" class="hero"><div class="wrap hero-grid"><div><div class="eyebrow" data-site="eyebrow"></div><h1 id="headline"></h1><p data-site="intro"></p><div class="actions"><a href="#products" class="button primary"><span data-text="hero_primary"></span><span aria-hidden="true">↗</span></a><a href="#versions" class="button" data-text="hero_immediate"></a></div><div class="hero-meta"><span><i class="dot"></i><span data-text="offline"></span></span><span id="hero-author"></span></div></div><div class="workbench" aria-label="表格与文档链接示意"><div class="workbench-top"><i class="window-dot"></i><i class="window-dot"></i><i class="window-dot"></i><span>WORKSPACE / LINKED</span></div><div class="bench-body"><div class="bench-label"><span id="illustration-excel"></span><span class="mini-tag">= A1 + B1</span></div><div class="sheet" aria-hidden="true"><div class="axis"></div><div class="axis">A</div><div class="axis">B</div><div class="axis">C</div><div class="axis">1</div><div class="cell-blue">120</div><div class="cell-blue">80</div><div>200</div><div class="axis">2</div><div>240</div><div>160</div><div class="cell-blue">400</div></div><div class="connector" aria-hidden="true"><svg viewBox="0 0 80 32" fill="none" stroke="currentColor" stroke-width="1.5"><path d="M17 1v11q0 5 5 5h36q5 0 5 5v9M58 26l5 5 5-5"/><circle cx="17" cy="4" r="3" fill="var(--surface)"/></svg><span>LINK / SYNC</span></div><div class="doc-preview"><div class="doc-row"><span class="doc-icon">W</span><div class="doc-lines"><strong id="illustration-word"></strong><i></i><i></i></div><span class="mini-tag">200</span></div></div></div><div class="bench-bottom"><span>TABLE → DOCUMENT</span><span>REFERENCE → TRACE</span></div></div></div></div>
-<div class="project-strip"><div class="wrap strip-inner" id="strip"></div></div>
-<main id="main">
-<section id="products"><div class="wrap"><div class="section-head"><div class="section-num">01 / PROJECTS</div><h2 data-text="products_title"></h2><p data-text="products_intro"></p></div><div id="product-cards" class="products-grid"></div></div></section>
-<section id="guide" class="guide-section"><div class="wrap"><div class="section-head"><div class="section-num">02 / FIELD GUIDE</div><h2 data-text="guide_title"></h2><p data-text="guide_intro"></p></div><div class="guide-layout"><div id="guide-tabs" class="guide-sidebar" role="tablist" aria-label="项目指南"></div><div><div class="guide-toolbar"><div class="search-wrap"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" autocomplete="off"><button id="clear-search" type="button" class="clear">×</button></div><button id="print-guide" class="button" type="button" data-text="guide_print"></button></div><div id="guide-content" role="tabpanel" aria-live="polite"></div></div></div></div></section>
-<section id="versions"><div class="wrap"><div class="section-head"><div class="section-num">03 / CHANGELOG</div><h2 data-text="versions_title"></h2><p data-text="versions_intro"></p></div><div class="section-toolbar"><div id="version-filters" class="filters" role="group" aria-label="筛选版本"></div><div class="version-actions"><div class="download-split"><button id="download-main" class="button primary download-main" type="button" data-text="download"></button><button id="download-toggle" class="button download-toggle" type="button" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu">▾</button><div id="download-menu" class="download-menu" role="menu" hidden></div></div><button id="copy-versions" class="button" type="button" data-text="copy_versions"></button></div></div><div id="timeline" class="timeline"></div></div></section>
-<section id="workflow" class="workflow-section"><div class="wrap"><div class="section-head"><div class="section-num">04 / DEVELOPMENT</div><h2 data-text="workflow_title"></h2><p data-text="workflow_intro"></p></div><div id="workflow-steps" class="workflow"></div></div></section>
-<section id="future"><div class="wrap"><div class="section-head"><div class="section-num">05 / WHAT'S NEXT</div><h2 data-text="future_title"></h2><p data-text="future_intro"></p></div><div id="future-items" class="future-grid"></div><div class="about"><div class="author"><div class="avatar" aria-hidden="true">Xy</div><div><div class="eyebrow" data-text="about_title"></div><h3 data-site="author"></h3><p data-site="author_role"></p></div></div><p class="author-note" data-site="author_note"></p></div></div></section>
-<section id="feedback" class="feedback-section"><div class="wrap"><div class="section-head"><div class="section-num">06 / FEEDBACK</div><h2 data-feedback="title"></h2><p data-feedback="intro"></p></div><div id="feedback-emails" class="feedback-grid"></div><p class="feedback-hint" data-feedback="hint"></p></div></section>
-</main>
-<footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><span id="footer-versions"></span></div></footer>
-<button id="back-top" class="top-button" type="button" hidden>↑</button>
-<dialog id="download-guide" aria-labelledby="guide-dialog-title"><div class="guide-dialog-head"><strong id="guide-dialog-title" data-text="download_guide_title"></strong></div><p class="guide-dialog-lead" data-text="download_guide_lead"></p><ol id="guide-dialog-steps" class="guide-dialog-steps"></ol><img id="guide-dialog-image" class="guide-dialog-image" alt="" hidden><div class="guide-dialog-actions"><button id="guide-dialog-continue" class="button primary" type="button" data-text="download_guide_continue"></button><button id="guide-dialog-cancel" class="button" type="button" data-text="download_guide_cancel"></button></div></dialog>
-<dialog id="copy-dialog" aria-labelledby="copy-label"><p id="copy-label" data-text="copy_fallback"></p><textarea id="copy-value" readonly aria-label="待复制内容"></textarea><button id="close-copy" class="button" type="button" data-text="close"></button></dialog>
-<div id="toast" class="toast" role="status" hidden></div>
-<noscript><p class="wrap">请启用浏览器 JavaScript，以使用指南、主题切换及其他交互。</p></noscript>
-<script id="site-data" type="application/json">__SITE_DATA__</script>
-<script id="installer-assets" type="application/json">{"packages":{}}</script>
+<style>__SITE_CSS__
+:root{__SITE_THEME__}</style>
 <script>
-(function(){
-"use strict";
-var D=JSON.parse(document.getElementById("site-data").textContent),T=D.text,P=D.products,current=P[0].id,filter="word",timer;
-function node(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
-function fill(parent,child){parent.appendChild(child);return child}
-function id(name){return document.getElementById(name)}
-function number(n){return String(n+1).padStart(2,"0")}
-document.querySelectorAll("[data-text]").forEach(function(n){n.textContent=T[n.dataset.text]});
-document.querySelectorAll("[data-site]").forEach(function(n){n.textContent=D.site[n.dataset.site]});
-D.site.headline.forEach(function(s,i){fill(id("headline"),node(i?"span":"div","",s))});
-id("hero-author").textContent=D.site.author+" / "+D.site.author_role;
-id("footer-versions").textContent=P.map(function(p){return p.name+" "+p.version}).join(" · ");
-id("illustration-excel").textContent=(P.find(function(p){return p.id==="excel"})||P[0]).name;
-id("illustration-word").textContent=(P.find(function(p){return p.id==="word"})||P[0]).name;
-id("guide-search").placeholder=T.guide_search;id("guide-search").setAttribute("aria-label",T.guide_search);
-id("clear-search").setAttribute("aria-label",T.clear_search);id("back-top").setAttribute("aria-label",T.back_top);
-P.forEach(function(p,i){
- var strip=fill(id("strip"),node("div","strip-product"));fill(strip,node("div","strip-index",number(i)));var info=fill(strip,node("div"));fill(info,node("strong","",p.name));fill(info,node("span",""," / "+p.host));fill(strip,node("span","mini-tag","v"+p.version));
- var card=fill(id("product-cards"),node("article","product-card")),top=fill(card,node("div","product-top"));fill(top,node("div","product-symbol",p.id==="word"?"W":"ƒx"));fill(top,node("span","badge",p.host+" · v"+p.version));fill(card,node("h3","",p.name));fill(card,node("p","tagline",p.tagline));fill(card,node("p","description",p.purpose));var features=fill(card,node("ul","features"));p.features.forEach(function(f){fill(features,node("li","",f))});var go=fill(card,node("button","button",T.learn_product+" ↗"));go.type="button";go.addEventListener("click",function(){setProduct(p.id);id("guide").scrollIntoView({behavior:motion()});id("guide-search").focus({preventScroll:true})});
- var tab=fill(id("guide-tabs"),node("button","product-tab"));tab.type="button";tab.id="tab-"+p.id;tab.setAttribute("role","tab");tab.setAttribute("aria-controls","guide-content");fill(tab,node("strong","",p.name));fill(tab,node("small","",p.host+" / "+p.version));tab.addEventListener("click",function(){setProduct(p.id)});tab.addEventListener("keydown",function(e){var j=i;if(e.key==="ArrowRight"||e.key==="ArrowDown")j=(i+1)%P.length;else if(e.key==="ArrowLeft"||e.key==="ArrowUp")j=(i+P.length-1)%P.length;else if(e.key==="Home")j=0;else if(e.key==="End")j=P.length-1;else return;e.preventDefault();setProduct(P[j].id);playSound();id("tab-"+P[j].id).focus()});
-});
-fill(id("guide-tabs"),node("p","release-note",D.site.release_note)).removeAttribute("role");
-function motion(){return matchMedia("(prefers-reduced-motion: reduce)").matches?"auto":"smooth"}
-function setProduct(value){current=value;id("guide-search").value="";document.querySelectorAll(".product-tab").forEach(function(n){var active=n.id==="tab-"+value;n.setAttribute("aria-selected",String(active));n.tabIndex=active?0:-1});id("guide-content").setAttribute("aria-labelledby","tab-"+value);renderGuide()}
-function renderGuide(printAll){
- var product=P.find(function(p){return p.id===current}),q=printAll?"":id("guide-search").value.trim().toLowerCase(),panel=id("guide-content");panel.replaceChildren();var count=0;
- product.guides.forEach(function(g,i){if(q&&[g.title,g.summary,g.note].concat(g.steps).join(" ").toLowerCase().indexOf(q)<0)return;count++;var item=fill(panel,node("details","guide-item"));item.open=!!printAll||!!q||i===0;var s=fill(item,node("summary"));fill(s,node("span","guide-number",number(i)));var title=fill(s,node("div","guide-summary"));fill(title,node("strong","",g.title));fill(title,node("p","",g.summary));fill(s,node("span","chevron","+")).setAttribute("aria-hidden","true");var body=fill(item,node("div","guide-body")),list=fill(body,node("ol"));g.steps.forEach(function(step){fill(list,node("li","",step))});if(g.note){var note=fill(body,node("div","note"));fill(note,node("strong","",T.note));fill(note,node("p","",g.note))}});
- if(!count)fill(panel,node("p","empty",T.guide_empty));id("clear-search").hidden=!id("guide-search").value;
-}
-id("guide-search").addEventListener("input",function(){renderGuide()});
-id("clear-search").addEventListener("click",function(){id("guide-search").value="";renderGuide();id("guide-search").focus()});
-function renderVersions(){if(cabinDownloads)cabinDownloads.render();id("timeline").replaceChildren();document.querySelectorAll(".filter").forEach(function(n){n.setAttribute("aria-pressed",String(n.dataset.value===filter))});var versions=[];P.forEach(function(p){if(filter===p.id)p.versions.forEach(function(v){versions.push({product:p,version:v})})});versions.sort(function(a,b){var aa=a.version.version.split(".").map(Number),bb=b.version.version.split(".").map(Number);for(var k=0;k<4;k++){if(aa[k]!==bb[k])return bb[k]-aa[k]}return P.indexOf(a.product)-P.indexOf(b.product)});versions.forEach(function(v){var row=fill(id("timeline"),node("article","version-row"));fill(row,node("div","version-number",v.version.version));var body=fill(row,node("div"));fill(body,node("div","version-project",v.product.name));var summary=v.version.summary;if(/^\s*1\.\s+/.test(summary)){var list=fill(body,node("ol","version-summary"));summary.split(/(?:^|；)\s*\d+\.\s+/).filter(Boolean).forEach(function(item){fill(list,node("li","",item))})}else{fill(body,node("p","",summary))}})}
-P.filter(function(p){return p.id==="word"||p.id==="excel"}).forEach(function(p){var b=fill(id("version-filters"),node("button","filter",p.name));b.type="button";b.dataset.value=p.id;b.addEventListener("click",function(){filter=p.id;renderVersions()})});
-D.workflow.forEach(function(s,i){var step=fill(id("workflow-steps"),node("article","step"));fill(step,node("div","step-index",number(i)));fill(step,node("h3","",s.title));fill(step,node("p","",s.text));fill(step,node("span","badge",s.status))});
-id("workflow-steps").style.gridTemplateColumns="repeat("+Math.min(D.workflow.length,5)+", minmax(0,1fr))";
-// Responsive rules retain the intended column count regardless of configuration length.
-function columns(){if(innerWidth<=760)id("workflow-steps").style.gridTemplateColumns="repeat(2,minmax(0,1fr))";else if(innerWidth<=980)id("workflow-steps").style.gridTemplateColumns="repeat(3,minmax(0,1fr))";else id("workflow-steps").style.gridTemplateColumns="repeat("+Math.min(D.workflow.length,5)+",minmax(0,1fr))"}addEventListener("resize",columns);columns();
-D.future.forEach(function(s){var item=fill(id("future-items"),node("article","future"));fill(item,node("h3","",s.title));fill(item,node("p","",s.text));fill(item,node("span","badge",T.future_label))});
-function themeState(){var dark=document.documentElement.dataset.theme==="dark";id("theme-toggle").textContent=dark?"☀":"☾";id("theme-toggle").setAttribute("aria-label",dark?T.theme_light:T.theme);id("theme-toggle").setAttribute("title",dark?T.theme_light:T.theme);id("theme-toggle").setAttribute("aria-pressed",String(dark))}
-id("theme-toggle").addEventListener("click",function(){var next=document.documentElement.dataset.theme==="dark"?"light":"dark";document.documentElement.dataset.theme=next;try{localStorage.setItem("xy-home-theme",next)}catch(e){}themeState()});
-function toast(text){clearTimeout(timer);id("toast").textContent=text;id("toast").hidden=false;timer=setTimeout(function(){id("toast").hidden=true},2600)}
-function manualCopy(text){id("copy-value").value=text;if(typeof id("copy-dialog").showModal==="function")id("copy-dialog").showModal();else id("copy-dialog").setAttribute("open","");id("copy-value").focus();id("copy-value").select()}
-async function copyValue(value,successText){try{if(navigator.clipboard&&navigator.clipboard.writeText){await navigator.clipboard.writeText(value);toast(successText);return}}catch(e){}var previous=document.activeElement,box=node("textarea");box.value=value;box.style.position="fixed";box.style.opacity="0";document.body.appendChild(box);box.focus();box.select();var success=false;try{success=document.execCommand("copy")}catch(e){}box.remove();if(previous&&previous.focus)previous.focus();if(success)toast(successText);else manualCopy(value)}
-id("copy-versions").addEventListener("click",function(){copyValue(D.site.title+"\n"+P.map(function(p){return p.name+" "+p.version+" · "+p.host}).join("\n")+"\n"+D.site.author,T.copy_success)});
-document.querySelectorAll("[data-feedback]").forEach(function(n){n.textContent=D.feedback[n.dataset.feedback]});
-id("copy-value").setAttribute("aria-label",T.copy_value_label);
-D.feedback.emails.forEach(function(email){var card=fill(id("feedback-emails"),node("article","feedback-card"));fill(card,node("strong","feedback-email",email));var actions=fill(card,node("div","actions")),mail=fill(actions,node("a","button primary",T.feedback_mail));var domain=email.slice(email.lastIndexOf("@")+1).toLowerCase(),webmail=(D.feedback.webmail_urls||{})[domain];mail.href=webmail||("mailto:"+email+"?subject="+encodeURIComponent(D.feedback.subject));if(webmail){mail.target="_blank";mail.rel="noopener noreferrer"}mail.setAttribute("aria-label",T.feedback_mail+" · "+email);var copy=fill(actions,node("button","button",T.copy_email));copy.type="button";copy.setAttribute("aria-label",T.copy_email+" · "+email);copy.addEventListener("click",function(){copyValue(email,T.copy_email_success)})});
-id("close-copy").addEventListener("click",function(){if(typeof id("copy-dialog").close==="function")id("copy-dialog").close();else id("copy-dialog").removeAttribute("open")});
-id("print-guide").addEventListener("click",function(){window.print()});addEventListener("beforeprint",function(){renderGuide(true)});addEventListener("afterprint",function(){renderGuide()});
-id("back-top").addEventListener("click",function(){window.scrollTo({top:0,behavior:motion()})});addEventListener("scroll",function(){id("back-top").hidden=scrollY<450},{passive:true});
-__SITE_DOWNLOADS__
-var cabinDownloads=createCabinDownloads(D,document,window,function(){return filter},toast);
-__SITE_AUDIO__
-var cabinAudio=createCabinAudio(D,document,window);
-function playSound(){cabinAudio.click()}
-// Capture before actions such as print consume user activation; audio controls are explicit.
-document.addEventListener("click",function(event){var target=event.target.closest("button,a,summary");if(target&&!target.disabled&&target.id!=="sound-toggle"&&!target.closest("#audio-panel"))cabinAudio.interaction(event)},true);
-document.addEventListener("click",function(event){var target=event.target.closest("button,a,summary");if(target&&!target.disabled&&target.id!=="sound-toggle"&&target.id!=="audio-close")playSound()});
-setProduct(current);renderVersions();themeState();
+(function () {
+ const root = document.documentElement;
+ try {
+  const theme = localStorage.getItem("xy-home-theme"), palette = localStorage.getItem("xy-home-palette");
+  root.dataset.standardTheme = /^(light|dark)$/.test(theme) ? theme : root.dataset.theme;
+  root.dataset.monoTheme = localStorage.getItem("xy-home-theme-mono") === "light" ? "light" : "dark";
+  if (/^(blue|warm|green|purple|mono)$/.test(palette)) root.dataset.palette = palette;
+  root.dataset.theme = root.dataset.palette === "mono" ? root.dataset.monoTheme : root.dataset.standardTheme;
+ } catch (error) {}
 })();
 </script>
+</head>
+<body>
+<a class="skip" href="#main"><span data-text="skip_content"></span></a>
+<header class="top"><div class="wrap top-inner">
+<div class="brand-area">
+<button id="sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_open" aria-controls="resource-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button>
+<a class="brand" href="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
+</div>
+<nav class="nav" data-label-text="main_navigation">
+  <a href="#welcome" data-page="welcome"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
+  <a href="#addins" data-page="addins"><span class="nav-icon" data-site-icon="addins" data-category-icon="addins" aria-hidden="true"></span><span data-text="nav_addins"></span></a>
+  <a href="#skills" data-page="skills"><span class="nav-icon" data-site-icon="skills" data-category-icon="skills" aria-hidden="true"></span><span data-text="nav_skills"></span></a>
+  <a href="#tools" data-page="tools"><span class="nav-icon" data-site-icon="tools" data-category-icon="tools" aria-hidden="true"></span><span data-text="nav_tools"></span></a>
+  <a href="#learning" data-page="learning"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false"><path d="M12 5a8 8 0 0 0-9-1v14a8 8 0 0 1 9 1 8 8 0 0 1 9-1V4a8 8 0 0 0-9 1Zm0 0v14"/></svg></span><span data-text="nav_learning"></span></a>
+  <a href="#upload" data-page="upload"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span data-text="nav_upload"></span></a>
+  <a href="#team" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-3.9"/></svg></span><span data-text="nav_team"></span></a>
+  <a href="#feedback" data-page="feedback"><span class="nav-icon" data-site-icon="feedback" aria-hidden="true">✉</span><span data-text="nav_feedback"></span></a>
+  <a id="admin-nav" href="#admin/users" data-page="admin" hidden><span class="nav-icon" data-site-icon="admin" aria-hidden="true"></span> <span data-text="admin_page"></span></a>
+</nav>
+<div class="header-actions"><button id="search-open" class="search-trigger" type="button" data-label-text="search_all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6.5"/><path d="m16 16 5 5"/></svg><span class="label"><span data-text="search_trigger"></span></span><kbd class="kbd">Ctrl K</kbd></button>
+<div class="theme-palette-wrap">
+<button id="palette-toggle" class="icon-btn" type="button" data-title-text="palette" data-label-text="palette" aria-controls="palette-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.7 1.7 0 0 1 1.2-2.9h1.6a3.6 3.6 0 0 0 3.6-3.6C21 6.6 17 3 12 3Z"/><path d="M7.4 10h.1m3-3h.1m4.3.7h.1m2.6 3.3h.1" stroke-width="2.6"/></svg></button>
+<div id="palette-panel" class="theme-palette" hidden>
+<fieldset>
+<legend><span data-text="palette"></span></legend>
+<div class="theme-palette-options">
+<label class="theme-choice"><input type="radio" name="site-palette" value="blue" checked><span class="theme-samples blue" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_blue"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="warm"><span class="theme-samples warm" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_warm"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="green"><span class="theme-samples green" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_green"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="purple"><span class="theme-samples purple" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_purple"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="mono"><span class="theme-samples mono" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_mono"></span></span></label>
+</div>
+</fieldset>
+</div>
+</div>
+<div class="audio-wrap"><button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel"><span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span><span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span></button><section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title"><div class="audio-heading"><strong id="audio-title" data-text="audio_title"></strong><button id="audio-close" class="audio-close" type="button" data-text="audio_close"></button></div><p class="audio-hint" data-text="audio_hint"></p><fieldset class="audio-fieldset"><legend data-text="audio_scenes"></legend><div id="audio-scenes" class="audio-scenes"></div></fieldset><div class="audio-playback"><button id="music-play" class="button primary" type="button"></button><button id="audio-mute" class="button" type="button"></button></div><div class="audio-slider"><label for="background-volume" data-text="audio_background"></label><output id="background-value" for="background-volume"></output><input id="background-volume" type="range" min="0" max="100" step="any"></div><label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label><div class="audio-slider"><label for="effects-volume" data-text="audio_volume"></label><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="any"></div><p id="audio-status" class="audio-status" role="status" aria-live="polite"></p></section></div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="toolbar-icon" data-site-icon="theme" aria-hidden="true">☾</span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
+<div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><a class="sidebar-home" href="#welcome"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></a><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
+<div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-label-text="sidebar_resize" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" data-title-text="sidebar_resize_hint"></div>
+<div class="shell-main"><main id="main">
+<div id="welcome-page" data-view="welcome">
+<section id="welcome-view" aria-labelledby="welcome-title">
+  <div id="welcome-intro" class="welcome-intro">
+    <h1 id="welcome-title"></h1>
+    <p data-site="intro"></p>
+    <div class="welcome-actions">
+      <a class="button welcome-primary" href="#welcome/downloads"><span aria-hidden="true">↓</span><span data-text="hero_immediate"></span></a>
+      <a class="button welcome-secondary" href="#addins" data-text="hero_primary"></a>
+    </div>
+    <div id="hero-stats" class="hero-meta"></div>
+  </div>
+  <figure class="welcome-preview">
+    <figcaption><span class="welcome-preview-dot" aria-hidden="true"></span><span data-text="demo_title"></span></figcaption>
+    <div id="welcome-demo" class="welcome-demo">
+<div id="live-demo" class="stage" data-label-text="demo_title"><div id="demo-stage" class="stage-inner"><div class="glow g1"></div><div class="glow g2"></div>
+<div class="win sheet"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_sheet"></span></b><span class="app">Excel-Iterate</span></div><div class="fxbar"><span id="demo-ref" class="ref">B4</span><span class="fx">fx</span><code id="demo-formula">=B2-B3</code></div>
+<div class="cells num"><div class="ax"></div><div class="ax">A</div><div class="ax">B</div><div class="ax">C</div><div class="ax">1</div><div class="b"><span data-text="demo_item"></span></div><div class="r b"><span data-text="demo_this_year"></span></div><div class="r b"><span data-text="demo_last_year"></span></div><div class="ax">2</div><div><span data-text="demo_sales"></span></div><div id="demo-b2" class="cell r dep" data-cell="B2"><input id="demo-revenue" type="number" min="0" max="99999" step="10" value="560" data-label-text="demo_input"></div><div class="r">500</div><div class="ax">3</div><div><span data-text="demo_cost"></span></div><button id="demo-b3" class="cell r dep" data-cell="B3" type="button">350</button><div class="r">320</div><div class="ax">4</div><div class="b total"><span data-text="demo_profit"></span></div><button id="demo-b4" class="cell r total b sel" data-cell="B4" type="button">210</button><div class="r total">180</div></div><div class="sheet-foot"><label for="rev-range"><span data-text="demo_adjust"></span></label><input id="rev-range" type="range" min="300" max="900" step="10" value="560"></div></div>
+<div class="win doc"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_doc"></span></b><span class="app">WordUpdater</span></div><div class="doc-body"><h4><span data-text="demo_doc_heading"></span></h4><p><span data-text="demo_report_sales"></span><span id="demo-doc-revenue" class="linked num">560</span><span data-text="demo_report_profit"></span><span id="demo-doc-profit" class="linked num">210</span><span data-text="demo_report_growth"></span><span id="demo-direction"><span data-text="demo_growth"></span></span> <span id="demo-doc-growth" class="linked num">16.7%</span>。</p><div class="doc-status" role="status"><i></i><span id="demo-status"><span data-text="demo_synced"></span></span></div></div></div>
+<svg id="demo-overlay" class="overlay" aria-hidden="true"><g id="trace-lines"><path id="trace-one" class="trace"/><path id="trace-two" class="trace"/><circle id="trace-origin-one" class="tip" r="3.5"/><circle id="trace-origin-two" class="tip" r="3.5"/><path id="trace-tip" class="tip"/></g><g id="link-lines"><path id="doc-link" class="link"/><circle id="link-start" class="knob" r="4"/><circle id="link-end" class="knob" r="4"/></g></svg>
+</div><div class="stage-legend"><button id="demo-trace" class="chip" type="button" aria-pressed="true"><i class="amber-dot"></i><span data-text="demo_trace"></span></button><button id="demo-link" class="chip" type="button" aria-pressed="true"><i class="word-dot"></i><span data-text="demo_link"></span></button><span class="demo-caption"><span data-text="demo_interactive"></span></span><button id="demo-reset" class="chip" type="button"><span data-text="demo_reset"></span></button></div></div>
+    </div>
+  </figure>
+  <div class="site-media welcome-media" data-media="welcome" hidden></div>
+</section>
+<section id="welcome-downloads" class="section" aria-labelledby="welcome-downloads-title">
+  <div class="wrap">
+    <div class="sec-head"><div><h2 id="welcome-downloads-title"><span data-text="home_downloads"></span></h2></div></div>
+    <div id="welcome-download-list" class="welcome-download-list"></div>
+  </div>
+</section>
+</div>
+<section id="versions" class="article-section" aria-labelledby="versions-title" hidden>
+  <div class="version-heading"><div><h2 id="versions-title" data-text="versions_title"></h2><p data-text="versions_intro"></p></div><button id="copy-versions" class="button btn" type="button" data-text="copy_versions"></button></div>
+  <div id="version-lanes" class="lanes"></div>
+  <div id="timeline" class="release"></div>
+  <div class="download-toolbar">
+    <div class="download-split"><button id="download-main" class="button btn primary" type="button" data-text="download"></button><button id="download-toggle" class="button download-toggle" type="button" data-label-text="download_methods" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu">▾</button><div id="download-menu" class="download-menu" role="menu" hidden></div></div>
+    <p data-text="version_help"></p>
+  </div>
+</section>
+<section id="guide" class="guide-page" data-view="guide" hidden><div class="guide-main"><nav id="guide-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav><div class="guide-page-head"><div><div class="eyebrow" data-text="guide_kicker"></div><h1 id="resource-title"></h1><p id="resource-summary"></p></div><span id="resource-version" class="resource-version num"></span></div><div class="guide-toolbar"><div class="local-search"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" autocomplete="off" data-label-text="guide_search_label"><button id="clear-search" class="icon-btn" type="button" data-label-text="clear_search" hidden>×</button></div><button id="print-guide" class="button btn" type="button" data-text="guide_print"></button></div><article id="guide-content" class="article" aria-live="polite"></article></div><aside class="article-toc" data-label-text="guide_toc_label"><div><span data-text="guide_toc_title"></span></div><nav id="article-toc"></nav><p><span data-text="guide_toc_hint"></span></p></aside></section>
+<section id="category-page" class="category-page" data-view="category" aria-labelledby="category-heading" hidden>
+  <nav id="category-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav>
+  <div class="guide-page-head"><div><h1 id="category-heading"></h1><p id="category-caption"></p></div></div>
+  <section id="products" aria-labelledby="products-title" hidden>
+    <div class="sec-head"><div><h2 id="products-title" data-text="products_title"></h2><p data-text="products_intro"></p></div></div>
+    <div id="product-cards" class="products"></div>
+  </section>
+  <div id="category-resources" class="category-resources"></div>
+  <div id="category-media" class="site-media" hidden></div>
+</section>
+<section id="upload-page" class="section upload-page" data-view="upload" aria-labelledby="upload-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><h1 id="upload-title"><span data-text="nav_upload"></span></h1><p><span data-text="upload_intro"></span></p></div></div>
+    <div id="upload-gate" class="upload-panel">
+      <p id="upload-gate-text"><span data-text="upload_login_required"></span></p>
+      <button id="upload-login" class="button btn primary" type="button"><span data-text="auth_go_login"></span></button>
+    </div>
+    <div class="site-media upload-media" data-media="upload" hidden></div>
+    <div id="upload-workspace" class="upload-workspace" hidden>
+      <form id="upload-form" class="upload-panel upload-form">
+        <h2><span data-text="upload_form_title"></span></h2>
+        <div class="upload-fields">
+          <label><span data-text="upload_category_label"></span><select name="category" id="upload-category" required></select></label>
+          <label><span data-text="upload_type_label"></span><select name="file_type" id="upload-type" required></select></label>
+          <label><span data-text="upload_name_label"></span><input name="title" required maxlength="100" data-placeholder-text="upload_name_placeholder"></label>
+          <label><span data-text="upload_version_label"></span><input name="version" maxlength="40" data-placeholder-text="upload_version_placeholder"></label>
+        </div>
+        <label><span data-text="upload_summary_label"></span><textarea name="description" rows="4" maxlength="400" required data-placeholder-text="upload_summary_placeholder"></textarea></label>
+        <label><span data-text="upload_file_label"></span><input name="file" id="upload-file" type="file" aria-describedby="upload-file-hint" required></label>
+        <p id="upload-file-hint" class="upload-hint"></p>
+        <div class="upload-submit-row"><button id="upload-submit" class="button btn primary" type="submit" disabled><span data-text="upload_submit_button"></span></button><p id="upload-status" role="status"></p></div>
+      </form>
+      <section class="upload-panel" aria-labelledby="upload-history-title">
+        <h2 id="upload-history-title"><span data-text="upload_history_title"></span></h2>
+        <div id="upload-history" class="submission-list" aria-live="polite"></div>
+        <div id="upload-history-pages" class="submission-pages" hidden>
+          <button id="upload-history-prev" class="button btn sm" type="button"><span data-text="previous_page"></span></button>
+          <span id="upload-history-page"></span>
+          <button id="upload-history-next" class="button btn sm" type="button"><span data-text="next_page"></span></button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+<section id="learning-page" class="section upload-page learning-page" data-view="learning" aria-labelledby="learning-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><h1 id="learning-title" data-text="nav_learning"></h1><p data-text="learning_intro"></p></div></div>
+    <div id="learning-gate" class="upload-panel">
+      <p id="learning-gate-text" data-text="learning_offline"></p>
+      <button id="learning-login" class="button btn primary" type="button" data-text="auth_go_login" hidden></button>
+    </div>
+    <div id="learning-workspace" class="upload-panel learning-workspace" hidden>
+      <div class="learning-toolbar">
+        <nav id="learning-trail" class="learning-trail breadcrumb" data-label-text="learning_location"></nav>
+        <div class="learning-actions">
+          <button id="learning-new" class="button btn" type="button" data-text="learning_new_folder" disabled></button>
+          <button id="learning-upload" class="button btn primary" type="button" data-text="learning_upload" aria-describedby="learning-upload-hint" disabled></button>
+          <input id="learning-files" type="file" multiple hidden>
+        </div>
+      </div>
+      <div class="learning-filter">
+        <input id="learning-search" type="search" data-label-text="learning_search" data-placeholder-text="learning_search">
+        <p id="learning-upload-hint" class="upload-hint"></p>
+      </div>
+      <p id="learning-status" role="status" hidden></p>
+      <div id="learning-list" class="learning-list" aria-live="polite"></div>
+      <div id="learning-pager" class="submission-pages" hidden>
+        <button id="learning-prev" class="button btn sm" type="button" data-text="previous_page"></button>
+        <span id="learning-page-count"></span>
+        <button id="learning-next" class="button btn sm" type="button" data-text="next_page"></button>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="team-page" class="section team-page" data-view="team" aria-labelledby="team-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><h1 id="team-title" data-text="nav_team"></h1><p data-text="team_intro"></p></div></div>
+    <div id="team-members" class="team-members"></div>
+    <div class="site-media" data-media="team" hidden></div>
+    <section id="workflow" class="team-section" aria-labelledby="workflow-title">
+      <div class="sec-head"><div><h2 id="workflow-title" data-text="workflow_title"></h2><p data-text="workflow_intro"></p></div></div>
+      <div id="workflow-steps" class="flow"></div>
+    </section>
+    <section id="future" class="team-section" aria-labelledby="future-title">
+      <div class="sec-head"><div><h2 id="future-title" data-text="future_title"></h2><p data-text="future_intro"></p></div></div>
+      <div id="future-items" class="plans"></div>
+    </section>
+  </div>
+</section>
+<section id="feedback" class="section feedback-page" data-view="feedback" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><div class="eyebrow" data-text="feedback_kicker"></div><h1 data-feedback="title"></h1><p data-feedback="intro"></p></div></div>
+    <div class="site-media feedback-media" data-media="feedback" hidden></div>
+    <div class="feedback">
+      <form id="feedback-form" class="composer" data-label-text="feedback_form_label">
+        <div class="feedback-field-row">
+          <label class="field"><span><span data-text="feedback_resource_label"></span></span><select id="feedback-resource"></select></label>
+          <label class="field"><span><span data-text="feedback_kind_label"></span></span><select id="feedback-kind"><option data-text="feedback_issue"></option><option data-text="feedback_suggestion"></option></select></label>
+        </div>
+        <label class="field"><span><span data-text="feedback_environment_label"></span></span><input id="feedback-environment" data-placeholder-text="feedback_environment_placeholder"></label>
+        <label class="field"><span><span data-text="feedback_message_label"></span></span><textarea id="feedback-message" data-placeholder-text="feedback_message_placeholder"></textarea></label>
+        <div class="feedback-actions"><button class="button btn primary" type="submit"><span data-text="feedback_draft"></span></button><button id="feedback-copy" class="button" type="button"><span data-text="feedback_copy"></span></button></div>
+        <p class="form-hint"><span data-text="feedback_draft_hint"></span></p>
+      </form>
+      <aside class="feedback-contact" data-label-text="feedback_contact_label">
+        <section class="feedback-preview-card" aria-labelledby="feedback-preview-title">
+          <h2 id="feedback-preview-title"><span data-text="feedback_preview"></span></h2>
+          <pre id="feedback-preview" class="preview" tabindex="0" aria-labelledby="feedback-preview-title"></pre>
+        </section>
+        <div id="feedback-emails" class="mails"></div>
+        <p class="hint" data-feedback="hint"></p>
+      </aside>
+    </div>
+  </div>
+</section>
+<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><span id="footer-versions"></span></div></footer></div></div>
+<button id="back-top" class="icon-btn to-top" type="button" data-label-text="back_top" hidden>↑</button>
+<dialog id="search-dialog" aria-labelledby="search-title"><div class="palette"><div class="palette-in"><span aria-hidden="true">⌕</span><label id="search-title" class="sr" for="site-search"><span data-text="search_all"></span></label><input id="site-search" type="search" data-placeholder-text="search_placeholder" autocomplete="off" aria-controls="search-results"><button id="search-close" class="icon-btn" type="button" data-label-text="search_close">×</button></div><div id="search-results" class="search-results"></div><div class="palette-foot"><span><span data-text="search_keys_select"></span></span><span><span data-text="search_keys_open"></span></span><span><span data-text="search_keys_close"></span></span></div></div></dialog>
+<dialog id="download-guide" aria-labelledby="guide-dialog-title"><div class="guide-dialog-head"><strong id="guide-dialog-title" data-text="download_guide_title"></strong></div><p class="guide-dialog-lead" data-text="download_guide_lead"></p><ol id="guide-dialog-steps" class="guide-dialog-steps"></ol><img id="guide-dialog-image" class="guide-dialog-image" alt="" hidden><div class="guide-dialog-actions"><button id="guide-dialog-continue" class="button primary" type="button" data-text="download_guide_continue"></button><button id="guide-dialog-cancel" class="button" type="button" data-text="download_guide_cancel"></button></div></dialog>
+<dialog id="copy-dialog" aria-labelledby="copy-label"><p id="copy-label" data-text="copy_fallback"></p><textarea id="copy-value" readonly data-label-text="copy_value_label"></textarea><button id="close-copy" class="button" type="button" data-text="close"></button></dialog>
+<dialog id="admin-editor" aria-labelledby="admin-editor-title"><div class="admin-editor-head"><h2 id="admin-editor-title"></h2><button id="admin-editor-close" type="button" class="icon-btn" data-label-text="admin_edit_close">×</button></div><form id="admin-editor-form" novalidate><div id="admin-editor-fields"></div><p id="admin-editor-error" role="alert" hidden></p><div class="admin-editor-actions"><button id="admin-editor-save" class="auth-button" type="submit">保存</button><button id="admin-editor-cancel" class="button" type="button">取消</button></div></form></dialog>
+<dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-disclaimer">
+<div class="auth-dialog-head"><div><span class="auth-preview-badge" data-text="auth_preview"></span><h2 id="auth-title"></h2><p id="auth-intro"></p></div><button id="auth-close" class="auth-dialog-close" type="button" aria-label="关闭登录注册窗口">×</button></div>
+<div class="auth-dialog-body">
+<section id="register-panel">
+<form id="register-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="register-username" data-text="auth_username"></label><input id="register-username" name="username" autocomplete="username" required maxlength="20" data-auth-placeholder="auth_username_placeholder" aria-describedby="register-username-hint register-username-error"><small id="register-username-hint" class="auth-field-hint" data-text="auth_username_hint"></small><small id="register-username-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="register-password-error"><button class="auth-password-toggle" type="button" data-password-target="register-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-confirm" data-text="auth_confirm"></label><div class="auth-password-wrap"><input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="register-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="register-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-email" data-text="auth_email"></label><input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="register-email-error"><small id="register-email-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="register-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="register"><img id="register-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<div id="register-email-code-field" class="auth-field" hidden><label for="register-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="register-email-code-error register-email-preview"><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<p id="register-status" class="auth-form-status" role="status" hidden></p><button id="register-submit" class="auth-button auth-submit" type="submit" data-text="auth_submit_register"></button>
+</form><div class="auth-switch"><span data-text="auth_have_account"></span><button type="button" data-auth-mode="login" data-text="auth_go_login"></button></div>
+</section>
+<section id="login-panel" hidden>
+<form id="login-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="login-username" data-text="auth_username"></label><input id="login-username" name="username" autocomplete="username" required maxlength="64" data-auth-placeholder="auth_username_placeholder" aria-describedby="login-username-error"><small id="login-username-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="login-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="64" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error"><button class="auth-password-toggle" type="button" data-password-target="login-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="login-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="login-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="login-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="login-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="login"><img id="login-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="login-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<p id="login-status" class="auth-form-status" role="status" hidden></p><button id="login-submit" class="auth-button auth-submit" type="submit" data-text="auth_login"></button>
+</form><div class="auth-forgot"><button id="auth-forgot" type="button" data-auth-mode="reset" data-text="auth_forgot"></button></div><div class="auth-switch"><span data-text="auth_no_account"></span><button type="button" data-auth-mode="register" data-text="auth_go_register"></button></div>
+</section>
+<section id="reset-panel" hidden>
+<form id="reset-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="reset-email" data-text="auth_email"></label><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="reset-email-error"><small id="reset-email-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="reset-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="reset-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="reset"><img id="reset-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="reset-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="reset-email-code-error reset-email-preview"><button id="reset-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="reset-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<div class="auth-field"><label for="reset-password" data-text="auth_reset_password"></label><div class="auth-password-wrap"><input id="reset-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="reset-password-error"><button class="auth-password-toggle" type="button" data-password-target="reset-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-confirm" data-text="auth_reset_confirm"></label><div class="auth-password-wrap"><input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="reset-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="reset-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<p id="reset-status" class="auth-form-status" role="status" hidden></p>
+<button id="reset-submit" class="auth-button auth-submit" type="submit" data-text="auth_reset_submit"></button>
+</form><div class="auth-switch"><button type="button" data-auth-mode="login" data-text="auth_reset_back"></button></div>
+</section>
+<p id="auth-disclaimer" class="auth-disclaimer" data-text="auth_disclaimer"></p>
+</div></dialog>
+<dialog id="mail-help-dialog" class="mail-help-dialog" aria-labelledby="mail-help-title"><header class="admin-editor-head"><div><h2 id="mail-help-title"><span data-text="admin_mail_help"></span></h2></div><button id="mail-help-close" class="icon-btn" type="button" data-label-text="admin_mail_help_close">×</button></header><div id="mail-help-content" class="mail-help-content"></div><footer class="mail-help-actions"><button id="mail-help-done" class="auth-button" type="button"><span data-text="admin_mail_help_done"></span></button></footer></dialog>
+<dialog id="content-preview-dialog" class="content-preview-dialog" aria-labelledby="content-preview-title"><header class="admin-editor-head"><div><h2 id="content-preview-title"><span data-text="admin_preview_title"></span></h2><p><span data-text="admin_preview_description"></span></p></div><button id="content-preview-close" class="icon-btn" type="button" data-label-text="admin_preview_close">×</button></header><iframe id="content-preview-frame" data-title-text="admin_preview_frame"></iframe></dialog>
+<dialog id="upload-guide-editor" class="learning-dialog upload-guide-dialog" aria-labelledby="upload-guide-title">
+  <header class="admin-editor-head">
+    <div><h2 id="upload-guide-title" data-text="upload_guide_editor"></h2><p id="upload-guide-resource" class="admin-hint"></p></div>
+    <button id="upload-guide-close" class="icon-btn" type="button" data-label-text="upload_guide_close">×</button>
+  </header>
+  <form id="upload-guide-form" class="upload-form">
+    <fieldset id="upload-guide-fields"></fieldset>
+    <p id="upload-guide-status" role="status" hidden></p>
+    <button id="upload-guide-save" class="button btn primary" type="submit" data-text="upload_guide_save" disabled></button>
+  </form>
+</dialog>
+<dialog id="learning-edit" class="learning-dialog" aria-labelledby="learning-edit-title">
+  <form id="learning-edit-form" class="upload-form">
+    <h2 id="learning-edit-title"></h2>
+    <p id="learning-edit-prompt" hidden></p>
+    <label id="learning-name-label"><span data-text="learning_name"></span><input id="learning-name" required maxlength="160"></label>
+    <p id="learning-edit-error" class="submission-error" role="alert" hidden></p>
+    <div class="learning-actions">
+      <button id="learning-edit-save" class="button btn primary" type="submit" data-text="learning_save"></button>
+      <button id="learning-edit-cancel" class="button btn" type="button" data-text="learning_cancel"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="learning-preview" class="learning-dialog learning-preview" aria-labelledby="learning-preview-title">
+  <header class="admin-editor-head"><h2 id="learning-preview-title"></h2><button id="learning-preview-close" class="icon-btn" type="button" data-label-text="learning_close">×</button></header>
+  <div id="learning-preview-content"></div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script id="site-data" type="application/json">__SITE_DATA__</script>
+<script id="installer-assets" type="application/json">{"packages":{}}</script>
+<script>__SITE_MOTION__
+__SITE_API__
+__SITE_DOWNLOADS__
+__SITE_AUDIO__
+__SITE_AUTH__
+__SITE_GUIDE_EDITOR__
+__SITE_UPLOADS__
+__SITE_LEARNING__
+__SITE_ADMIN__
+__SITE_APP__</script>
 </body>
 </html>

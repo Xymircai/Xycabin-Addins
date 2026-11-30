@@ -43,12 +43,61 @@ def main():
     audio_source = (ROOT / 'src/site_audio.js').read_text(encoding='utf-8')
     referenced_ids = set(re.findall(r'el\("([^"\n]+)"\)', audio_source))
     assert referenced_ids <= structure.ids, 'Audio controls absent from HTML: ' + str(referenced_ids - structure.ids)
+    auth_source = (ROOT / 'src/site_auth.js').read_text(encoding='utf-8')
+    auth_ids = set(re.findall(r'el\("([^"\n]+)"\)', auth_source))
+    assert auth_ids <= structure.ids, 'Account controls absent from HTML: ' + str(auth_ids - structure.ids)
+    assert {'auth-dialog', 'register-open', 'login-open', 'register-form', 'login-form', 'auth-forgot'} <= structure.ids
+    assert "form-action 'none'" in source, 'Forms must use the CSRF-protected JSON API, never native navigation'
     embedded = json.loads(re.search(r'<script id="site-data" type="application/json">(.*?)</script>', source, re.S).group(1))
+    import base64
+    assert set(embedded['icons']) == {'home', 'guide', 'feedback', 'addins', 'skills', 'tools', 'theme', 'music', 'admin'}
+    for identity, uri in embedded['icons'].items():
+        assert uri.startswith('data:image/png;base64,')
+        assert base64.b64decode(uri.split(',', 1)[1], validate=True) == (ROOT / config['ICONS'][identity]).read_bytes()
+    for value in ('../outside.png', str(ROOT / 'src/assets/icons/home.png'), 'src/site_app.js', 'src/assets/icons/missing.png'):
+        invalid = copy.deepcopy(config); invalid['ICONS']['home'] = value
+        try:
+            render(invalid, ROOT)
+            raise AssertionError('invalid icon path accepted: ' + value)
+        except ValueError:
+            pass
     assert {"word", "excel"}.issubset({p["id"] for p in embedded["products"]})
     assert len(embedded["workflow"]) >= 1
     assert not re.search(r'<(?:script|link)[^>]*(?:src|href)=["\']https?://', source)
-    assert "fetch(" not in source and "type=\"module\"" not in source
+    api_source = (ROOT / 'src/site_api.js').read_text(encoding='utf-8')
+    assert api_source in source and source.count('win.fetch(') == 1
+    assert "connect-src 'self'" in source and 'credentials:"same-origin"' in api_source
+    assert 'X-CSRFToken' in api_source and 'type="module"' not in source
+    assert not re.search(r'(?:window|win)\.localStorage|\blocalStorage\.(?:get|set|remove)', api_source + auth_source)
+    assert {'admin-nav', 'admin-content', 'admin-editor', 'logout-button', 'account-name'} <= structure.ids
+    assert {'mail-help-dialog', 'mail-help-title', 'mail-help-content', 'mail-help-close', 'mail-help-done'} <= structure.ids
+    assert {'content-preview-dialog', 'content-preview-frame', 'content-preview-close'} <= structure.ids
+    assert "frame-src 'self'" in source and 'createCabinMotion' in source
     assert all(p["guides"] and p["versions"] for p in embedded["products"])
+    assert len(embedded['catalog']) == 3
+    assert {r['category'] for r in embedded['catalog']} == {'skills', 'tools'}
+    app_source = (ROOT / 'src/site_app.js').read_text(encoding='utf-8')
+    app_ids = set(re.findall(r'\$\("([^"\n]+)"\)', app_source))
+    assert app_ids <= structure.ids, 'Page controls absent from HTML: ' + str(app_ids - structure.ids)
+    assert {'resource-sidebar', 'resource-tree', 'welcome-page', 'guide', 'feedback', 'search-dialog', 'demo-revenue'} <= structure.ids
+    for key, value in [('id', 'word'), ('id', '../escape'), ('category', 'unknown'),
+                       ('filename', '../tool.exe'), ('download_url', 'javascript:alert(1)'),
+                       ('download_url', 'https://user:pass@example.org/file.zip'),
+                       ('download_url', None), ('guides', []), ('guides', [None])]:
+        invalid = copy.deepcopy(config)
+        invalid['CATALOG'][0][key] = value
+        try:
+            render(invalid, ROOT)
+            raise AssertionError('invalid catalog accepted: ' + key)
+        except ValueError:
+            pass
+    invalid = copy.deepcopy(config)
+    invalid['PRODUCTS'][0]['feature_guides'][0] = 999
+    try:
+        render(invalid, ROOT)
+        raise AssertionError('invalid feature route accepted')
+    except ValueError:
+        pass
     for product in embedded['products']:
         folder = {'word': 'C-02-WordUpdater', 'excel': 'C-01-ExcelIterate'}[product['id']]
         project_root = ROOT.parent / folder
@@ -148,7 +197,10 @@ def main():
             pass
     assert embedded['feedback']['webmail_urls'] == config['FEEDBACK']['webmail_urls']
     assert 'mail.target="_blank";mail.rel="noopener noreferrer"' in source
-    assert 'savedTheme==="dark"||savedTheme==="light"' in source
+    head = source.split('</head>', 1)[0]
+    assert '/^(light|dark)$/.test(theme)' in head
+    assert 'root.dataset.palette === "mono" ? root.dataset.monoTheme : root.dataset.standardTheme' in head
+    assert 'value="mono"' in source and embedded['text']['palette_mono']
     custom["THEME"]["accent"] = "red; background:url(https://example.com)"
     try:
         render(custom, ROOT)
@@ -168,14 +220,17 @@ def main():
         try:render(invalid,ROOT);raise AssertionError('invalid download accepted')
         except ValueError:pass
     assert 'data-text="hero_immediate"' in source and 'id="download-main"' in source
-    assert 'href="#versions" class="button" data-text="hero_immediate"' in source
+    assert 'href="#welcome/downloads"' in source and 'data-page="home"' not in source
+    assert not {'resources', 'strip', 'hero-switch'} & structure.ids
     node = shutil.which("node")
     if node:
         for script in re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', source, re.S):
             if script.lstrip().startswith('{'):
                 continue
-            run_process([node, '--check'], input=script, text=True, check=True)
+            run_process([node, '--check'], input=script, text=True, encoding='utf-8', check=True)
         run_process([node, str(ROOT / "src/tools/download_probe.js"), str(output)], check=True)
+        run_process([node, str(ROOT / "src/tools/auth_probe.js"), str(output)], check=True)
+        run_process([node, str(ROOT / "src/tools/motion_probe.js")], check=True)
         run_process([node, str(ROOT / "src/tools/audio_probe.js"), str(output)], check=True)
         # Test customized gain/volume/scene with the same production controller.
         (ROOT / "build").mkdir(exist_ok=True)

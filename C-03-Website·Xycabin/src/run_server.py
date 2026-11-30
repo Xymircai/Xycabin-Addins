@@ -1,0 +1,42 @@
+"""Website service entry: setup, serve, check, or test. No WPS installation."""
+import argparse
+import os
+import sys
+
+sys.dont_write_bytecode = True
+os.environ.setdefault('DJANGO_SETTINGS_MODULE', 'xyserver.settings')
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument('command', choices=['setup', 'serve', 'check', 'test', 'makemigrations'])
+    parser.add_argument('--host', default='127.0.0.1')
+    parser.add_argument('--port', type=int, default=8770)
+    parser.add_argument('--accounts-stdin', action='store_true', help='Read initial account definitions from stdin; never overwrite an existing account')
+    args = parser.parse_args()
+    import django
+    django.setup()
+    from django.core.management import call_command
+    if args.command == 'setup':
+        call_command('migrate', interactive=False)
+        call_command('bootstrap_site', accounts_stdin=args.accounts_stdin)
+        from site_core import load, generate
+        from django.conf import settings
+        generate(vars(load(settings.SITE_ROOT / 'AA-Program/C3-XycabinSite_Configure.py')), settings.SITE_ROOT)
+    elif args.command == 'serve':
+        from django.conf import settings
+        from django.core.wsgi import get_wsgi_application
+        from waitress import serve
+        print('AuditCabin: http://%s:%s/ (persistent database; Ctrl+C stops the service)' % (args.host, args.port), flush=True)
+        serve(get_wsgi_application(), host=args.host, port=args.port, threads=4,
+              max_request_body_size=settings.SUBMISSION_MAX_BYTES + settings.DATA_UPLOAD_MAX_MEMORY_SIZE)
+    elif args.command == 'test':
+        call_command('test', 'xyserver', verbosity=2, interactive=False)
+    elif args.command == 'makemigrations':
+        call_command('makemigrations', 'xycabin')
+    else:
+        call_command('check')
+
+
+if __name__ == '__main__':
+    main()

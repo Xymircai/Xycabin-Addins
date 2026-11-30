@@ -1,6 +1,10 @@
 using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Text;
 
 namespace Excel_Iterate
@@ -68,9 +72,69 @@ namespace Excel_Iterate
         }
     }
 
-    internal enum LinkScanScope { Current, Workbooks, Folder }
+    internal sealed class LinkExecutionTiming
+    {
+        private readonly Stopwatch total = Stopwatch.StartNew();
+        private readonly Dictionary<string, Phase> phases = new Dictionary<string, Phase>();
+        private readonly List<string> order = new List<string>();
+
+        private sealed class Phase
+        {
+            private long elapsedTicks;
+            private int count;
+
+            internal IDisposable Start()
+            {
+                return new Interval(this);
+            }
+
+            internal string Summary()
+            {
+                return (elapsedTicks * 1000.0 / Stopwatch.Frequency).ToString("F1", CultureInfo.InvariantCulture) +
+                    "ms(" + count.ToString(CultureInfo.InvariantCulture) + "次)";
+            }
+
+            private sealed class Interval : IDisposable
+            {
+                private readonly Phase phase;
+                private readonly long started = Stopwatch.GetTimestamp();
+
+                internal Interval(Phase phase) { this.phase = phase; }
+
+                public void Dispose()
+                {
+                    phase.elapsedTicks += Stopwatch.GetTimestamp() - started;
+                    phase.count++;
+                }
+            }
+        }
+
+        internal IDisposable Measure(string label)
+        {
+            Phase phase;
+            if (!phases.TryGetValue(label, out phase))
+            {
+                phase = new Phase();
+                phases.Add(label, phase);
+                order.Add(label);
+            }
+            return phase.Start();
+        }
+
+        internal string Summary()
+        {
+            total.Stop();
+            return "总计=" + total.Elapsed.TotalMilliseconds.ToString("F1", CultureInfo.InvariantCulture) + "ms" +
+                (order.Count == 0 ? "" : "；" + string.Join("；", order.Select(label => label + "=" + phases[label].Summary())));
+        }
+    }
+
+    internal enum LinkScanScope { Current, CurrentWindow, Workbooks, Folder }
     internal sealed class LinkScanSelection
     {
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetAncestor(IntPtr window, uint flags);
+        internal const string CurrentWindowCaption = "当前窗口活动工作簿";
         private readonly string current;
         private readonly LinkOperationLog log;
         internal LinkScanScope Scope { get; private set; }
@@ -84,7 +148,7 @@ namespace Excel_Iterate
         {
             if (Scope == value) return false;
             Scope = value; Picked = new string[0];
-            log.Trace("切换范围", value == LinkScanScope.Current ? "当前工作簿；" + current : value == LinkScanScope.Workbooks ? "自选其他工作簿" : "自选其他文件夹（仅本层）");
+            log.Trace("切换范围", value == LinkScanScope.Current ? "当前工作簿；" + current : ScopeCaption());
             return true;
         }
         internal void Choose(string[] values, bool accepted)
@@ -94,10 +158,21 @@ namespace Excel_Iterate
             Picked = values.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             foreach (string path in Picked) log.Trace("选择" + type, path);
         }
-        internal string[] Candidates()
+        private string ScopeCaption()
         {
-            log.Trace("开始扫描", Scope == LinkScanScope.Current ? "当前工作簿" : Scope == LinkScanScope.Workbooks ? "自选其他工作簿" : "文件夹本层");
+            switch (Scope)
+            {
+                case LinkScanScope.Current: return "当前工作簿";
+                case LinkScanScope.CurrentWindow: return CurrentWindowCaption;
+                case LinkScanScope.Workbooks: return "自选其他工作簿";
+                default: return "自选其他文件夹（仅本层）";
+            }
+        }
+        internal string[] Candidates(object app = null, IntPtr windowRoot = default(IntPtr))
+        {
+            log.Trace("开始扫描", ScopeCaption());
             if (Scope == LinkScanScope.Current) return new[] { current };
+            if (Scope == LinkScanScope.CurrentWindow) return WindowCandidates(app, windowRoot);
             if (Picked.Length == 0) throw new InvalidOperationException("请先选择工作簿或文件夹。");
             if (Scope == LinkScanScope.Workbooks) return (string[])Picked.Clone();
             int skipped;
@@ -111,12 +186,88 @@ namespace Excel_Iterate
         internal static string[] FolderCandidates(string folder, out int skipped)
         {
             string[] all = Directory.GetFiles(folder, "*.xlsx", SearchOption.TopDirectoryOnly);
-            string[] files = all.Where(p => !Path.GetFileName(p).StartsWith("~$", StringComparison.Ordinal) &&
-                    !Path.GetFileName(p).StartsWith(".EI_LinkStage_", StringComparison.OrdinalIgnoreCase) &&
-                    !OperationBatch.ManagedFile(p))
+            string[] files = all.Where(ScannableWorkbook)
                 .OrderBy(p => p, StringComparer.OrdinalIgnoreCase).ToArray();
             skipped = all.Length - files.Length;
             return files;
+        }
+        private static bool ScannableWorkbook(string path)
+        {
+            string name = Path.GetFileName(path);
+            return string.Equals(Path.GetExtension(name), ".xlsx", StringComparison.OrdinalIgnoreCase) &&
+                !name.StartsWith("~$", StringComparison.Ordinal) &&
+                !name.StartsWith(".EI_LinkStage_", StringComparison.OrdinalIgnoreCase) &&
+                !OperationBatch.ManagedFile(path);
+        }
+        private static IntPtr WindowRoot(object window)
+        {
+            const uint Root = 2;
+            if (window == null) return IntPtr.Zero;
+            try { return GetAncestor(new IntPtr(Convert.ToInt64(((dynamic)window).Hwnd)), Root); }
+            catch (COMException) { return IntPtr.Zero; }
+            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return IntPtr.Zero; }
+        }
+        internal static IntPtr ActiveWindowRoot(object app)
+        {
+            using (var bag = new ComBag())
+            {
+                try { return WindowRoot(bag.Own(((dynamic)app).ActiveWindow)); }
+                catch (COMException) { return IntPtr.Zero; }
+                catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { return IntPtr.Zero; }
+            }
+        }
+        private static bool InWindow(object book, IntPtr root)
+        {
+            using (var bag = new ComBag())
+            {
+                dynamic windows = bag.Own(((dynamic)book).Windows);
+                int count = Convert.ToInt32(windows.Count);
+                for (int i = 1; i <= count; i++)
+                    using (var one = new ComBag())
+                    {
+                        object window = one.Own(windows.Item(i));
+                        if (WindowRoot(window) == root && ComFormulaHost.Boolean(((dynamic)window).Visible, "Visible"))
+                            return true;
+                    }
+            }
+            return false;
+        }
+        private string[] WindowCandidates(object app, IntPtr root)
+        {
+            if (app == null || root == IntPtr.Zero)
+                throw new InvalidOperationException("无法识别打开链接助手时的表格窗口，请回到目标窗口重新打开链接助手。");
+            var files = new List<string>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            using (var bag = new ComBag())
+            {
+                dynamic books = bag.Own(((dynamic)app).Workbooks);
+                int count = Convert.ToInt32(books.Count);
+                for (int i = 1; i <= count; i++)
+                    using (var one = new ComBag())
+                    {
+                        object workbook = one.Own(books.Item(i));
+                        if (!InWindow(workbook, root)) continue;
+                        dynamic book = workbook;
+                        string path = Convert.ToString(book.FullName);
+                        if (!XlsxLinkPackage.IsFullWindowsPath(path) || !ScannableWorkbook(path))
+                        {
+                            log.Trace("跳过工作簿", "没有完整路径或不是可扫描的 .xlsx：" + path);
+                            continue;
+                        }
+                        if (ComFormulaHost.Boolean(book.ReadOnly, "ReadOnly") && !ComFormulaHost.Boolean(book.Saved, "Saved"))
+                        {
+                            log.Trace("跳过工作簿", "只读工作簿中有未保存的修改：" + path);
+                            continue;
+                        }
+                        path = Path.GetFullPath(path);
+                        if (seen.Add(path))
+                        {
+                            files.Add(path);
+                            log.Trace("纳入扫描", path);
+                        }
+                    }
+            }
+            return files.ToArray();
         }
     }
 

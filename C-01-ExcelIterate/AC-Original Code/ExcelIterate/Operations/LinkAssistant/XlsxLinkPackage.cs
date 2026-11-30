@@ -29,7 +29,7 @@ namespace Excel_Iterate
     {
         private const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
         internal const string MissingPathSuffix = "/xlExternalLinkPath/xlPathMissing";
-        private const string MissingPathStatus = "来源路径待核对（xlPathMissing），可填写新链接";
+        private const string MissingPathStatus = "来源路径待核对（xlPathMissing），可断开或填写新链接";
         internal static bool IsFullWindowsPath(string path)
         {
             return System.Text.RegularExpressions.Regex.IsMatch(path, @"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)");

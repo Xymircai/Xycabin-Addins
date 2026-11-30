@@ -4,6 +4,8 @@ using System.Drawing;
 using System.Globalization;
 using System.IO;
 using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
 using System.Windows.Forms;
 
 namespace Excel_Iterate
@@ -12,8 +14,8 @@ namespace Excel_Iterate
     {
         internal string Name, Path;
     }
-    // All host calls run on the Ribbon/WinForms STA. No RCW is retained for a
-    // workbook that may close; report identity survives reopening via a hidden name.
+    // Foreground workbook calls stay on the Ribbon/WinForms STA. The background
+    // STA owns its separate application and books. Report identity survives via a hidden name.
     internal sealed partial class LinkAssistantSession
     {
         internal static readonly string[] Headers = { "文档路径", "外部链接", "新链接（待填）", "处理状态" };
@@ -21,9 +23,11 @@ namespace Excel_Iterate
         internal readonly LinkOperationLog Operations = new LinkOperationLog();
         internal Action<string, IEnumerable<string>> StageValidation; // Offline probe seam; null always uses the real host.
         internal readonly string ReportBookPath;
+        internal readonly IntPtr WindowRoot;
         internal string ReportName, ReportAnchor;
         internal List<ExternalLinkInfo> Links = new List<ExternalLinkInfo>();
         internal LinkBatch Batch; internal string ScanFolder;
+        internal bool ScanWindow;
         internal bool CanExecute { get { return ReportAnchor != null && (Batch == null || Batch.State == "Scanned"); } }
         private readonly Dictionary<string,int> diagnosticOffsets=new Dictionary<string,int>(StringComparer.OrdinalIgnoreCase);
         private int diagnosticStart;
@@ -31,6 +35,19 @@ namespace Excel_Iterate
         private Exception reportedError;
         private string displayedOwner;
         private bool reportChanged, reportSaved, deferDiagnostics;
+        private LinkExecutionTiming timing;
+        private LinkAssistantBackground background;
+        internal Func<object> StageApplicationForProbe;
+        private IDisposable Measure(string label) { return timing == null ? null : timing.Measure(label); }
+
+        private Task BackgroundTask(Action action)
+        {
+            if (background != null) return background.Execute(action);
+            var result = new TaskCompletionSource<object>();
+            try { action(); result.SetResult(null); }
+            catch (Exception error) { result.SetException(error); }
+            return result.Task;
+        }
         private void FlushDiagnostics()
         {
             if (Batch == null || deferDiagnostics || Operations.PersistenceError != null) return;
@@ -62,6 +79,7 @@ namespace Excel_Iterate
         internal LinkAssistantSession(object app)
         {
             App = app;
+            if (Marshal.IsComObject(app)) WindowRoot = LinkScanSelection.ActiveWindowRoot(app);
             using (ComBag bag = new ComBag())
             {
                 object book = bag.Own(((dynamic)app).ActiveWorkbook);
@@ -70,7 +88,7 @@ namespace Excel_Iterate
                 ReportBookPath = WorkbookSaving.Save(book, true);
             }
             Batch=LinkBatch.Load(ReportBookPath);
-            if(Batch!=null){ReportAnchor=Batch.Anchor;ReportName=Batch.ReportName;Links=Batch.Rows.Select(r=>r.Link()).ToList();ScanFolder=Batch.ScopeFolder;}
+            if(Batch!=null){ReportAnchor=Batch.Anchor;ReportName=Batch.ReportName;Links=Batch.Rows.Select(r=>r.Link()).ToList();ScanFolder=Batch.ScopeFolder;ScanWindow=Batch.ScopeWindow;}
             Operations.DiagnosticLineAdded+=delegate {FlushDiagnostics();};
             if (Batch != null)
             {
@@ -100,10 +118,15 @@ namespace Excel_Iterate
             }
             return null;
         }
-        private static void RequireSaved(object book)
+        private void RequireSaved(object book)
         {
             Connect.PrepareWorkbookSave(Convert.ToString(((dynamic)book).FullName));
-            WorkbookSaving.Save(book, true);
+            SaveWorkbook(book);
+        }
+
+        private void SaveWorkbook(object book)
+        {
+            using (Measure("保存检查及保存")) WorkbookSaving.Save(book, true);
         }
         internal int Scan(IEnumerable<string> files)
         {
@@ -130,13 +153,23 @@ namespace Excel_Iterate
             List<ExternalLinkInfo> collected = new List<ExternalLinkInfo>();
             string[] targets = files.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             Operations.ClearDisplay();LogFailure=null;displayedOwner=null;reportedError=null;
-            Operations.Record("开始扫描", targets.Length + "个工作簿。");
+            Operations.Record("开始扫描", (ScanWindow ? "当前窗口中的 " : "") + targets.Length + " 个工作簿。");
             if (targets.Length == 0) { Operations.Record("", "没有可扫描的工作簿。");LastResult="没有可扫描的工作簿。"; return 0; }
             using (ComBag receiver = new ComBag()) RequireSaved(receiver.Own(FindBook(App, ReportBookPath)));
             foreach (string item in targets)
             {
                 Owner(item);
-                using (ComBag one = new ComBag()) { object open = one.Own(FindBook(App, item)); if (open != null) RequireSaved(open); }
+                using (ComBag one = new ComBag())
+                {
+                    dynamic open = one.Own(FindBook(App, item));
+                    if (open != null)
+                    {
+                        if (ScanWindow && ComFormulaHost.Boolean(open.ReadOnly, "ReadOnly") &&
+                            ComFormulaHost.Boolean(open.Saved, "Saved") && File.Exists(item))
+                            Operations.Trace("扫描已保存的只读工作簿", item);
+                        else RequireSaved((object)open);
+                    }
+                }
                 var found = XlsxLinkPackage.ScanReport(item);
                 LinkNameAnalysis.Describe(item, found);
                 int previous = collected.Count;
@@ -159,7 +192,7 @@ namespace Excel_Iterate
                         try {sheet=bag.Own(sheets.Item("外部链接"));}catch {sheet=null;}
                         reportChanged=true;
                         if(sheet==null){sheet=WorkbookUi.NewSheet((object)book,"外部链接",bag,false);created=true;}
-                        else {dynamic cells=bag.Own(((dynamic)sheet).Cells);cells.Clear();}
+                        else WorkbookUi.ClearSheet(sheet);
                         // Hidden names prove ownership of historic numbered reports.
                         dynamic oldNames=bag.Own(book.Names);
                         for(int i=Convert.ToInt32(oldNames.Count);i>=1;i--)
@@ -180,6 +213,7 @@ namespace Excel_Iterate
                         dynamic range = bag.Own(((dynamic)sheet).Range["A1:D" + (collected.Count + 1)]); range.NumberFormat = "@"; range.Value2 = data;
                         WorkbookUi.StyleTable(sheet, 4, collected.Count + 1);
                         dynamic edits = bag.Own(((dynamic)sheet).Range["C2:C" + Math.Max(2, collected.Count + 1)]), fill = bag.Own(edits.Interior); fill.Color = 0xDCF4FF;
+                        range.AutoFilter();
                         WorkbookUi.FitOutput(sheet, 1, 4, collected.Count + 1);
                         ((dynamic)sheet).Activate();
                         Links = collected; ReportName = (string)((dynamic)sheet).Name; ReportAnchor = token; success = true;
@@ -189,7 +223,7 @@ namespace Excel_Iterate
                 RequireSaved((object)book);
                 reportSaved=true;
             }
-            var scanned = new LinkBatch { ReportBook = ReportBookPath, Anchor = ReportAnchor, ReportName = ReportName, ScopeFolder = ScanFolder,
+            var scanned = new LinkBatch { ReportBook = ReportBookPath, Anchor = ReportAnchor, ReportName = ReportName, ScopeFolder = ScanFolder, ScopeWindow = ScanWindow,
                 Owners = targets.ToList(), Rows = Links.Select(LinkRowRecord.FromLink).ToList() };
             scanned.LogDirectories = ScanFolder != null ? new List<string> { ScanFolder } : targets.Select(Path.GetDirectoryName).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
             if (previousBatch != null && previousBatch.State == "Scanned")
@@ -202,7 +236,7 @@ namespace Excel_Iterate
             deferDiagnostics = false;
             FlushDiagnostics();
             Operations.Trace("导出清单", ReportBookPath + "；工作表「" + ReportName + "」");
-            LastResult=Links.Any(l=>l.UnavailableReason==null)?"扫描完成。在「外部链接」第三列填完整新路径，或对普通链接填「断开链接」，再点击「执行替换」。":"扫描完成，未发现可处理链接。";
+            LastResult=Links.Any(l=>l.UnavailableReason==null)?"扫描完成。在「外部链接」第三列填完整新路径，或填写「断开链接」，再点击「执行替换」。":"扫描完成，未发现可处理链接。";
             SaveSummary();
             return Links.Count;
         }
@@ -242,59 +276,131 @@ namespace Excel_Iterate
                 throw new InvalidOperationException("新链接需要填写 xlsx 完整路径：" + input);
             return path;
         }
-        internal Dictionary<string, string> ReadMappings()
+        private Array ReadReportTable(object sheet, ComBag bag)
         {
-            using (ComBag bag = new ComBag())
+            int last = Links.Count + 1;
+            dynamic range = bag.Own(((dynamic)sheet).Range["A1:D" + last]);
+            Array values = range.Value2 as Array;
+            if (values == null || values.Rank != 2 || values.GetLength(0) != last || values.GetLength(1) != Headers.Length)
+                throw new InvalidOperationException("无法可靠读取链接清单。");
+            int r0 = values.GetLowerBound(0), c0 = values.GetLowerBound(1);
+            for (int c = 0; c < Headers.Length; c++)
+                if (Convert.ToString(values.GetValue(r0, c0 + c)) != Headers[c])
+                    throw new InvalidOperationException("清单表头已变化，请重新扫描。");
+
+            // WPS can retain the old UsedRange after clearing and rewriting a sheet.
+            if (last < FormulaRefRewriter.MaxRow)
+            {
+                dynamic extra = bag.Own(((dynamic)sheet).Range["A" + (last + 1) + ":D" + FormulaRefRewriter.MaxRow]);
+                dynamic functions = bag.Own(((dynamic)App).WorksheetFunction);
+                if (Convert.ToDouble(functions.CountA(extra)) > 0)
+                    throw new InvalidOperationException("清单第 " + (last + 1) + " 行起的 A:D 列还有内容，请清除多余单元格或重新扫描。");
+            }
+            return values;
+        }
+
+        private Dictionary<string, string> ReadReportInputs(bool save)
+        {
+            using (var bag = new ComBag())
             {
                 object book = bag.Own(FindBook(App, ReportBookPath));
                 if (book == null) throw new InvalidOperationException("清单工作簿已关闭，请重新打开后再执行。");
-                RequireSaved(book); object sheet = ReportSheet(book, bag);
-                dynamic used = bag.Own(((dynamic)sheet).UsedRange), rows = bag.Own(used.Rows);
-                int count = Convert.ToInt32(rows.Count);
-                if (count != Links.Count + 1) throw new InvalidOperationException("清单行数已变化，请重新扫描；不要增删清单行。");
-                dynamic range = bag.Own(((dynamic)sheet).Range["A1:D" + count]); Array values = range.Value2 as Array;
-                if (values == null) throw new InvalidOperationException("无法可靠读取链接清单。");
+                if (save) RequireSaved(book);
+                object sheet = ReportSheet(book, bag);
+                Array values = ReadReportTable(sheet, bag);
                 int r0 = values.GetLowerBound(0), c0 = values.GetLowerBound(1);
-                for (int c = 0; c < 4; c++) if (Convert.ToString(values.GetValue(r0, c0 + c)) != Headers[c]) throw new InvalidOperationException("清单表头已变化，请重新扫描。");
-                Dictionary<string, ExternalLinkInfo> known = Links.ToDictionary(l => l.Key, StringComparer.OrdinalIgnoreCase);
-                HashSet<string> seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                Dictionary<string, string> result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
-                for (int r = 1; r < count; r++)
+                var known = new HashSet<string>(Links.Select(link => link.Key), StringComparer.OrdinalIgnoreCase);
+                var inputs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+                for (int r = 1; r <= Links.Count; r++)
                 {
                     string key = Convert.ToString(values.GetValue(r0 + r, c0)) + "\n" + Convert.ToString(values.GetValue(r0 + r, c0 + 1));
-                    ExternalLinkInfo link;
-                    if (!known.TryGetValue(key, out link) || !seen.Add(key)) throw new InvalidOperationException("文档路径或外部链接已变化，或有重复行；请重新扫描。");
-                    string input = Convert.ToString(values.GetValue(r0 + r, c0 + 2)).Trim();
-                    var source = link.ValidatedSource ?? link;
-                    link.NewPath = null;
-                    link.DestinationMissing = false;
-                    link.BreakRequested=false;
-                    if (input.Length == 0) { link.Status = link.UnavailableReason ?? "未填新链接，跳过"; Operations.Trace("跳过链接", link.Key + "；" + link.Status); continue; }
-                    try {
+                    if (!known.Remove(key))
+                        throw new InvalidOperationException("文档路径或外部链接已变化，或有重复行；请重新扫描。");
+                    inputs.Add(key, Convert.ToString(values.GetValue(r0 + r, c0 + 2)).Trim());
+                }
+                return inputs;
+            }
+        }
+
+        internal Dictionary<string, string> ReadMappings()
+        {
+            return ApplyMappings(ReadReportInputs(true), Operations.Trace, ReportMappingFailure);
+        }
+
+        private void ReportMappingFailure(LinkChange change, Exception error)
+        {
+            reportedError = error;
+            Operations.Trace("映射预检异常", error.ToString());
+            Pair(change, false, false, error);
+            Operations.Record("", "预检未通过，尚未修改链接。");
+        }
+
+        private Dictionary<string, string> ApplyMappings(Dictionary<string, string> inputs,
+            Action<string, string> trace, Action<LinkChange, Exception> rejected)
+        {
+            var known = Links.ToDictionary(link => link.Key, StringComparer.OrdinalIgnoreCase);
+            var result = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var entry in inputs)
+            {
+                string input = entry.Value;
+                var link = known[entry.Key];
+                var source = link.ValidatedSource ?? link;
+                link.NewPath = null;
+                link.DestinationMissing = false;
+                link.BreakRequested = false;
+                if (input.Length == 0)
+                {
+                    link.Status = link.UnavailableReason ?? "未填新链接，跳过";
+                    trace("跳过链接", link.Key + "；" + link.Status);
+                    continue;
+                }
+                try
+                {
                     if (link.UnavailableReason != null) throw new InvalidOperationException("不能替换非文件外部链接：" + link.RawTarget);
-                    if ((link.IsMissingPath || source.IsMissingPath) && input == BreakCommand) throw new InvalidOperationException("来源路径待核对，请填写完整新路径替换：" + link.RawTarget);
-                    if(input==BreakCommand){link.BreakRequested=true;link.Status="待断开，将处理相关公式及未使用的名称引用";Operations.Trace("待断开链接",link.Key);continue;}
-                    if(input=="请断开该链接")throw new InvalidOperationException("断链指令已改为「断开链接」，请修改清单后重试。");
+                    if (input == BreakCommand)
+                    {
+                        link.BreakRequested = true;
+                        link.Status = "待断开，将处理相关公式及未使用的名称引用";
+                        trace("待断开链接", link.Key);
+                        continue;
+                    }
+                    if (input == "请断开该链接") throw new InvalidOperationException("断链指令已改为「断开链接」，请修改清单后重试。");
                     string path = ReplacementPath(input);
-                    if (string.Equals(path, link.OwnerPath, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
+                    if (string.Equals(path, link.OwnerPath, StringComparison.OrdinalIgnoreCase))
+                        throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
                     link.DestinationMissing = ValidateReplacementTarget(path);
                     string currentPath = source.SourcePath ?? (link.DestinationMissing ? XlsxLinkPackage.AbsoluteFileTarget(source.RawTarget) : null);
                     if (string.Equals(path, currentPath, StringComparison.OrdinalIgnoreCase))
                     {
                         link.Status = link.DestinationMissing ? "链接路径已一致，目标文件当前缺失" : "链接相同，无需替换";
-                        Operations.Trace("路径已核对", link.Key + "；" + link.Status);
+                        trace("路径已核对", link.Key + "；" + link.Status);
                         continue;
                     }
                     if (link.DestinationMissing) link.Status = "待替换，目标文件当前缺失";
-                    link.NewPath = path; result.Add(key, path);
-                    Operations.Trace("待替换链接", link.Key + "；新链接：" + path);
-                    } catch(Exception ex){reportedError=ex;Operations.Trace("映射预检异常",ex.ToString());Pair(new LinkChange{Owner=link.OwnerPath,Old=link.SourceId,New=input},false,false,ex);Operations.Record("","预检未通过，尚未修改链接。");throw;}
+                    link.NewPath = path;
+                    result.Add(entry.Key, path);
+                    trace("待替换链接", link.Key + "；新链接：" + path);
                 }
-                return result;
+                catch (Exception error)
+                {
+                    rejected(new LinkChange { Owner = link.OwnerPath, Old = link.SourceId, New = input }, error);
+                    throw;
+                }
             }
+            return result;
         }
+
         internal string Execute(Action<string> progress)
-        { foreach(string step in Steps(() => false))if(progress!=null)progress(step);return LastResult; }
+        {
+            string previous = null;
+            foreach (string step in Steps(() => false))
+            {
+                if (step == previous) System.Threading.Thread.Sleep(20);
+                else if (progress != null) progress(step);
+                previous = step;
+            }
+            return LastResult;
+        }
         internal string LastResult;
         private static IEnumerable<string> HostLinkNames(object raw)
         {
@@ -335,9 +441,10 @@ namespace Excel_Iterate
             }
             return result;
         }
-        private static List<HostLinkSource> ActiveHostSources(object book,string owner,Action<string> trace)
+        private static List<HostLinkSource> ActiveHostSources(object book, string owner, Action<string> trace,
+            IEnumerable<ExternalLinkInfo> saved = null)
         {
-            var package=XlsxLinkPackage.Scan(owner).Where(l=>l.SourcePath!=null).ToList();
+            var package = (saved ?? XlsxLinkPackage.Scan(owner)).Where(l => l.SourcePath != null).ToList();
             object raw=((dynamic)book).LinkSources(1);
             var host=ParseHostSources(raw,owner,package);var active=new List<HostLinkSource>();
             if(trace!=null)trace("返回类型："+(raw==null?"null":raw.GetType().FullName)+"；原始来源：\r\n"+string.Join("\r\n",host.Select(s=>s.Name)));
@@ -356,12 +463,19 @@ namespace Excel_Iterate
         {return ActiveHostSources(book,path,null).Select(s=>s.Path).ToList();}
         private static string Failure(Exception error)
         {return error.GetType().Name+" (HRESULT:0x"+error.HResult.ToString("X8")+")："+error.Message;}
-        private List<ExternalLinkInfo> Fresh(string[] owners)
+        private void SaveEnteredWorkbooks(Dictionary<string, string> inputs)
         {
-            var rows=new List<ExternalLinkInfo>();
-            foreach(string path in owners)
-            {using(var bag=new ComBag()){object book=bag.Own(FindBook(App,path));if(book!=null)RequireSaved(book);}var found=XlsxLinkPackage.ScanReport(path);LinkNameAnalysis.Describe(path,found);foreach(var link in found)if(!rows.Any(r=>string.Equals(r.Key,link.Key,StringComparison.OrdinalIgnoreCase)))rows.Add(link);}
-            return rows;
+            var targets = Links.Where(link => inputs[link.Key].Length != 0).Select(link => link.OwnerPath)
+                .Distinct(StringComparer.OrdinalIgnoreCase);
+            foreach (string target in targets)
+            {
+                if (string.Equals(target, ReportBookPath, StringComparison.OrdinalIgnoreCase)) continue;
+                using (var bag = new ComBag())
+                {
+                    object book = bag.Own(FindBook(App, target));
+                    if (book != null) RequireSaved(book);
+                }
+            }
         }
         private static bool SameReportSource(ExternalLinkInfo previous, ExternalLinkInfo current)
         {
@@ -380,7 +494,8 @@ namespace Excel_Iterate
         private void Rescan()
         {
             if (Batch == null) return;
-            var fresh = Fresh(Batch.Candidates());
+            var fresh = Batch.Candidates().Distinct(StringComparer.OrdinalIgnoreCase)
+                .SelectMany(XlsxLinkPackage.ScanReport).ToList();
             const string changed = "当前链接与原扫描清单不一致，暂停执行；请重新扫描。第三列输入未被覆盖。";
             if (fresh.Count != Links.Count) throw new InvalidOperationException(changed);
             var used = new HashSet<ExternalLinkInfo>();
@@ -414,7 +529,7 @@ namespace Excel_Iterate
             if((File.GetAttributes(owner)&FileAttributes.ReadOnly)!=0)throw new IOException("工作簿为只读："+owner);
             try
             {
-                stage=XlsxLinkPackage.Prepare(owner,mapping);XlsxLinkPackage.VerifyRewrite(owner,stage,mapping);
+                stage=XlsxLinkPackage.Prepare(owner,mapping);
                 if(StageValidation!=null)StageValidation(stage,XlsxLinkPackage.Scan(stage).Select(l=>l.SourcePath).Where(p=>p!=null));
                 string prepared=XlsxLinkPackage.Hash(stage);
                 if(XlsxLinkPackage.Hash(owner)!=hash)throw new IOException("验证期间目标文件已变化，未提交："+owner);
@@ -450,9 +565,70 @@ namespace Excel_Iterate
         internal IEnumerable<string> Steps(Func<bool> cancelled)
         {
             if (!CanExecute) throw new InvalidOperationException("请先扫描链接。");
+            var execution = new LinkExecutionTiming();
+            timing = execution;
+            if (Marshal.IsComObject(App)) background = new LinkAssistantBackground();
+            try
+            {
+                foreach (string step in ExecuteSteps(cancelled)) yield return step;
+                if (background != null)
+                {
+                    background.Dispose();
+                    while (!background.Stopped.IsCompleted) yield return "正在结束后台表格处理…";
+                    if (background.Stopped.IsFaulted)
+                        Operations.Trace("结束后台表格进程失败", background.Stopped.Exception.GetBaseException().ToString());
+                }
+            }
+            finally
+            {
+                if (background != null) background.Dispose();
+                background = null;
+                timing = null;
+                Operations.Trace("耗时", execution.Summary());
+            }
+        }
+
+        private IEnumerable<string> ExecuteSteps(Func<bool> cancelled)
+        {
             displayedOwner = null;
             reportedError = null;
-            try { Rescan(); ReadMappings(); } catch (Exception ex) { ReportStopped(ex); throw; }
+            using (Measure("清单复核"))
+            {
+                Dictionary<string, string> inputs;
+                try
+                {
+                    inputs = ReadReportInputs(true);
+                    SaveEnteredWorkbooks(inputs);
+                }
+                catch (Exception error) { ReportStopped(error); throw; }
+                var messages = new List<string>();
+                LinkChange rejected = null;
+                Task refresh = BackgroundTask(() =>
+                {
+                    Rescan();
+                    ApplyMappings(inputs, (kind, detail) => messages.Add(kind + "：" + detail),
+                        (change, error) => rejected = change);
+                });
+                while (!refresh.IsCompleted) yield return "正在后台复核外部链接…";
+                if (messages.Count != 0) Operations.Trace("清单映射", string.Join("\r\n", messages));
+                if (cancelled())
+                {
+                    LastResult = "已取消，未修改链接。";
+                    yield break;
+                }
+                try
+                {
+                    refresh.GetAwaiter().GetResult();
+                    if (background != null && ReadReportInputs(false).Any(entry => inputs[entry.Key] != entry.Value))
+                        throw new InvalidOperationException("复核期间链接指令已变化，请核对清单后重新执行。");
+                }
+                catch (Exception error)
+                {
+                    if (rejected == null) ReportStopped(error);
+                    else ReportMappingFailure(rejected, error);
+                    throw;
+                }
+            }
 
             if (Batch == null) // Offline seam; production scans always have a persisted identity.
                 Batch = new LinkBatch { ReportBook = ReportBookPath, Anchor = ReportAnchor, ReportName = ReportName,
@@ -508,7 +684,7 @@ namespace Excel_Iterate
             }
 
             RefreshStatuses(rollback);
-            try { UpdateReport(rollback); }
+            try { using (Measure("清单回写")) UpdateReport(rollback); }
             catch (Exception ex)
             {
                 Operations.Trace("清单回写异常", ex.ToString());
@@ -543,18 +719,26 @@ namespace Excel_Iterate
                 var ownerChanges = Batch.Changes.Where(c => c.Owner == owner).ToList();
                 if (!undo)
                 {
-                    try
+                    var replacements = ownerChanges.Where(c => c.Action == LinkAction.Replace).ToArray();
+                    if (replacements.Length != 0)
                     {
-                        foreach (var replacement in ownerChanges.Where(c => c.Action == LinkAction.Replace))
-                            replacement.DestinationMissing = MissingTarget(replacement.New);
-                    }
-                    catch (Exception preflightError)
-                    {
-                        foreach (var change in ownerChanges)
+                        Task check = BackgroundTask(() =>
                         {
-                            change.FailureReason = Reason(preflightError); failures.Add(change); Pair(change, false, false, preflightError);
+                            foreach (var replacement in replacements) replacement.DestinationMissing = MissingTarget(replacement.New);
+                        });
+                        while (!check.IsCompleted) yield return "正在后台核对目标路径：" + Path.GetFileName(owner);
+                        if (cancelled()) { abort = true; break; }
+                        if (check.IsFaulted)
+                        {
+                            Exception preflightError = check.Exception.GetBaseException();
+                            foreach (var change in ownerChanges)
+                            {
+                                change.FailureReason = Reason(preflightError);
+                                failures.Add(change);
+                                Pair(change, false, false, preflightError);
+                            }
+                            continue;
                         }
-                        continue;
                     }
                 }
                 if (Checkpoint(owner) != null || ownerChanges.Any(c => c.Action == LinkAction.Break || c.IsMissingPath || c.ReportSource != null || c.DestinationMissing))
@@ -611,12 +795,15 @@ namespace Excel_Iterate
                                 c.Intent=true;c.IntentReverse=undo;Batch.Persist();
                                 string rawName=sourceNames.Single(s=>string.Equals(s.Path,from,StringComparison.OrdinalIgnoreCase)).Name;
                                 Operations.Trace("调用ChangeLink","Name="+rawName+"；NewName="+to+"；Type=1");
-                                using(var quiet=new HostQuiet(App))((dynamic)book).ChangeLink(rawName,to,1);
+                                using (var quiet = new HostQuiet(App))
+                                using (Measure("调用宿主")) ((dynamic)book).ChangeLink(rawName, to, 1);
                                 // Intent survives Save failure. Do not treat WPS's stale
                                 // cached old names as an unsuccessful replacement.
-                                WorkbookSaving.Save(book,true);
+                                SaveWorkbook(book);
                                 var expected=new HashSet<string>(before.Select(p=>string.Equals(p,from,StringComparison.OrdinalIgnoreCase)?to:p),StringComparer.OrdinalIgnoreCase);
-                                if(!expected.SetEquals(ActiveHostSources(book,owner,s=>Operations.Trace("保存后核对",s)).Select(s=>s.Path)))throw new IOException("保存后实际链接核对失败；保留恢复记录。");
+                                using (Measure("结果核验"))
+                                    if (!expected.SetEquals(ActiveHostSources(book, owner, s => Operations.Trace("保存后核对", s)).Select(s => s.Path)))
+                                        throw new IOException("保存后实际链接核对失败；保留恢复记录。");
                                 c.EverApplied=true;c.Applied=!undo;c.Intent=false;Batch.Persist();
                             }
                             outcome.Success++;Pair(c,undo,true,null);
@@ -630,8 +817,12 @@ namespace Excel_Iterate
                     // yields while it runs so the UI can accept cancellation.
                     Exception workerError=null;var done=new System.Threading.ManualResetEvent(false);
                     var worker=new System.Threading.Thread(delegate(){try{if(ordered.Count>0)ClosedChange(owner,ordered,undo);}catch(Exception ex){workerError=ex;}finally{done.Set();}});
-                    worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.IsBackground=true;worker.Start();
-                    while(!done.WaitOne(0))yield return (undo?"正在还原文件：":"正在核对文件：")+Path.GetFileName(owner);
+                    worker.SetApartmentState(System.Threading.ApartmentState.STA);worker.IsBackground=true;
+                    using (Measure("文件换链"))
+                    {
+                        worker.Start();
+                        while (!done.WaitOne(0)) yield return (undo ? "正在还原文件：" : "正在核对文件：") + Path.GetFileName(owner);
+                    }
                     done.Dispose();error=workerError;
                     if(error==null){foreach(var c in ordered){outcome.Success++;Pair(c,undo,true,null);}}
                     else {Operations.Trace("文件处理异常",owner+"；"+error);foreach(var c in ordered){failures.Add(c);if(!undo)c.FailureReason=Reason(error);Pair(c,undo,false,error);}}
@@ -666,7 +857,12 @@ namespace Excel_Iterate
         private void RecordUnresolvedCopies()
         {
             foreach (var checkpoint in Batch.Checkpoints.Where(c => c.NeedsRestore))
-                Operations.Record("保留待核对副本", checkpoint.Owner + "\r\n" + checkpoint.Backup);
+            {
+                if (File.Exists(checkpoint.Backup))
+                    Operations.Record("保留待核对副本", checkpoint.Owner + "\r\n" + checkpoint.Backup);
+                else
+                    Operations.Record("待核对工作簿", checkpoint.Owner);
+            }
         }
 
         private void RefreshStatuses(bool rollback)
@@ -718,23 +914,26 @@ namespace Excel_Iterate
                 if (checkpoint != null && !checkpoint.Restored) GuardCheckpoint(checkpoint, (object)book);
                 else RequireSaved((object)book);
                 dynamic sheet = ReportSheet((object)book, bag);
-                dynamic used = bag.Own(sheet.UsedRange), rows = bag.Own(used.Rows);
-                if (Convert.ToInt32(rows.Count) != Links.Count+1) throw new InvalidOperationException("处理期间清单行数已变化，实际结果见日志。");
-                dynamic data = bag.Own(sheet.Range["A1:D" + (Links.Count + 1)]); Array values = data.Value2 as Array;
-                if (values == null) throw new InvalidOperationException("无法读取清单身份。");
+                Array values = ReadReportTable((object)sheet, bag);
                 var known = Links.ToDictionary(l => l.Key, StringComparer.OrdinalIgnoreCase); int r0 = values.GetLowerBound(0), c0 = values.GetLowerBound(1);
-                for (int c=0;c<4;c++) if (Convert.ToString(values.GetValue(r0,c0+c))!=Headers[c]) throw new InvalidOperationException("处理期间清单表头变化，实际结果见日志。");
                 var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                for (int i=1;i<=Links.Count;i++) if (!seen.Add(Convert.ToString(values.GetValue(r0+i,c0))+"\n"+Convert.ToString(values.GetValue(r0+i,c0+1))) || !known.ContainsKey(Convert.ToString(values.GetValue(r0+i,c0))+"\n"+Convert.ToString(values.GetValue(r0+i,c0+1)))) throw new InvalidOperationException("处理期间清单行身份变化，实际结果见日志。");
-                if(checkpoint!=null&&!checkpoint.Restored){checkpoint.Uncertain=true;Batch.Persist();}
+                var statuses = new object[Links.Count, 1];
                 for (int i = 1; i <= Links.Count; i++)
                 {
-                    string key = Convert.ToString(values.GetValue(r0 + i, c0)) + "\n" + Convert.ToString(values.GetValue(r0 + i, c0 + 1)); ExternalLinkInfo link;
-                    if (!known.TryGetValue(key, out link)) throw new InvalidOperationException("清单行身份变化，请查看操作日志。");
-                    dynamic cell = bag.Own(sheet.Range["D" + (i + 1)]); cell.Value2 = link.Status;
+                    string key = Convert.ToString(values.GetValue(r0 + i, c0)) + "\n" + Convert.ToString(values.GetValue(r0 + i, c0 + 1));
+                    ExternalLinkInfo link;
+                    if (!seen.Add(key) || !known.TryGetValue(key, out link))
+                        throw new InvalidOperationException("处理期间清单行身份变化，实际结果见日志。");
+                    statuses[i - 1, 0] = link.Status;
                 }
-                WorkbookUi.FitOutput((object)sheet, 1, 4, Links.Count + 1);
-                sheet.Activate(); WorkbookSaving.Save((object)book, true);
+                if (checkpoint != null && !checkpoint.Restored) { checkpoint.Uncertain = true; Batch.Persist(); }
+                if (Links.Count > 0)
+                {
+                    dynamic statusRange = bag.Own(sheet.Range["D2:D" + (Links.Count + 1)]);
+                    statusRange.Value2 = statuses;
+                }
+                WorkbookUi.FitOutput((object)sheet, 4, 1, Links.Count + 1);
+                SaveWorkbook((object)book);
                 if(checkpoint!=null&&!checkpoint.Restored){checkpoint.LastHash=XlsxLinkPackage.Hash(ReportBookPath);checkpoint.Uncertain=false;Batch.Persist();}
             }
         }
@@ -742,7 +941,9 @@ namespace Excel_Iterate
 
     internal sealed class LinkAssistantForm : Form
     {
-        internal readonly RadioButton Current=new RadioButton {Text="当前工作簿",Checked=true,AutoSize=true},Other=new RadioButton {Text="自选其他工作簿",AutoSize=true},Folder=new RadioButton {Text="自选其他文件夹",AutoSize=true};
+        internal readonly RadioButton Current=new RadioButton {Text="当前工作簿",Checked=true,AutoSize=true},
+            CurrentWindow=new RadioButton {Text=LinkScanSelection.CurrentWindowCaption,AutoSize=true},
+            Other=new RadioButton {Text="自选其他工作簿",AutoSize=true},Folder=new RadioButton {Text="自选其他文件夹",AutoSize=true};
         internal readonly TextBox LocationBox=new TextBox {ReadOnly=true};
         internal readonly Label Status=Ui.Label("选择范围后扫描链接。",9,true),ScopeLabel=Ui.Label("扫描范围",10,false);
         internal readonly RichTextBox LogView=new RichTextBox {ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,BorderStyle=BorderStyle.None,BackColor=Color.White,Dock=DockStyle.Fill};
@@ -766,13 +967,13 @@ namespace Excel_Iterate
         {
             session=bound;Text="链接助手";DialogSizing.Prepare(this,"links.assistant","link",Ui.Blue);
             Operations=session==null?new LinkOperationLog():session.Operations;selection=new LinkScanSelection(session==null?"离线预览.xlsx":session.ReportBookPath,Operations);
-            foreach(var opt in new[]{Current,Other,Folder}){opt.Font=Ui.MakeFont(10,FontStyle.Bold,Font);opt.ForeColor=Ui.Blue;options.Controls.Add(opt);}
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder}){opt.Font=Ui.MakeFont(10,FontStyle.Bold,Font);opt.ForeColor=Ui.Blue;options.Controls.Add(opt);}
             foreach(var label in new[]{Status,ScopeLabel,help,logTitle}){label.AutoEllipsis=false;label.AutoSize=true;}Status.ForeColor=Ui.Blue;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var scopeRows=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3,Margin=Padding.Empty};
             scopeRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<3;i++)scopeRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             options.Dock=DockStyle.Top;options.AutoSize=true;options.AutoSizeMode=AutoSizeMode.GrowAndShrink;options.Margin=new Padding(0,0,0,8);
-            foreach(var opt in new[]{Current,Other,Folder})opt.Margin=new Padding(0,0,16,4);
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder})opt.Margin=new Padding(0,0,16,4);
             var pathRow=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
             pathRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             ScopeLabel.Dock=DockStyle.None;ScopeLabel.Anchor=AnchorStyles.Left;ScopeLabel.Margin=new Padding(0,0,8,0);LocationBox.Anchor=AnchorStyles.Left|AnchorStyles.Right;
@@ -811,7 +1012,7 @@ namespace Excel_Iterate
             Operations.DisplayReset+=ResetLog;
             CopyLog.Click+=delegate {try{CopyText(LogView.Text);Status.Text="已复制操作日志。";}catch(Exception ex){Status.Text="复制失败，可选择日志文字复制："+ex.Message;}};
             LocationBox.Text=session==null?"离线预览.xlsx":session.ReportBookPath;
-            Current.CheckedChanged+=delegate {UpdateScope();};Other.CheckedChanged+=delegate {UpdateScope();};Folder.CheckedChanged+=delegate {UpdateScope();};
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder}) opt.CheckedChanged+=delegate {UpdateScope();};
             Browse.Click+=delegate {if(Other.Checked){string[] selected=HostDialogService.OpenFiles(this);SelectPaths(selected,selected.Length>0);}else {string selected=HostDialogService.Folder(this,"选择仅扫描本层的文件夹",true);SelectPaths(selected==null?new string[0]:new[]{selected},selected!=null);}};
             ScanButton.Click+=delegate {Run(false);};ExecuteButton.Click+=delegate {Run(true);};
             stepTimer.Tick+=delegate {Advance();};
@@ -825,7 +1026,12 @@ namespace Excel_Iterate
             FormClosed+=delegate {stepTimer.Stop();stepTimer.Dispose();if(steps!=null)steps.Dispose();Operations.LineAdded-=AppendLog;Operations.DisplayReset-=ResetLog;};
             if(session!=null&&session.Batch!=null)
             {
-                if(session.Batch.ScopeFolder!=null){Folder.Checked=true;SelectPaths(new[]{session.Batch.ScopeFolder},true);}
+                if(session.Batch.ScopeWindow)
+                {
+                    CurrentWindow.Checked = true;
+                    ShowWindowScopeCount(session.Batch.Owners.Count);
+                }
+                else if(session.Batch.ScopeFolder!=null){Folder.Checked=true;SelectPaths(new[]{session.Batch.ScopeFolder},true);}
                 else if(session.Batch.Owners.Count!=1||!string.Equals(session.Batch.Owners[0],session.ReportBookPath,StringComparison.OrdinalIgnoreCase)){Other.Checked=true;SelectPaths(session.Batch.Owners.ToArray(),true);}
                 scopeDirty = false;
                 Status.Text = session.CanExecute ? "已加载扫描清单，可核对后执行替换。" : "可扫描下一批，上一批结果见操作日志。";
@@ -845,29 +1051,49 @@ namespace Excel_Iterate
         {
             ScanButton.Enabled = !running;
             ExecuteButton.Enabled = !running && !scopeDirty && session != null && session.CanExecute;
-            Browse.Enabled = !running && !Current.Checked;
+            Browse.Enabled = !running && (Other.Checked || Folder.Checked);
             options.Enabled = !running;
         }
         private void UpdateScope()
         {
-            if(running||(!Current.Checked&&!Other.Checked&&!Folder.Checked))return;
-            if(!selection.SetScope(Current.Checked?LinkScanScope.Current:Other.Checked?LinkScanScope.Workbooks:LinkScanScope.Folder))return;
-            scopeDirty=true;LocationBox.Text=Current.Checked?session==null?"离线预览.xlsx":session.ReportBookPath:"请点击右侧选择…";RefreshActions();
+            if (running || (!Current.Checked && !CurrentWindow.Checked && !Other.Checked && !Folder.Checked)) return;
+            LinkScanScope value = Current.Checked ? LinkScanScope.Current : CurrentWindow.Checked ? LinkScanScope.CurrentWindow :
+                Other.Checked ? LinkScanScope.Workbooks : LinkScanScope.Folder;
+            if (!selection.SetScope(value)) return;
+            scopeDirty = true;
+            LocationBox.Text = Current.Checked ? (session == null ? "离线预览.xlsx" : session.ReportBookPath) :
+                CurrentWindow.Checked ? "扫描时识别此窗口内已保存的 .xlsx 工作簿" : "请点击右侧选择…";
+            RefreshActions();
+        }
+        private void ShowWindowScopeCount(int count)
+        {
+            LocationBox.Text = "当前窗口已纳入 " + count + " 个工作簿";
         }
         private IEnumerable<string> ScanSteps()
         {
-            string[] files=selection.Candidates();if(files.Length==0)throw new InvalidOperationException("没有可扫描的工作簿。");
-            session.ScanFolder=selection.Scope==LinkScanScope.Folder?selection.Picked[0]:null;
             yield return "正在扫描并更新固定清单…";
-            if(cancelRequested)yield break;
-            session.Scan(files);scopeDirty=false;
+            if (cancelRequested) yield break;
+            string[] files = selection.Candidates(session.App, session.WindowRoot);
+            bool window = selection.Scope == LinkScanScope.CurrentWindow;
+            if (files.Length == 0)
+                throw new InvalidOperationException(window ? "此窗口没有可扫描的已保存 .xlsx 工作簿。" : "没有可扫描的工作簿。");
+            session.ScanFolder = selection.Scope == LinkScanScope.Folder ? selection.Picked[0] : null;
+            session.ScanWindow = window;
+            session.Scan(files);
+            if (window) ShowWindowScopeCount(files.Length);
+            scopeDirty = false;
         }
         private void Run(bool execute){if(running||session==null)return;Start(execute ? session.Steps(() => cancelRequested) : ScanSteps());}
         private void Start(IEnumerable<string> work){if(running)return;running=true;cancelRequested=false;steps=work.GetEnumerator();RefreshActions();stepTimer.Start();}
         private void Advance()
         {
             stepTimer.Stop();bool more=false;
-            try {more=steps.MoveNext();if(more)Status.Text=steps.Current;else Status.Text=session.LastResult??"操作结束。";}
+            try
+            {
+                more = steps.MoveNext();
+                string status = more ? steps.Current : session.LastResult ?? "操作结束。";
+                if (Status.Text != status) Status.Text = status;
+            }
             catch (Exception ex) { Status.Text = "已停止：" + ex.Message; session.ReportStopped(ex); }
             if(more)stepTimer.Start();else {running=false;steps.Dispose();steps=null;RefreshActions();if(session.LogFailure!=null)Status.Text+="；诊断日志未完整写入，请复制窗口日志。";if(closeAfter)Close();}
         }

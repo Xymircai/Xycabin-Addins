@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
+using System.Threading;
 using System.Xml;
 using System.Xml.Serialization;
 
@@ -38,6 +39,7 @@ namespace Excel_Iterate
     public sealed class LinkBatch
     {
         public string ReportBook, Anchor, ReportName, ScopeFolder, State="Scanned", Id=Guid.NewGuid().ToString("N");
+        public bool ScopeWindow;
         public string LastSummary, UserLog;
         public int Skipped;
         public List<string> Owners=new List<string>(),LogDirectories=new List<string>();
@@ -97,11 +99,48 @@ namespace Excel_Iterate
 
         private void ReplaceJournal(string path)
         {
-            string temp = path + ".tmp";
+            string temp = Path.Combine(Path.GetDirectoryName(path), ".EI_LinkBatch_" + Guid.NewGuid().ToString("N") + ".xml.tmp");
             using (var writer = XmlWriter.Create(temp, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
                 new XmlSerializer(typeof(LinkBatch)).Serialize(writer, this);
-            if (File.Exists(path)) File.Replace(temp, path, null);
-            else File.Move(temp, path);
+            if (!File.Exists(path))
+            {
+                File.Move(temp, path);
+                return;
+            }
+
+            string before = XlsxLinkPackage.Hash(path);
+            ReplaceWithRetry(temp, path, () =>
+            {
+                if (XlsxLinkPackage.Hash(path) != before)
+                    throw new IOException("链接记录已被其他会话更新，已停止写入：" + path);
+            });
+        }
+
+        internal static void ReplaceWithRetry(string source, string target, Action verify,
+            Action<IOException, int, bool> report = null, string previousFile = null)
+        {
+            const int SharingViolation = unchecked((int)0x80070020);
+            const int LockViolation = unchecked((int)0x80070021);
+            const int UnableToRemoveReplaced = unchecked((int)0x80070497);
+            const int MaxAttempts = 5;
+            for (int attempt = 1; ; attempt++)
+            {
+                try
+                {
+                    verify();
+                    File.Replace(source, target, previousFile);
+                    return;
+                }
+                catch (IOException error)
+                {
+                    bool occupied = error.HResult == SharingViolation || error.HResult == LockViolation ||
+                        error.HResult == UnableToRemoveReplaced;
+                    bool retry = occupied && attempt < MaxAttempts && File.Exists(target) && File.Exists(source);
+                    if (report != null) report(error, attempt, retry);
+                    if (!retry) throw;
+                    Thread.Sleep(50 << (attempt - 1));
+                }
+            }
         }
 
         internal void PreserveUnresolvedRecord()

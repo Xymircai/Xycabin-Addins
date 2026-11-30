@@ -35,6 +35,10 @@ namespace Excel_Iterate
         private Exception reportedError;
         private string displayedOwner;
         private bool reportChanged, reportSaved, deferDiagnostics;
+        // Timestamp of this assistant session. Historical temp files written
+        // before it are eligible for recycling; anything written later may
+        // belong to another live session and must be left alone.
+        private readonly DateTime sessionStartUtc = DateTime.UtcNow;
         private LinkExecutionTiming timing;
         private LinkAssistantBackground background;
         internal Func<object> StageApplicationForProbe;
@@ -692,6 +696,17 @@ namespace Excel_Iterate
             }
             ClearTemporaryProtection(rollback);
             SaveSummary();
+            // Only a fully resolved batch may have its recovery evidence
+            // recycled. Pending intents, live checkpoints or a persistence
+            // failure keep every file so the next session can still audit it.
+            bool cleanupEligible = (Batch.State == "Completed" || Batch.State == "Undone")
+                && !forward.Cancelled
+                && reportedError == null
+                && LogFailure == null
+                && Operations.PersistenceError == null
+                && !Batch.Changes.Any(c => c.Intent)
+                && Batch.Checkpoints.Count == 0;
+            CleanupTemporaryFiles(cleanupEligible, Operations);
         }
 
         private IEnumerable<string> RunChanges(bool rollback, Func<bool> cancelled, ProcessingResult outcome)
@@ -840,11 +855,14 @@ namespace Excel_Iterate
                 if (rollback && (checkpoint.NeedsRestore ||
                     Batch.Changes.Any(c => c.Owner == checkpoint.Owner && (c.Applied || c.Intent))))
                     continue;
-                try { Batch.RemoveTemporaryCopy(checkpoint); }
+                // Physical deletion is owned by CleanupTemporaryFiles (recycle
+                // bin). Here we only release checkpoint state; the .xlsx copy
+                // survives until the whole batch is proven resolved.
+                try { Batch.ReleaseCheckpoint(checkpoint); }
                 catch (Exception ex)
                 {
-                    Operations.Trace("临时副本清理异常", ex.ToString());
-                    Operations.Record("临时保护副本未清理", checkpoint.Backup + "\r\n" + Reason(ex));
+                    Operations.Trace("临时副本核对异常", ex.ToString());
+                    Operations.Record("临时保护副本未核对，已保留", checkpoint.Backup + "\r\n" + Reason(ex));
                 }
             }
             if (rollback && Batch.State == "UndoFailed")

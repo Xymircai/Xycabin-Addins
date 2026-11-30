@@ -48,7 +48,7 @@ namespace Excel_Iterate
         public List<LinkWorkbookCheckpoint> Checkpoints=new List<LinkWorkbookCheckpoint>();
         [XmlIgnore] public string Journal { get { return JournalPath(ReportBook, false); } }
 
-        private static string JournalPath(string report, bool legacy)
+        internal static string JournalPath(string report, bool legacy)
         {
             string identity = Path.GetFullPath(report).ToUpperInvariant();
             if (!legacy) identity = "v2\n" + identity;
@@ -158,14 +158,24 @@ namespace Excel_Iterate
             return ScopeFolder == null ? Owners.ToArray() : LinkScanSelection.FolderCandidates(ScopeFolder, out skipped);
         }
 
-        internal void RemoveTemporaryCopy(LinkWorkbookCheckpoint checkpoint)
+        // Physical removal is owned by LinkTempFileCleanup (recycle bin). This
+        // only releases checkpoint state after recovery is no longer needed.
+        internal void ReleaseCheckpoint(LinkWorkbookCheckpoint checkpoint)
         {
-            if (File.Exists(checkpoint.Backup))
-            {
-                ValidateBackup(checkpoint);
-                File.Delete(checkpoint.Backup);
-            }
+            if (File.Exists(checkpoint.Backup)) ValidateBackup(checkpoint);
             Checkpoints.Remove(checkpoint);
+        }
+        internal static LinkBatch Inspect(string path)
+        {
+            try
+            {
+                using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
+                    return (LinkBatch)new XmlSerializer(typeof(LinkBatch)).Deserialize(reader);
+            }
+            catch (IOException) { return null; }
+            catch (UnauthorizedAccessException) { return null; }
+            catch (InvalidOperationException) { return null; }
+            catch (XmlException) { return null; }
         }
         internal void ValidateBackup(LinkWorkbookCheckpoint checkpoint)
         {

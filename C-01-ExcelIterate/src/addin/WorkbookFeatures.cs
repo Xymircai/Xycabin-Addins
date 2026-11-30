@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.Globalization;
 using System.Runtime.InteropServices;
 using System.Runtime.InteropServices.ComTypes;
@@ -61,6 +62,112 @@ namespace Excel_Iterate
     }
     internal static class WorkbookUi
     {
+        // Host AutoFit adds cell padding and rounds up to whole character units,
+        // which leaves visible whitespace to the right of long text. The tight
+        // width is measured from the rendered text and written back only when
+        // the host can be calibrated at runtime. Constants are calibrated by
+        // build/<batch>/measure-columnwidth.ps1 and can be adjusted afterwards.
+        internal static bool PreciseWidthEnabled = true;
+        internal static double PreciseMarginPixels = 8.0;
+        internal static double ArrowPixels = 0.0;
+        internal static Func<object, double> HostUnitPoints = null;
+        internal static Func<string, double, bool, double> MeasureTextPixels = null;
+        internal static void ResetWidthFitSeams()
+        {
+            PreciseWidthEnabled = true; PreciseMarginPixels = 8.0; ArrowPixels = 0.0;
+            HostUnitPoints = null; MeasureTextPixels = null;
+        }
+        private static double DefaultHostUnitPoints(object columnRange)
+        {
+            dynamic column = columnRange;
+            double units = Convert.ToDouble(column.ColumnWidth, CultureInfo.InvariantCulture);
+            double points = Convert.ToDouble(column.Width, CultureInfo.InvariantCulture);
+            if (units <= 0 || points <= 0) throw new InvalidOperationException("无法标定输出列宽单位。");
+            return points / units;
+        }
+        // Read the real host font size instead of assuming 10 pt: FitOutput is
+        // also used by callers whose headers use a larger font.
+        private static double CellFontSize(object sheet, int row, int column, double fallback)
+        {
+            try
+            {
+                using (ComBag one = new ComBag())
+                {
+                    dynamic cell = one.Own(((dynamic)sheet).Range[CellAddress.Name(row, column)]);
+                    dynamic font = one.Own(cell.Font);
+                    double size = Convert.ToDouble((object)font.Size, CultureInfo.InvariantCulture);
+                    return size > 0 && size < 200 ? size : fallback;
+                }
+            }
+            catch { return fallback; }
+        }
+        private static double DefaultMeasureTextPixels(string text, double size, bool bold)
+        {
+            if (string.IsNullOrEmpty(text)) return 0;
+            using (Bitmap bitmap = new Bitmap(1, 1))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+            using (Font font = new Font("Microsoft YaHei UI", (float)size,
+                bold ? FontStyle.Bold : FontStyle.Regular, GraphicsUnit.Point))
+                return TextRenderer.MeasureText(graphics, text, font, Size.Empty,
+                    TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
+        }
+        // One target ColumnWidth per output column, or null when the host cannot
+        // be measured. Any failure silently falls back to the host AutoFit result.
+        private static double[] PreciseTargets(object sheet, object output, int startColumn, int columns, int rows)
+        {
+            try
+            {
+                Array data = ((dynamic)output).Value2 as Array;
+                if (data == null || data.Rank != 2) return null;
+                double unitPoints;
+                using (ComBag one = new ComBag())
+                {
+                    object firstColumn = one.Own(((dynamic)sheet).Range[CellAddress.Name(1, startColumn)]);
+                    unitPoints = HostUnitPoints != null ? HostUnitPoints(firstColumn) : DefaultHostUnitPoints(firstColumn);
+                }
+                if (unitPoints <= 0 || double.IsNaN(unitPoints) || double.IsInfinity(unitPoints)) return null;
+                bool hasFilter = false;
+                try { hasFilter = ComFormulaHost.Boolean(((dynamic)sheet).AutoFilterMode, "AutoFilterMode"); } catch { }
+                double[] targets = new double[columns];
+                for (int i = 0; i < columns; i++)
+                {
+                    int column = startColumn + i;
+                    string format = null;
+                    try
+                    {
+                        using (ComBag one = new ComBag())
+                        {
+                            object body = one.Own(((dynamic)sheet).Range[CellAddress.Name(2, column) + ":" + CellAddress.Name(Math.Max(2, rows), column)]);
+                            format = Convert.ToString(((dynamic)body).NumberFormat, CultureInfo.InvariantCulture);
+                        }
+                    }
+                    catch { }
+                    if (!string.IsNullOrEmpty(format) && format != "@" && format != "General")
+                    {
+                        targets[i] = 255; // numeric/accounting columns keep the host AutoFit width
+                        continue;
+                    }
+                    double headerSize = CellFontSize(sheet, 1, column, 10);
+                    double bodySize = rows > 1 ? CellFontSize(sheet, 2, column, headerSize) : headerSize;
+                    double maxPixels = 0;
+                    for (int r = 1; r <= rows; r++)
+                    {
+                        object value = data.GetValue(data.GetLowerBound(0) + r - 1, data.GetLowerBound(1) + i);
+                        string text = Convert.ToString(value, CultureInfo.InvariantCulture) ?? "";
+                        double size = r == 1 ? headerSize : bodySize;
+                        double pixels = MeasureTextPixels != null
+                            ? MeasureTextPixels(text, size, r == 1)
+                            : DefaultMeasureTextPixels(text, size, r == 1);
+                        if (pixels > maxPixels) maxPixels = pixels;
+                    }
+                    double need = maxPixels + PreciseMarginPixels + (hasFilter ? ArrowPixels : 0);
+                    double width = need * 72.0 / 96.0 / unitPoints; // bitmap-based pixels are 96 DPI
+                    targets[i] = Math.Min(255, Math.Max(1, width));
+                }
+                return targets;
+            }
+            catch { return null; }
+        }
         internal static string Quote(string name) { return "'" + name.Replace("'", "''") + "'"; }
         internal static string UniqueName(string basis, IEnumerable<string> existing)
         {
@@ -199,12 +306,20 @@ namespace Excel_Iterate
                     StyleHeader(sheet, startColumn, columns);
                     output.WrapText = false;
                     dynamic widths = bag.Own(output.Columns); widths.AutoFit();
+                    double[] precise = PreciseWidthEnabled ? PreciseTargets(sheet, (object)output, startColumn, columns, rows) : null;
                     bool wrapped = false;
                     for (int c = startColumn; c < startColumn + columns; c++) using (ComBag one = new ComBag())
                     {
                         dynamic column = one.Own(((dynamic)sheet).Range[CellAddress.Name(1, c) + ":" + CellAddress.Name(rows, c)]);
                         double width = Convert.ToDouble((object)column.ColumnWidth, CultureInfo.InvariantCulture);
                         if (double.IsNaN(width) || double.IsInfinity(width) || width <= 0) throw new InvalidOperationException("无法读回有效输出列宽。");
+                        // Tighten the host AutoFit width to the measured rendered text
+                        // width. A host that cannot be calibrated keeps AutoFit only.
+                        if (precise != null)
+                        {
+                            double tight = Math.Min(width, precise[c - startColumn]);
+                            if (tight > 0 && tight < width) column.ColumnWidth = tight;
+                        }
                         // Excel-compatible hosts cap ColumnWidth at 255. Keep the
                         // header on one line; wrap only the data at that limit.
                         if (rows > 1 && width >= 255)

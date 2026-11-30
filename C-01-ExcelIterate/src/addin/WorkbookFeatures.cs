@@ -62,20 +62,25 @@ namespace Excel_Iterate
     }
     internal static class WorkbookUi
     {
-        // Host AutoFit adds cell padding and rounds up to whole character units,
-        // which leaves visible whitespace to the right of long text. The tight
-        // width is measured from the rendered text and written back only when
-        // the host can be calibrated at runtime. Constants are calibrated by
-        // build/<batch>/measure-columnwidth.ps1 and can be adjusted afterwards.
+        // 「最适应列宽」：宿主 AutoFit 会加单元格内边距并把宽度向上取整到字符
+        // 单位，长文本右侧因此留白。这里把 build/<batch>/measure-columnwidth.ps1
+        // 的量化方法直接做进加载项：逐列观测宿主 AutoFit 的像素留白
+        // (columnPx - maxPx)、真实 DPI 与 255 上限，再按实际渲染文字宽回写。
+        // 脚本产出的 matrix.csv / analysis.md 只用于复核，不再是运行前提。
         internal static bool PreciseWidthEnabled = true;
         internal static double PreciseMarginPixels = 8.0;
+        internal static double MinimumMarginPixels = 4.0;
         internal static double ArrowPixels = 0.0;
         internal static Func<object, double> HostUnitPoints = null;
         internal static Func<string, double, bool, double> MeasureTextPixels = null;
+        internal static Func<double> HostDpi = null;
+        internal static Func<object, double> HostColumnPoints = null;
         internal static void ResetWidthFitSeams()
         {
-            PreciseWidthEnabled = true; PreciseMarginPixels = 8.0; ArrowPixels = 0.0;
+            PreciseWidthEnabled = true; PreciseMarginPixels = 8.0;
+            MinimumMarginPixels = 4.0; ArrowPixels = 0.0;
             HostUnitPoints = null; MeasureTextPixels = null;
+            HostDpi = null; HostColumnPoints = null;
         }
         private static double DefaultHostUnitPoints(object columnRange)
         {
@@ -111,27 +116,54 @@ namespace Excel_Iterate
                 return TextRenderer.MeasureText(graphics, text, font, Size.Empty,
                     TextFormatFlags.NoPadding | TextFormatFlags.SingleLine).Width;
         }
+        // measure-columnwidth.ps1 converts the host column width with
+        // columnPx = Range.Width(points) * dpi / 72. Same conversion here.
+        private static double DefaultHostDpi()
+        {
+            using (Bitmap bitmap = new Bitmap(1, 1))
+            using (Graphics graphics = Graphics.FromImage(bitmap))
+                return graphics.DpiX > 0 ? graphics.DpiX : 96.0;
+        }
+        private static double DefaultHostColumnPoints(object columnRange)
+        {
+            return Convert.ToDouble(((dynamic)columnRange).Width, CultureInfo.InvariantCulture);
+        }
+        // Script rule: pick the smallest observed marginPx that still shows
+        // noTrunc=true, plus 2 px, bounded by the conservative default and a
+        // hard floor. Offline fixtures and hosts that expose no Range.Width
+        // produce no observation, so the verified default is kept unchanged.
+        private static double BestFitMarginPixels(double[] observed)
+        {
+            double smallest = double.PositiveInfinity;
+            for (int i = 0; i < observed.Length; i++)
+                if (!double.IsNaN(observed[i]) && observed[i] >= 0 && observed[i] < smallest)
+                    smallest = observed[i];
+            if (double.IsInfinity(smallest)) return PreciseMarginPixels;
+            return Math.Min(PreciseMarginPixels,
+                Math.Max(MinimumMarginPixels, smallest + 2.0));
+        }
         // One target ColumnWidth per output column, or null when the host cannot
         // be measured. Any failure silently falls back to the host AutoFit result.
+        // The observation loop mirrors measure-columnwidth.ps1: per column it
+        // reads unitPoints, host pixel width, hit255 and the AutoFit padding.
         private static double[] PreciseTargets(object sheet, object output, int startColumn, int columns, int rows)
         {
             try
             {
                 Array data = ((dynamic)output).Value2 as Array;
                 if (data == null || data.Rank != 2) return null;
-                double unitPoints;
-                using (ComBag one = new ComBag())
-                {
-                    object firstColumn = one.Own(((dynamic)sheet).Range[CellAddress.Name(1, startColumn)]);
-                    unitPoints = HostUnitPoints != null ? HostUnitPoints(firstColumn) : DefaultHostUnitPoints(firstColumn);
-                }
-                if (unitPoints <= 0 || double.IsNaN(unitPoints) || double.IsInfinity(unitPoints)) return null;
+                double dpi = HostDpi != null ? HostDpi() : DefaultHostDpi();
+                if (dpi <= 0 || double.IsNaN(dpi) || double.IsInfinity(dpi)) return null;
                 bool hasFilter = false;
                 try { hasFilter = ComFormulaHost.Boolean(((dynamic)sheet).AutoFilterMode, "AutoFilterMode"); } catch { }
                 double[] targets = new double[columns];
+                double[] maxWidths = new double[columns];
+                double[] units = new double[columns];
+                double[] observed = new double[columns];
                 for (int i = 0; i < columns; i++)
                 {
                     int column = startColumn + i;
+                    targets[i] = 255; maxWidths[i] = -1; observed[i] = double.NaN;
                     string format = null;
                     try
                     {
@@ -143,10 +175,7 @@ namespace Excel_Iterate
                     }
                     catch { }
                     if (!string.IsNullOrEmpty(format) && format != "@" && format != "General")
-                    {
-                        targets[i] = 255; // numeric/accounting columns keep the host AutoFit width
-                        continue;
-                    }
+                        continue; // numeric/accounting columns keep the host AutoFit width
                     double headerSize = CellFontSize(sheet, 1, column, 10);
                     double bodySize = rows > 1 ? CellFontSize(sheet, 2, column, headerSize) : headerSize;
                     double maxPixels = 0;
@@ -160,8 +189,30 @@ namespace Excel_Iterate
                             : DefaultMeasureTextPixels(text, size, r == 1);
                         if (pixels > maxPixels) maxPixels = pixels;
                     }
-                    double need = maxPixels + PreciseMarginPixels + (hasFilter ? ArrowPixels : 0);
-                    double width = need * 72.0 / 96.0 / unitPoints; // bitmap-based pixels are 96 DPI
+                    maxWidths[i] = maxPixels;
+                    using (ComBag one = new ComBag())
+                    {
+                        object firstColumn = one.Own(((dynamic)sheet).Range[CellAddress.Name(1, column)]);
+                        units[i] = HostUnitPoints != null ? HostUnitPoints(firstColumn) : DefaultHostUnitPoints(firstColumn);
+                        // columnPx = Width(points) * dpi / 72; marginPx = columnPx - maxPx.
+                        // Capped columns are excluded: their AutoFit width is clipped.
+                        try
+                        {
+                            double hostWidth = Convert.ToDouble(((dynamic)firstColumn).ColumnWidth, CultureInfo.InvariantCulture);
+                            double points = HostColumnPoints != null ? HostColumnPoints(firstColumn) : DefaultHostColumnPoints(firstColumn);
+                            if (points > 0 && hostWidth > 0 && hostWidth < 255)
+                                observed[i] = points * dpi / 72.0 - maxPixels;
+                        }
+                        catch { observed[i] = double.NaN; }
+                    }
+                }
+                double margin = BestFitMarginPixels(observed);
+                for (int i = 0; i < columns; i++)
+                {
+                    if (maxWidths[i] < 0) { targets[i] = 255; continue; }
+                    if (units[i] <= 0 || double.IsNaN(units[i]) || double.IsInfinity(units[i])) return null;
+                    double need = maxWidths[i] + margin + (hasFilter ? ArrowPixels : 0);
+                    double width = need * 72.0 / dpi / units[i];
                     targets[i] = Math.Min(255, Math.Max(1, width));
                 }
                 return targets;

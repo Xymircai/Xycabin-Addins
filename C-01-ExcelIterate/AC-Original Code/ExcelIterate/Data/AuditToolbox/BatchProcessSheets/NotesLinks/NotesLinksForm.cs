@@ -217,10 +217,13 @@ namespace Excel_Iterate
         private RoundedButton SheetPick(ComboBox field,Func<string> file)
         {
             var button=Ui.Button("选择工作表",130);button.Click+=delegate{Attempt(delegate{
-                string path=file();var names=DataMigrationHost.PackageSheets(path);
-                using(var dialog=new Form{Text="选择工作表 · "+Path.GetFileName(path),Width=340,Height=350,StartPosition=FormStartPosition.CenterParent})
-                {var list=new ListBox{Dock=DockStyle.Fill};list.Items.AddRange(names.Cast<object>().ToArray());var ok=new Button{Text="确定",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(list);dialog.Controls.Add(ok);dialog.AcceptButton=ok;
-                 if(dialog.ShowDialog(this)==DialogResult.OK&&list.SelectedItem!=null)field.Text=Convert.ToString(list.SelectedItem);}
+                string path=file();var names=DataMigrationHost.PackageSheets(path);ListBox list=null;
+                string chosen=HostDialogService.ShowIsolatedResult<string>(this,
+                    delegate{var dialog=new Form{Text="选择工作表 · "+Path.GetFileName(path),Width=340,Height=350,StartPosition=FormStartPosition.CenterParent};
+                        list=new ListBox{Dock=DockStyle.Fill};list.Items.AddRange(names.Cast<object>().ToArray());var ok=new Button{Text="确定",Dock=DockStyle.Bottom,DialogResult=DialogResult.OK};dialog.Controls.Add(list);dialog.Controls.Add(ok);dialog.AcceptButton=ok;return dialog;},
+                    delegate(Form form){return list.SelectedItem==null?null:Convert.ToString(list.SelectedItem);},
+                    null);
+                if(chosen!=null)field.Text=chosen;
             });};return button;
         }
         private string SampleSheet(){return sourceSheet.Text;}

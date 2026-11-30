@@ -24,7 +24,7 @@ partial class WorkbookToolsProbe {
         reportBook.Owner=books;
         if(opened) {var target=new LinkFakeBook{FullName=targets[0],Sheet=new LinkFakeSheet(),Owner=books};books.Items=new[]{reportBook,target};}
         var app=new LinkFakeApp{ActiveWorkbook=reportBook,Workbooks=books,EnableEvents=true,ScreenUpdating=true};
-        var session=new LinkAssistantSession(app){ReportAnchor="probe",ReportName="外部链接"};
+        var session=new LinkAssistantSession(app){ReportAnchor="probe",ReportName="外部链接",StageApplicationForProbe=()=>app};
         sheet.Values=new object[targets.Length+1,4];
         for(int c=0;c<4;c++)sheet.Values[0,c]=LinkAssistantSession.Headers[c];
         for(int r=0;r<targets.Length;r++){sheet.Values[r+1,0]=targets[r];sheet.Values[r+1,1]=oldPath;sheet.Values[r+1,2]=newPath;session.Links.Add(new ExternalLinkInfo{OwnerPath=targets[r],SourcePath=oldPath});}
@@ -262,13 +262,13 @@ partial class WorkbookToolsProbe {
             int commitRetries = 0, restoreRetries = 0;
             session.Operations.DiagnosticLineAdded += line =>
             {
-                if (line.Contains("暂存提交暂时占用"))
+                if (held != null && line.Contains("暂存提交暂时占用"))
                 {
                     commitRetries++;
                     held.Dispose(); held = null;
                     if (concurrentEdit) File.Copy(outside, owner, true);
                 }
-                else if (line.Contains("整簿恢复提交暂时占用"))
+                else if (held != null && line.Contains("整簿恢复提交暂时占用"))
                 {
                     restoreRetries++;
                     held.Dispose(); held = null;
@@ -280,10 +280,17 @@ partial class WorkbookToolsProbe {
                 foreach (string step in session.Steps(() => stop))
                 {
                     if (step.StartsWith("已处理暂存副本", StringComparison.Ordinal))
+                    {
+                        var checkpoint = session.Batch.Checkpoints.Single();
+                        Check(!File.Exists(checkpoint.Backup) && XlsxLinkPackage.Hash(owner) == before,
+                            "closed processing stages changes before retaining the original at commit");
                         held = File.Open(owner, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                    }
                     if (step.StartsWith("已保存工作簿", StringComparison.Ordinal))
                     {
                         Check(XlsxLinkPackage.Hash(owner) != before, "released share lock lets the missing-target replacement commit");
+                        Check(XlsxLinkPackage.Hash(session.Batch.Checkpoints.Single().Backup) == before,
+                            "atomic commit retains the exact prior original for automatic rollback");
                         held = File.Open(owner, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
                         stop = true;
                     }
@@ -294,8 +301,9 @@ partial class WorkbookToolsProbe {
                     var checkpoint = session.Batch.Checkpoints.Single();
                     Check(session.LastResult.Contains("失败1条") && XlsxLinkPackage.Hash(owner) == outsideHash,
                         "commit and automatic recovery both protect a concurrent edit made before retry");
-                    Check(checkpoint.NeedsRestore && XlsxLinkPackage.Hash(checkpoint.Backup) == before,
-                        "concurrent edit leaves the original backup and pending verification");
+                    Check(checkpoint.NeedsRestore && !File.Exists(checkpoint.Backup) &&
+                        session.Operations.Text.Contains("待核对工作簿"),
+                        "pre-commit conflict leaves the externally edited original and an accurate pending record");
                     continue;
                 }
                 Check(stop && restoreRetries == 1 && XlsxLinkPackage.Hash(owner) == before &&
@@ -378,10 +386,24 @@ partial class WorkbookToolsProbe {
         var session=JournalSession(b,new[]{target},longSource,c,true);var app=(LinkFakeApp)session.App;var receiver=app.Workbooks.Items[0];var sheet=receiver.Sheet;
         session.Scan(new[]{target});Check(sheet.Fits.Last()=="A1:D2"&&sheet.Width(2)>=Math.Min(255,longSource.Length)&&sheet.Width(2)>30,"link scan fits the full source path after all report styling");
         Check(sheet.Cell(1,2).Bold&&sheet.Cell(1,2).Horizontal==-4108&&!sheet.Cell(1,2).Wrap,"link scan headers follow the shared output standard");
-        sheet.Values[1,2]=c;sheet.Widths[4]=2;session.Execute(null);
-        Check(sheet.Values[1,3].ToString().Contains("已替换")&&sheet.Width(4)>2,"link result rewrites and refits the status column");
+        Check(sheet.AutoFilterAddress == "A1:D2", "report filtering covers the four columns and the generated rows");
+        sheet.Put(2, 3, c);
+        sheet.Put(40, 3, LinkAssistantSession.BreakCommand);
+        string before = XlsxLinkPackage.Hash(target);
+        Reject(() => session.Execute(null), "an extra command below the link report is rejected");
+        Check(XlsxLinkPackage.Hash(target) == before && session.Operations.Text.Contains("清单第 3 行起的 A:D 列还有内容"),
+            "extra report content is diagnosed before the target changes");
+        sheet.Put(40, 3, null);
+        sheet.Put(40, 5, "备注");
+        sheet.Widths[2]=31;sheet.Widths[3]=45;sheet.Widths[4]=2;session.Execute(null);
+        Check(sheet.Values[1,3].ToString().Contains("已替换") && sheet.Width(4)>2 &&
+            sheet.Width(2)==31 && sheet.Width(3)==45 && sheet.Fits.Last()=="D1:D2",
+            "link result writes and fits the status column despite the larger used range");
         Check(receiver.SavedReports.Last().Contains("已替换")&&receiver.SavedReports.Last()==string.Join("\n",receiver.SheetItems.Select(s=>s.State())),"link save contains the final report value and all fitted formats");
         Check(receiver.SavedHashes.Last()==XlsxLinkPackage.Hash(b),"report digest is captured only after fitted content reaches disk");
+        Package(target);
+        Check(session.Scan(new[] { target }) == 0 && sheet.AutoFilterAddress == "A1:D1",
+            "rescan replaces the old filter and keeps dropdowns on an empty report");
     }
     static void DirectoryOutputChecks(string folder)
     {
@@ -525,7 +547,20 @@ partial class WorkbookToolsProbe {
         }
     }
 }
-public class LinkFakeApp {public object ActiveWorkbook,ActiveSheet,Selection,ActiveWindow;public LinkFakeBooks Workbooks;public bool EnableEvents,ScreenUpdating,DisplayAlerts=true;}
+public class LinkFakeApp {public object ActiveWorkbook,ActiveSheet,Selection,ActiveWindow;public LinkFakeBooks Workbooks;public bool EnableEvents,ScreenUpdating,DisplayAlerts=true;public readonly LinkFakeWorksheetFunction WorksheetFunction=new LinkFakeWorksheetFunction();}
+public class LinkFakeWorksheetFunction
+{
+    public int CountA(LinkFakeRange range)
+    {
+        int[] bounds = range.Bounds;
+        var values = range.Worksheet.Values;
+        int count = 0;
+        for (int row = bounds[0] - 1; row < Math.Min(bounds[2], values.GetLength(0)); row++)
+            for (int col = bounds[1] - 1; col < Math.Min(bounds[3], values.GetLength(1)); col++)
+                if (values[row, col] != null) count++;
+        return count;
+    }
+}
 public class LinkFakeWindow {public LinkFakeSelectedSheets SelectedSheets{get{return new LinkFakeSelectedSheets();}}}
 public class LinkFakeSelectedSheets {public int Count{get{return 1;}}}
 public class LinkFakeBooks {public LinkFakeBook[] Items;public bool SupportReopen,ForeignOpen;public LinkFakeSheet ClosedSheet;public int Count{get{return Items.Length;}}public object Item(int index){return Items[index-1];}public object Open(string file,int update,bool readOnly){if(ForeignOpen)return Items[0];if(!SupportReopen)throw new IOException("fake reopen failure");var book=new LinkFakeBook{FullName=file,Sheet=ClosedSheet,Owner=this};Items=Items.Concat(new[]{book}).ToArray();return book;}}
@@ -556,6 +591,8 @@ public class LinkFakeCellState {public string Name="Calibri",NumberFormat="Gener
 public class LinkFakeRowState {public double Height=20;public bool Hidden;}
 public class LinkFakeSheet {
     public object[,] Values=new object[1,4],NativeFilterResult,LastCriterion;public string Name="外部链接",RegionAddress;public bool FailWrite,Dirty,HiddenHeightNull,ProtectContents;public LinkFakeBook Parent;
+    public string AutoFilterAddress;
+    public bool AutoFilterMode { get { return AutoFilterAddress != null; } set { if (!value) AutoFilterAddress = null; } }
     public int NativeFilterCalls;public readonly List<string> HyperlinkTargets=new List<string>();public readonly List<LinkFakeFitSnapshot> FitSnapshots=new List<LinkFakeFitSnapshot>();
     public int FailColumnAutoFitAfter,FailRowAutoFitAfter,FailRestoreWidthColumn;public double FailRestoreWidthValue;
     public readonly Dictionary<string,LinkFakeCellState> CellStates=new Dictionary<string,LinkFakeCellState>();public readonly Dictionary<int,double> Widths=new Dictionary<int,double>();public readonly Dictionary<int,LinkFakeRowState> RowStates=new Dictionary<int,LinkFakeRowState>();
@@ -574,6 +611,11 @@ public class LinkFakeSheet {
 public class LinkFakeRange {
     public LinkFakeSheet Worksheet;public string Address;public bool MergeCells;
     public LinkFakeRange CurrentRegion{get{return Worksheet.Range[Worksheet.RegionAddress];}}public LinkFakeAreas Areas{get{return new LinkFakeAreas{Range=this};}}public void Select(){}
+    public void AutoFilter()
+    {
+        Worksheet.AutoFilterAddress = Worksheet.AutoFilterMode ? null : Address;
+        Worksheet.Touch();
+    }
     public void AdvancedFilter(int action,object criteria,object destination,bool unique){Worksheet.NativeFilterCalls++;Worksheet.LastCriterion=(object[,])((LinkFakeRange)criteria).Value2;var target=(LinkFakeRange)destination;target.Worksheet.Values=(object[,])Worksheet.NativeFilterResult.Clone();target.Worksheet.Range.Each(s=>{s.Size=18;s.Bold=false;s.NumberFormat="General";});}
     public int Row{get{return Bounds[0];}}public int Column{get{return Bounds[1];}}
     public int[] Bounds{get{if(string.IsNullOrEmpty(Address))return new[]{1,1,Worksheet.Values.GetLength(0),Worksheet.Values.GetLength(1)};string[] parts=Address.Replace("$","").Split(':');int[] a=Parse(parts[0]),b=Parse(parts[parts.Length-1]);return new[]{a[0],a[1],b[0],b[1]};}}

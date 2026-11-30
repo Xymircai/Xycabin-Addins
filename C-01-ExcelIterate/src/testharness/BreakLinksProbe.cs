@@ -96,6 +96,26 @@ partial class WorkbookToolsProbe
         iterator=session.Steps(()=>false).GetEnumerator();Check(iterator.MoveNext(),"new edit fixture reaches backup");book.Saved=false;while(iterator.MoveNext()){}iterator.Dispose();Check(!book.Saved&&book.SaveCount==0&&File.ReadAllBytes(target).SequenceEqual(before),"new unsaved edits after checkpoint are never silently saved or overwritten");
         Package(target,a);before=File.ReadAllBytes(target);session=JournalSession(c,new[]{target},a,LinkAssistantSession.BreakCommand,false);((LinkFakeApp)session.App).Workbooks.SupportReopen=true;
         stop=false;iterator=session.Steps(()=>stop).GetEnumerator();Check(iterator.MoveNext()&&iterator.MoveNext(),"stage cancel fixture reaches native stage result");Check(File.ReadAllBytes(target).SequenceEqual(before),"stage native call leaves original untouched until commit");stop=true;while(iterator.MoveNext()){}iterator.Dispose();Check(File.ReadAllBytes(target).SequenceEqual(before)&&((LinkFakeApp)session.App).Workbooks.Count==1,"stage cancellation closes owned copy and restores nothing into original");
+        Package(target, a);
+        before = File.ReadAllBytes(target);
+        session = JournalSession(c, new[] { target }, a, LinkAssistantSession.BreakCommand, false);
+        var foreground = (LinkFakeApp)session.App;
+        var worker = new LinkFakeApp { Workbooks = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true } };
+        session.StageApplicationForProbe = () => worker;
+        LinkFakeBook openedDuringStage = null;
+        foreach (string progress in session.Steps(() => false))
+        {
+            if (!progress.StartsWith("已处理暂存副本", StringComparison.Ordinal)) continue;
+            Check(foreground.Workbooks.Count == 1 && worker.Workbooks.Count == 1,
+                "staging uses only the injected independent workbook collection");
+            openedDuringStage = new LinkFakeBook { FullName = target, Owner = foreground.Workbooks, Saved = false };
+            foreground.Workbooks.Items = foreground.Workbooks.Items.Concat(new[] { openedDuringStage }).ToArray();
+        }
+        Check(openedDuringStage != null && openedDuringStage.CloseCount == 0 && !openedDuringStage.Saved &&
+            File.ReadAllBytes(target).SequenceEqual(before) && worker.Workbooks.Count == 0 &&
+            session.Operations.Text.Contains("后台处理期间打开了目标工作簿"),
+            "opening the original during staging prevents commit and preserves the foreground edits");
+
         Package(target, a); before = File.ReadAllBytes(target);
         session = JournalSession(c, new[] { target }, a, LinkAssistantSession.BreakCommand, false);
         ((LinkFakeApp)session.App).Workbooks.SupportReopen = true;

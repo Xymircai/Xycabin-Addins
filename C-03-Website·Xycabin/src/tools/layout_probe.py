@@ -20,7 +20,7 @@ CONFIGURE = {'C-01-ExcelIterate': 'C1-Exceliterate_Configure.py',
              'C-02-WordUpdater': 'C2-Wordupdater_Configure.py',
              'C-03-Website·Xycabin': 'C3-XycabinSite_Configure.py'}
 PROJECTS = {'C-01-ExcelIterate': 'Excel_Iterate', 'C-02-WordUpdater': 'WordUpdater', 'C-03-Website·Xycabin': None}
-AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*本轮交付证据\s*$')
+AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*(?:本轮|最近十轮)交付证据\s*$')
 
 
 def audit_spans(text):
@@ -186,7 +186,7 @@ def self_test():
         # Historic root-build evidence remains optional only in audit sections.
         archive = docs / 'B1-Project-Files.md'
         original_archive = archive.read_text(encoding='utf-8')
-        archive.write_text(original_archive + '\n### (1). 本轮交付证据\n[历史报告](../build/history.json)\n', encoding='utf-8')
+        archive.write_text(original_archive + '\n### (1). 最近十轮交付证据\n[历史报告](../build/history.json)\n', encoding='utf-8')
         verify(parent, folders={'C-01-ExcelIterate'})
         try:
             verify(parent, folders={'C-01-ExcelIterate'}, strict_evidence=True)

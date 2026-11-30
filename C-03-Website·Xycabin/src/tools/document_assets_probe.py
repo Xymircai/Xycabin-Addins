@@ -137,14 +137,17 @@ def self_test():
         body = guide.read_text(encoding='utf-8-sig')
         excel = ('# 一. Excel-Iterate\n![图](<../C-01-ExcelIterate/AB-Graphic/中文 空格(一).png>)\n'
                  '[矢量](<../C-01-ExcelIterate/AB-Graphic/图示.svg>)\n')
-        audit = '\n### (2). 本轮交付证据\n[旧图](../C-01-ExcelIterate/AB-Graphic/不存在.png)\n'
+        audit = '\n### (2). 最近十轮交付证据\n[旧图](../C-01-ExcelIterate/AB-Graphic/不存在.png)\n'
         guide.write_text(GUIDE_HEAD + excel + audit, encoding='utf-8')
-        check(len(collect(base)['assets']) == 2 and '不存在'.encode() not in normalize_text(guide.read_text(encoding='utf-8')).encode(), 'delivery evidence excluded from resources and closure')
+        check(len(collect(base)['assets']) == 2 and '不存在'.encode() not in normalize_text(guide.read_text(encoding='utf-8')).encode(), 'renamed delivery evidence excluded from resources and closure')
+        legacy = audit.replace('最近十轮交付证据', '本轮交付证据')
+        guide.write_text(GUIDE_HEAD + excel + legacy, encoding='utf-8')
+        check('不存在'.encode() not in normalize_text(guide.read_text(encoding='utf-8')).encode(), 'legacy delivery evidence heading still excluded')
         four = ''
         for index, name in enumerate(('甲', '乙', '丙', '丁'), start=1):
-            four += '## %d. %s\n### (2). 本轮交付证据\nx\n' % (index, name)
+            four += '## %d. %s\n### (2). 最近十轮交付证据\nx\n' % (index, name)
         guide.write_text(GUIDE_HEAD + excel + four, encoding='utf-8'); reject(lambda: collect(base), 'more than three delivery evidence sections fail')
-        guide.write_text('### (2). 本轮交付证据\nx\n', encoding='utf-8'); reject(lambda: collect(base), 'a document made only of delivery evidence fails')
+        guide.write_text('### (2). 最近十轮交付证据\nx\n', encoding='utf-8'); reject(lambda: collect(base), 'a document made only of delivery evidence fails')
         guide.write_text(body, encoding='utf-8')
         for target in ('../C-01-ExcelIterate/AB-Graphic/不存在.png', '../../outside.png',
                        '/absolute.png', 'C:/absolute.png',

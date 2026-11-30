@@ -9,7 +9,7 @@
 | 目录 | 类型 | 宿主 | 功能概述 |
 |---|---|---|---|
 | `C-00-Shared` | 共用源码与构建实现 | 编译到两个加载项 | 单一公共实现、窗口与网格组件、配置生成、PDF 工具、安装器及验证工具 |
-| `C-01-ExcelIterate` | VSTO 加载项 | WPS 表格 / Excel | 公式引用与从属追踪、一键公式封装与数值计算、按列控制显示、文件批量整理与重命名、OCR 文本提取、同名工作表批量操作与窗口内撤销、外链扫描、换链与断链（含当前窗口批量扫描与独立后台处理） |
+| `C-01-ExcelIterate` | VSTO 加载项 | WPS 表格 / Excel | 公式引用与从属追踪、一键公式封装与数值计算、按列控制显示、文件批量整理与重命名、OCR 文本提取、同名工作表批量操作与窗口内撤销、外链扫描、换链与断链（含当前窗口批量扫描与独立后台处理）、输出表列宽按实测文字宽校准 |
 | `C-02-WordUpdater` | VSTO 加载项 | WPS 文字 / Word | 将 Excel 区域粘贴为表格链接、对选中范围的链接批量更新 |
 | `C-03-Website·Xycabin` | 站点生成器 | 浏览器 | 生成单文件离线站点，展示两款加载项的介绍、使用指南、版本与下载 |
 
@@ -37,6 +37,10 @@
 - **加载项**：C# 5（由 .NET Framework 自带的 `csc.exe` 编译），VSTO vstov4 清单，无 Visual Studio 工程文件；独立 PDF 工具按锁定版本和 SHA-256 恢复依赖。
 - **构建与验证**：Python 3，仅使用标准库（无 `requirements.txt`）。
 - **站点**：由 Python 模板渲染为单个 HTML 文件，内嵌 CSS、JavaScript 与图片资源，可离线打开。
+
+### 输出表列宽
+
+五类输出表（外部链接、OCR 提取结果、文件批量命名、高筛结果、目录）以宿主 AutoFit 为基线，`WorkbookUi.FitOutput` 再按表头与正文的实际渲染文字宽度逐列回写更贴合的 `ColumnWidth`，取 `Math.Min(宿主 AutoFit, 实测值)` 且不超过 255。安全余量不再依赖外部实测脚本：加载项在回写前逐列观测宿主 AutoFit 的像素留白（`Range.Width × DPI / 72 − 文字渲染宽`）、真实 DPI 与 255 上限，取「不截断的最小观测留白 + 2 px」，并以 `PreciseMarginPixels`（8）为上限、`MinimumMarginPixels`（4）为下限。宿主不可标定、列为非文本数字格式或测量失败时保留 AutoFit 基线。`build/<批次>/measure-columnwidth.ps1` 产出的 `matrix.csv`、`analysis.md` 仅用于复核，不再是运行前提。规则见 [B3 Spec](<C-04-Devlog/B3-Spec Coding.md>) 的 R-28。
 
 ## 目录结构
 
@@ -277,6 +281,7 @@ gh api "repos/$RepoName/commits/main" --jq '.sha[0:7] + " " + .commit.message'
 | `Feature099Probe` 报 `actual preview button has text N …` | 新增或改动对话框后，控件超出默认尺寸，被 `AutoScroll` 区域裁出可视范围，探针采样到的文字像素为 0 | 调整 `DialogSizes.cs` 的默认尺寸或窗体行比例，使全部控件可见；不要为通过而放宽探针 |
 | 日志出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`，联合重建中断 | 当前执行环境拒绝了批量删除 | 保留失败日志，按 B3 的隔离验证、审阅清单与应用流程处理已确认候选；不得仅凭 `stage-*` 名称删除或绕过审批 |
 | `git push` 长时间无响应，`api.github.com` TLS 超时 | 本机代理不可用 | 换用可用网络或修复代理后再推送；未推送前不要更换 Release 附件，避免源码与附件错位 |
+| 保存窗口尺寸提示「其他窗口已修改设置」之外报「未保存」，日志含 `0x80070020`、`0x80070021`、`0x80070497` 或 `0x800700B7` | 杀毒实时扫描、索引服务或另一进程在替换瞬间持有 `DialogSizes.xml` | 加载项已按 50、100、200、400 毫秒重试五次；仍失败才保留原文件并提示未保存。关闭占用进程后重新保存即可，不要手工删除该 XML |
 
 ### 备份和更新现有 Release
 

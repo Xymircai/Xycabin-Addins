@@ -21,6 +21,17 @@ internal static class NameLinksLiveProbe
     private static Assembly assembly;
     private static int checks;
     private static object Get(object value, string name) { return value.GetType().GetField(name, Hidden).GetValue(value); }
+    // A resolved batch either recycles its protection/stage copies or keeps them
+    // with an explicit "未清理" warning when the recycle bin refuses the item.
+    private static bool CopiesResolved(object engine, string directory)
+    {
+        string[] leftovers = Directory.EnumerateFiles(directory, ".EI_LinkBackup_*.xlsx")
+            .Concat(Directory.EnumerateFiles(directory, ".EI_LinkStage_*.xlsx")).ToArray();
+        if (leftovers.Length == 0) return true;
+        object operations = Get(engine, "Operations");
+        string log = Convert.ToString(operations.GetType().GetProperty("Text", Hidden).GetValue(operations, null));
+        return log.Contains("临时文件清理完成") && log.Contains("临时文件未清理");
+    }
     private static object Call(object value, string name, params object[] args) { return value.GetType().GetMethod(name, Hidden).Invoke(value, args); }
     private static object Package(string name, params object[] args) { return assembly.GetType("Excel_Iterate.XlsxLinkPackage").GetMethod(name, Hidden).Invoke(null, args); }
     private static string Hash(string path) { return (string)Package("Hash", path); }
@@ -153,9 +164,8 @@ internal static class NameLinksLiveProbe
             session.Own(reopened, () => { if (!reopenedClosed) ((dynamic)reopened).Close(false); });
             Check(expected.SetEquals(new HashSet<string>(Links(target).Select(l => (string)Get(l, "SourcePath")), StringComparer.OrdinalIgnoreCase)), "reopening does not recreate the broken sources");
             ((dynamic)reopened).Close(false); reopenedClosed = true;
-            Check((string)Get(batch, "State") == "Completed" &&
-                !WpsShared.SourcePaths.GetFiles(session.DirectoryPath, ".EI_LinkBackup_*.xlsx").Any(),
-                "successful break leaves the result saved and clears the protection copy");
+            Check((string)Get(batch, "State") == "Completed" && CopiesResolved(engine, session.DirectoryPath),
+                "successful break leaves the result saved and resolves the protection copies");
         }
     }
     private static void MissingBreakCase(ProbeSession session, object application, string input, bool allMissing, int run = 0)
@@ -230,8 +240,8 @@ internal static class NameLinksLiveProbe
                 "the matching named definitions stay removed after reopen");
             ((dynamic)reopened).Close(false);
             reopenedOpen = false;
-            Check(!WpsShared.SourcePaths.GetFiles(session.DirectoryPath, ".EI_LinkBackup_*.xlsx").Any(),
-                "successful execution cleans its temporary protection copies");
+            Check(CopiesResolved(engine, session.DirectoryPath),
+                "successful execution resolves its temporary protection copies");
         }
     }
 
@@ -508,9 +518,8 @@ internal static class NameLinksLiveProbe
                       expected[i].SequenceEqual(LocalNames(targets[i]), StringComparer.Ordinal),
                     "saved workbook preserves all independent names and removes the intended links: " + Path.GetFileName(targets[i]));
             }
-            Check(!Directory.EnumerateFiles(session.DirectoryPath, ".EI_LinkBackup_*.xlsx").Any() &&
-                  !Directory.EnumerateFiles(session.DirectoryPath, ".EI_LinkStage_*.xlsx").Any(),
-                "successful folder processing cleans its workbook copies");
+            Check(CopiesResolved(engine, session.DirectoryPath),
+                "successful folder processing resolves its workbook copies");
             Console.WriteLine("FOLDER_BREAK_LINKS=" + links);
             close();
         }

@@ -138,6 +138,26 @@ namespace Excel_Iterate
             }
             return result;
         }
+        // ReplaceFile still fails while a reader, indexer or antivirus holds the replaced
+        // file; retry only the failures that leave both names intact.
+        private static void Commit(string temp,string path)
+        {
+            for(int attempt=1;;attempt++)
+            {
+                try
+                {
+                    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                    return;
+                }
+                catch(IOException ex)
+                {
+                    bool transient=ex.HResult==unchecked((int)0x80070020)||ex.HResult==unchecked((int)0x80070021)
+                        ||ex.HResult==unchecked((int)0x80070497)||ex.HResult==unchecked((int)0x800700B7);
+                    if(!transient||attempt>=5||!File.Exists(temp))throw;
+                    Thread.Sleep(50<<(attempt-1));
+                }
+            }
+        }
         internal static void Save(DialogSizeSnapshot original, Dictionary<string,Size> values)
         {
             if(!original.Writable)throw new InvalidOperationException(original.Warning);
@@ -156,7 +176,7 @@ namespace Excel_Iterate
                         foreach(string key in keys) {writer.WriteStartElement("Window");writer.WriteAttributeString("id",key);writer.WriteAttributeString("width",values[key].Width.ToString(CultureInfo.InvariantCulture));writer.WriteAttributeString("height",values[key].Height.ToString(CultureInfo.InvariantCulture));writer.WriteEndElement();}
                         writer.WriteEndElement();
                     }
-                    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                    Commit(temp,path);
                 }
                 finally {if(File.Exists(temp))File.Delete(temp);}
             }

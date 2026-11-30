@@ -3,8 +3,10 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Text;
+using System.Threading;
 using System.Windows.Forms;
 
 internal static class DialogSizesProbe
@@ -22,7 +24,15 @@ internal static class DialogSizesProbe
     }
     static void Check(bool ok,string label){if(!ok)throw new Exception(label);checks++;}
     static object Call(Type type,string method,params object[] args)
-    {try{return type.GetMethod(method,All).Invoke(null,args);}catch(TargetInvocationException ex){throw ex.InnerException;}}
+    {
+        try{return type.GetMethod(method,All).Invoke(null,args);}
+        catch(TargetInvocationException ex)
+        {
+            // Keep the original frames so a build log names the failing store call.
+            if(ex.InnerException==null)throw;
+            ExceptionDispatchInfo.Capture(ex.InnerException).Throw();throw;
+        }
+    }
     static object Field(object instance,string name){return instance.GetType().GetField(name,All).GetValue(instance);}
     static object Make(Type type,params object[] args){return Activator.CreateInstance(type,All,null,args,null);}
     static IEnumerable<Control> Controls(Control root){foreach(Control c in root.Controls){yield return c;foreach(Control n in Controls(c))yield return n;}}
@@ -128,6 +138,23 @@ internal static class DialogSizesProbe
             Check(!(bool)settings.GetMethod("SaveEdits",All).Invoke(stale,null)&&((Label)Field(stale,"Status")).Text.Contains("未保存"),"stale editor rejects an explicit save after another writer");
             Check(WpsShared.SourcePaths.ReadAllText(path)==external&&Sizes(store)["agent.user"]==new Size(1100,720),"conflict preserves the other writer's preferences");
         }
+        // ReplaceFile fails with Win32 32/1175 while another handle denies delete; the store
+        // retries the same temporary file instead of reporting a failed save.
+        object baseline=Call(store,"Read");
+        var opened=new ManualResetEvent(false);
+        var denier=new Thread(new ThreadStart(delegate{using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){opened.Set();Thread.Sleep(200);}}));
+        denier.IsBackground=true;denier.Start();opened.WaitOne();
+        var retried=Sizes(store);retried["agent.user"]=new Size(900,500);Exception denied=null;
+        try{Call(store,"Save",baseline,retried);}catch(Exception ex){denied=ex;}
+        denier.Join();
+        Check(denied==null&&Sizes(store)["agent.user"]==new Size(900,500),"transient destination lock is retried until the reader releases");
+        object stuck=Call(store,"Read");int started=Environment.TickCount;Exception blocked=null;
+        opened.Reset();
+        var keeper=new Thread(new ThreadStart(delegate{using(var stream=new FileStream(path,FileMode.Open,FileAccess.Read,FileShare.Read)){opened.Set();Thread.Sleep(2000);}}));
+        keeper.IsBackground=true;keeper.Start();opened.WaitOne();
+        try{Call(store,"Save",stuck,new Dictionary<string,Size>());}catch(Exception ex){blocked=ex;}
+        int waited=Environment.TickCount-started;keeper.Join();
+        Check(blocked is IOException&&waited<2500,"persistent destination lock fails inside the bounded retry window");
         Check(Application.OpenForms.Count==openForms,"core checks leave no open forms");
         Call(store,"Save",Call(store,"Read"),new Dictionary<string,Size>());
     }

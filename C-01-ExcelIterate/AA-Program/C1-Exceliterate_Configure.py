@@ -285,6 +285,15 @@ BUTTONS = [
                         "callback": "OnConsolidatedWorkbooks",
                     },
                     {
+                        "id": "btnReportWorkflow",
+                        "label": "报表一键生成并链接",
+                        "builtin_icon": "table",
+                        "screentip": "连续完成报表模板、合并链接和 Notes 链接",
+                        "supertip": "使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。",
+                        "action": "feature",
+                        "callback": "OnReportWorkflow",
+                    },
+                    {
                         "id": "btnSingleSummary",
                         "label": "合并批量链接",
                         "builtin_icon": "table",

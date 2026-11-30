@@ -121,6 +121,12 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ### (2). 本轮交付证据
 
+11 月 30 日在 `integration/summary-on-main` 验证报表一键生成并链接与合并多文件自动读行。WPS 12.0 一键流程通过 14 项，包含实际写入第 16 家的汇总、重复变量和 Notes 公式，缺公司文件、取数表缺失、区域冲突、输入输出同名及已有成品均有回归。见 [WPS 实测日志](../C-01-ExcelIterate/build/report-workflow-report-workflow-only.log)。
+
+独立功能回归通过，合并多文件执行 31 项、窗口布局 11 项、重复变量 40 项、报表模板 17 项、Notes 原生链接 104 项。见 [合并多文件实测](../C-01-ExcelIterate/build/report-workflow-file-batch-only.log)与 [Notes 原生链接实测](../C-01-ExcelIterate/build/report-workflow-native-notes.log)。
+
+[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 20:29:42 至 20:30:53 运行，标识 `e90c768e46e9478e8a6e538f78f82d11`。编译通过，本地测试 DLL 为 5571584 字节，SHA-256 为 `3ff87930f253db47ecc71053379316849d9371580241d77b533e604cfffa6fbf`。G-11 在签名阶段退出 1，本机缺少项目发布证书及配套 PFX。G-12 未运行，未生成安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-workflow-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
 11 月 30 日将上游 `5a81408` 整合到 PR #26，保留 Notes 布局及上游的独立工作表选取弹窗。合并版通过 Excel 编译、功能区自检、独立弹窗 17 项、工作簿工具 419 项、Notes 单文件与多文件各 100 项、WPS 原生链接 104 项和模板生成 16 项回归。完整 BAT 于北京时间 17:05:21 至 17:06:42 运行，重建标识 `0c48ddb2f0fd449988ee12918b4e6f08`。G-11 因本机缺少证书及项目 PFX 在签名阶段退出 1，G-12 未运行。见 [BAT 日志](../C-01-ExcelIterate/build/pr26-merge-full.log)和 [Notes 实测](../C-01-ExcelIterate/build/pr26-merge-native.log)。
 
 11 月 30 日在同盘隔离副本运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式。北京时间 13:26:07 至 13:31:00，退出码 0，G-11／G-12 通过。重建标识 `3f8139169cc742e4ab1046fb62dc6a41`，验证标识 `a5dfadd25e0f463496b18dd53e061fb8`。见 [BAT 日志](../C-01-ExcelIterate/build/20261130-link-report-rows/Excel-BAT-window.log)、[重建摘要](../C-01-ExcelIterate/build/20261130-link-report-rows/rebuild-run-summary.json)与[验证摘要](../C-01-ExcelIterate/build/20261130-link-report-rows/validate-run-summary.json)。

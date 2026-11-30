@@ -75,6 +75,7 @@ namespace Excel_Iterate
             <menu id=""menuBatchProcessSheets"" label=""批量生成过程表"" getImage=""GetImage_menuBatchProcessSheets"" screentip=""按公司复制模板工作簿，或生成单体汇总表"" supertip=""单体模板生成：完整复制所选模板并按来源行填写 Lead，原模板不变，不覆盖已有文件。单体汇总批量链接：从模板列起每家公司铺一列，备份工作表后换链，不自动保存工作簿。"" itemSize=""normal"">
               <button id=""btnCompanyWorkbooks"" label=""单体模板生成"" getImage=""GetImage_btnCompanyWorkbooks"" screentip=""完整复制模板，按来源行命名并填写 Lead"" supertip=""选择 xlsx/xls 模板，配置来源字段、数据行范围及 Lead 唯一写入行；预检后逐公司生成完整副本，保留原模板且不覆盖已有文件。可选只复制模式。"" onAction=""OnCompanyWorkbooks"" />
               <button id=""btnConsolidatedWorkbooks"" label=""报表模板生成"" getImage=""GetImage_btnConsolidatedWorkbooks"" screentip=""按架构表为合并主体生成模板并填写Lead"" supertip=""选择合并模板和架构表，默认勾选有下属公司的主体；写入本部及全部直系子公司，保留公式，原文件不变，同名输出不覆盖。"" onAction=""OnConsolidatedWorkbooks"" />
+              <button id=""btnReportWorkflow"" label=""报表一键生成并链接"" getImage=""GetImage_btnReportWorkflow"" screentip=""连续完成报表模板、合并链接和 Notes 链接"" supertip=""使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。"" onAction=""OnReportWorkflow"" />
               <button id=""btnSingleSummary"" label=""合并批量链接"" getImage=""GetImage_btnSingleSummary"" screentip=""按已编排区域换链，支持一个或多个工作簿"" supertip=""从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。"" onAction=""OnSingleSummary"" />
               <button id=""btnNotesLinks"" label=""Notes 批量链接"" getImage=""GetImage_btnNotesLinks"" screentip=""按Lead直系公司名单链接Notes区域"" supertip=""统一来源区域，按第一家公司位置和列间距确定固定槽位；预检后在隐藏进程写入真实外链，保留合并及样式，备份后更新父公司，可还原。"" onAction=""OnNotesLinks"" />
             </menu>
@@ -273,6 +274,7 @@ namespace Excel_Iterate
             d["menuBatchProcessSheets"] = 16;
             d["btnCompanyWorkbooks"] = 16;
             d["btnConsolidatedWorkbooks"] = 16;
+            d["btnReportWorkflow"] = 16;
             d["btnSingleSummary"] = 16;
             d["btnNotesLinks"] = 16;
             d["menuOneClickConversion"] = 32;
@@ -354,6 +356,7 @@ namespace Excel_Iterate
             d["menuBatchProcessSheets"] = BuiltinTable;
             d["btnCompanyWorkbooks"] = BuiltinTable;
             d["btnConsolidatedWorkbooks"] = BuiltinTable;
+            d["btnReportWorkflow"] = BuiltinTable;
             d["btnSingleSummary"] = BuiltinTable;
             d["btnNotesLinks"] = BuiltinTable;
             d["menuOneClickConversion"] = BuiltinUpdate;

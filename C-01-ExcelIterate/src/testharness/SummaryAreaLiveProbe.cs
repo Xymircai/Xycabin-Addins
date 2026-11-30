@@ -1,5 +1,7 @@
 using System;
 using System.Collections.Generic;
+using System.IO;
+using System.Linq;
 using System.Reflection;
 using System.Windows.Forms;
 using Excel_Iterate;
@@ -13,6 +15,166 @@ internal static class SingleSummaryLiveProbe
     private static void Set(object host,string name,object value){host.GetType().GetField(name,Flags).SetValue(host,value);}
     private static object Get(object host,string name){return host.GetType().GetField(name,Flags).GetValue(host);}
     private static void Call(object host,string name,params object[] args){try{host.GetType().GetMethod(name,Flags).Invoke(host,args);}catch(TargetInvocationException e){throw e.InnerException;}}
+    private static void MakeWorkflowWorkbook(object application, string file, bool template, string source = "BS!A1")
+    {
+        using (var bag = new ComBag())
+        {
+            dynamic books = bag.Own(((dynamic)application).Workbooks), book = bag.Own(books.Add());
+            try
+            {
+                dynamic sheets = bag.Own(book.Worksheets);
+                dynamic first = bag.Own(sheets.Item(1)), notes = bag.Own(sheets.Add());
+                notes.Name = "Notes";
+                if (template)
+                {
+                    first.Name = "Lead";
+                    dynamic summary = bag.Own(sheets.Add());
+                    summary.Name = "汇总";
+                    ((dynamic)bag.Own(summary.Range["A3"])).Value2 = source;
+                    ((dynamic)bag.Own(first.Range["K19:N19"])).Value2 = "旧名单";
+                }
+                else
+                {
+                    first.Name = "BS";
+                    ((dynamic)bag.Own(first.Range["A1"])).Value2 = 17;
+                    ((dynamic)bag.Own(notes.Range["D1:E2"])).Value2 = 5;
+                }
+                book.SaveAs(file, 51);
+            }
+            finally { book.Close(false); }
+        }
+    }
+    private static void ReportWorkflowCases(object application, ProbeSession session)
+    {
+        string template = session.Output("合并报表模板.xlsx");
+        string folder = session.Output("明细");
+        Directory.CreateDirectory(folder);
+        MakeWorkflowWorkbook(application, template, true);
+        var rows = Enumerable.Range(1, 16).Select(index => new ConsolidatedWorkbookForm.Company
+        {
+            Row = index + 3, Sequence = "03-" + index.ToString("D2") + "-", Short = "简称" + index,
+            Full = "全名" + index, File = "！03-" + index.ToString("D2") + "-全名.xlsx"
+        }).ToList();
+        foreach (var row in rows.Take(15)) MakeWorkflowWorkbook(application, Path.Combine(folder, row.File), false);
+        var areas = Enumerable.Range(11, 4).Select(column => new MigrationArea
+            { Row = 3, Column = column, Rows = rows.Count, Columns = 1 }).ToArray();
+        var job = new ConsolidatedWorkbookForm.Job
+        {
+            Owner = new ConsolidatedWorkbookForm.Company { Row = 3, Sequence = "03-", Short = "母公司", Full = "母公司全称", File = "03-母公司（合并）.xlsx" },
+            Group = true, Rows = rows, Sheet = "Lead", Areas = areas, OwnerAreas = ConsolidatedWorkbookForm.ParentAreas(areas),
+            Cleanup = areas.Select(area => new MigrationArea { Row = area.Row, Column = area.Column, Columns = 1, Rows = 17 }).ToArray(),
+            Path = session.Output("03-母公司（合并）.xlsx")
+        };
+        var preset = new BatchPreset { Feature = "summary", Name = "一键回归", Context = "旧模板.xlsx", Values = new Dictionary<string,string>
+        {
+            {"mode","area-mvp"},{"templateSheet","汇总"},{"templateAreas","3,1,1,1"},{"pasteSheet","汇总"},{"pasteArea","3,3,1,1"},
+            {"leadSheet","Lead"},{"leadAreas","3,12,15,1"},{"projectFolder",folder},{"checkFiles","False"},
+            {"headersEnabled","True"},{"headersFormula","True"},{"variableHeaders","True"},
+            {"repeatSource","3,12,15,1"},{"repeatSourceSheet","Lead"},{"repeatTarget","2,3,1,1"},{"repeatTargetSheet","汇总"}
+        }};
+        var settings = new ReportWorkflowSettings
+        {
+            Summary = preset, Notes = new NotesLinkConfig { Folder = folder, SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 },
+            ConfirmedNotes = true, ReplaceTemplateFiles = new string[0]
+        };
+        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { job.Path };
+        bool missing = false;
+        try { new ReportWorkflow(job, settings, template, outputs); }
+        catch (InvalidOperationException error) { missing = error.Message.Contains(rows.Last().File); }
+        Check(missing && !File.Exists(job.Path), "missing sixteenth detail blocks during preflight without publishing");
+        string lastFile = Path.Combine(folder, rows.Last().File);
+        MakeWorkflowWorkbook(application, lastFile, false);
+        settings.Notes.TargetSheet = "汇总";
+        settings.Notes.FirstStart = "C3";
+        bool overlap = false;
+        try { new ReportWorkflow(job, settings, template, outputs); }
+        catch (InvalidOperationException error) { overlap = error.Message.Contains("重叠"); }
+        Check(overlap && !File.Exists(job.Path), "overlap with summary data blocks during preflight");
+        settings.Notes.TargetSheet = "Notes";
+        settings.Notes.FirstStart = "G1";
+        var collidingOutputs = new HashSet<string>(outputs, StringComparer.OrdinalIgnoreCase) { lastFile };
+        bool collisionWithInput = false;
+        try { new ReportWorkflow(job, settings, template, collidingOutputs); }
+        catch (InvalidOperationException error) { collisionWithInput = error.Message.Contains("输出重名"); }
+        Check(collisionWithInput && !File.Exists(job.Path), "a detail workbook cannot also be a batch output");
+
+        string badTemplate = session.Output("缺少取数表的模板.xlsx");
+        MakeWorkflowWorkbook(application, badTemplate, true, "缺失表!A1");
+        using (var host = CompanyWorkbookHost.FromOpenOrDisk(application, badTemplate))
+        {
+            var flow = new ReportWorkflow(job, settings, host.Snapshot, outputs);
+            bool badSource = false;
+            try
+            {
+                foreach (string message in flow.Run(application, path => ConsolidatedWorkbookForm.Generate(host, job, path, null),
+                    (step, state) => { }, message => { }, () => false)) { }
+            }
+            catch (InvalidOperationException error) { badSource = error.Message.Contains("缺失表"); }
+            Check(badSource && !File.Exists(job.Path) && Directory.GetFiles(Path.GetDirectoryName(job.Path), ".xy-report-*.xlsx").Length == 0,
+                "missing source worksheet rolls back the private copy and publishes nothing");
+        }
+        var original = File.ReadAllBytes(template);
+        using (var host = CompanyWorkbookHost.FromOpenOrDisk(application, template))
+        {
+            var flow = new ReportWorkflow(job, settings, host.Snapshot, outputs);
+            Check(!File.Exists(job.Path), "successful workflow preflight does not publish an output");
+            var stages = new Dictionary<int,string>();
+            foreach (string message in flow.Run(application, path => ConsolidatedWorkbookForm.Generate(host, job, path, Console.WriteLine),
+                (step, state) => stages[step] = state, Console.WriteLine, () => false))
+            {
+                Console.WriteLine(message);
+                if (File.Exists(job.Path)) throw new InvalidOperationException("workflow exposed a partially built file");
+            }
+            Check(File.Exists(job.Path) && stages.Count == 3 && stages[2] == "已写链接", "three stages publish one report");
+        }
+        var actual = XlsxLinkPackage.Scan(job.Path).Select(link => link.SourcePath).ToList();
+        Check(rows.All(row => actual.Contains(Path.Combine(folder, row.File), StringComparer.OrdinalIgnoreCase)),
+            "saved report links to every source, including company sixteen outside the preset");
+        Check(!Directory.Exists(Path.Combine(Path.GetDirectoryName(job.Path), "复制备份")) &&
+            Directory.GetFiles(Path.GetDirectoryName(job.Path), ".xy-*.xlsx").Length == 0 &&
+            DataMigrationHost.PackageSheets(job.Path).Count == 3,
+            "only the finished workbook is published, without private backups or backup sheets");
+        using (var bag = new ComBag())
+        {
+            dynamic books = bag.Own(((dynamic)application).Workbooks), book = bag.Own(books.Open(job.Path, 0, true));
+            try
+            {
+                dynamic sheets = bag.Own(book.Worksheets), summary = bag.Own(sheets.Item("汇总")), notes = bag.Own(sheets.Item("Notes"));
+                Check(Convert.ToString(((dynamic)bag.Own(summary.Range["R3"])).Formula).Contains(rows.Last().File),
+                    "the sixteenth company has a real summary formula");
+                Check(Convert.ToString(((dynamic)bag.Own(summary.Range["R2"])).Formula).Contains("18"),
+                    "repeat header extends to the sixteenth Lead row");
+                Check(Convert.ToString(((dynamic)bag.Own(notes.Range["AZ1"])).Formula).Contains(rows.Last().File),
+                    "the sixteenth company's Notes formulas are present in the same report");
+                using (var batch = (SummaryFileBatch)Activator.CreateInstance(typeof(SummaryFileBatch), Flags, null, new[] { application }, null))
+                {
+                    var current = SummaryFileBatch.Rebind(preset, job.Path, folder);
+                    current.Values["linkFileColumn"] = "N";
+                    Set(batch, "workBook", (object)book);
+                    try { Call(batch, "ExpandLeadRows", current); }
+                    finally { Set(batch, "workBook", null); }
+                    var expanded = SummaryAreaSettings.Read(current);
+                    Check(expanded.Lead[0].Rows == 16 && expanded.RepeatSource.Rows == 16,
+                        "standalone batch reads the actual Lead tail and extends the repeat range");
+                }
+            }
+            finally { book.Close(false); }
+        }
+        Check(original.SequenceEqual(File.ReadAllBytes(template)), "one-click execution preserves template bytes");
+        var resultBytes = File.ReadAllBytes(job.Path);
+        using (var host = CompanyWorkbookHost.FromOpenOrDisk(application, template))
+        {
+            var collision = new ReportWorkflow(job, settings, host.Snapshot, outputs);
+            bool failed = false;
+            try
+            {
+                foreach (string message in collision.Run(application, path => ConsolidatedWorkbookForm.Generate(host, job, path, null),
+                    (step, state) => { }, message => { }, () => false)) { }
+            }
+            catch (IOException) { failed = true; }
+            Check(failed && resultBytes.SequenceEqual(File.ReadAllBytes(job.Path)), "retry cannot overwrite an existing finished report");
+        }
+    }
     private static void ConsolidatedTemplates(object application,ProbeSession session)
     {
         string path=session.Output("合并测试模板.xlsx");
@@ -472,6 +634,7 @@ internal static class SingleSummaryLiveProbe
                         source.SaveAs(session.Output(name+".xlsx"),51);source.Close(false);closed=true;
                     }
                     if(Array.IndexOf(args,"--consolidated-only")>=0){ConsolidatedTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" consolidated checks");return session.Finish(0);}
+                    if(Array.IndexOf(args,"--report-workflow-only")>=0){ReportWorkflowCases((object)app,session);Console.WriteLine("PASS: "+checks+" one-click report checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--structure-only")>=0){StructureTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" structure template checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--template-entry-only")>=0){TemplateEntryWindows((object)app);Console.WriteLine("PASS: "+checks+" independent template window checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--file-batch-window-only")>=0){FileBatchWindow((object)app);Console.WriteLine("PASS: "+checks+" file batch window checks");return session.Finish(0);}

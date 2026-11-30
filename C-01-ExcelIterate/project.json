@@ -234,6 +234,8 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/CompanyStructurePicker.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookEngine.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
+    "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
+    "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/Connect.ConsolidatedWorkbooks.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/Connect.NotesLinks.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkExecution.cs",
@@ -1577,6 +1579,27 @@
       "tests": [
         "src/testharness/NotesLinksProbe.cs"
       ]
+    },
+    "btnReportWorkflow": {
+      "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow",
+      "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
+      "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/CompanyWorkbooks/CompanyWorkbookHost.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaHost.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaEngine.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryFileBatch.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkModel.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesSheetFacts.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkExecution.cs",
+        "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs"
+      ],
+      "tests": [
+        "src/testharness/NotesLinksProbe.cs",
+        "src/testharness/SummaryAreaLiveProbe.cs"
+      ]
     }
   },
   "source_aliases": {
@@ -1601,7 +1624,8 @@
       "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
       "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
       "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
-      "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/Connect.FormulaExecution.cs"
+      "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/Connect.FormulaExecution.cs",
+      "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs"
     ],
     "Connect.MergeHeaders.cs": [
       "AC-Original Code/ExcelIterate/Data/AuditToolbox/Connect.AuditToolbox.Entry.cs",
@@ -1852,6 +1876,7 @@
     "btnBatchInsertTrimDelete": "BatchInsertTrimDelete",
     "btnWorksheetBatch": "WorksheetBatch",
     "btnConsolidatedWorkbooks": "ConsolidatedWorkbooks",
-    "btnNotesLinks": "NotesLinks"
+    "btnNotesLinks": "NotesLinks",
+    "btnReportWorkflow": "ReportWorkflow"
   }
 }

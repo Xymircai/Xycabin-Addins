@@ -14,6 +14,7 @@ namespace Excel_Iterate
         private readonly NotesLinkPlan plan;
         private readonly object sourceApp;
         private readonly Action<string> log;
+        private readonly bool temporaryParent;
         private readonly ComBag references=new ComBag();
         private HiddenWorkbookApplication hidden;
         private object book,sheet;
@@ -23,8 +24,8 @@ namespace Excel_Iterate
         internal string Backup="",PreBackup="",CommittedHash="";
         internal int Completed,FormulaWrites,ValueErrors,LinkWarnings,NativePastes;
         internal Func<int,bool> FailureForProbe;
-        internal NotesLinkExecution(object application,NotesLinkPlan frozen,Action<string> output)
-        {sourceApp=application;plan=frozen;log=output??delegate{};}
+        internal NotesLinkExecution(object application,NotesLinkPlan frozen,Action<string> output,bool temporaryParent=false)
+        {sourceApp=application;plan=frozen;log=output??delegate{};this.temporaryParent=temporaryParent;}
         internal static void CheckOpenWorkbooks(object app,IEnumerable<string> sources,string parent,bool requireClosed)
         {
             var relevant=new HashSet<string>(sources.Select(Path.GetFullPath),StringComparer.OrdinalIgnoreCase);relevant.Add(Path.GetFullPath(parent));
@@ -65,7 +66,8 @@ namespace Excel_Iterate
             {
                 failureDetail=error.ToString();try{Record("Failed");}catch(Exception recordError){log("失败记录写入提示："+recordError.Message);}
                 var com=error as COMException;string code=com==null?"":"，HRESULT 0x"+unchecked((uint)com.ErrorCode).ToString("X8");
-                throw new InvalidOperationException(name+"失败"+code+"："+error.Message+"；原文件未更新，备份："+PreBackup,error);
+                string recovery=temporaryParent?"；工作副本未交付。":"；原文件未更新，备份："+PreBackup;
+                throw new InvalidOperationException(name+"失败"+code+"："+error.Message+recovery,error);
             }
         }
         internal static bool SaveWithFallback(object workbook,string fallback,Action<string> output)
@@ -166,12 +168,25 @@ namespace Excel_Iterate
             CheckOpenWorkbooks(sourceApp,plan.Tasks.Select(t=>t.File),plan.Config.Parent,true);CheckParent();
             try{using(File.Open(plan.Config.Parent,FileMode.Open,FileAccess.ReadWrite,FileShare.None)){}}
             catch(IOException error){throw new IOException("父公司文件被其他Excel进程或同步程序占用，请关闭或等待完成后重试；未覆盖原文件。",error);}
-            batch="Notes_"+DateTime.Now.ToString("yyyyMMdd_HHmmss",CultureInfo.InvariantCulture)+"_"+Guid.NewGuid().ToString("N").Substring(0,8);
-            string directory=Path.Combine(Path.GetDirectoryName(plan.Config.Parent),"复制备份",batch);Directory.CreateDirectory(directory);
-            PreBackup=Path.Combine(directory,"执行前_"+Path.GetFileName(plan.Config.Parent));SummaryFileBatch.CopyInputSnapshot(plan.Config.Parent,PreBackup);
-            if(DataMigrationHost.Digest(PreBackup)!=plan.ParentHash)throw new InvalidOperationException("执行前备份核验失败，未写入父公司。");
-            stage=Path.Combine(Path.GetDirectoryName(plan.Config.Parent),".xy-notes-"+Guid.NewGuid().ToString("N")+Path.GetExtension(plan.Config.Parent));manifest=Path.Combine(directory,"session.json");
-            File.Copy(PreBackup,stage,false);File.SetAttributes(stage,FileAttributes.Normal);Record("Prepared");yield return "已建立执行前备份："+PreBackup;
+            string parentFolder=Path.GetDirectoryName(plan.Config.Parent);
+            stage=Path.Combine(parentFolder,".xy-notes-"+Guid.NewGuid().ToString("N")+Path.GetExtension(plan.Config.Parent));
+            if(temporaryParent)
+            {
+                SummaryFileBatch.CopyInputSnapshot(plan.Config.Parent,stage);
+                if(DataMigrationHost.Digest(stage)!=plan.ParentHash)throw new InvalidOperationException("Notes 工作副本核验失败，未交付。");
+            }
+            else
+            {
+                batch="Notes_"+DateTime.Now.ToString("yyyyMMdd_HHmmss",CultureInfo.InvariantCulture)+"_"+Guid.NewGuid().ToString("N").Substring(0,8);
+                string directory=Path.Combine(parentFolder,"复制备份",batch);Directory.CreateDirectory(directory);
+                PreBackup=Path.Combine(directory,"执行前_"+Path.GetFileName(plan.Config.Parent));
+                SummaryFileBatch.CopyInputSnapshot(plan.Config.Parent,PreBackup);
+                if(DataMigrationHost.Digest(PreBackup)!=plan.ParentHash)throw new InvalidOperationException("执行前备份核验失败，未写入父公司。");
+                manifest=Path.Combine(directory,"session.json");
+                File.Copy(PreBackup,stage,false);
+            }
+            File.SetAttributes(stage,FileAttributes.Normal);Record("Prepared");
+            yield return temporaryParent?"已建立 Notes 工作副本。":"已建立执行前备份："+PreBackup;
             Check();hidden=new HiddenWorkbookApplication(sourceApp);Open(false);
             dynamic worker=hidden.Application;worker.Calculation=-4135;worker.CalculateBeforeSave=false;Record("Writing");
             plan.Original.StandardHeight=Convert.ToDouble(((dynamic)sheet).StandardHeight);plan.Original.StandardWidth=Convert.ToDouble(((dynamic)sheet).StandardWidth);
@@ -209,7 +224,15 @@ namespace Excel_Iterate
             Step("关闭已保存副本",Close);
             Step("检查保存文件结构",delegate{if(!DataMigrationHost.PackageSheets(stage).Contains(plan.TargetSheet))throw new IOException("保存文件缺少目标工作表。");});Record("Saved");
             foreach(var task in plan.Tasks)if(DataMigrationHost.Digest(task.File)!=task.Hash)throw new InvalidOperationException("来源文件在执行期间变化，未更新汇总文件："+task.File);
-            CheckParent();yield return "链接已保存，即将更新汇总文件…";CheckParent();
+            CheckParent();
+            if(temporaryParent)
+            {
+                File.Replace(stage,plan.Config.Parent,null);
+                Committed=true;
+                yield return "Notes 已写入报表工作副本｜粘贴链接 "+FormulaWrites+" 格。";
+                yield break;
+            }
+            yield return "链接已保存，即将更新汇总文件…";CheckParent();
             string verifiedHash;
             try{Backup=MigrationOutputTransaction.Commit(stage,plan.Config.Parent,plan.ParentHash,batch,out verifiedHash);}
             catch(Exception error){log("提交中止，请检查父公司及恢复记录："+manifest+"｜"+error.Message);throw;}

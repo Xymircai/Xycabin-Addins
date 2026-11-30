@@ -26,6 +26,7 @@ namespace Excel_Iterate
         private readonly TextBox templateName=new TextBox{Text="单体数据汇总"},templateArea=new TextBox{Text="A3:E6;A8:E208"},leadName=new TextBox{Text="Lead"},leadArea=new TextBox{Text="L3:L17"},pasteStart=new TextBox{Text="L3"};
         private readonly TextBox linkFileColumn=new TextBox{Text="N",Width=65};
         private readonly CheckBox strictFiles=new CheckBox{Text="严格检查目录及来源文件存在（虚拟路径暂不可用时请取消）",AutoSize=true};
+        private readonly CheckBox autoLeadRows = new CheckBox { Text = "按 Lead 实际名单末行读取", AutoSize = true, Checked = true };
         private readonly Dictionary<string,TextBox> variableFields=new Dictionary<string,TextBox>();
         private sealed class VariableGroup{internal string Kind;internal TextBox Source=new TextBox{Width=300},Target=new TextBox{Width=300};internal Control Row;}
         private readonly List<VariableGroup> groups=new List<VariableGroup>();
@@ -111,6 +112,7 @@ namespace Excel_Iterate
             AddParameterRow("路径来源表", pathSheet, "单元格", pathCell);
             AddParameterRow("模板工作表", templateName, "已编排区域", templateArea, "粘贴起点", pasteStart);
             AddParameterRow("Lead 工作表", leadName, "公司范围", leadArea);
+            AddRow("名单行数", autoLeadRows);
             AddRow("外链文件名称列",Inline(linkFileColumn,new Label{Text="读取同一Lead行的完整文件名（含.xlsx）；列名仍由重复变量取简称。",AutoSize=true}));
             var addRepeat=Ui.Button("添加重复变量",140);addRepeat.Click+=delegate{AddVariable("repeat");};var addYear=Ui.Button("添加年度变量",140);addYear.Click+=delegate{AddVariable("year");};
             AddRow("变量设置",Inline(addRepeat,addYear,new Label{Text="来源与粘贴地址均填写 表名!地址；可留空或删除不需要的组。",AutoSize=true}));
@@ -241,6 +243,8 @@ namespace Excel_Iterate
             SummaryAreaSettings.Read(snapshot);
             chosenPreset = snapshot; presetPath.Text = prefix + snapshot.Name;
             var cfg=SummaryAreaSettings.Read(snapshot);templateName.Text=cfg.Template[0].Sheet;templateArea.Text=string.Join(";",cfg.Template.Select(a=>a.Address));pasteStart.Text=cfg.Paste.Address;leadName.Text=cfg.Lead[0].Sheet;leadArea.Text=string.Join(";",cfg.Lead.Select(a=>a.Address));strictFiles.Checked=cfg.CheckFiles;string savedFileColumn;linkFileColumn.Text=snapshot.Values.TryGetValue("linkFileColumn",out savedFileColumn)?savedFileColumn:"";
+            string automatic;
+            autoLeadRows.Checked = snapshot.Values.TryGetValue("autoLeadRows", out automatic) && bool.Parse(automatic);
             foreach(var item in groups.ToArray()){settings.Controls.Remove(item.Row);item.Row.Dispose();}groups.Clear();
             Action<string,string,string> restore=(kind,sourceKey,targetKey)=>{
                 var source=SummaryAreaSettings.OptionalHeader(snapshot.Values,sourceKey);var target=SummaryAreaSettings.OptionalHeader(snapshot.Values,targetKey);if(source==null&&target==null)return;
@@ -263,6 +267,7 @@ namespace Excel_Iterate
         {
             var value=chosenPreset==null?new BatchPreset{Feature="summary",Name="多文件自定义",Context="",Values=new Dictionary<string,string>()}:BatchPresetStore.Decode(BatchPresetStore.Encode(chosenPreset),"summary");
             var v=value.Values;v["linkFileColumn"]=linkFileColumn.Text.Trim();v["mode"]="area-mvp";v["templateSheet"]=templateName.Text.Trim();v["templateAreas"]=EncodeAddresses(templateArea.Text,v["templateSheet"]);v["pasteSheet"]=v["templateSheet"];v["pasteArea"]=EncodeAddresses(pasteStart.Text,v["templateSheet"]);v["leadSheet"]=leadName.Text.Trim();v["leadAreas"]=EncodeAddresses(leadArea.Text,v["leadSheet"]);v["projectFolder"]=Path.GetTempPath();v["checkFiles"]=strictFiles.Checked.ToString();v["batchPathSheet"]=pathSheet.Text;v["batchPathCell"]=pathCell.Text;
+            v["autoLeadRows"] = autoLeadRows.Checked.ToString();
             if(chosenPreset==null){v["headersFormula"]="True";v["headersRepeat"]="True";v["variableHeaders"]="False";}
             foreach(string key in v.Keys.Where(k=>System.Text.RegularExpressions.Regex.IsMatch(k,@"^(repeat|year)_\d+(Source|Target)(Sheet|Multi)?$")).ToArray())v.Remove(key);
             foreach(string key in new[]{"companyHeader","repeatSource","repeatTarget","yearSource","yearTarget"}){v[key]="";v[key+"Sheet"]="";v.Remove(key+"Multi");}
@@ -348,8 +353,43 @@ namespace Excel_Iterate
             worker = new SummaryAreaHost(app, workerForm, view, null, delegate { return true; });
             List<CompanyStructureTask> required=null;
             if(parentChildren!=null&&!parentChildren.TryGetValue(inputFile,out required))throw new InvalidOperationException("该父公司缺少架构任务分组，请重新读取架构表。");
-            worker.PrepareBatchFile(Rebind(preset, workingFile, folder),required);
+            var effective = Rebind(preset, workingFile, folder);
+            string automatic;
+            if (effective.Values.TryGetValue("autoLeadRows", out automatic) && bool.Parse(automatic))
+                ExpandLeadRows(effective);
+            worker.PrepareBatchFile(effective,required);
             if (writing) { worker.StartBatchFile();currentStarted=true; }
+        }
+        private void ExpandLeadRows(BatchPreset effective)
+        {
+            var lead = SummaryAreaSettings.Read(effective).Lead;
+            int first = lead[0].Row;
+            if (lead.Any(area => area.Row != first || area.Rows != lead[0].Rows))
+                throw new InvalidOperationException("自动读取需要 Lead 公司列从同一行开始且行范围一致。若要保留分段选区，请取消自动读取。");
+            var columns = lead.SelectMany(area => Enumerable.Range(area.Column, area.Columns)).Distinct().ToArray();
+            string fileField;
+            int fileColumn = effective.Values.TryGetValue("linkFileColumn", out fileField) && fileField.Length > 0
+                ? MigrationPlanner.ColumnIndex(fileField) : 0;
+            int last;
+            using (var bag = new ComBag())
+            {
+                dynamic sheets = bag.Own(((dynamic)workBook).Worksheets);
+                dynamic leadSheet = bag.Own(sheets.Item(lead[0].Sheet));
+                dynamic rows = bag.Own(leadSheet.Rows);
+                int sheetLast = Convert.ToInt32(rows.Count);
+                var scan = fileColumn == 0 ? columns : columns.Concat(new[] { fileColumn }).Distinct().ToArray();
+                last = scan.Max(column =>
+                {
+                    using (var part = new ComBag())
+                    {
+                        dynamic bottom = part.Own(leadSheet.Cells[sheetLast, column]);
+                        if (!string.IsNullOrWhiteSpace(Convert.ToString(bottom.Value2))) return sheetLast;
+                        return Convert.ToInt32(((dynamic)part.Own(bottom.End[-4162])).Row); // xlUp
+                    }
+                });
+            }
+            SummaryAreaSettings.BindLeadRows(effective, lead[0].Sheet, first, last - first + 1, columns, fileColumn, true);
+            Message("自动读取 Lead 名单第 " + first + " 至 " + last + " 行。");
         }
         internal static void CopyInputSnapshot(string inputFile,string targetFile)
         {

@@ -62,6 +62,44 @@ namespace Excel_Iterate
             int row = result.Template.Min(p => p.Row), column = result.Template.Min(p => p.Column); foreach (var part in result.Template) { part.RowOffset = part.Row - row; part.ColumnOffset = part.Column - column; }
             return result;
         }
+
+        // Rebase the row-dependent fields of a reusable batch preset onto this
+        // workbook's actual company list. Year sources have their own layout.
+        internal static void BindLeadRows(BatchPreset preset, string sheet, int first, int count,
+            int[] companyColumns, int fileColumn, bool moveRepeatSources)
+        {
+            var settings = Read(preset);
+            var values = preset.Values;
+            string oldSheet = values["leadSheet"];
+            if (!string.Equals(oldSheet, sheet, StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("合并链接预设和生成报表的 Lead 工作表不一致。");
+            if (count < 1 || count > SummaryAreaEngine.CellLimit ||
+                (long)first + count - 1 > 1048576)
+                throw new InvalidOperationException("Lead 公司名单为空或超出可处理行数。");
+            values["leadAreas"] = Encode(companyColumns.Select(column =>
+                new SummaryAreaPlan { Row = first, Column = column, Rows = count, Columns = 1 }));
+            values["leadSheet"] = sheet;
+            if (fileColumn > 0) values["linkFileColumn"] = CellAddress.ColumnLetters(fileColumn);
+            if (!moveRepeatSources || !settings.HeadersEnabled || !settings.VariableHeaders) return;
+
+            int previousFirst = settings.Lead.Min(area => area.Row);
+            foreach (string key in values.Keys.Where(k =>
+                k == "repeatSource" || Regex.IsMatch(k, @"^repeat_\d+Source$")).ToArray())
+            {
+                if (values[key].Length == 0) continue;
+                string fieldSheet = values[key + "Sheet"], multi;
+                if (!string.Equals(fieldSheet, sheet, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("重复变量来源必须与生成名单位于同一工作表。");
+                bool hasMulti = values.TryGetValue(key + "Multi", out multi);
+                var selection = Decode(hasMulti ? multi : values[key], fieldSheet);
+                if (selection.Any(area => area.Row != previousFirst))
+                    throw new InvalidOperationException("重复变量和公司名单须从同一行开始，请重新保存预设。");
+                foreach (var area in selection) { area.Row = first; area.Rows = count; }
+                values[key + "Sheet"] = sheet;
+                values[key] = Encode(hasMulti ? selection.Take(1) : selection);
+                if (hasMulti) values[key + "Multi"] = Encode(selection);
+            }
+        }
     }
     internal sealed class SummaryHeaderArray
     {

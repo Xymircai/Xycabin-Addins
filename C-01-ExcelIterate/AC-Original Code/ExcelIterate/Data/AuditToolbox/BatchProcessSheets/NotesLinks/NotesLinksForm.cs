@@ -18,6 +18,10 @@ namespace Excel_Iterate
         private readonly NumericUpDown firstRow=Number(3,1),lastRow=Number(0,0),sourceFirstRow=Number(1,1,1048576),sourceRows=Number(1700,1),columnSpacing=Number(22,1,16384);
         private readonly CheckBox nativePaste=new CheckBox{Text="优先整块粘贴链接（WPS更快；合并布局一致时使用）",AutoSize=true,Checked=true};
         private readonly Label placementHint=new Label{AutoSize=true};
+        private readonly TableLayoutPanel parameters = new TableLayoutPanel
+        {
+            Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2
+        };
         private readonly FlowLayoutPanel settings=new FlowLayoutPanel{Dock=DockStyle.Fill,FlowDirection=FlowDirection.TopDown,WrapContents=false,AutoScroll=true};
         private readonly DataGridView grid=new ResultGrid{Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false};
         private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Color.White};
@@ -52,22 +56,33 @@ namespace Excel_Iterate
             var chooseParent=BatchFormStyle.Button("选择汇总文件",125);chooseParent.Click+=delegate{Attempt(delegate{var paths=HostDialogService.OpenFiles(this,"Excel工作簿 (*.xlsx;*.xlsm)|*.xlsx;*.xlsm");if(paths.Length==0)return;if(paths.Length>1||batchMode.Checked){batchMode.Checked=true;AddBatchFiles(paths);}else{parent.Text=paths[0];if(folder.Text.Length==0)folder.Text=Path.GetDirectoryName(paths[0]);RefreshSheets();}});};
             var addFolder=BatchFormStyle.Button("从文件夹添加",130);addFolder.Click+=delegate{Attempt(delegate{string path=HostDialogService.Folder(this,"选择汇总文件所在的文件夹（不含子文件夹）",true);if(string.IsNullOrEmpty(path))return;batchMode.Checked=true;AddBatchFiles(Directory.GetFiles(path));});};
             var removeFiles=Ui.Button("移除所选行",115);removeFiles.Enabled=false;removeFiles.Click+=delegate{if(busy)return;var item=SelectedBatchItem();if(item==null)return;batchItems.Remove(item);Changed();RenderBatch();};
-            Row("处理方式",batchMode,addFolder,removeFiles);
+            var advanced = BatchFormStyle.Button("高级设置 ▼", 125);
+            advanced.Name = "notesAdvanced";
+            AddSettingsHeader(advanced, addFolder, removeFiles);
             var chooseFolder=BatchFormStyle.Button("选择文件夹",125);chooseFolder.Click+=delegate{string path=HostDialogService.Folder(this,"子公司工作簿所在目录",true);if(!string.IsNullOrEmpty(path))folder.Text=path;};
             Row("汇总文件",parent,chooseParent);Row("明细文件夹",folder,chooseFolder);
             AddWorksheetRow();
             AddPlacementRow();
             Row("列间距",columnSpacing,Label("列（按相邻两家的起始列计算）"));
-            Row("放置预览",placementHint);
-            var advanced=Ui.Button("高级设置 ▼",150);Row("",advanced);int advancedStart=settings.Controls.Count;
+            AddPlacementHelp();
+            int advancedStart=settings.Controls.Count;
             Row("粘贴方式",nativePaste);nativePaste.CheckedChanged+=delegate{Changed();};
             Row("公司名单表",leadSheet);
             Row("名单信息位置",Label("汇总公司编码在"),parentCode,Pick("汇总公司编码",ParentFileForPick,delegate{return leadSheet.Text;},delegate(MigrationArea a){Single(a);parentCode.Text=CellAddress.Name(a.Row,a.Column);},()=>parentCode.Text,"选汇总公司编码"),Label("公司编码列"),codeColumn,ColumnPick(codeColumn),Label("公司名称列"),nameColumn,ColumnPick(nameColumn),Label("完整文件名列"),fileColumn,ColumnPick(fileColumn));
             Row("名单从哪行读",Label("起始"),firstRow,Label("结束（0自动）"),lastRow,Pick("名单行",ParentFileForPick,delegate{return leadSheet.Text;},delegate(MigrationArea a){firstRow.Value=a.Row;lastRow.Value=a.Row+a.Rows-1;},()=>codeColumn.Text+firstRow.Value+":"+codeColumn.Text+(lastRow.Value==0?firstRow.Value:lastRow.Value),"选名单行"),Label("默认N列为带编码的完整文件名，不使用O列的无编码文件名。"));
             Row("每家取多少行",sourceRows,Label("与上方取数范围联动，例如D1:X1700共1700行。"));
             Row("批量特殊表格",batchConfirmed);
-            var advancedRows=settings.Controls.Cast<Control>().Skip(advancedStart).ToArray();foreach(var item in advancedRows)item.Visible=false;advanced.Click+=delegate{bool expand=advanced.Text.EndsWith("▼");foreach(var item in advancedRows)item.Visible=expand;advanced.Text=expand?"高级设置 ▲":"高级设置 ▼";};
-            Row("规则",Label("公司按名单顺序从左向右排放。取消一家后保留它的空位，后面的公司不前移。表名或合并格与预期不同时，请先打开文件核对，再勾选“已核对特殊表格”。保留合并格、边框和行列大小，只粘贴链接，保留原数字格式；不更新外链、不重新计算。"));
+            var advancedRows = settings.Controls.Cast<Control>().Skip(advancedStart).ToArray();
+            foreach (var item in advancedRows) item.Visible = false;
+            bool advancedExpanded = false;
+            advanced.Click += delegate
+            {
+                advancedExpanded = !advancedExpanded;
+                settings.SuspendLayout();
+                foreach (var item in advancedRows) item.Visible = advancedExpanded;
+                settings.ResumeLayout(true);
+                advanced.Text = advancedExpanded ? "高级设置 ▲" : "高级设置 ▼";
+            };
             grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="selected",HeaderText="执行",Width=48});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="code",HeaderText="编码",Width=85,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="company",HeaderText="公司",Width=160,ReadOnly=true});
             grid.Columns.Add(new DataGridViewTextBoxColumn{Name="file",HeaderText="来源文件（可修改）",Width=220});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="sheet",HeaderText="来源工作表",Width=140});grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="confirmed",HeaderText="已核对特殊表格",Width=75});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="target",HeaderText="汇总文件放置范围",Width=160,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="status",HeaderText="状态",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,ReadOnly=true});Ui.StyleGrid(grid);
             var chooseSource=BatchFormStyle.Button("指定所选来源文件",170);chooseSource.Click+=delegate{Attempt(ChangeFile);};var all=Ui.Button("全选",85);var clear=Ui.Button("取消全选",100);all.Click+=delegate{SelectAll(true);};clear.Click+=delegate{SelectAll(false);};
@@ -86,7 +101,7 @@ namespace Excel_Iterate
             batchGrid.SelectionChanged+=delegate{if(loading||busy)return;var item=SelectedBatchItem();if(item!=null){loading=true;parent.Text=item.Parent;loading=false;}undo.Enabled=batchMode.Checked&&item!=null&&!string.IsNullOrEmpty(item.Backup);};
             batchMode.CheckedChanged+=delegate{if(busy)return;parent.ReadOnly=batchMode.Checked;removeFiles.Enabled=batchMode.Checked;Text=batchMode.Checked?"Notes 批量链接 · 多文件":"Notes 批量链接";grid.Visible=!batchMode.Checked;batchGrid.Visible=batchMode.Checked;chooseSource.Enabled=!batchMode.Checked;read.Text=batchMode.Checked?"读取并预检":"读取公司";execute.Text=batchMode.Checked?"批量粘贴链接":"备份后更新";undo.Text=batchMode.Checked?"还原所选文件":"还原本次更新";Changed();state.Text=batchMode.Checked?"所有汇总文件共用下方设置，各自读取公司名单；先勾选文件并统一预检。":"选择汇总文件，读取公司名单，再预检。";if(batchMode.Checked&&batchItems.Count==0&&File.Exists(parent.Text))AddBatchFiles(new[]{parent.Text});};
             batchConfirmed.CheckedChanged+=delegate{Changed();};
-            root.Controls.Add(settings,0,0);root.Controls.Add(data,0,1);root.Controls.Add(state,0,2);root.Controls.Add(progress,0,3);root.Controls.Add(log,0,4);root.Controls.Add(actions,0,5);Controls.Add(root);
+            root.Controls.Add(parameters,0,0);root.Controls.Add(data,0,1);root.Controls.Add(state,0,2);root.Controls.Add(progress,0,3);root.Controls.Add(log,0,4);root.Controls.Add(actions,0,5);Controls.Add(root);
             parent.Leave+=delegate{if(!busy&&!batchMode.Checked&&File.Exists(parent.Text)&&parent.Text!=sheetsPath)Attempt(RefreshSheets);};
             read.Click+=delegate{if(batchMode.Checked)Preview();else Attempt(ReadCompanies);};preview.Click+=delegate{Preview();};execute.Click+=delegate{Attempt(Begin);};cancel.Click+=delegate{stop=true;if(execution!=null)execution.Cancelled=true;if(batchRun!=null)batchRun.Cancelled=true;Append("已请求停止；提交前取消将丢弃临时修改。");};undo.Click+=delegate{Attempt(Restore);};close.Click+=delegate{Close();};execute.Enabled=cancel.Enabled=undo.Enabled=false;
             foreach(Control control in new Control[]{parent,folder,leadSheet,sourceSheet,targetSheet,parentCode,codeColumn,nameColumn,fileColumn,firstRow,lastRow,sourceRange,firstStart,columnSpacing})
@@ -115,7 +130,75 @@ namespace Excel_Iterate
             Disposed+=delegate{timer.Stop();timer.Dispose();if(sequence!=null)sequence.Dispose();if(execution!=null)execution.Dispose();};
         }
         private void Row(string name,params Control[] fields)
-        {var line=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Margin=new Padding(0,1,0,1),Width=1120};line.Controls.Add(new Label{Text=name,AutoSize=false,Width=90,Height=28,TextAlign=ContentAlignment.MiddleLeft});line.Controls.AddRange(fields);settings.Controls.Add(line);}
+        {
+            var line = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 1, 0, 1), Width = 1120 };
+            line.Controls.Add(new Label { Text = name, Width = 90, Height = 28, TextAlign = ContentAlignment.MiddleLeft });
+            line.Controls.AddRange(fields);
+            settings.Controls.Add(line);
+        }
+
+        private void AddSettingsHeader(RoundedButton advanced, RoundedButton addFolder, RoundedButton removeFiles)
+        {
+            var header = new TableLayoutPanel
+            {
+                Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 6, RowCount = 1, Margin = Padding.Empty
+            };
+            var heading = new Label { Text = "处理方式", Width = 90, Height = 28, TextAlign = ContentAlignment.MiddleLeft };
+            var processing = new Control[] { heading, batchMode, addFolder, removeFiles };
+            for (int column = 0; column < processing.Length; column++)
+            {
+                header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+                processing[column].Anchor = AnchorStyles.Left;
+                header.Controls.Add(processing[column], column, 0);
+            }
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            advanced.Anchor = AnchorStyles.Right;
+            header.Controls.Add(advanced, 5, 0);
+            parameters.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            parameters.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            parameters.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            parameters.Controls.Add(header, 0, 0);
+            settings.Margin = Padding.Empty;
+            parameters.Controls.Add(settings, 0, 1);
+        }
+
+        private void AddPlacementHelp()
+        {
+            var rules = new Label
+            {
+                Text = "公司按名单顺序从左向右排放。取消一家后保留它的空位，后面的公司不前移。表名或合并格与预期不同时，请先打开文件核对，再勾选“已核对特殊表格”。保留合并格、边框和行列大小，只粘贴链接，保留原数字格式；不更新外链、不重新计算。"
+            };
+            var help = new TableLayoutPanel
+            {
+                Name = "notesPlacementHelp", AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, RowCount = 2, Margin = new Padding(0, 1, 0, 1)
+            };
+            var previewHeading = new Label { Text = "放置预览" };
+            var rulesHeading = new Label { Text = "规则" };
+            help.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 96));
+            help.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            for (int row = 0; row < 2; row++) help.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            foreach (var label in new[] { previewHeading, rulesHeading, placementHint, rules })
+            {
+                label.AutoSize = true;
+                label.Anchor = AnchorStyles.Top | AnchorStyles.Left;
+                label.Margin = new Padding(3, 4, 3, 4);
+            }
+            help.Controls.Add(previewHeading, 0, 0);
+            help.Controls.Add(placementHint, 1, 0);
+            help.Controls.Add(rulesHeading, 0, 1);
+            help.Controls.Add(rules, 1, 1);
+            settings.Controls.Add(help);
+            EventHandler updateWidth = delegate
+            {
+                int headings = (int)help.ColumnStyles[0].Width;
+                int textWidth = Math.Max(1, SettingsWidth(help) - headings - rules.Margin.Horizontal);
+                placementHint.MaximumSize = rules.MaximumSize = new Size(textWidth, 0);
+            };
+            settings.ClientSizeChanged += updateWidth;
+            updateWidth(settings, EventArgs.Empty);
+        }
 
         private void AddPlacementRow()
         {
@@ -150,11 +233,16 @@ namespace Excel_Iterate
             settings.Controls.Add(line);
             EventHandler availableWidthChanged = delegate
             {
-                line.Width = Math.Max(0, settings.ClientSize.Width - settings.Padding.Horizontal -
-                    line.Margin.Horizontal - SystemInformation.VerticalScrollBarWidth);
+                line.Width = SettingsWidth(line);
             };
             settings.ClientSizeChanged += availableWidthChanged;
             availableWidthChanged(settings, EventArgs.Empty);
+        }
+
+        private int SettingsWidth(Control row)
+        {
+            return Math.Max(0, settings.ClientSize.Width - settings.Padding.Horizontal -
+                row.Margin.Horizontal - SystemInformation.VerticalScrollBarWidth);
         }
 
         private void AddWorksheetRow()
@@ -206,7 +294,7 @@ namespace Excel_Iterate
             catch(Exception e){placementHint.Text=e.Message;}
         }
         private void SetBusy(bool value)
-        {busy=value;settings.Enabled=grid.Enabled=batchGrid.Enabled=read.Enabled=preview.Enabled=!value;cancel.Enabled=value;execute.Enabled=!value&&(batchMode.Checked?batchPreparedKey==BatchKey()&&batchItems.Any(i=>i.Selected&&i.Ready):plan!=null&&plan.Tasks.All(t=>t.Status.StartsWith("通过",StringComparison.Ordinal)));var item=SelectedBatchItem();undo.Enabled=!value&&(batchMode.Checked?item!=null&&!string.IsNullOrEmpty(item.Backup):lastBackup!=null);if(BusyChanged!=null)BusyChanged(value);}
+        {busy=value;parameters.Enabled=grid.Enabled=batchGrid.Enabled=read.Enabled=preview.Enabled=!value;cancel.Enabled=value;execute.Enabled=!value&&(batchMode.Checked?batchPreparedKey==BatchKey()&&batchItems.Any(i=>i.Selected&&i.Ready):plan!=null&&plan.Tasks.All(t=>t.Status.StartsWith("通过",StringComparison.Ordinal)));var item=SelectedBatchItem();undo.Enabled=!value&&(batchMode.Checked?item!=null&&!string.IsNullOrEmpty(item.Backup):lastBackup!=null);if(BusyChanged!=null)BusyChanged(value);}
         private NotesLinkConfig Config()
         {return new NotesLinkConfig{Parent=parent.Text.Trim().Trim('"'),Folder=folder.Text.Trim().Trim('"'),LeadSheet=leadSheet.Text,ParentCodeCell=parentCode.Text.Trim(),CodeColumn=codeColumn.Text.Trim(),NameColumn=nameColumn.Text.Trim(),FileColumn=fileColumn.Text.Trim(),FirstRow=(int)firstRow.Value,LastRow=(int)lastRow.Value,SourceSheet=sourceSheet.Text,TargetSheet=targetSheet.Text,SourceRange=sourceRange.Text.Trim(),FirstStart=firstStart.Text.Trim(),ColumnSpacing=(int)columnSpacing.Value,NativePaste=nativePaste.Checked};}
         private void RefreshSheets()

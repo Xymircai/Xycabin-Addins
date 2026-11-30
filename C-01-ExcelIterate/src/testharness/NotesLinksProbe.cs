@@ -464,6 +464,12 @@ internal static class NotesLinksProbe
                         "worksheet labels, selectors and buttons are vertically centered: " + string.Join(", ", positions));
                     var placement = form.Controls.Find("notesPlacement", true).Single();
                     var settings = placement.Parent;
+                    var advanced = (RoundedButton)form.Controls.Find("notesAdvanced", true).Single();
+                    var guidance = (System.Windows.Forms.TableLayoutPanel)form.Controls.Find("notesPlacementHelp", true).Single();
+                    var previewHeading = guidance.GetControlFromPosition(0, 0);
+                    var previewBody = guidance.GetControlFromPosition(1, 0);
+                    var rulesHeading = guidance.GetControlFromPosition(0, 1);
+                    var rulesBody = guidance.GetControlFromPosition(1, 1);
                     foreach (int width in new[] { form.Width, form.MinimumSize.Width })
                     {
                         form.Width = width;
@@ -475,7 +481,22 @@ internal static class NotesLinksProbe
                             fields.All(c => c.Visible && c.Width > 0 && c.Right <= placement.ClientSize.Width &&
                                 Math.Abs(c.Top + c.Height / 2.0 - placementCenter) <= 1),
                             "all placement fields fit and align on one row at window width " + width);
+                        Check(advanced.Parent.Bottom <= settings.Top &&
+                            advanced.Right + advanced.Margin.Right == advanced.Parent.ClientSize.Width,
+                            "advanced settings stays at the upper right at window width " + width);
+                        Check(previewHeading.Left == rulesHeading.Left && previewBody.Left == rulesBody.Left &&
+                            previewHeading.Top == previewBody.Top && rulesHeading.Top == rulesBody.Top &&
+                            rulesBody.Height > rulesBody.Font.Height &&
+                            guidance.Right <= settings.ClientSize.Width && guidance.Bottom <= settings.ClientSize.Height,
+                            "preview and rules share label and text columns, with wrapping at window width " + width);
                     }
+                    var pasteMode = settings.Controls.Cast<System.Windows.Forms.Control>()
+                        .Single(c => c.Controls.Cast<System.Windows.Forms.Control>().Any(f => f.Text == "粘贴方式"));
+                    Check(!pasteMode.Visible, "advanced settings start collapsed");
+                    advanced.PerformClick();
+                    Check(pasteMode.Visible && advanced.Visible && guidance.Visible, "advanced settings expand below the rules");
+                    advanced.PerformClick();
+                    Check(!pasteMode.Visible, "advanced settings collapse from the same button");
                     form.Width = 1280;
                     form.PerformLayout();
                     System.Windows.Forms.Application.DoEvents();

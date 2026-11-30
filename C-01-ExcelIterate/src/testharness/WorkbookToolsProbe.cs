@@ -333,6 +333,7 @@ partial class WorkbookToolsProbe {
         WorkbookUi.ResetWidthFitSeams();
         try
         {
+            WorkbookUi.HostDpi=delegate{return 96.0;};
             WorkbookUi.HostUnitPoints=delegate(object column){return 5.0;};
             WorkbookUi.MeasureTextPixels=delegate(string text,double size,bool bold){return text.Length*5.0;};
             WorkbookUi.PreciseMarginPixels=0;WorkbookUi.ArrowPixels=0;
@@ -363,6 +364,23 @@ partial class WorkbookToolsProbe {
 
             sheet=PreciseFixture();sheet.Widths[2]=31;sheet.Widths[3]=45;WorkbookUi.FitOutput(sheet,4,1,3);
             Check(sheet.Width(2)==31&&sheet.Width(3)==45,"status-only fit leaves other columns alone");
+
+            // measure-columnwidth.ps1 is now built into the add-in: observing a
+            // small host AutoFit padding calibrates the safety margin instead of
+            // relying on a hard-coded value or an external measurement script.
+            WorkbookUi.HostUnitPoints=delegate(object column){return 5.0;};
+            WorkbookUi.MeasureTextPixels=delegate(string text,double size,bool bold){return text.Length*5.0;};
+            WorkbookUi.HostDpi=delegate{return 96.0;};
+            WorkbookUi.PreciseMarginPixels=8.0;WorkbookUi.MinimumMarginPixels=4.0;WorkbookUi.ArrowPixels=0;
+            WorkbookUi.HostColumnPoints=null;
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(2)-4.2)<0.01,"unobservable host padding keeps the conservative best-fit margin");
+            WorkbookUi.HostColumnPoints=delegate(object column){return 16.0;};
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(2)-3.6)<0.01,"observed host padding calibrates the best-fit safety margin");
+            WorkbookUi.HostColumnPoints=null;WorkbookUi.HostDpi=delegate{return 120.0;};
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(1)-60.96)<0.01,"best-fit width converts text pixels with the measured host DPI");
         }
         finally { WorkbookUi.ResetWidthFitSeams(); }
     }

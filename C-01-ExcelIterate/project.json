@@ -40,6 +40,7 @@
     "@shared/src/addin/HostDialogService.cs",
     "@shared/src/addin/Connect.Pdf.cs",
     "@shared/src/addin/PdfToolsForm.cs",
+    "@shared/src/addin/PdfFileSelection.cs",
     "@shared/src/addin/PdfCurrentDocument.cs",
     "AC-Original Code/ExcelIterate/Data/TracePrecedents/Connect.TracePrecedents.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/TraceDependents/Connect.TraceDependents.Entry.cs",
@@ -68,10 +69,7 @@
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/Connect.FileNames.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/Connect.FileConversion.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/CurrentPdf/Connect.CurrentPdf.Entry.cs",
-    "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/ConvertPdf/Connect.ConvertPdf.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
-    "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/SplitPdf/Connect.SplitPdf.Entry.cs",
-    "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/MergePdf/Connect.MergePdf.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
     "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
@@ -237,6 +235,8 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/CompanyStructurePicker.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookEngine.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
+    "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
+    "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/Connect.ConsolidatedWorkbooks.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/Connect.NotesLinks.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkExecution.cs",
@@ -612,6 +612,30 @@
       "additional_sources": [
         "@shared/src/tools/LiveProbeSafety.cs"
       ]
+    },
+    {
+      "name": "PdfSelectionProbe",
+      "source": "@shared/src/testharness/PdfSelectionProbe.cs",
+      "references": [],
+      "additional_sources": [
+        "@shared/src/addin/PdfFileSelection.cs"
+      ],
+      "offline": false
+    },
+    {
+      "name": "PdfAsyncUiProbe",
+      "source": "@shared/src/testharness/PdfAsyncUiProbe.cs",
+      "references": [
+        "System.Windows.Forms.dll",
+        "System.Drawing.dll"
+      ],
+      "offline": false
+    },
+    {
+      "name": "PdfWorkerHostProbe",
+      "source": "@shared/src/testharness/PdfWorkerHostProbe.cs",
+      "references": [],
+      "offline": false
     }
   ],
   "pdf_worker": true,
@@ -974,24 +998,15 @@
       "implementation": [
         "@shared/src/addin/Connect.Pdf.cs",
         "@shared/src/addin/PdfToolsForm.cs",
-        "@shared/src/addin/PdfCurrentDocument.cs"
+        "@shared/src/addin/PdfCurrentDocument.cs",
+        "@shared/src/addin/PdfFileSelection.cs"
       ],
       "tests": [
         "@shared/src/testharness/PdfToolsProbe.cs",
-        "@shared/src/testharness/PdfCurrentDocumentProbe.cs"
-      ]
-    },
-    "btnConvertPdf": {
-      "directory": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/ConvertPdf",
-      "entry": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/ConvertPdf/Connect.ConvertPdf.Entry.cs",
-      "implementation": [
-        "@shared/src/addin/Connect.Pdf.cs",
-        "@shared/src/addin/PdfToolsForm.cs",
-        "@shared/src/addin/PdfCurrentDocument.cs"
-      ],
-      "tests": [
-        "@shared/src/testharness/PdfToolsProbe.cs",
-        "@shared/src/testharness/PdfCurrentDocumentProbe.cs"
+        "@shared/src/testharness/PdfCurrentDocumentProbe.cs",
+        "@shared/src/testharness/PdfSelectionProbe.cs",
+        "@shared/src/testharness/PdfAsyncUiProbe.cs",
+        "@shared/src/testharness/PdfWorkerHostProbe.cs"
       ]
     },
     "btnWatermarkPdf": {
@@ -1000,37 +1015,15 @@
       "implementation": [
         "@shared/src/addin/Connect.Pdf.cs",
         "@shared/src/addin/PdfToolsForm.cs",
-        "@shared/src/addin/PdfCurrentDocument.cs"
+        "@shared/src/addin/PdfCurrentDocument.cs",
+        "@shared/src/addin/PdfFileSelection.cs"
       ],
       "tests": [
         "@shared/src/testharness/PdfToolsProbe.cs",
-        "@shared/src/testharness/PdfCurrentDocumentProbe.cs"
-      ]
-    },
-    "btnSplitPdf": {
-      "directory": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/SplitPdf",
-      "entry": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/SplitPdf/Connect.SplitPdf.Entry.cs",
-      "implementation": [
-        "@shared/src/addin/Connect.Pdf.cs",
-        "@shared/src/addin/PdfToolsForm.cs",
-        "@shared/src/addin/PdfCurrentDocument.cs"
-      ],
-      "tests": [
-        "@shared/src/testharness/PdfToolsProbe.cs",
-        "@shared/src/testharness/PdfCurrentDocumentProbe.cs"
-      ]
-    },
-    "btnMergePdf": {
-      "directory": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/MergePdf",
-      "entry": "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/MergePdf/Connect.MergePdf.Entry.cs",
-      "implementation": [
-        "@shared/src/addin/Connect.Pdf.cs",
-        "@shared/src/addin/PdfToolsForm.cs",
-        "@shared/src/addin/PdfCurrentDocument.cs"
-      ],
-      "tests": [
-        "@shared/src/testharness/PdfToolsProbe.cs",
-        "@shared/src/testharness/PdfCurrentDocumentProbe.cs"
+        "@shared/src/testharness/PdfCurrentDocumentProbe.cs",
+        "@shared/src/testharness/PdfSelectionProbe.cs",
+        "@shared/src/testharness/PdfAsyncUiProbe.cs",
+        "@shared/src/testharness/PdfWorkerHostProbe.cs"
       ]
     },
     "btnLinkAssistant": {
@@ -1588,6 +1581,27 @@
       "tests": [
         "src/testharness/NotesLinksProbe.cs"
       ]
+    },
+    "btnReportWorkflow": {
+      "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow",
+      "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
+      "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/CompanyWorkbooks/CompanyWorkbookHost.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaHost.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryAreaEngine.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/SingleSummary/SummaryFileBatch.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkModel.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesSheetFacts.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/NotesLinks/NotesLinkExecution.cs",
+        "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs"
+      ],
+      "tests": [
+        "src/testharness/NotesLinksProbe.cs",
+        "src/testharness/SummaryAreaLiveProbe.cs"
+      ]
     }
   },
   "source_aliases": {
@@ -1612,7 +1626,8 @@
       "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
       "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
       "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
-      "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/Connect.FormulaExecution.cs"
+      "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/Connect.FormulaExecution.cs",
+      "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs"
     ],
     "Connect.MergeHeaders.cs": [
       "AC-Original Code/ExcelIterate/Data/AuditToolbox/Connect.AuditToolbox.Entry.cs",
@@ -1811,10 +1826,7 @@
     "btnFileNames": "FileNames",
     "menuFileConversion": "FileConversion",
     "btnCurrentPdf": "CurrentPdf",
-    "btnConvertPdf": "ConvertPdf",
     "btnWatermarkPdf": "WatermarkPdf",
-    "btnSplitPdf": "SplitPdf",
-    "btnMergePdf": "MergePdf",
     "btnLinkAssistant": "LinkAssistant",
     "btnGenerateDirectory": "GenerateDirectory",
     "grpFeedback": "Feedback",
@@ -1866,6 +1878,7 @@
     "btnBatchInsertTrimDelete": "BatchInsertTrimDelete",
     "btnWorksheetBatch": "WorksheetBatch",
     "btnConsolidatedWorkbooks": "ConsolidatedWorkbooks",
-    "btnNotesLinks": "NotesLinks"
+    "btnNotesLinks": "NotesLinks",
+    "btnReportWorkflow": "ReportWorkflow"
   }
 }

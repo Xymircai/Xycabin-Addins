@@ -71,7 +71,7 @@ namespace Excel_Iterate
             var folder = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
             folder.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); folder.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); folder.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             folder.Controls.Add(new Label { Text = "项目文件夹（可输入）", AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0); folder.Controls.Add(Folder, 1, 0);
-            var browse = Ui.Button("在 Excel 中选择…", 150); browse.Name = "summaryPickFolderCell"; folder.Controls.Add(browse, 2, 0); inputs.Add(browse); inputs.Add(Folder);
+            var browse = BatchFormStyle.Button("在 Excel 中选择…", 150); browse.Name = "summaryPickFolderCell"; folder.Controls.Add(browse, 2, 0); inputs.Add(browse); inputs.Add(Folder);
             browse.Click += delegate { if (Pick != null) Pick("folder", true); };
             Folder.TextChanged += delegate { InvalidatePlan(); }; CheckFiles.CheckedChanged += delegate { InvalidatePlan(); };
             parameters.Controls.Add(folder); parameters.Controls.Add(CheckFiles); inputs.Add(CheckFiles);
@@ -114,10 +114,14 @@ namespace Excel_Iterate
             Ui.StyleGrid(Companies); root.Controls.Add(Companies, 0, 2); root.Controls.Add(log, 0, 3);
             Companies.CurrentCellDirtyStateChanged += delegate { if (Companies.IsCurrentCellDirty) Companies.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             Companies.CellValueChanged += delegate(object sender, DataGridViewCellEventArgs e) { if (e.ColumnIndex == 0) InvalidatePlan(); };
-            var batchFiles = Ui.Button("多文件批量链接", 165); inputs.Add(batchFiles);
+            var batchFiles = BatchFormStyle.Button("多文件批量链接", 165); inputs.Add(batchFiles);
             batchFiles.Click += delegate { if (BatchFilesRequested != null) BatchFilesRequested(); };
             var bar = Ui.ActionBar(); bar.Controls.AddRange(new Control[] { preview, execute, confirm, undo, batchFiles }); root.Controls.Add(bar, 0, 4);
-            Ui.StylePrimary(preview); preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
+            BatchFormStyle.Paths(this, Folder);
+            BatchFormStyle.PathColumn(ReferenceSources.Columns["source"]);
+            BatchFormStyle.Accent(preview);
+            Ui.StylePrimary(execute);
+            Ui.StylePrimary(confirm); preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); }; undo.Click += delegate { if (UndoRequested != null) UndoRequested(); }; confirm.Click += delegate { if (ConfirmRequested != null) ConfirmRequested(); };
             Controls.Add(root); SetState(false, false, false);
         }
@@ -127,7 +131,7 @@ namespace Excel_Iterate
             row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); row.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); row.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             row.Controls.Add(new Label { Text = title, AutoSize = true, Anchor = AnchorStyles.Left }, 0, 0);
             var text = new TextBox { ReadOnly = true, Dock = DockStyle.Fill, Name = "summaryArea_" + kind }; addresses.Add(kind, text); row.Controls.Add(text, 1, 0);
-            var pick = Ui.Button("在 Excel 中选择…", 150); row.Controls.Add(pick, 2, 0);
+            var pick = BatchFormStyle.Button("在 Excel 中选择…", 150); row.Controls.Add(pick, 2, 0);
             pick.Click += delegate { if (Pick != null) Pick(kind, true); };
             inputs.Add(pick); return row;
         }

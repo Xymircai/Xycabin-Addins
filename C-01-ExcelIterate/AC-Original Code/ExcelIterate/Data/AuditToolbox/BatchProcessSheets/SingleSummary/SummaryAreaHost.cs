@@ -44,6 +44,8 @@ namespace Excel_Iterate
         private List<SummaryAreaPlan> targets = new List<SummaryAreaPlan>();
         private readonly List<SummaryCompany> companies = new List<SummaryCompany>();
         private List<CompanyStructureTask> structureChildren;
+        private HashSet<string> workflowTemplateFiles;
+        private bool requireCompleteRoster;
         private readonly List<SummaryAreaCell> originalTargetFormulas = new List<SummaryAreaCell>();
         private string stamp, selectedKey;
         private SourceChangeWatch watch;
@@ -92,7 +94,48 @@ namespace Excel_Iterate
         }
         internal void PrepareBatchFile(BatchPreset preset, IList<CompanyStructureTask> requiredChildren = null)
         {
+            string automatic;
+            requireCompleteRoster = workflowTemplateFiles != null ||
+                (preset.Values.TryGetValue("autoLeadRows", out automatic) && bool.Parse(automatic));
             ApplyPreset(preset);structureChildren=requiredChildren==null?null:new List<CompanyStructureTask>(requiredChildren);Preview();
+        }
+        internal void PrepareWorkflowFile(BatchPreset preset, IList<CompanyStructureTask> requiredChildren,
+            IEnumerable<string> approvedTemplateFiles)
+        {
+            workflowTemplateFiles = new HashSet<string>(approvedTemplateFiles, StringComparer.OrdinalIgnoreCase);
+            PrepareBatchFile(preset, requiredChildren);
+            var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var cell in cells.Where(c => !c.Literal))
+            {
+                if (!cell.Formula)
+                {
+                    string sample = SummaryTextReference.External(view.ProjectFolder, companies.First(c => c.Selected).FileName, cell.Text);
+                    string prefix = SummaryExistingFormula.Prefix(sample, FormulaRefRewriter.Scan(sample).Single());
+                    names.Add(prefix.Substring(prefix.LastIndexOf(']') + 1));
+                }
+                else if (cell.Existing != null)
+                    foreach (var span in cell.Existing.Spans.Where(s => s.Kind == RefKind.CrossBook &&
+                        cell.Existing.Decisions[SummaryExistingFormula.Source(cell.Text, s)]))
+                    {
+                        string prefix = SummaryExistingFormula.Prefix(cell.Text, span);
+                        names.Add(prefix.Substring(prefix.LastIndexOf(']') + 1));
+                    }
+            }
+            if (names.Count == 0) throw new InvalidOperationException("合并链接的已编排区域没有可生成的外链，请核对预设。");
+            foreach (var company in companies.Where(c => c.Selected))
+            {
+                string file = Path.Combine(view.ProjectFolder, company.FileName);
+                var available = new HashSet<string>(DataMigrationHost.PackageSheets(file), StringComparer.OrdinalIgnoreCase);
+                var missing = names.Where(name => !available.Contains(name)).ToArray();
+                if (missing.Length > 0) throw new InvalidOperationException("合并链接来源缺少工作表：" + file + "｜" + string.Join("、", missing));
+            }
+        }
+        internal IEnumerable<SummaryAreaPlan> WorkflowProtectedAreas()
+        {
+            return areas.Concat(targets).Concat(LeadSelections()).Concat(headerTargets)
+                .Concat(variableAreas.Values.SelectMany(parts => parts)).Concat(extraInputs.Values)
+                .Concat(new[] { repeatSource, yearSource }.Where(area => area != null))
+                .Concat(oldHeaderArrays.Select(array => array.Area)).Concat(yearHeaderArrays.Select(array => array.Area));
         }
         internal void StartBatchFile() { Start(); timer.Stop(); }
         internal int BatchValueErrorCount {get;private set;}
@@ -371,12 +414,25 @@ namespace Excel_Iterate
                     object codeValue = codeCell.Value2, nameValue = nameCell.Value2;
                     if (SummaryAreaEngine.IsError(codeValue) || SummaryAreaEngine.IsError(nameValue)) throw new InvalidOperationException("Lead 第 " + binding.Row + " 行含错误值。");
                     string code = Convert.ToString(codeValue, CultureInfo.InvariantCulture), name = Convert.ToString(nameValue, CultureInfo.InvariantCulture);
-                    if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(name)) continue;
+                    if (string.IsNullOrWhiteSpace(code) && string.IsNullOrWhiteSpace(name))
+                    {
+                        if (requireCompleteRoster && linkFileColumn > 0)
+                        {
+                            dynamic fileCell = one.Own(sheet.Cells[binding.Row,linkFileColumn]);
+                            object fileValue = fileCell.Value2;
+                            if (SummaryAreaEngine.IsError(fileValue) || !string.IsNullOrWhiteSpace(Convert.ToString(fileValue)))
+                                throw new InvalidOperationException("Lead 第 " + binding.Row + " 行有文件名但缺少公司，请补齐或清理旧名单。");
+                        }
+                        continue;
+                    }
                     if (string.IsNullOrWhiteSpace(code) || string.IsNullOrWhiteSpace(name)) throw new InvalidOperationException("Lead 第 " + binding.Row + " 行两列必须同时填写。");
                     var company = new SummaryCompany { Row = binding.Row, Code = code, Name = name, Selected = !selected.ContainsKey(binding.Row) || selected[binding.Row] };
                     if(linkFileColumn>0){dynamic fileCell=one.Own(sheet.Cells[binding.Row,linkFileColumn]);object fileValue=fileCell.Value2;if(SummaryAreaEngine.IsError(fileValue)||string.IsNullOrWhiteSpace(Convert.ToString(fileValue)))throw new InvalidOperationException("Lead文件名称缺失，行号："+binding.Row);company.SourceFileName=CompanyWorkbookRules.FileName(Convert.ToString(fileValue));if(!SummaryLinkRewriter.IsLinkFile(company.SourceFileName))throw new InvalidOperationException("Lead文件名称必须包含Excel扩展名。");}
                     companies.Add(company); view.Companies.Rows.Add(company.Selected, company.Row, code, name);
                 }
+                if (requireCompleteRoster && linkFileColumn > 0 &&
+                    companies.Select(company => company.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != companies.Count)
+                    throw new InvalidOperationException("Lead 有多家公司使用同一个明细文件名，请核对名单。");
                 if(structureChildren!=null)
                 {
                     if(structureChildren.Count==0)throw new InvalidOperationException("该父公司没有选中的末级公司。");
@@ -445,7 +501,7 @@ namespace Excel_Iterate
                 {
                     var source = areas[i % areas.Count]; var target = targets[i];
                     foreach (var cell in cells.Where(c => c.Formula && c.Row >= source.Row && c.Row < source.Row + source.Rows && c.Column >= source.Column && c.Column < source.Column + source.Columns))
-                        try { if(cell.Existing==null)SummaryAreaEngine.ValidateShift(cell.Text, target.Row - source.Row, target.Column - source.Column); else cell.Existing.Render(view.ProjectFolder,picked[i/areas.Count].Name,target.Row-source.Row,target.Column-source.Column); }
+                        try { if(cell.Existing==null)SummaryAreaEngine.ValidateShift(cell.Text, target.Row - source.Row, target.Column - source.Column); else cell.Existing.Render(view.ProjectFolder,picked[i/areas.Count].FileName,target.Row-source.Row,target.Column-source.Column); }
                         catch (Exception error) { errors.Add(CellAddress.Name(cell.Row, cell.Column) + " | " + cell.Text + " | " + error.Message); }
                 }
                 int occupied = 0; originalTargetFormulas.Clear();
@@ -594,7 +650,7 @@ namespace Excel_Iterate
                     {
                         WriteHeaders(sheet, bag);
                         int errors = 0;
-                        for(int areaIndex=0;areaIndex<targets.Count;areaIndex++)
+                        for(int areaIndex=0;workflowTemplateFiles==null&&areaIndex<targets.Count;areaIndex++)
                         {
                             var area=targets[areaIndex];
                             dynamic range = bag.Own(sheet.Range[SummaryAreaEngine.Address(area)]);
@@ -610,7 +666,9 @@ namespace Excel_Iterate
                         FormatAndFitOutput(sheet,bag);
                         EndCalculation();
                         view.Message("批量公式提交 " + bulkWrites + " 次；备份及执行耗时 " + executionClock.Elapsed.TotalSeconds.ToString("F2", CultureInfo.InvariantCulture) + " 秒。");
-                        view.Message("公式写入核验成功 " + formulaCount + " 格；已尝试重新计算。数值异常 " + errors + " 格。链接未强制更新：源文件关闭或访问策略可能保留缓存，请在 Excel 检查链接状态。未保存，请确认或撤销。"); running = false; view.SetState(false, true, false);
+                        string checks = workflowTemplateFiles != null ? "已核对公式，未重算或核对缓存数值。" :
+                            "已尝试重新计算。数值异常 " + errors + " 格。链接未强制更新：源文件关闭或访问策略可能保留缓存，请在 Excel 检查链接状态。未保存，请确认或撤销。";
+                        view.Message("公式写入核验成功 " + formulaCount + " 格；" + checks); running = false; view.SetState(false, true, false);
                     }
                 }
             }
@@ -686,7 +744,13 @@ namespace Excel_Iterate
         {
             if (!pending || running) return;
             if (failed || step != targets.Count) throw new InvalidOperationException("失败批次只能撤销，不能确认。");
-            pending = ready = false; view.SetState(false, false, false); view.Message("已确认并结束本批回滚会话；未保存工作簿。备份仍保留：" + backup);
+            if (workflowTemplateFiles != null)
+            {
+                using (var quiet = new HostQuiet(app))
+                using (var bag = new ComBag()) ((dynamic)Sheet(backup, bag)).Delete();
+            }
+            else view.Message("已确认并结束本批回滚会话；未保存工作簿。备份仍保留：" + backup);
+            pending = ready = false; view.SetState(false, false, false);
         }
         private void ReviewReferences(List<string> errors)
         {
@@ -705,11 +769,22 @@ namespace Excel_Iterate
                 if(observations.Count>1)review.Last().Reason+="；存在多个来源，须逐项确认";
                 view.Message("来源预检："+entry.Key+"；"+review.Last().Reason);foreach(string item in entry.Value)view.Message("引用位置及公式："+item);
             }
-            var decisions=view.ReviewSources(review);
+            var decisions = workflowTemplateFiles == null ? view.ReviewSources(review) :
+                review.ToDictionary(source => source.Key, source =>
+                    source.File.Length == 0 ? "保留原引用" :
+                    workflowTemplateFiles.Contains(source.File) ||
+                    companies.Any(company => company.Selected && string.Equals(company.FileName, source.File, StringComparison.OrdinalIgnoreCase))
+                        ? "参与公司替换" : "待确认", StringComparer.OrdinalIgnoreCase);
             foreach(var source in review)
             {
                 string decision=decisions[source.Key];
-                if(decision=="待确认"||string.IsNullOrEmpty(decision)){errors.Add("引用来源待确认："+source.Key+"；请在来源清单指定处理方式，再重新预检。");continue;}
+                if(decision=="待确认"||string.IsNullOrEmpty(decision))
+                {
+                    errors.Add("引用来源待确认："+source.Key+(workflowTemplateFiles==null
+                        ? "；请在来源清单指定处理方式，再重新预检。"
+                        : "；请核对这是要替换的模板文件，再把完整文件名加入一键设置。"));
+                    continue;
+                }
                 if(decision=="参与公司替换"&&source.File.Length==0){errors.Add("本工作簿跨表来源只能选择保留原引用："+source.Key);continue;}
                 foreach(var cell in cells.Where(c=>c.Existing!=null))cell.Existing.Decisions[source.Key]=decision=="参与公司替换";
                 view.Message(source.Key+" → "+decision);
@@ -960,10 +1035,21 @@ namespace Excel_Iterate
                 }
                 else {object format=cell.NumberFormat;try{cell.NumberFormat="@";cell.Value2=headerValues[i];}finally{cell.NumberFormat=format;}}
             }
-            foreach(var array in yearHeaderArrays){dynamic range=bag.Own(sheet.Range[SummaryAreaEngine.Address(array.Area)]);range.FormulaArray=array.Formula;Recalculate((object)range);}
+            foreach(var array in yearHeaderArrays){dynamic range=bag.Own(sheet.Range[SummaryAreaEngine.Address(array.Area)]);range.FormulaArray=array.Formula;if(workflowTemplateFiles==null)Recalculate((object)range);}
             for(int i=0;i<headerTargets.Count;i++)
             {
-                var part=headerTargets[i];dynamic cell=bag.Own(sheet.Range[CellAddress.Name(part.Row,part.Column)]);string key=HeaderKey(part);bool formula=(view.VariableHeaders.Checked||view.FormulaHeaders.Checked)&&headerExpressions.ContainsKey(key);if(formula)Recalculate((object)cell);
+                var part=headerTargets[i];dynamic cell=bag.Own(sheet.Range[CellAddress.Name(part.Row,part.Column)]);string key=HeaderKey(part);bool formula=(view.VariableHeaders.Checked||view.FormulaHeaders.Checked)&&headerExpressions.ContainsKey(key);
+                if (formula && workflowTemplateFiles != null)
+                {
+                    var array = yearHeaderArrays.FirstOrDefault(item => SummaryAreaEngine.Intersects(item.Area, part));
+                    if (array != null) VerifyHeaderArrayBounds(sheet, array, bag);
+                    else if (!Bool((object)cell.HasFormula) ||
+                        !string.Equals(Convert.ToString(cell.Formula).Replace("'", ""), headerExpressions[key].Replace("'", ""), StringComparison.OrdinalIgnoreCase) ||
+                        Convert.ToString(cell.NumberFormat) != headerFormats[key])
+                        throw new InvalidOperationException("表头链接或格式核验失败：" + SummaryAreaEngine.Address(part));
+                    continue;
+                }
+                if(formula)Recalculate((object)cell);
                 if(view.VariableHeaders.Checked&&variableRawValues.ContainsKey(key))
                 {
                     if(!Bool((object)cell.HasFormula)||!object.Equals((object)cell.Value2,variableRawValues[key])||Convert.ToString(cell.NumberFormat)!=headerFormats[key])throw new InvalidOperationException("变量表头公式值或格式核验失败："+SummaryAreaEngine.Address(part));

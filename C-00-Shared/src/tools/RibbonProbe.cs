@@ -230,9 +230,9 @@ namespace WpsShared.Tools
             string[] groupLabels = Id.AssemblyName == "Excel_Iterate" ? new string[] { "数据", "操作", "反馈" } : new string[] { "链接", "操作", "反馈" };
             for (int i = 0; i < 3; i++) Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order");
             XmlElement group = (XmlElement)groups[0];
-            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "btnTracePrecedents", "btnTraceDependents", "menuFilterEnhanced", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
-            Assert(group.ChildNodes.Count == rowIds.Length, "Native small rows");
-            string[] rowSizes = Id.AssemblyName == "Excel_Iterate" ? new string[] { "normal", "normal", "normal", "large" } : new string[] { "normal", "normal", "normal" };
+            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
+            Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
+            string[] rowSizes = Id.AssemblyName == "Excel_Iterate" ? new string[] { "large", "large", "large", "large" } : new string[] { "normal", "normal", "normal" };
             for (int i = 0; i < rowIds.Length; i++) { XmlElement row = (XmlElement)group.ChildNodes[i]; Assert(row.GetAttribute("id") == rowIds[i] && row.GetAttribute("size") == rowSizes[i], "Native row " + rowIds[i]); }
             int[] rootCounts = Id.AssemblyName == "Excel_Iterate" ? new int[] { 5, 1 } : new int[] { 2, 1 };
             for (int i = 1; i < 3; i++) { Assert(groups[i].ChildNodes.Count == rootCounts[i - 1], "Action/feedback root counts"); foreach (XmlElement item in groups[i].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action/feedback root"); }
@@ -244,7 +244,7 @@ namespace WpsShared.Tools
                 foreach (XmlElement child in menu.ChildNodes)
                     Assert((child.LocalName == "menu" || child.LocalName == "button") && !child.HasAttribute("size"), "Unsized nested control");
             }
-            // PDF 工具接入后「文件操作」改为两层：Excel 含批量处理 + 文件转换，Word 只有文件转换。
+            // Excel 还包括文件批量处理，Word 使用同一组 PDF 入口。
             bool excelHost = Id.AssemblyName == "Excel_Iterate";
             XmlElement files=(XmlElement)document.SelectSingleNode("//r:menu[@id='menuFileOperations']",ns);
             Assert(files.GetAttribute("label")=="文件操作"&&((XmlElement)files.ParentNode).GetAttribute("id")=="grpAction"&&files.ChildNodes.Count==(excelHost?2:1),"File operations large menu");
@@ -255,9 +255,14 @@ namespace WpsShared.Tools
                 Assert(((XmlElement)batch.ChildNodes[0]).GetAttribute("onAction")=="OnOrganizeFiles"&&((XmlElement)batch.ChildNodes[1]).GetAttribute("onAction")=="OnRenameFiles"&&((XmlElement)batch.ChildNodes[2]).GetAttribute("onAction")=="OnFileNames","File operation callback order");
             }
             XmlElement convert=(XmlElement)files.LastChild;
-            Assert(convert.GetAttribute("id")=="menuFileConversion"&&convert.GetAttribute("label")=="文件转换与 PDF 工具"&&convert.ChildNodes.Count==5,"PDF conversion submenu");
-            string[] pdfActions={"OnCurrentPdf","OnConvertPdf","OnWatermarkPdf","OnSplitPdf","OnMergePdf"};
-            for(int i=0;i<pdfActions.Length;i++) Assert(((XmlElement)convert.ChildNodes[i]).GetAttribute("onAction")==pdfActions[i],"PDF conversion callback order");
+            Assert(convert.GetAttribute("id")=="menuFileConversion"&&convert.GetAttribute("label")=="PDF 工具"&&convert.ChildNodes.Count==2,"PDF tools submenu");
+            string[] pdfActions={"OnCurrentPdf","OnWatermarkPdf"};
+            string[] pdfLabels={"转为 PDF","编辑 PDF"};
+            for(int i=0;i<pdfActions.Length;i++)
+            {
+                var entry = (XmlElement)convert.ChildNodes[i];
+                Assert(entry.GetAttribute("onAction")==pdfActions[i] && entry.GetAttribute("label")==pdfLabels[i],"PDF entry " + i);
+            }
             if (Id.AssemblyName == "Excel_Iterate")
             {
                 XmlElement root = (XmlElement)document.SelectSingleNode("//r:menu[@id='menuOneClickFormula']", ns);

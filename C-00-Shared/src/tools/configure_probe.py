@@ -49,24 +49,29 @@ def main():
     check(len(model) == len(document.findall('.//{*}button')) + len(document.findall('.//{*}menu')) + len(document.findall('.//{*}toggleButton')), 'actual control count')
     check(len(document.findall('.//{*}menu')) == sum(1 for item in model if item['type']=='menu' and not item['hidden']), 'actual native menus')
     boxes = document.findall('.//{*}box')
-    check(not boxes, 'current small controls are direct group children')
-    check([group[1] for group in groups] == (['数据','操作','反馈'] if any(item['id']=='menuOneClickFormula' for item in model) else ['链接','操作','反馈']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
+    check(not boxes, 'controls are direct group children')
+    excel = any(item['id'] == 'menuOneClickFormula' for item in model)
+    check([group[1] for group in groups] == (['数据','操作','反馈'] if excel else ['链接','操作','反馈']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
     # Product-level PDF navigation contract, independent of display names/customization.
     file_menu = document.find('.//{*}menu[@id="menuFileOperations"]')
     check(file_menu is not None, 'file operations entrance exists')
     pdf_menu = file_menu.find('{*}menu[@id="menuFileConversion"]')
     check(pdf_menu is not None and [node.get('id') for node in pdf_menu] ==
-          ['btnCurrentPdf', 'btnConvertPdf', 'btnWatermarkPdf', 'btnSplitPdf', 'btnMergePdf'], 'five PDF entries in conversion subtree')
+          ['btnCurrentPdf', 'btnWatermarkPdf'], 'two PDF entries in conversion subtree')
     batch_menu = file_menu.find('{*}menu[@id="menuBatchProcessing"]')
-    if any(item['id'] == 'menuOneClickFormula' for item in model):
+    if excel:
         check(batch_menu is not None and [node.get('id') for node in batch_menu] ==
               ['btnOrganizeFiles', 'btnRenameFiles', 'btnFileNames'], 'original three batch command identities preserved')
         check([node.get('id') for node in file_menu] == ['menuBatchProcessing', 'menuFileConversion'], 'Excel two-subtree navigation')
     else:
         check(batch_menu is None and [node.get('id') for node in file_menu] == ['menuFileConversion'], 'Word contains PDF tools without Excel batch features')
-    # 首个分组前三个是小图标，之后新增的根层项用大图标；数量随功能增减，不锁死条目个数。
-    sizes = [item['size'] for item in groups[0][2]]
-    check(sizes[:3] == ['normal']*3 and all(size == 'large' for size in sizes[3:]), 'native small rows then large roots')
+    if excel:
+        check([(item['id'], item['size']) for item in groups[0][2]] ==
+              [('menuFilterEnhanced', 'large'), ('btnTracePrecedents', 'large'),
+               ('btnTraceDependents', 'large'), ('menuAuditToolbox', 'large')], 'large data controls and order')
+    else:
+        sizes = [item['size'] for item in groups[0][2]]
+        check(sizes[:3] == ['normal']*3 and all(size == 'large' for size in sizes[3:]), 'Word link group uses compact rows')
     check(all(item['size']=='large' for group in groups[1:] for item in group[2]), 'action and feedback use large roots')
     for group_id, _, items in groups:
         group = next(node for node in document.findall('.//{*}group') if node.get('id') == group_id)

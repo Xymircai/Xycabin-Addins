@@ -58,7 +58,8 @@ namespace Excel_Iterate
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var path = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
             path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); path.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));path.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var browse = Ui.Button("选择架构表", 130);var read = Ui.Button("重新读取",110);path.Controls.Add(file,0,0);path.Controls.Add(browse,1,0);path.Controls.Add(read,2,0);root.Controls.Add(path,0,0);
+            BatchFormStyle.Paths(this, file);
+            var browse = BatchFormStyle.Button("选择架构表", 130);var read = BatchFormStyle.Button("重新读取",110);path.Controls.Add(file,0,0);path.Controls.Add(browse,1,0);path.Controls.Add(read,2,0);root.Controls.Add(path,0,0);
             var mapping = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
             foreach(Control control in new Control[] { new Label{Text="工作表",AutoSize=true}, sheet, new Label{Text="首行",AutoSize=true}, first,
                 new Label{Text="序号列",AutoSize=true},sequence,new Label{Text="简称列",AutoSize=true},shortName,new Label{Text="全称列",AutoSize=true},fullName,new Label{Text="文件名列",AutoSize=true},fileName,new Label{Text="级次列",AutoSize=true},level }) mapping.Controls.Add(control);
@@ -68,6 +69,7 @@ namespace Excel_Iterate
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="short",HeaderText="简称",Width=130,ReadOnly=true});
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="company",HeaderText="公司全称",Width=200,ReadOnly=true});
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="file",HeaderText="过程表文件名称",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,ReadOnly=true});Ui.StyleGrid(Tasks);
+            BatchFormStyle.PathColumn(Tasks.Columns["file"]);
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="status",HeaderText="预检状态",Width=180,ReadOnly=true});
             var actions = new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=false };
             var leaves=Ui.Button("选择末级公司",130);defaultSelection=leaves;var all=Ui.Button("全选",80);var clear=Ui.Button("清空",80);actions.Controls.AddRange(new Control[]{leaves,all,clear,count});root.Controls.Add(actions,0,3);Controls.Add(root);

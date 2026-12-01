@@ -9,6 +9,43 @@ using System.Windows.Forms;
 
 namespace Excel_Iterate
 {
+    internal static class BatchFormStyle
+    {
+        internal static void Paths(Control owner, params TextBox[] fields)
+        {
+            var tips = new ToolTip();
+            owner.Disposed += delegate { tips.Dispose(); };
+            foreach (var field in fields)
+            {
+                field.BackColor = SystemColors.Window;
+                field.ForeColor = Ui.BlueHover;
+                field.TextChanged += delegate { tips.SetToolTip(field, field.Text); };
+                tips.SetToolTip(field, field.Text);
+            }
+        }
+
+        internal static void PathColumn(DataGridViewColumn column)
+        {
+            column.DefaultCellStyle.ForeColor = Ui.BlueHover;
+        }
+
+        internal static RoundedButton Button(string text, int width)
+        {
+            var button = Ui.Button(text, width);
+            Accent(button);
+            return button;
+        }
+
+        internal static void Accent(RoundedButton button)
+        {
+            button.BaseColor = Color.FromArgb(234, 242, 255);
+            button.HoverColor = Color.FromArgb(219, 234, 254);
+            button.DownColor = Color.FromArgb(202, 222, 252);
+            button.ForeColor = Ui.BlueDown;
+            button.BorderColor = Color.FromArgb(195, 216, 248);
+        }
+    }
+
     // Only the controller runs on the host STA. Isolated dialogs receive
     // strings/JSON and return strings/JSON, never a host Form or COM object.
     internal sealed class BatchPresetActions

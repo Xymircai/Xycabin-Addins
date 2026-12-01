@@ -18,7 +18,13 @@ from build_report import ordered_errors, profile_errors, BUILD_GATES, DEVELOPER_
 FILES = ('B0-Entry.md', 'A-UserGuide.md', 'B1-Project-Files.md',
          'B2-DevExperience.md', 'B3-Spec Coding.md', 'B4-Code Index.md')
 LIMIT = 200
-AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*本轮交付证据\s*$')
+# The canonical B1 heading is the rolling ten-round one. Archived documents and
+# offline probe fixtures may still carry the legacy heading, so both forms are
+# removed before embedding; only the canonical form is accepted in B1 itself.
+AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*(?:本轮|最近十轮)交付证据\s*$')
+CURRENT_AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*最近十轮交付证据\s*$')
+ROUND_MARK = re.compile(r'^\*\*第 (\d+) 轮 · (\d{1,2}) 月 (\d{1,2}) 日 · (.+)\*\*$')
+MAX_EVIDENCE_ROUNDS = 10
 EXPECTED_SCOPES = {
     'A-UserGuide.md': ['excel', 'word', 'site'],
     'B1-Project-Files.md': ['shared', 'excel', 'word', 'site'],
@@ -401,6 +407,34 @@ def chapter_overview(lines):
     return index < len(lines) and bool(lines[index].strip())
 
 
+# rule=R-10
+def evidence_rounds(text, name, rules):
+    """Each B1 project keeps at most ten consecutively numbered delivery rounds."""
+    errors = []
+    _, chapters = rules.split_chapters(text)
+    for title, lines in chapters[1:]:
+        heads = [index for index, line in enumerate(lines) if CURRENT_AUDIT_HEAD.match(line)]
+        if len(heads) != 1:
+            continue  # The structural check reports a missing or duplicate heading.
+        end = len(lines)
+        for index in range(heads[0] + 1, len(lines)):
+            if re.match(r'^#{1,2}\s', lines[index]):
+                end = index
+                break
+        marks = [ROUND_MARK.match(line) for line in lines[heads[0] + 1:end]]
+        found = [mark for mark in marks if mark is not None]
+        if not found:
+            errors.append(name + ': ' + title + ' 的最近十轮交付证据缺少轮次标记')
+            continue
+        numbers = [int(mark.group(1)) for mark in found]
+        if len(found) > MAX_EVIDENCE_ROUNDS:
+            errors.append(name + ': ' + title + ' 保留 ' + str(len(found))
+                          + ' 轮，超过 ' + str(MAX_EVIDENCE_ROUNDS) + ' 轮上限')
+        if numbers != list(range(1, len(found) + 1)):
+            errors.append(name + ': ' + title + ' 的交付轮次编号须从 1 连续递增')
+    return errors
+
+
 # rule=R-06
 # rule=R-07
 def verify_file(path):
@@ -454,14 +488,15 @@ def verify_file(path):
             errors.append(name + ': ' + str(error))
         if len(chapters) != 4:
             errors.append(name + ': 必须包含四个一级章节')
-        audits = sum(1 for line in text.split('\n') if AUDIT_HEAD.match(line))
+        audits = sum(1 for line in text.split('\n') if CURRENT_AUDIT_HEAD.match(line))
         if audits != 3:
-            errors.append(name + ': 「本轮交付证据」必须恰好三处，实际 ' + str(audits))
+            errors.append(name + ': 「最近十轮交付证据」必须恰好三处，实际 ' + str(audits))
         for title, lines in chapters[1:]:
             body = '\n'.join(lines)
-            found = sum(1 for line in body.split('\n') if AUDIT_HEAD.match(line))
+            found = sum(1 for line in body.split('\n') if CURRENT_AUDIT_HEAD.match(line))
             if found != 1:
-                errors.append(name + ': 每个项目档案须有一处交付证据：' + title)
+                errors.append(name + ': 每个项目档案须有一处最近十轮交付证据：' + title)
+        errors += evidence_rounds(text, name, rules)
         for title, lines in chapters:
             if rules.chapter_scope(title, name) in ('excel', 'word'):
                 errors += version_rows('\n'.join(lines), name + '/' + title)
@@ -524,6 +559,23 @@ def self_test():
     swapped = hsample.replace('**H-01**', '**H-X1**').replace('**H-02**', '**H-01**').replace('**H-X1**', '**H-02**')
     assert any('顺序' in item for item in check_h_items(swapped))
     assert check_execution_points() == []
+    assert AUDIT_HEAD.match('### (2). 本轮交付证据') and not CURRENT_AUDIT_HEAD.match('### (2). 本轮交付证据')
+    assert CURRENT_AUDIT_HEAD.match('### (2). 最近十轮交付证据')
+    round_sample = ('# 一. Agent及开发者接手概览\n\n共享概览。\n'
+                    '# 二. Excel-Iterate 项目档案\n'
+                    '### (2). 最近十轮交付证据\n\n'
+                    '**第 1 轮 · 11 月 30 日 · 甲**\n正文\n\n'
+                    '**第 2 轮 · 11 月 29 日 · 乙**\n正文\n')
+    assert evidence_rounds(round_sample, 'sample', rules) == []
+    eleven = round_sample + ''.join(
+        '**第 %d 轮 · 11 月 %d 日 · 丙**\n正文\n\n' % (number, 30 - number)
+        for number in range(3, 12))
+    assert any('超过 10 轮上限' in item for item in evidence_rounds(eleven, 'sample', rules))
+    assert any('连续递增' in item for item in
+               evidence_rounds(round_sample.replace('**第 2 轮', '**第 3 轮'), 'sample', rules))
+    assert any('缺少轮次标记' in item for item in evidence_rounds(
+        round_sample.replace('**第 1 轮 · 11 月 30 日 · 甲**', '甲')
+                    .replace('**第 2 轮 · 11 月 29 日 · 乙**', '乙'), 'sample', rules))
     assert rules.chapter_scope('一. Agent及开发者接手概览', 'B1-Project-Files.md') == 'shared'
     assert rules.chapter_scope('二. Excel-Iterate 项目档案', 'B1-Project-Files.md') == 'excel'
     try:
@@ -556,7 +608,7 @@ def self_test():
         path.write_text(text + '\n# 三. Word与Excel共享门禁\n', encoding='utf-8')
         assert any('两个一级章节' in item for item in verify_file(path))
         assert check_rules(text.replace('**R-30**', '**R-99**'))
-    print('VerifyDevlog self-test: 27 PASS, 0 FAIL', flush=True)
+    print('VerifyDevlog self-test: 33 PASS, 0 FAIL', flush=True)
 
 
 def main():

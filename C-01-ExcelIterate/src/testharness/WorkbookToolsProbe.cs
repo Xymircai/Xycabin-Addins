@@ -234,9 +234,10 @@ partial class WorkbookToolsProbe {
             var reopened = new LinkAssistantSession(app);
             Check(reopened.Links.Count(l => l.Status == LinkAssistantSession.MissingStatus) == missingCount, "reopen reads the committed missing status");
             if (original != null) { Check(original.CloseCount == 0, "original workbook stays open"); original.Close(false); }
+            var leftovers = Directory.EnumerateFiles(folder, ".EI_LinkBackup_" + reopened.Batch.Id + "_*.xlsx").ToArray();
             Check(!reopened.CanExecute && reopened.Batch.Checkpoints.Count == 0 &&
-                !Directory.EnumerateFiles(folder, ".EI_LinkBackup_" + reopened.Batch.Id + "_*.xlsx").Any(),
-                "successful missing-target replacement leaves no workbook protection copy");
+                leftovers.All(LinkTempFileCleanup.IsManaged),
+                "successful replacement releases checkpoints and leaves only cleanup-managed copies");
         }
     }
     static void ClosedCheckpointSharingViolation(string folder)
@@ -319,6 +320,188 @@ partial class WorkbookToolsProbe {
         for(int c=1;c<=6;c++){sheet.Widths[c]=70+c;for(int r=1;r<=4;r++){sheet.Values[r-1,c-1]="v"+r+"-"+c;var style=sheet.Cell(r,c);style.Wrap=(r+c)%2==0;style.Bold=r==1&&c%2==0;style.FontColor=10*c;style.FillColor=20*c;style.Horizontal=10+c;style.Vertical=20+c;}}
         for(int r=1;r<=4;r++)sheet.Row(r).Height=20+r;
         sheet.Row(2).Hidden=true;sheet.Row(4).Hidden=true;sheet.Values[3,2]=new string('L',95);return sheet;
+    }
+    static LinkFakeSheet PreciseFixture()
+    {
+        var sheet=new LinkFakeSheet();
+        sheet.Values=new object[,]{{"AAAA","BBBB","CCCC","DDDD"},{new string('A',100),"bb","","ok"},{"aa","bb","","no"}};
+        sheet.AutoFilterAddress="A1:D3";
+        return sheet;
+    }
+    static void PreciseWidthChecks()
+    {
+        WorkbookUi.ResetWidthFitSeams();
+        try
+        {
+            WorkbookUi.HostDpi=delegate{return 96.0;};
+            WorkbookUi.HostUnitPoints=delegate(object column){return 5.0;};
+            WorkbookUi.MeasureTextPixels=delegate(string text,double size,bool bold){return text.Length*5.0;};
+            WorkbookUi.PreciseMarginPixels=0;WorkbookUi.ArrowPixels=0;
+            var sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(1)-75)<0.01,"precise fit tightens host AutoFit to the measured text width");
+            Check(sheet.Width(2)<6&&sheet.Width(3)<6&&sheet.Width(4)<6,"short and empty-data columns fit their bold header only");
+            Check(sheet.Fits.Last()=="A1:D3","precise fit keeps the host AutoFit baseline call");
+            var sizes=new List<double>();
+            WorkbookUi.MeasureTextPixels=delegate(string text,double size,bool bold){sizes.Add(size);return text.Length*5.0;};
+            var sized=PreciseFixture();sized.Cell(1,1).Size=32;WorkbookUi.FitOutput(sized,1,4,3);
+            Check(sizes.Contains(32.0),"precise fit measures the real header font size instead of a fixed 10 pt");
+
+            WorkbookUi.ArrowPixels=10.0;
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(sheet.Width(3)>3&&sheet.Width(3)<6.32,"filter arrow allowance widens short-header columns");
+
+            WorkbookUi.ArrowPixels=0;WorkbookUi.PreciseWidthEnabled=false;
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(1)-102)<0.01,"disabling precise fit leaves host AutoFit untouched");
+
+            WorkbookUi.PreciseWidthEnabled=true;WorkbookUi.HostUnitPoints=null;
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(1)-102)<0.01,"an uncalibratable host falls back to AutoFit");
+
+            WorkbookUi.HostUnitPoints=delegate(object column){return 5.0;};
+            sheet=PreciseFixture();sheet.Range["B2:B3"].NumberFormat="#,##0.00";WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(sheet.Width(1)<102&&sheet.Width(2)>3,"non-text number format keeps the host AutoFit width");
+
+            sheet=PreciseFixture();sheet.Widths[2]=31;sheet.Widths[3]=45;WorkbookUi.FitOutput(sheet,4,1,3);
+            Check(sheet.Width(2)==31&&sheet.Width(3)==45,"status-only fit leaves other columns alone");
+
+            // measure-columnwidth.ps1 is now built into the add-in: observing a
+            // small host AutoFit padding calibrates the safety margin instead of
+            // relying on a hard-coded value or an external measurement script.
+            WorkbookUi.HostUnitPoints=delegate(object column){return 5.0;};
+            WorkbookUi.MeasureTextPixels=delegate(string text,double size,bool bold){return text.Length*5.0;};
+            WorkbookUi.HostDpi=delegate{return 96.0;};
+            WorkbookUi.PreciseMarginPixels=8.0;WorkbookUi.MinimumMarginPixels=4.0;WorkbookUi.ArrowPixels=0;
+            WorkbookUi.HostColumnPoints=null;
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(2)-4.2)<0.01,"unobservable host padding keeps the conservative best-fit margin");
+            WorkbookUi.HostColumnPoints=delegate(object column){return 16.0;};
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(2)-3.6)<0.01,"observed host padding calibrates the best-fit safety margin");
+            WorkbookUi.HostColumnPoints=null;WorkbookUi.HostDpi=delegate{return 120.0;};
+            sheet=PreciseFixture();WorkbookUi.FitOutput(sheet,1,4,3);
+            Check(Math.Abs(sheet.Width(1)-60.96)<0.01,"best-fit width converts text pixels with the measured host DPI");
+        }
+        finally { WorkbookUi.ResetWidthFitSeams(); }
+    }
+    static void WriteBatchXml(string path,string report,string id,string state,List<LinkWorkbookCheckpoint> checkpoints)
+    {
+        var batch=new LinkBatch{ReportBook=report,Id=id,State=state,Checkpoints=checkpoints??new List<LinkWorkbookCheckpoint>()};
+        using(var writer=System.Xml.XmlWriter.Create(path,new System.Xml.XmlWriterSettings{Encoding=new UTF8Encoding(false)}))
+            new System.Xml.Serialization.XmlSerializer(typeof(LinkBatch)).Serialize(writer,batch);
+    }
+    static void CleanupChecks(string folder,string a,string b,string c)
+    {
+        string root=Path.Combine(folder,"cleanup"),other=Path.Combine(folder,"cleanup-other");
+        Directory.CreateDirectory(root);Directory.CreateDirectory(other);
+        string report=Path.Combine(root,"receiver.xlsx");Package(report);
+        string keep=Path.Combine(root,"keep.txt");File.WriteAllText(keep,"user file",new UTF8Encoding(false));
+        string doneId=Guid.NewGuid().ToString("N"),activeId=Guid.NewGuid().ToString("N"),brokenId=Guid.NewGuid().ToString("N");
+        DateTime start=DateTime.UtcNow.AddMinutes(-30),old=start.AddMinutes(-1);
+        string journal=LinkBatch.JournalPath(report,false);
+        string log=Path.Combine(root,".EI_LinkBatch_"+doneId+".log");
+        string tmp=Path.Combine(root,".EI_LinkBatch_"+doneId+".xml.tmp");
+        string backup=Path.Combine(root,".EI_LinkBackup_"+doneId+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+        string archive=Path.Combine(other,".EI_LinkBatch_"+doneId+".xml");
+        string stage=Path.Combine(other,".EI_LinkStage_"+Guid.NewGuid().ToString("N")+".xlsx");
+        string activeArchive=Path.Combine(root,".EI_LinkBatch_"+activeId+".xml");
+        string activeLog=Path.Combine(root,".EI_LinkBatch_"+activeId+".log");
+        string brokenArchive=Path.Combine(root,".EI_LinkBatch_"+brokenId+".xml");
+        string brokenLog=Path.Combine(root,".EI_LinkBatch_"+brokenId+".log");
+        string recentTmp=Path.Combine(root,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".xml.tmp");
+        string[] all={journal,log,tmp,backup,archive,stage,activeArchive,activeLog,brokenArchive,brokenLog,recentTmp};
+        foreach(string p in all)File.WriteAllText(p,"seed",new UTF8Encoding(false));
+        WriteBatchXml(journal,report,doneId,"Completed",null);
+        WriteBatchXml(archive,report,doneId,"Completed",null);
+        WriteBatchXml(activeArchive,report,activeId,"Active",null);
+        File.WriteAllText(brokenArchive,"<not-a-batch",new UTF8Encoding(false));
+        foreach(string p in all)File.SetLastWriteTimeUtc(p,old);
+        File.SetLastWriteTimeUtc(recentTmp,start.AddMinutes(5));
+
+        Check(!LinkTempFileCleanup.IsManaged(keep)&&LinkTempFileCleanup.IsManaged(journal)&&
+            LinkTempFileCleanup.IsManaged(backup)&&LinkTempFileCleanup.IsManaged(stage),
+            "only controlled EI link temp prefixes are eligible for cleanup");
+        Check(LinkTempFileCleanup.NeedsProtection(null)&&
+            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="UndoFailed"})&&
+            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Scanned"})&&
+            !LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Completed"})&&
+            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Completed",Checkpoints=new List<LinkWorkbookCheckpoint>{new LinkWorkbookCheckpoint()}}),
+            "unresolved, unreadable and checkpoint-bearing batches stay protected");
+
+        var recycled=new List<string>();var messages=new List<string>();
+        var result=LinkTempFileCleanup.Run(new[]{root,other,root},doneId,
+            p=>string.Equals(Path.GetFileName(p),Path.GetFileName(journal),StringComparison.OrdinalIgnoreCase),
+            id=>false,start,
+            p=>{recycled.Add(Path.GetFileName(p));File.Delete(p);},
+            (k,m)=>messages.Add(k+"|"+m));
+        Check(result.Recycled.Count==6,"a resolved batch and its historic leftovers are recycled across directories: "+result.Recycled.Count);
+        Check(result.Protected.Count==5,"unresolved, unreadable and recent files stay on disk: "+result.Protected.Count);
+        Check(!all.Take(6).Any(File.Exists),"log, tmp, backup, archive, stage and current journal are removed");
+        Check(all.Skip(6).All(File.Exists),"protected temp files are never removed");
+        Check(File.Exists(keep)&&File.Exists(report),"cleanup never touches unrelated user files");
+        Check(recycled.Count==6&&recycled[5]==Path.GetFileName(journal),"the current journal is recycled last so failures stay discoverable");
+        Check(messages.Any(m=>m.StartsWith("临时文件清理完成|"))&&messages.Any(m=>m.StartsWith("已清理临时文件|")),
+            "cleanup reports both per-file results and a summary to the log card");
+
+        string refused=Path.Combine(root,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
+        File.WriteAllText(refused,"seed",new UTF8Encoding(false));File.SetLastWriteTimeUtc(refused,old);
+        var failures=new List<string>();
+        LinkTempFileCleanup.Run(new[]{root},null,null,null,start,
+            p=>{if(p==refused)throw new IOException("recycle refused");File.Delete(p);},
+            (k,m)=>failures.Add(k+"|"+m));
+        Check(File.Exists(refused),"a refused recycle keeps the file on disk instead of deleting it permanently");
+        Check(failures.Any(m=>m.StartsWith("临时文件未清理|")&&m.Contains("已保留")),"recycle failure is reported in the log card");
+        File.Delete(refused);
+
+        // Foreign report journals: only a resolved, old, checkpoint-free one is
+        // historical residue. Scanned, recent or checkpoint-bearing records of
+        // another workbook must never be removed by this session.
+        string foreignDir=Path.Combine(folder,"cleanup-foreign");Directory.CreateDirectory(foreignDir);
+        string fr1=Path.Combine(foreignDir,"foreign1.xlsx"),fr2=Path.Combine(foreignDir,"foreign2.xlsx"),fr3=Path.Combine(foreignDir,"foreign3.xlsx");
+        Package(fr1);Package(fr2);Package(fr3);
+        string fj1=LinkBatch.JournalPath(fr1,false),fj2=LinkBatch.JournalPath(fr2,false),fj3=LinkBatch.JournalPath(fr3,false);
+        WriteBatchXml(fj1,fr1,Guid.NewGuid().ToString("N"),"Completed",null);
+        WriteBatchXml(fj2,fr2,Guid.NewGuid().ToString("N"),"Scanned",null);
+        WriteBatchXml(fj3,fr3,Guid.NewGuid().ToString("N"),"Completed",new List<LinkWorkbookCheckpoint>{new LinkWorkbookCheckpoint()});
+        File.SetLastWriteTimeUtc(fj1,old);File.SetLastWriteTimeUtc(fj2,old);File.SetLastWriteTimeUtc(fj3,start.AddMinutes(5));
+        var foreignRecycled=new List<string>();
+        LinkTempFileCleanup.Run(new[]{foreignDir},null,null,null,start,
+            p=>{foreignRecycled.Add(Path.GetFileName(p));File.Delete(p);},null);
+        Check(foreignRecycled.SequenceEqual(new[]{Path.GetFileName(fj1)}),"only resolved old foreign journals are recycled");
+        Check(File.Exists(fj2)&&File.Exists(fj3),"scanned, recent or checkpoint-bearing foreign journals stay on disk");
+        string guardDir=Path.Combine(folder,"cleanup-guard");Directory.CreateDirectory(guardDir);
+        string guarded=Path.Combine(guardDir,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
+        File.WriteAllText(guarded,"seed",new UTF8Encoding(false));File.SetLastWriteTimeUtc(guarded,old);
+        LinkTempFileCleanup.Run(new[]{guardDir},null,null,id=>true,start,p=>File.Delete(p),null);
+        Check(File.Exists(guarded),"a live rollback batch id protects all of its leftovers");
+
+        // Integration: a real completed Execute must clean its own journal/log
+        // and must not let the diagnostic flush recreate the .log afterwards.
+        LinkTempFileCleanup.Enabled=true;
+        LinkTempFileCleanup.RecycleFile=File.Delete;
+        try
+        {
+            string target=Path.Combine(root,"target.xlsx");Package(target,a);
+            var session=JournalSession(report,new[]{target},a,c,true);
+            var sheet=((LinkFakeApp)session.App).Workbooks.Items[0].Sheet;
+            session.Scan(new[]{target});
+            sheet.Values[1,2]=c;
+            string summary=session.Execute(null);
+            Check(summary.Contains("成功1条"),"cleanup integration fixture commits a replacement: "+summary);
+            Check(session.Operations.Text.Contains("临时文件清理完成"),"cleanup result appears in the log card after Execute");
+            Check(!File.Exists(session.Batch.Journal),"a completed batch recycles its own 24-digit journal");
+            Check(!File.Exists(session.Batch.LogPath(root)),"diagnostic flush does not recreate the cleaned .log");
+            Check(LinkBatch.Load(report)==null,"reopen after cleanup no longer loads the previous batch");
+
+            string skippedReport=Path.Combine(root,"skipped-receiver.xlsx"),skippedTarget=Path.Combine(root,"skipped-target.xlsx");
+            Package(skippedReport);Package(skippedTarget,a);
+            var skipped=JournalSession(skippedReport,new[]{skippedTarget},a,c,true);
+            skipped.Scan(new[]{skippedTarget});
+            skipped.CleanupTemporaryFiles(false,skipped.Operations);
+            Check(File.Exists(skipped.Batch.Journal),"an ineligible batch keeps its journal for recovery");
+            Check(!skipped.Operations.Text.Contains("临时文件清理完成"),"ineligible batches report no cleanup result");
+        }
+        finally { LinkTempFileCleanup.Enabled=false;LinkTempFileCleanup.RecycleFile=File.Delete; }
     }
     static void OutputFormatChecks()
     {
@@ -445,6 +628,10 @@ partial class WorkbookToolsProbe {
     [STAThread] static int Main(){
         string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"workbook-tools-probe-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
         try{
+            // Isolate the recycle-bin subsystem from journal/diagnostic tests.
+            // CleanupChecks turns it back on for the dedicated assertions.
+            LinkTempFileCleanup.Enabled=false;
+            LinkTempFileCleanup.RecycleFile=File.Delete;
             string literal=Path.Combine(folder,"中文 %20#来源.xlsx"),owner=Path.Combine(folder,"owner.xlsx");
             var known=new[]{new ExternalLinkInfo{OwnerPath=owner,SourcePath=literal,RawTarget=new Uri(literal).AbsoluteUri}};
             foreach(string token in new[]{literal,new Uri(literal).AbsoluteUri,Path.GetFileName(literal),Path.GetPathRoot(literal)=="\\"?literal:literal.Substring(2)})
@@ -528,6 +715,7 @@ partial class WorkbookToolsProbe {
             Check(session.ReadMappings().Count==2,"sorted report rows map by stable key");
             fakeSheet.Values[2,1]=c;Reject(()=>session.ReadMappings(),"duplicate report identity refused");
             OutputFormatChecks();
+            PreciseWidthChecks();
             RenameOutputChecks(folder);
             LinkOutputChecks(folder,a,b,c);
             DirectoryOutputChecks(folder);
@@ -538,6 +726,7 @@ partial class WorkbookToolsProbe {
             ClosedCheckpointSharingViolation(folder);
             BreakLinkChecks(folder,a,b,c);
             NameLinkChecks(folder,a,b,c);
+            CleanupChecks(folder,a,b,c);
             Console.WriteLine("WorkbookToolsProbe "+checks+" PASS, 0 FAIL");return 0;
         }catch(Exception ex){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"workbook-tools-probe-failure.log"),ex.ToString(),new UTF8Encoding(false));Console.WriteLine("FAILED: "+ex);return 1;}
         finally {

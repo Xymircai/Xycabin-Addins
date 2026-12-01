@@ -1,0 +1,5 @@
+Django==5.2.19
+waitress==3.0.2
+Pillow==12.3.0
+cryptography==50.0.2
+# PostgreSQL deployments additionally install psycopg[binary]>=3.2,<4.

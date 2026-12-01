@@ -23,8 +23,9 @@ partial class WorkbookToolsProbe
         var xml=SheetXml(target);Check(xml.SelectSingleNode("//c[@r='A1']/f")==null&&xml.SelectSingleNode("//c[@r='A1']/v").InnerText=="12345","break converts selected formula to cached value");
         Check(xml.SelectSingleNode("//c[@r='B1']/f")!=null&&xml.SelectSingleNode("//c[@r='B1']/v").InnerText=="10","unselected formula and value preserved");
         Check(book.CloseCount == 0 && session.Batch.Checkpoints.Count == 0 &&
-            !Directory.EnumerateFiles(folder, ".EI_LinkBackup_" + session.Batch.Id + "_*.xlsx").Any(),
-            "open break saves the result and removes the temporary protection copy");
+            Directory.EnumerateFiles(folder, ".EI_LinkBackup_" + session.Batch.Id + "_*.xlsx")
+                .All(LinkTempFileCleanup.IsManaged),
+            "open break saves the result and releases its protection checkpoint");
 
         Package(target, a, b); before = File.ReadAllBytes(target);
         session = JournalSession(c, new[] { target }, a, LinkAssistantSession.BreakCommand, true);

@@ -20,7 +20,9 @@ SHARED_TITLES = {
     'B3-Spec Coding.md': ('Word与Excel共享门禁',),
 }
 SCOPE_WORDS = (('Excel-Iterate', 'excel'), ('WordUpdater', 'word'), ('XyCabin', 'site'))
-AUDIT_TITLE = re.compile(r'^###\s+\(\d+\)\.\s*本轮交付证据\s*$')
+# B1 now uses the rolling ten-round heading; archived fixtures may still use
+# the legacy one. Both must be stripped before embedding or hashing.
+AUDIT_TITLE = re.compile(r'^###\s+\(\d+\)\.\s*(?:本轮|最近十轮)交付证据\s*$')
 FENCE = re.compile(r'^\s{0,3}(`{3,}|~{3,})(.*)$')
 CHAPTER_NUMBER = re.compile(r'^[一二三四五六七八九十]+\.\s*')
 
@@ -66,7 +68,7 @@ def chapter_scope(title, document):
 
 # rule=R-10
 def strip_delivery_audit(text):
-    """Remove every '本轮交付证据' subsection before embedding or hashing."""
+    """Remove every delivery-evidence subsection (canonical or legacy) before embedding or hashing."""
     if '<!--' in text:
         raise ValueError('文档不得包含 HTML 注释')
     lines, out, fence = text.split('\n'), [], None
@@ -94,7 +96,7 @@ def strip_delivery_audit(text):
         out.append(line)
         index += 1
     if removed > 3:
-        raise ValueError('「本轮交付证据」最多三处')
+        raise ValueError('交付证据节最多三处')
     if not '\n'.join(out).strip():
         raise ValueError('文档不得只包含交付证据')
     return '\n'.join(out)

@@ -28,10 +28,9 @@ namespace Excel_Iterate
         private readonly ProgressBar progress=new ProgressBar{Dock=DockStyle.Bottom};
         private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
         private readonly bool oneClick;
-        private readonly TextBox detailsFolder=Box("",520), summaryName=Box("",340), notesFrom=Box("Notes",96),
+        private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
             notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",520);
         private readonly NumericUpDown notesSpacing = new NumericUpDown { Minimum = 1, Maximum = 16384, Value = 22, Width = 80 };
-        private readonly CheckBox workbookPath = new CheckBox { Text = "合并链接按预设从报表单元格读目录", AutoSize = true };
         private readonly CheckBox confirmedNotes = new CheckBox { Text = "已核对 Notes 特殊表格（预检要求时勾选）", AutoSize = true };
         private BatchPreset summaryPreset;
         private IEnumerator<string> activeWorkflow;
@@ -47,6 +46,8 @@ namespace Excel_Iterate
             internal bool Group;
             internal MigrationArea[] Areas, Cleanup, OwnerAreas;
             internal string Sheet, Path, Blocked;
+            internal IReadOnlyList<string> TemplateSheets;
+            internal bool Delivered;
             internal ReportWorkflow Workflow;
         }
         private static TextBox Box(string value,int width){return new TextBox{Text=value,Width=width};}
@@ -78,6 +79,7 @@ namespace Excel_Iterate
             Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="依次：序号、简称、全称、文件名（四个单元格）"});
             Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="四个单列区域或起点；按直系子公司数向下填充，第2行同列更新母公司，尾部旧名单清空"});
             var folder=BatchFormStyle.Button("选择文件夹",120);folder.Click+=delegate{string path=HostDialogService.Folder(this,"报表输出文件夹",true);if(!string.IsNullOrEmpty(path))output.Text=path;};Row("输出文件夹",output,folder);
+            if (oneClick) Row("链接来源", new Label { AutoSize = true, Text = "直接使用这个输出文件夹里的明细。新生成的明细保留模板数据，可在生成后填写真实数据。" });
             Row("格式",new Label{AutoSize=true,Text="完整复制模板，保留千分位、金额精度、字体及合并格式；序号、名称、文件名按文本写入。原文件不变，同名不覆盖。"});
             grid.Columns.Add("kind","类型");grid.Columns.Add("company","公司");grid.Columns.Add("rows","Lead 行数");grid.Columns.Add("path","输出文件");grid.Columns.Add("status","状态");Ui.StyleGrid(grid);
             if (oneClick)
@@ -111,7 +113,7 @@ namespace Excel_Iterate
         private IEnumerable<Control> Fields()
         {
             var templateFields = new Control[] {structure,sheet,columns,output,single,singleSheet,singleMap,group,groupSheet,groupMap};
-            return oneClick ? templateFields.Concat(WorkflowFields().Values).Concat(new[] { detailsFolder, summaryName }).Distinct() : templateFields;
+            return oneClick ? templateFields.Concat(WorkflowFields().Values).Concat(new[] { summaryName }).Distinct() : templateFields;
         }
         private Dictionary<string, Control> WorkflowFields()
         {
@@ -120,7 +122,7 @@ namespace Excel_Iterate
                 { "columns", columns }, { "single", single }, { "singleSheet", singleSheet }, { "singleMap", singleMap },
                 { "group", group }, { "groupSheet", groupSheet }, { "groupMap", groupMap },
                 { "sourceSheet", notesFrom }, { "targetSheet", notesTo }, { "source", notesRange }, { "start", notesStart },
-                { "spacing", notesSpacing }, { "workbookPath", workbookPath }, { "confirmedNotes", confirmedNotes },
+                { "spacing", notesSpacing }, { "confirmedNotes", confirmedNotes },
                 { "templateLinks", templateLinks }
             };
         }
@@ -128,14 +130,6 @@ namespace Excel_Iterate
         {
             start.Text = "生成并链接";
             summaryName.ReadOnly = true;
-            BatchFormStyle.Paths(this, detailsFolder);
-            var folder = BatchFormStyle.Button("选择明细目录", 130);
-            folder.Click += delegate
-            {
-                string path = HostDialogService.Folder(this, "选择已准备好的明细工作簿目录", false);
-                if (!string.IsNullOrEmpty(path)) detailsFolder.Text = path;
-            };
-            Row("明细文件夹", detailsFolder, folder);
             var choose = BatchFormStyle.Button("选择合并链接预设", 152);
             choose.Click += delegate { Attempt(delegate
             {
@@ -152,19 +146,17 @@ namespace Excel_Iterate
                 if (paths.Length == 1) SetSummaryPreset(BatchPresetStore.Read(paths[0], "summary"));
             }); };
             Row("合并链接预设", summaryName, choose, import);
-            Row("来源目录", workbookPath);
             Row("模板外链文件名", templateLinks, new Label { AutoSize = true, Text = "需替换的旧模板文件名，用分号分隔。已匹配 Lead 时可以留空。" });
             Row("Notes 表名", new Label { AutoSize = true, Text = "明细" }, notesFrom,
                 new Label { AutoSize = true, Text = "汇总" }, notesTo);
             Row("Notes 放置", new Label { AutoSize = true, Text = "取数范围" }, notesRange,
                 new Label { AutoSize = true, Text = "第一家公司" }, notesStart, new Label { AutoSize = true, Text = "列间距" }, notesSpacing);
             Row("Notes 核对", confirmedNotes);
-            foreach (var check in new[] { workbookPath, confirmedNotes })
-                check.CheckedChanged += delegate { if (!running) start.Enabled = false; };
+            confirmedNotes.CheckedChanged += delegate { if (!running) start.Enabled = false; };
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
-            Row("一键预设", presets.Header(new Label { AutoSize = true, Text = "保存模板、合并链接与 Notes 的设置，下次只选架构、明细和输出目录。" }));
+            Row("一键预设", presets.Header(new Label { AutoSize = true, Text = "保存模板、合并链接与 Notes 的设置，下次只选架构和输出文件夹。" }));
         }
         private void SetSummaryPreset(BatchPreset value)
         {
@@ -186,6 +178,7 @@ namespace Excel_Iterate
             string embedded;
             if (!values.TryGetValue("summary", out embedded)) throw new InvalidOperationException("缺少合并链接预设。");
             values.Remove("summary");
+            values.Remove("workbookPath"); // Legacy workflow presets used an independently configured location.
             var parsed = BatchPresetStore.Decode(embedded, "summary");
             SummaryAreaSettings.Read(parsed);
             BatchPresetStore.Apply(WorkflowFields(), values);
@@ -197,12 +190,12 @@ namespace Excel_Iterate
             if (summaryPreset == null) throw new InvalidOperationException("请先选择合并批量链接的区域预设。");
             return new ReportWorkflowSettings
             {
-                Summary = summaryPreset, UseWorkbookPath = workbookPath.Checked, ConfirmedNotes = confirmedNotes.Checked,
+                Summary = summaryPreset, ConfirmedNotes = confirmedNotes.Checked,
                 ReplaceTemplateFiles = templateLinks.Text.Split(';', '；').Where(value => !string.IsNullOrWhiteSpace(value))
                     .Select(value => CompanyWorkbookRules.FileName(value.Trim())).ToArray(),
                 Notes = new NotesLinkConfig
                 {
-                    Folder = Path.GetFullPath(SummaryFileBatch.CellPath(detailsFolder.Text)), SourceSheet = notesFrom.Text.Trim(),
+                    SourceSheet = notesFrom.Text.Trim(),
                     TargetSheet = notesTo.Text.Trim(), SourceRange = notesRange.Text.Trim(), FirstStart = notesStart.Text.Trim(),
                     ColumnSpacing = (int)notesSpacing.Value
                 }
@@ -232,7 +225,7 @@ namespace Excel_Iterate
         private string Key()
         {
             return string.Join("\n", Fields().Select(f=>f.Text)) + (oneClick
-                ? "\n" + workbookPath.Checked + "\n" + confirmedNotes.Checked + "\n" + notesSpacing.Value +
+                ? "\n" + confirmedNotes.Checked + "\n" + notesSpacing.Value +
                     "\n" + (summaryPreset == null ? "" : BatchPresetStore.Encode(summaryPreset)) : "");
         }
         private void Append(string message){log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+message+Environment.NewLine);}
@@ -275,12 +268,22 @@ namespace Excel_Iterate
                 string name = CompanyWorkbookRules.FileName(company.File);
                 if (!name.EndsWith(".xlsx", StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("文件名称须带.xlsx：" + name);
-                if (!outputPaths.Add(Path.Combine(destination, name)))
+                string path = Path.Combine(destination, name);
+                if (oneClick && new[] { singleHost.TemplateSource, groupHost.TemplateSource, Path.GetFullPath(StructurePath) }
+                    .Contains(path, StringComparer.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("输出文件与所选模板或架构工作簿同名，请选择其他输出文件夹：" + path);
+                if (!outputPaths.Add(path))
                     throw new InvalidOperationException("架构表存在重复输出文件名：" + name);
             }
-            foreach(var owner in companies)
+            var plannedOutputs = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
+            var childrenByParent = companies.Where(company => company.Key != "0").ToLookup(company =>
+                company.Key.Contains("-") ? company.Key.Substring(0, company.Key.LastIndexOf('-')) : "0", StringComparer.Ordinal);
+            // Generate all standalone workbooks first. Consolidated descendants may be sources for their ancestors.
+            var owners = oneClick ? companies.OrderBy(company => childrenByParent.Contains(company.Key))
+                .ThenByDescending(company => company.Key == "0" ? 0 : company.Key.Count(c => c == '-') + 1) : companies.AsEnumerable();
+            foreach(var owner in owners)
             {
-                var children=companies.Where(c=>c.Key.StartsWith(owner.Key+"-",StringComparison.Ordinal)&&c.Key.Split('-').Length==owner.Key.Split('-').Length+1||owner.Key=="0"&&c.Key!="0"&&!c.Key.Contains("-")).ToList();bool isGroup=children.Count>0;
+                var children=childrenByParent[owner.Key].ToList();bool isGroup=children.Count>0;
                 var rows=isGroup?children:new List<Company>{owner};var host=isGroup?groupHost:singleHost;string target=isGroup?groupSheet.Text:singleSheet.Text;
                 string path=Path.Combine(destination,CompanyWorkbookRules.FileName(owner.File));
                 bool exists = File.Exists(path) || Directory.Exists(path);
@@ -302,7 +305,12 @@ namespace Excel_Iterate
                             Rows=isGroup?Math.Max(a.Rows,host.ReportLastRow(job.Sheet,a.Column)-a.Row+1):a.Rows
                         }).ToArray();
                         foreach (var area in job.Cleanup) host.ValidateReportArea(job.Sheet, area);
-                        if (workflow != null && job.Group) job.Workflow = new ReportWorkflow(job, workflow, host.Snapshot, outputPaths);
+                        if (workflow != null)
+                        {
+                            job.TemplateSheets = host.Sheets;
+                            if (job.Group) job.Workflow = new ReportWorkflow(job, workflow, host.Snapshot, plannedOutputs);
+                            plannedOutputs.Add(path, job);
+                        }
                     }
                     catch (Exception error)
                     {
@@ -328,7 +336,7 @@ namespace Excel_Iterate
         {
             int count = jobs.Count(job => job.Blocked == null);
             if (frozen != Key() || count == 0) throw new InvalidOperationException("请重新预检。");
-            string action = oneClick ? "合并报表三步成功后才发布，只写链接，不主动刷新。" : "仅写副本中的 Lead，保留模板格式。";
+            string action = oneClick ? "先生成明细，再按层级生成并链接合并报表。使用输出文件夹里的明细，只写链接，不主动刷新。" : "仅写副本中的 Lead，保留模板格式。";
             if (UiDialog.Show(this, "将处理 " + count + " 个工作簿。" + action + "是否继续？", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             position=0;cancelled=false;running=true;settings.Enabled=preview.Enabled=start.Enabled=false;
@@ -375,6 +383,7 @@ namespace Excel_Iterate
                     {
                         workflowStage = 0;
                         Generate(host, job, job.Path, Append);
+                        job.Delivered = true;
                         row.Cells[4].Value = "已生成";
                         Append("完成：" + job.Path);
                     }

@@ -121,6 +121,10 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ### (2). 本轮交付证据
 
+12 月 1 日在 `integration/summary-on-main` 验证报表一键流程使用统一输出文件夹。WPS 12.0 通过 20 项，覆盖 16 家公司、单体先生成、两级合并引用真实输出、原模板数据保留、旧预设兼容、已填写明细在重跑时保持一致，以及下级尚未交付时拦截上级。见 [WPS 实测](../C-01-ExcelIterate/build/report-workflow-generated-report-workflow.log)。
+
+[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 13:03:15 至 13:04:24 运行，标识 `c5ae47c5b39d49ed918b9cb2d1d5517a`。编译通过，测试 DLL 为 5571584 字节，SHA-256 为 `d9148cdfd6a1813df2301269193bff241465c3d9896db5e6d6ab1595a21c1c27`。G-11 因缺少项目发布证书及配套 PFX 在签名阶段退出 1。G-12 未运行，未生成正式安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-workflow-generated-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
 11 月 30 日在 `integration/summary-on-main` 验证报表一键生成并链接与合并多文件自动读行。WPS 12.0 一键流程通过 14 项，包含实际写入第 16 家的汇总、重复变量和 Notes 公式，缺公司文件、取数表缺失、区域冲突、输入输出同名及已有成品均有回归。见 [WPS 实测日志](../C-01-ExcelIterate/build/report-workflow-report-workflow-only.log)。
 
 独立功能回归通过，合并多文件执行 31 项、窗口布局 11 项、重复变量 40 项、报表模板 17 项、Notes 原生链接 104 项。见 [合并多文件实测](../C-01-ExcelIterate/build/report-workflow-file-batch-only.log)与 [Notes 原生链接实测](../C-01-ExcelIterate/build/report-workflow-native-notes.log)。

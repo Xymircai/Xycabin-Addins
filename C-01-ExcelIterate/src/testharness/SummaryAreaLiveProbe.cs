@@ -23,21 +23,16 @@ internal static class SingleSummaryLiveProbe
             try
             {
                 dynamic sheets = bag.Own(book.Worksheets);
-                dynamic first = bag.Own(sheets.Item(1)), notes = bag.Own(sheets.Add());
-                notes.Name = "Notes";
+                dynamic first = bag.Own(sheets.Item(1)), notes = bag.Own(sheets.Add()), bs = bag.Own(sheets.Add());
+                first.Name = "Lead"; notes.Name = "Notes"; bs.Name = "BS";
+                ((dynamic)bag.Own(bs.Range["A1"])).Value2 = 17;
+                ((dynamic)bag.Own(notes.Range["D1:E2"])).Value2 = 5;
                 if (template)
                 {
-                    first.Name = "Lead";
                     dynamic summary = bag.Own(sheets.Add());
                     summary.Name = "汇总";
                     ((dynamic)bag.Own(summary.Range["A3"])).Value2 = source;
                     ((dynamic)bag.Own(first.Range["K19:N19"])).Value2 = "旧名单";
-                }
-                else
-                {
-                    first.Name = "BS";
-                    ((dynamic)bag.Own(first.Range["A1"])).Value2 = 17;
-                    ((dynamic)bag.Own(notes.Range["D1:E2"])).Value2 = 5;
                 }
                 book.SaveAs(file, 51);
             }
@@ -63,7 +58,7 @@ internal static class SingleSummaryLiveProbe
             Owner = new ConsolidatedWorkbookForm.Company { Row = 3, Sequence = "03-", Short = "母公司", Full = "母公司全称", File = "03-母公司（合并）.xlsx" },
             Group = true, Rows = rows, Sheet = "Lead", Areas = areas, OwnerAreas = ConsolidatedWorkbookForm.ParentAreas(areas),
             Cleanup = areas.Select(area => new MigrationArea { Row = area.Row, Column = area.Column, Columns = 1, Rows = 17 }).ToArray(),
-            Path = session.Output("03-母公司（合并）.xlsx")
+            Path = Path.Combine(folder, "03-母公司（合并）.xlsx")
         };
         var preset = new BatchPreset { Feature = "summary", Name = "一键回归", Context = "旧模板.xlsx", Values = new Dictionary<string,string>
         {
@@ -74,10 +69,10 @@ internal static class SingleSummaryLiveProbe
         }};
         var settings = new ReportWorkflowSettings
         {
-            Summary = preset, Notes = new NotesLinkConfig { Folder = folder, SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 },
+            Summary = preset, Notes = new NotesLinkConfig { SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 },
             ConfirmedNotes = true, ReplaceTemplateFiles = new string[0]
         };
-        var outputs = new HashSet<string>(StringComparer.OrdinalIgnoreCase) { job.Path };
+        var outputs = new Dictionary<string, ConsolidatedWorkbookForm.Job>(StringComparer.OrdinalIgnoreCase);
         bool missing = false;
         try { new ReportWorkflow(job, settings, template, outputs); }
         catch (InvalidOperationException error) { missing = error.Message.Contains(rows.Last().File); }
@@ -92,11 +87,13 @@ internal static class SingleSummaryLiveProbe
         Check(overlap && !File.Exists(job.Path), "overlap with summary data blocks during preflight");
         settings.Notes.TargetSheet = "Notes";
         settings.Notes.FirstStart = "G1";
-        var collidingOutputs = new HashSet<string>(outputs, StringComparer.OrdinalIgnoreCase) { lastFile };
+        string originalFile = rows.Last().File;
+        rows.Last().File = Path.GetFileName(job.Path);
         bool collisionWithInput = false;
-        try { new ReportWorkflow(job, settings, template, collidingOutputs); }
-        catch (InvalidOperationException error) { collisionWithInput = error.Message.Contains("输出重名"); }
-        Check(collisionWithInput && !File.Exists(job.Path), "a detail workbook cannot also be a batch output");
+        try { new ReportWorkflow(job, settings, template, outputs); }
+        catch (InvalidOperationException error) { collisionWithInput = error.Message.Contains("自身"); }
+        finally { rows.Last().File = originalFile; }
+        Check(collisionWithInput && !File.Exists(job.Path), "a report cannot link to itself as a detail");
 
         string badTemplate = session.Output("缺少取数表的模板.xlsx");
         MakeWorkflowWorkbook(application, badTemplate, true, "缺失表!A1");
@@ -132,7 +129,7 @@ internal static class SingleSummaryLiveProbe
             "saved report links to every source, including company sixteen outside the preset");
         Check(!Directory.Exists(Path.Combine(Path.GetDirectoryName(job.Path), "复制备份")) &&
             Directory.GetFiles(Path.GetDirectoryName(job.Path), ".xy-*.xlsx").Length == 0 &&
-            DataMigrationHost.PackageSheets(job.Path).Count == 3,
+            DataMigrationHost.PackageSheets(job.Path).Count == 4,
             "only the finished workbook is published, without private backups or backup sheets");
         using (var bag = new ComBag())
         {
@@ -173,6 +170,91 @@ internal static class SingleSummaryLiveProbe
             }
             catch (IOException) { failed = true; }
             Check(failed && resultBytes.SequenceEqual(File.ReadAllBytes(job.Path)), "retry cannot overwrite an existing finished report");
+        }
+        ReportWorkflowGeneratedSources(application, session, template, preset);
+    }
+
+    private static void ReportWorkflowGeneratedSources(object application, ProbeSession session, string groupTemplate, BatchPreset preset)
+    {
+        string singleTemplate = session.Output("单体模板.xlsx"), structure = session.Output("一键架构.xlsx");
+        string output = session.Output("一键结果"), topFile = "03-母公司（合并）.xlsx", groupFile = "03-01-子集团（合并）.xlsx";
+        string leafFile = "！03-01-01-新明细.xlsx", existingFile = "！03-02-已填写.xlsx";
+        Directory.CreateDirectory(output);
+        MakeWorkflowWorkbook(application, singleTemplate, false);
+        string existingPath = Path.Combine(output, existingFile);
+        MakeWorkflowWorkbook(application, existingPath, false);
+        using (var bag = new ComBag())
+        {
+            dynamic books = bag.Own(((dynamic)application).Workbooks), existing = bag.Own(books.Open(existingPath, 0, false));
+            try
+            {
+                dynamic sheets = bag.Own(existing.Worksheets), bs = bag.Own(sheets.Item("BS"));
+                ((dynamic)bag.Own(bs.Range["A1"])).Value2 = 99;
+                existing.Save();
+            }
+            finally { existing.Close(false); }
+            dynamic book = bag.Own(books.Add());
+            try
+            {
+                dynamic sheets = bag.Own(book.Worksheets), roster = bag.Own(sheets.Item(1));
+                ((dynamic)bag.Own(roster.Range["A1:D5"])).Value2 = new object[,] {
+                    { "编码", "简称", "全称", "文件名" }, { "03-", "母公司", "母公司", topFile },
+                    { "03-01-", "子集团", "子集团", groupFile }, { "03-02-", "已填写", "已填写", existingFile },
+                    { "03-01-01-", "新明细", "新明细", leafFile }
+                };
+                book.SaveAs(structure, 51);
+            }
+            finally { book.Close(false); }
+        }
+        var originalTemplate = File.ReadAllBytes(singleTemplate);
+        var existingBytes = File.ReadAllBytes(existingPath);
+        using (var form = new ConsolidatedWorkbookForm(true))
+        {
+            form.ApplicationHost = application;
+            form.OpenTemplate = path => CompanyWorkbookHost.FromOpenOrDisk(application, path);
+            foreach (var field in new Dictionary<string,string> {
+                { "structure", structure }, { "columns", "A,B,C,D" }, { "single", singleTemplate }, { "group", groupTemplate },
+                { "output", output }, { "notesRange", "D1:E2" }, { "notesStart", "G1" }
+            }) ((TextBox)Get(form, field.Key)).Text = field.Value;
+            ((NumericUpDown)Get(form, "notesSpacing")).Value = 3;
+            Call(form, "SetSummaryPreset", preset);
+            var oldPreset = new BatchPreset { Feature = "report-workflow", Name = "旧预设", Values =
+                new Dictionary<string, string>(((BatchPreset)form.GetType().GetMethod("CaptureWorkflowPreset", Flags).Invoke(form, null)).Values) };
+            oldPreset.Values["workbookPath"] = "True";
+            oldPreset.Values["confirmedNotes"] = "True";
+            Call(form, "ApplyWorkflowPreset", oldPreset);
+            Call(form, "Preview");
+            var jobs = (List<ConsolidatedWorkbookForm.Job>)Get(form, "jobs");
+            Check(jobs.Select(job => job.Owner.File).SequenceEqual(new[] { leafFile, existingFile, groupFile, topFile }) &&
+                jobs.Where(job => job.Owner.File != existingFile).All(job => job.Blocked == null) &&
+                Directory.GetFiles(output, "*.xlsx").Length == 1, "preview accepts yet-to-be-generated details and orders dependencies");
+            var parent = jobs.Last();
+            bool dependencyGuard = false;
+            try
+            {
+                foreach (string message in parent.Workflow.Run(application, path => { throw new Exception("unexpected generation"); },
+                    (step, state) => { }, message => { }, () => false)) { }
+            }
+            catch (IOException error) { dependencyGuard = error.Message.Contains(groupFile); }
+            Check(dependencyGuard && !File.Exists(parent.Path), "parent waits for the dependency to publish successfully");
+            ((ProgressBar)Get(form, "progress")).Maximum = jobs.Count;
+            Set(form, "running", true);
+            for (int i = 0; (bool)Get(form, "running") && i < 1000; i++)
+            {
+                Call(form, "Tick");
+                ((Timer)Get(form, "timer")).Stop();
+            }
+            if (jobs.Any(job => job.Blocked == null && !job.Delivered)) Console.WriteLine(((RichTextBox)Get(form, "log")).Text);
+            Check(jobs.Where(job => job.Blocked == null).All(job => job.Delivered) &&
+                Directory.GetFiles(output, "*.xlsx").Length == 4, "one-click generates source, child report, and top report in the same folder");
+            Check(Convert.ToDouble(MigrationSheetSnapshot.Load(Path.Combine(output, leafFile), "BS").Value(1, 1)) == 17 &&
+                originalTemplate.SequenceEqual(File.ReadAllBytes(singleTemplate)), "generated detail starts with template data");
+            Check(XlsxLinkPackage.Scan(Path.Combine(output, groupFile)).Any(link => link.SourcePath == Path.Combine(output, leafFile)) &&
+                XlsxLinkPackage.Scan(Path.Combine(output, topFile)).Any(link => link.SourcePath == Path.Combine(output, groupFile)),
+                "both consolidation levels link to the actual output workbooks");
+            Call(form, "Preview");
+            Check(jobs.All(job => job.Blocked == "已有文件，保留") && existingBytes.SequenceEqual(File.ReadAllBytes(existingPath)),
+                "existing detail with entered data is preserved on generation and retry");
         }
     }
     private static void ConsolidatedTemplates(object application,ProbeSession session)

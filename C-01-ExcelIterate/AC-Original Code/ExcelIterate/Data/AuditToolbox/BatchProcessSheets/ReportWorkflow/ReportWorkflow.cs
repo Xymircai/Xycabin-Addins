@@ -9,23 +9,8 @@ namespace Excel_Iterate
     {
         internal BatchPreset Summary;
         internal NotesLinkConfig Notes;
-        internal bool UseWorkbookPath, ConfirmedNotes;
+        internal bool ConfirmedNotes;
         internal string[] ReplaceTemplateFiles;
-
-        internal string SummaryFolder(string workbook)
-        {
-            if (!UseWorkbookPath) return SummaryFileBatch.CellPath(Notes.Folder);
-            string sheet, address;
-            if (!Summary.Values.TryGetValue("batchPathSheet", out sheet) || string.IsNullOrWhiteSpace(sheet) ||
-                !Summary.Values.TryGetValue("batchPathCell", out address))
-                throw new InvalidOperationException("预设没有路径来源工作表和单元格。请在合并批量链接（多文件）中保存路径设置。");
-            var cell = MigrationArea.Parse(address);
-            if (cell.Rows != 1 || cell.Columns != 1) throw new InvalidOperationException("链接路径来源须为一个单元格。");
-            string actual = NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(workbook), sheet);
-            if (!string.Equals(actual, sheet, StringComparison.OrdinalIgnoreCase))
-                throw new InvalidOperationException("找不到路径来源工作表：" + sheet);
-            return SummaryFileBatch.CellPath(MigrationSheetSnapshot.Load(workbook, actual).Value(cell.Row, cell.Column));
-        }
     }
 
     // All workbook automation is dispatched through the existing host STA.
@@ -34,19 +19,20 @@ namespace Excel_Iterate
     {
         private readonly ConsolidatedWorkbookForm.Job job;
         private readonly ReportWorkflowSettings settings;
-        private readonly string summaryFolder;
-        private readonly Dictionary<string, string> inputs = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly string folder;
+        private readonly Dictionary<string, string> existing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+        private readonly List<ConsolidatedWorkbookForm.Job> pendingSources = new List<ConsolidatedWorkbookForm.Job>();
         private readonly List<CompanyStructureTask> children;
 
         internal ReportWorkflow(ConsolidatedWorkbookForm.Job job, ReportWorkflowSettings settings,
-            string templateSnapshot, ISet<string> outputPaths)
+            string templateSnapshot, IDictionary<string, ConsolidatedWorkbookForm.Job> plannedOutputs)
         {
             this.job = job;
             this.settings = settings;
             if (job.Areas.Select(area => area.Row).Distinct().Count() != 1 ||
                 job.Areas.Select(area => area.Column).Distinct().Count() != 4)
                 throw new InvalidOperationException("一键链接需要 Lead 四个字段在不同列、从同一行开始。");
-            summaryFolder = Path.GetFullPath(settings.SummaryFolder(templateSnapshot));
+            folder = Path.GetDirectoryName(job.Path);
             children = job.Rows.Select(row => new CompanyStructureTask
                 { Sequence = row.Sequence, FileName = CompanyWorkbookRules.FileName(row.File) }).ToList();
             // Validate the exact job layout now, including newly added company rows.
@@ -62,30 +48,31 @@ namespace Excel_Iterate
                 .Select(slot => NotesLinkRules.Target(noteRange, notes.FirstStart, notes.ColumnSpacing, slot)),
                 summaryTargets.Concat(areaSettings.Template).Concat(LeadAreas()));
 
-            foreach (var child in children)
-            {
-                string name = CompanyWorkbookRules.FileName(child.FileName);
-                if (!SummaryLinkRewriter.IsLinkFile(name))
-                    throw new InvalidOperationException("Lead 明细文件名缺少 .xlsx 或 .xlsm 后缀：" + name);
-                foreach (string directory in new[] { summaryFolder, notes.Folder })
-                {
-                    string file = Path.GetFullPath(Path.Combine(directory, name));
-                    if (outputPaths.Contains(file))
-                        throw new InvalidOperationException("来源与本批输出重名，请使用独立明细目录：" + file);
-                    NotesLinkRules.RequireWorkbook(file);
-                    if (!inputs.ContainsKey(file)) inputs.Add(file, DataMigrationHost.Digest(file));
-                }
-                string notesFile = Path.Combine(notes.Folder, name);
-                NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(notesFile), notes.SourceSheet);
-            }
             if (children.Select(child => child.FileName).Distinct(StringComparer.OrdinalIgnoreCase).Count() != children.Count)
                 throw new InvalidOperationException("直属公司使用了重复的明细文件名。");
+            foreach (var child in children)
+            {
+                string file = Path.Combine(folder, child.FileName);
+                if (string.Equals(file, job.Path, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("合并报表不能把自身作为明细来源：" + child.FileName);
+                ConsolidatedWorkbookForm.Job pending;
+                if (plannedOutputs.TryGetValue(file, out pending))
+                {
+                    NotesLinkRules.Resolve(pending.TemplateSheets, notes.SourceSheet);
+                    pendingSources.Add(pending);
+                    continue;
+                }
+                NotesLinkRules.RequireWorkbook(file);
+                NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(file), notes.SourceSheet);
+                existing.Add(file, DataMigrationHost.Digest(file));
+            }
         }
 
         private NotesLinkConfig NotesConfig(string workbook)
         {
             var config = settings.Notes.Copy();
             config.Parent = workbook;
+            config.Folder = folder;
             config.LeadSheet = job.Sheet;
             config.ParentCodeCell = CellAddress.Name(2, job.Areas[0].Column);
             config.CodeColumn = CellAddress.ColumnLetters(job.Areas[0].Column);
@@ -98,14 +85,26 @@ namespace Excel_Iterate
 
         private BatchPreset SummaryPreset(string workbook)
         {
-            var result = SummaryFileBatch.Rebind(settings.Summary, workbook, summaryFolder);
+            var result = SummaryFileBatch.Rebind(settings.Summary, workbook, folder);
             result.Values["checkFiles"] = "True";
             SummaryAreaSettings.BindLeadRows(result, job.Sheet, job.Areas[0].Row, children.Count,
                 new[] { job.Areas[1].Column }, job.Areas[3].Column, true);
             return result;
         }
 
-        private void CheckInputs()
+        private Dictionary<string, string> RequireGeneratedSources()
+        {
+            var inputs = new Dictionary<string, string>(existing, StringComparer.OrdinalIgnoreCase);
+            foreach (var pending in pendingSources)
+            {
+                if (!pending.Delivered || !File.Exists(pending.Path))
+                    throw new IOException("明细尚未成功生成，请检查该公司任务：" + pending.Path);
+                inputs.Add(pending.Path, DataMigrationHost.Digest(pending.Path));
+            }
+            return inputs;
+        }
+
+        private static void CheckInputs(Dictionary<string, string> inputs)
         {
             foreach (var input in inputs)
                 if (!File.Exists(input.Key) || DataMigrationHost.Digest(input.Key) != input.Value)
@@ -146,7 +145,6 @@ namespace Excel_Iterate
         internal IEnumerable<string> Run(object application, Action<string> generate, Action<int, string> status,
             Action<string> log, Func<bool> cancelled)
         {
-            string folder = Path.GetDirectoryName(job.Path);
             // Rename at the same directory level so workbook-relative links do not move.
             string work = Path.Combine(folder, ".xy-report-" + Guid.NewGuid().ToString("N") + ".xlsx");
             string fallback = Path.Combine(folder, Path.GetFileNameWithoutExtension(work) + "-save.xlsx");
@@ -154,16 +152,14 @@ namespace Excel_Iterate
             {
                 if (File.Exists(job.Path) || Directory.Exists(job.Path))
                     throw new IOException("成品已存在，保留原文件：" + job.Path);
-                CheckInputs();
+                var inputs = RequireGeneratedSources();
+                CheckInputs(inputs);
                 NotesLinkExecution.CheckOpenWorkbooks(application, inputs.Keys, work, false);
                 status(0, "生成中");
                 yield return "正在生成模板";
                 if (cancelled()) throw new OperationCanceledException();
                 generate(work);
                 status(0, "已生成副本");
-                if (!string.Equals(Path.GetFullPath(settings.SummaryFolder(work)), summaryFolder, StringComparison.OrdinalIgnoreCase))
-                    throw new IOException("生成工作簿的路径来源与预检不一致，请核对路径单元格。");
-
                 var config = NotesConfig(work);
                 var roster = ReadNotesRoster(config);
                 string targetSheet = NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(work), config.TargetSheet);
@@ -228,7 +224,7 @@ namespace Excel_Iterate
                     }
                     if (!worker.Committed) throw new IOException("Notes 副本尚未保存。");
                 }
-                CheckInputs();
+                CheckInputs(inputs);
                 var links = new HashSet<string>(XlsxLinkPackage.Scan(work)
                     .Where(link => link.SourcePath != null).Select(link => link.SourcePath), StringComparer.OrdinalIgnoreCase);
                 var missing = inputs.Keys.Where(file => !links.Contains(file)).ToArray();
@@ -239,6 +235,7 @@ namespace Excel_Iterate
                     throw new IOException("保存后发现指向临时副本的链接，未交付。");
                 if (cancelled()) throw new OperationCanceledException();
                 File.Move(work, job.Path);
+                job.Delivered = true;
                 status(2, "已写链接");
                 log("成品已发布，未主动更新外链或重算：" + job.Path);
             }

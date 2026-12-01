@@ -9,7 +9,7 @@ from django.db import transaction
 
 from site_core import TUTORIAL_TYPES, VIDEO_TYPES
 
-from .models import SubmissionTutorial
+from .models import SubmissionTutorial, UploadSubmission
 
 logger = logging.getLogger(__name__)
 
@@ -41,7 +41,8 @@ def attach_uploaded_tutorials(catalog):
               for resource in catalog if resource.get('uploaded') for guide in resource['guides']}
     if not guides:
         return
-    records = SubmissionTutorial.objects.filter(resource__slug__in={slug for slug, _ in guides}).select_related('resource')
+    records = SubmissionTutorial.objects.filter(resource__slug__in={slug for slug, _ in guides},
+                                                review_status=UploadSubmission.Status.APPROVED).select_related('resource')
     for record in records:
         guide = guides.get((record.resource.slug, record.guide_id))
         if guide is not None:

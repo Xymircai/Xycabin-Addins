@@ -81,6 +81,13 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(Client().get(preview).status_code, 401)
         reader = Client()
         reader.force_login(self.reader)
+        self.assertEqual(reader.get(self.endpoint).json()['items'], [])
+        self.assertEqual(reader.get(preview).status_code, 404)
+        self.assertEqual(reader.get(download).status_code, 404)
+        reviewer = Client()
+        reviewer.force_login(self.admin)
+        review = '/api/admin/shared-uploads/learning/' + item['id'] + '/'
+        self.assertEqual(reviewer.patch(review, {'status': 'approved'}, content_type='application/json').status_code, 200)
         result = reader.get(preview, HTTP_RANGE='bytes=3-6')
         self.assertEqual((result.status_code, result['Content-Type'], result['Content-Range']),
                          (206, 'video/mp4', 'bytes 3-6/10'))

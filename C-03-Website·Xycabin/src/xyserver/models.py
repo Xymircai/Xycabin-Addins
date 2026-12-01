@@ -5,9 +5,18 @@ from django.db import models
 
 
 class User(AbstractUser):
+    class RegistrationStatus(models.TextChoices):
+        APPROVED = 'approved', '已通过'
+        PENDING = 'pending', '待审核'
+        REJECTED = 'rejected', '未通过'
+
     username_key = models.CharField(max_length=64, unique=True)
     email_key = models.CharField(max_length=254, unique=True, null=True, blank=True)
     email_verified = models.BooleanField(default=False)
+    registration_status = models.CharField(max_length=10, choices=RegistrationStatus.choices,
+                                           default=RegistrationStatus.APPROVED, db_index=True)
+    registration_reviewed_at = models.DateTimeField(null=True, blank=True)
+    approval_email_sent_at = models.DateTimeField(null=True, blank=True)
 
     def save(self, *args, **kwargs):
         self.username = self.username.strip()
@@ -75,6 +84,8 @@ class SubmissionTutorial(models.Model):
     resource = models.ForeignKey(Resource, on_delete=models.CASCADE, related_name='submission_tutorials')
     guide_id = models.CharField(max_length=32)
     filename = models.CharField(max_length=160)
+    review_status = models.CharField(max_length=12, choices=UploadSubmission.Status.choices,
+                                     default=UploadSubmission.Status.APPROVED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:
@@ -93,6 +104,8 @@ class LearningItem(models.Model):
     name = models.CharField(max_length=160)
     name_key = models.CharField(max_length=480, editable=False)
     size = models.PositiveBigIntegerField(default=0)
+    review_status = models.CharField(max_length=12, choices=UploadSubmission.Status.choices,
+                                     default=UploadSubmission.Status.APPROVED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
 
     class Meta:

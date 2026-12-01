@@ -93,7 +93,7 @@ TEXT_AUTH = {
     "auth_register": "注册", "auth_login": "登录",
     "auth_register_title": "注册账号", "auth_login_title": "登录 AuditCabin",
     "auth_register_intro": "欢迎来到 AuditCabin。", "auth_login_intro": "欢迎回来。",
-    "auth_preview": "AuditCabin 账号", "auth_disclaimer": "注册需验证邮箱，验证成功后自动登录。",
+    "auth_preview": "AuditCabin 账号", "auth_disclaimer": "请验证邮箱并提交注册，审核通过后会收到通知邮件。",
     "auth_username": "用户名", "auth_password": "密码", "auth_confirm": "确认密码",
     "auth_email": "邮箱", "auth_email_code": "邮箱验证码", "auth_captcha": "图形验证码",
     "auth_username_placeholder": "请输入用户名", "auth_password_placeholder": "请输入密码",

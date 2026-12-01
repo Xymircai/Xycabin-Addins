@@ -9,7 +9,7 @@ from django.core.exceptions import ValidationError
 from django.db import transaction
 from django.http import Http404
 
-from .models import LearningItem
+from .models import LearningItem, UploadSubmission
 from .submissions import store_upload
 
 PREVIEW_TYPES = {
@@ -60,7 +60,8 @@ def item_data(item, user):
     mime = preview_type(item)
     return {'id': str(item.pk), 'kind': item.kind, 'name': item.name, 'size': item.size,
             'created_at': item.created_at.isoformat(), 'owner': item.owner.username if item.owner else '',
-            'can_manage': can_manage(user, item), 'preview': mime.split('/')[0] if mime else ''}
+            'can_manage': can_manage(user, item), 'preview': mime.split('/')[0] if mime else '',
+            'review_status': item.review_status, 'review_label': item.get_review_status_display()}
 
 
 def preview_type(item):
@@ -80,6 +81,8 @@ def insert_item(user, folder, name, upload=None):
 
     if upload is not None:
         item.size = upload.size
+        if not user.is_staff:
+            item.review_status = UploadSubmission.Status.PENDING
         if not 0 < item.size <= settings.SUBMISSION_MAX_BYTES:
             raise ValidationError({'file': '请选择非空文件，上传大小不能超出单个文件的限制'})
         store_upload(learning_path(item), upload, persist)

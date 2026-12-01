@@ -25,6 +25,8 @@ from .learning import can_manage, discard_blob, insert_item, item_data, item_nam
 from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
 from .mail_settings import public_profile, save_profile
 from .mail_verification import EmailCodeFailure, checked_email, consume_code, send_code, send_reset_code
+from .registration_review import send_approval_notice
+from .site_gate import login_page
 from .services import (attachment_url, category_data, consume_captcha, defaults, flag, installer_channels, issue_captcha, position,
                        public_site, published_resources, read_json, resource_data, safe_download, system_settings, text, throttle,
                        user_data, valid_slug, validate_guides, validate_resource, welcome_download_data)
@@ -76,8 +78,13 @@ def auth_response(request, status=200):
 @ensure_csrf_cookie
 @endpoint(['GET'])
 def bootstrap(request):
-    _, packages = site_delivery()
-    return JsonResponse({'public': public_site(packages), 'user': user_data(request.user) if request.user.is_authenticated else None,
+    if request.user.is_authenticated:
+        _, packages = site_delivery()
+        data = public_site(packages)
+    else:
+        config = system_settings()
+        data = {key: config[key] for key in ('registration_enabled', 'email_verification_enabled')}
+    return JsonResponse({'public': data, 'user': user_data(request.user) if request.user.is_authenticated else None,
                          'csrf_token': get_token(request)})
 
 
@@ -126,13 +133,15 @@ def register(request):
         verification = system_settings()['email_verification_enabled']
         email_error = consume_code(request, email, data.get('email_code')) if verification else None
         if email_error is None:
-            user = User.objects.create_user(username=username, email=email, password=password, is_staff=False, is_superuser=False, email_verified=verification)
+            user = User.objects.create_user(username=username, email=email, password=password,
+                                            is_active=False, email_verified=verification,
+                                            registration_status=User.RegistrationStatus.PENDING)
             AuditEvent.objects.create(actor=user, action='register', target=str(user.pk))
     if email_error:
         raise ValidationError({'email_code': email_error})
-    login(request, user, backend=settings.AUTHENTICATION_BACKENDS[0])
-    request.session.set_expiry(system_settings()['session_hours'] * 3600)
-    return auth_response(request, 201)
+    return JsonResponse({'user': None, 'status': User.RegistrationStatus.PENDING,
+                         'message': '注册申请已提交，审核通过后即可登录。请留意邮箱。',
+                         'csrf_token': get_token(request)}, status=201)
 
 
 @endpoint(['POST'])
@@ -198,6 +207,11 @@ def sign_in(request):
         raise ValidationError({'password': '请输入密码'})
     user = authenticate(request, username=username, password=password)
     if user is None:
+        status = getattr(request, 'registration_status', None)
+        if status == User.RegistrationStatus.PENDING:
+            return JsonResponse({'message': '注册申请正在审核，审核通过后即可登录。'}, status=403)
+        if status == User.RegistrationStatus.REJECTED:
+            return JsonResponse({'message': '注册申请未通过，请联系管理员。'}, status=403)
         return JsonResponse({'message': '用户名或密码不正确，或账号已停用', 'errors': {'password': '用户名或密码不正确，或账号已停用'}}, status=401)
     login(request, user)
     request.session.set_expiry(system_settings()['session_hours'] * 3600)
@@ -212,7 +226,8 @@ def sign_out(request):
 
 @endpoint(['GET'], administrator=True)
 def overview(request):
-    return JsonResponse({'users': User.objects.count(), 'administrators': User.objects.filter(is_staff=True, is_active=True).count(),
+    visible_users = User.objects.filter(is_superuser=False)
+    return JsonResponse({'users': visible_users.count(), 'administrators': visible_users.filter(is_staff=True, is_active=True).count(),
                          'resources': Resource.objects.count(), 'categories': Category.objects.count()})
 
 
@@ -256,7 +271,7 @@ def author_guide_data(resource):
     for asset in resource.submission_tutorials.all():
         if asset.guide_id in by_id:
             by_id[asset.guide_id].setdefault('uploads', []).append(
-                {'id': str(asset.pk), 'filename': asset.filename})
+                {'id': str(asset.pk), 'filename': asset.filename, 'review_label': asset.get_review_status_display()})
     return {'title': resource.data['name'], 'guides': guides, 'revision': resource.updated_at.isoformat()}
 
 
@@ -290,6 +305,8 @@ def submission_guide_upload(request, identity, guide_id):
     filename = upload_filename(upload)
     validate_tutorial_file(upload, filename)
     asset = SubmissionTutorial(resource=resource, guide_id=guide_id, filename=filename)
+    if not request.user.is_staff:
+        asset.review_status = UploadSubmission.Status.PENDING
 
     def save():
         with transaction.atomic():
@@ -302,7 +319,8 @@ def submission_guide_upload(request, identity, guide_id):
             audit(request, 'submission.tutorial.create', asset.pk)
 
     store_upload(tutorial_upload_path(asset.pk), upload, save)
-    return JsonResponse({'id': str(asset.pk), 'filename': asset.filename}, status=201)
+    return JsonResponse({'id': str(asset.pk), 'filename': asset.filename,
+                         'review_label': asset.get_review_status_display()}, status=201)
 
 
 @endpoint(['DELETE'], authenticated=True)
@@ -324,6 +342,7 @@ def learning_items(request):
             folder = parent_folder(request.GET.get('parent'))
             query = request.GET.get('q', '').strip()[:160].casefold()
             rows = LearningItem.objects.filter(parent=folder).select_related('owner')
+            rows = visible_learning_files(rows, request.user)
             if query:
                 rows = rows.filter(name_key__contains=query)
             page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
@@ -382,7 +401,7 @@ def learning_item(request, identity):
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
 def learning_download(request, identity):
-    item = LearningItem.objects.filter(pk=identity, kind=LearningItem.Kind.FILE).first()
+    item = visible_learning_files(LearningItem.objects.filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
     if item is None:
         raise Http404()
     return upload_attachment(learning_path(item), item.name)
@@ -391,11 +410,65 @@ def learning_download(request, identity):
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
 def learning_preview(request, identity):
-    item = LearningItem.objects.filter(pk=identity, kind=LearningItem.Kind.FILE).first()
+    item = visible_learning_files(LearningItem.objects.filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
     mime = preview_type(item) if item else None
     if not mime:
         raise Http404()
     return media_response(request, learning_path(item), mime)
+
+
+def visible_learning_files(rows, user):
+    if user.is_staff:
+        return rows
+    return rows.filter(Q(review_status=UploadSubmission.Status.APPROVED) | Q(owner=user))
+
+
+@endpoint(['GET'], administrator=True)
+def shared_upload_queue(request):
+    status = request.GET.get('status', UploadSubmission.Status.PENDING)
+    if status not in UploadSubmission.Status.values:
+        raise ValidationError('请选择有效的审核状态')
+    learning = LearningItem.objects.filter(kind=LearningItem.Kind.FILE, review_status=status).select_related('owner')
+    tutorials = SubmissionTutorial.objects.filter(review_status=status).select_related('resource')
+    items = [{'id': str(item.pk), 'kind': 'learning', 'name': item.name, 'location': '启学指南',
+              'created_at': item.created_at.isoformat()} for item in learning.order_by('-created_at')[:100]]
+    items += [{'id': str(item.pk), 'kind': 'tutorial', 'name': item.filename,
+               'location': item.resource.data.get('name', item.resource.slug),
+               'created_at': item.created_at.isoformat()} for item in tutorials.order_by('-created_at')[:100]]
+    items.sort(key=lambda item: item['created_at'], reverse=True)
+    return JsonResponse({'items': items})
+
+
+@endpoint(['PATCH'], administrator=True)
+def review_shared_upload(request, kind, identity):
+    rows = shared_upload_records(kind)
+    status = read_json(request).get('status')
+    if status not in (UploadSubmission.Status.APPROVED, UploadSubmission.Status.REJECTED):
+        raise ValidationError('请选择通过或拒绝')
+    with transaction.atomic():
+        if not rows.filter(pk=identity, review_status=UploadSubmission.Status.PENDING).update(review_status=status):
+            return JsonResponse({'message': '文件已处理或已删除，请刷新列表'}, status=409)
+        audit(request, f'upload.{kind}.{status}', identity)
+    return JsonResponse({'message': '文件审核已保存'})
+
+
+def shared_upload_records(kind):
+    if kind == 'learning':
+        return LearningItem.objects.filter(kind=LearningItem.Kind.FILE)
+    if kind == 'tutorial':
+        return SubmissionTutorial.objects.all()
+    raise Http404()
+
+
+@never_cache
+@endpoint(['GET', 'HEAD'], administrator=True)
+def download_shared_review_file(request, kind, identity):
+    item = shared_upload_records(kind).filter(pk=identity).first()
+    if not item:
+        raise Http404()
+    if kind == 'learning':
+        return upload_attachment(learning_path(item), item.name)
+    return upload_attachment(tutorial_upload_path(item.pk), item.filename)
 
 
 @endpoint(['GET'], administrator=True)
@@ -445,7 +518,16 @@ def download_review_file(request, identity):
 @endpoint(['GET', 'POST'], administrator=True)
 def users(request):
     if request.method == 'GET':
-        records = User.objects.order_by('id')
+        records = User.objects.filter(is_superuser=False).order_by('id')
+        status = request.GET.get('registration', '')
+        if status:
+            if status not in User.RegistrationStatus.values:
+                raise ValidationError('请选择有效的审核状态')
+            records = records.filter(registration_status=status)
+        if request.GET.get('notification') == 'unsent':
+            records = records.filter(registration_status=User.RegistrationStatus.APPROVED,
+                                     registration_reviewed_at__isnull=False, is_active=True,
+                                     approval_email_sent_at__isnull=True)
         query = request.GET.get('q', '')[:100]
         if query:
             records = records.filter(Q(username__icontains=query) | Q(email__icontains=query))
@@ -458,10 +540,39 @@ def user_detail(request, identity):
     return save_user(request, identity)
 
 
+@endpoint(['POST'], administrator=True)
+def review_registration(request, identity):
+    action = read_json(request).get('action')
+    status = User.RegistrationStatus
+    accounts = User.objects.filter(pk=identity, is_superuser=False)
+    if not accounts.exists():
+        raise Http404()
+    if action in ('approve', 'reject'):
+        approved = action == 'approve'
+        with transaction.atomic():
+            changed = accounts.filter(registration_status=status.PENDING, is_staff=False).update(
+                registration_status=status.APPROVED if approved else status.REJECTED,
+                registration_reviewed_at=timezone.now(), is_active=approved)
+            if not changed:
+                return JsonResponse({'message': '该申请已处理，请刷新列表'}, status=409)
+            audit(request, 'user.register.' + action, identity)
+        if not approved:
+            return JsonResponse({'message': '注册申请已拒绝'})
+    elif action == 'retry-email':
+        if not accounts.filter(registration_status=status.APPROVED,
+                               registration_reviewed_at__isnull=False, is_active=True).exists():
+            raise ValidationError('仅审核通过且启用的账号可发送通知')
+    else:
+        raise ValidationError('请选择有效的审核操作')
+    sent = send_approval_notice(identity, request.build_absolute_uri('/'))
+    return JsonResponse({'email_sent': sent, 'message': '审核已通过，已发送通知邮件' if sent
+                         else '审核已通过，通知邮件未发送，可在用户管理中重发'})
+
+
 @transaction.atomic
 def save_user(request, identity=None):
     admins = list(User.objects.select_for_update().filter(is_staff=True, is_active=True).order_by('id'))
-    user = User.objects.filter(pk=identity).first() if identity else User()
+    user = User.objects.select_for_update().filter(pk=identity, is_superuser=False).first() if identity else User()
     if user is None:
         raise Http404()
     if request.method == 'DELETE':
@@ -482,9 +593,14 @@ def save_user(request, identity=None):
             validate_email(email)
         except ValidationError:
             raise ValidationError({'email': '邮箱格式无效'})
-    role = data.get('role')
+    if user.registration_status != User.RegistrationStatus.APPROVED:
+        raise ValidationError('请先处理此账号的注册申请')
+    current_role = 'admin' if user.is_staff else 'user'
+    role = data.get('role', current_role)
     if role not in ('admin', 'user'):
         raise ValidationError({'role': '请选择普通用户或管理员'})
+    if role != current_role and not request.user.is_superuser:
+        return JsonResponse({'message': '只有超级管理员可以设置用户角色'}, status=403)
     active = flag(data, 'active')
     if identity and user.pk == request.user.pk and (role != 'admin' or not active):
         raise ValidationError('不能停用当前账号或移除自己的管理员权限')
@@ -502,7 +618,8 @@ def save_user(request, identity=None):
             raise ValidationError({'password': error.messages})
         user.set_password(password)
     user.username, user.email, user.is_staff, user.is_active = username, email, role == 'admin', active
-    user.is_superuser = False
+    if user.email_key != (email or None):
+        user.email_verified = False
     user.save()
     audit(request, 'user.update' if identity else 'user.create', user.pk)
     if password and user.pk == request.user.pk:
@@ -676,12 +793,13 @@ def site_delivery():
         return '', {}
 
 
+@never_cache
 def index(request):
     page, _ = site_delivery()
     if not page:
         return HttpResponse('请先执行 src/run_server.py setup 生成网页', status=503)
-    response = HttpResponse(page, content_type='text/html; charset=utf-8')
-    response['Cache-Control'] = 'no-cache'
+    response = HttpResponse(page if request.user.is_authenticated else login_page(page),
+                            content_type='text/html; charset=utf-8')
     response['X-Frame-Options'] = 'SAMEORIGIN'
     response['Content-Security-Policy'] = "frame-ancestors 'self'"
     return response
@@ -693,7 +811,7 @@ def configured_videos(path, modified_at):
     return page_media(vars(load(path)), settings.SITE_ROOT)[1]
 
 
-@endpoint(['GET', 'HEAD'])
+@endpoint(['GET', 'HEAD'], authenticated=True)
 def site_video(request, identity):
     config = settings.SITE_ROOT / 'AA-Program/C3-XycabinSite_Configure.py'
     item = configured_videos(config, config.stat().st_mtime_ns).get(identity)
@@ -702,7 +820,7 @@ def site_video(request, identity):
     return media_response(request, *item)
 
 
-@endpoint(['GET', 'HEAD'])
+@endpoint(['GET', 'HEAD'], authenticated=True)
 def tutorial_media(request, slug, guide_id, filename):
     row = published_resources().filter(slug=slug).first()
     if row is None:
@@ -717,11 +835,11 @@ def tutorial_media(request, slug, guide_id, filename):
     return media_response(request, item, TUTORIAL_TYPES[item.suffix.lower()])
 
 
-@endpoint(['GET', 'HEAD'])
+@endpoint(['GET', 'HEAD'], authenticated=True)
 def uploaded_tutorial_media(request, identity):
     asset = SubmissionTutorial.objects.select_related('resource__category', 'resource__submission').filter(
         pk=identity, resource__visible=True, resource__category__visible=True,
-        resource__submission__status=UploadSubmission.Status.APPROVED,
+        resource__submission__status=UploadSubmission.Status.APPROVED, review_status=UploadSubmission.Status.APPROVED,
     ).first()
     if asset is None or not any(
         guide['id'] == asset.guide_id for guide in resource_data(asset.resource, public=True)['guides']
@@ -763,7 +881,7 @@ def media_response(request, path, content_type):
     else:
         response = FileResponse(path.open('rb'), content_type=content_type)
     response['Accept-Ranges'] = 'bytes'
-    response['Cache-Control'] = 'no-cache'
+    response['Cache-Control'] = 'private, no-store'
     return response
 
 

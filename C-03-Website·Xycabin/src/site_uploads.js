@@ -84,7 +84,7 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
      },"",T.upload_guide_media_removed);
     });
     remove.setAttribute("aria-label",T.upload_guide_media_delete+" "+asset.filename);
-    li.append(node("span",asset.filename),remove);list.append(li);
+    li.append(node("span",asset.filename+(asset.review_label?" · "+asset.review_label:"")),remove);list.append(li);
    });
   }
   fileInput.addEventListener("change",function(){

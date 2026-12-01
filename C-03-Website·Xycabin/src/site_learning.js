@@ -76,6 +76,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T){
        info=[isFolder?T.learning_folder:cabinFileSize(item.size),item.owner,
              new Date(item.created_at).toLocaleDateString("zh-CN")].filter(Boolean);
    glyph.setAttribute("aria-hidden","true");
+   if(!isFolder&&item.review_status&&item.review_status!=="approved")info.push(item.review_label);
    title.append(isFolder?link(item.name,route(item.id),"learning-title-link"):node("span",item.name));
    main.append(title,node("p",info.join(" · "),"upload-hint"));
    if(!isFolder){

@@ -1,5 +1,5 @@
 // Account operations are authoritative on the server; credentials are never stored in localStorage.
-function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion){
+function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  "use strict";
  var T=D.text,el=function(id){return doc.getElementById(id)},dialog=el("auth-dialog"),mode="register",ids={},generation=0,busy=false,opener=null,emailRequest=null,emailTimer=null,resendUntil=0,sentEmail="",requiresEmail=D.email_verification_enabled!==false;
  var fields={
@@ -103,8 +103,8 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion){
   modes.forEach(function(m){el(m+"-panel").hidden=m!==mode});
   el("auth-title").textContent=T["auth_"+mode+"_title"];
   el("auth-intro").textContent=T["auth_"+mode+"_intro"];
-  var hint=mode==="reset"?T.auth_reset_disclaimer:mode==="login"?"登录已有账号。":
-   D.registration_enabled===false?T.auth_registration_closed:requiresEmail?T.auth_disclaimer:"注册成功后自动登录。";
+  var hint=mode==="reset"?T.auth_reset_disclaimer:mode==="login"?(mustSignIn?"登录后即可进入网站。":"登录已有账号。"):
+   D.registration_enabled===false?T.auth_registration_closed:requiresEmail?T.auth_disclaimer:"提交注册后，请等待审核通知。";
   el("auth-disclaimer").textContent=api.isOnline()?hint:T.auth_offline_hint;
   dialog.scrollTop=0;
   if(mode==="reset")emailHint(mode,T.auth_reset_hint);
@@ -118,11 +118,18 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion){
   if(message)el("auth-disclaimer").textContent=api.isOnline()?message:message+T.auth_offline_hint;
   doc.documentElement.classList.add("auth-open");focusForm();refreshCaptcha(mode);
  }
- function close(){if(dialog.open)dialog.close()}
+ function close(){if(dialog.open&&(!mustSignIn||api.getUser()))dialog.close()}
+ if(mustSignIn){
+  el("auth-close").hidden=true;
+  dialog.addEventListener("cancel",function(e){if(!api.getUser())e.preventDefault()});
+ }
  dialog.addEventListener("close",function(){reset();doc.documentElement.classList.remove("auth-open");if(opener)opener.focus({preventScroll:true});opener=null});
  dialog.addEventListener("click",function(e){if(e.target!==dialog)return;var r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()});
  el("auth-close").addEventListener("click",close);el("register-open").addEventListener("click",function(){open("register",this)});el("login-open").addEventListener("click",function(){open("login",this)});
- doc.querySelectorAll("[data-auth-mode]").forEach(function(b){b.addEventListener("click",function(){display(this.dataset.authMode);focusForm();refreshCaptcha(mode)})});
+ doc.querySelectorAll("[data-auth-mode]").forEach(function(b){
+  if(b.dataset.authMode==="register"&&D.registration_enabled===false)b.disabled=true;
+  b.addEventListener("click",function(){display(this.dataset.authMode);focusForm();refreshCaptcha(mode)});
+ });
  doc.querySelectorAll("[data-auth-placeholder]").forEach(function(n){n.placeholder=T[n.dataset.authPlaceholder]||""});
  doc.querySelectorAll("[data-captcha-mode]").forEach(function(b){b.setAttribute("aria-label",T.auth_captcha_alt);b.addEventListener("click",function(){if(!busy&&!emailRequest)refreshCaptcha(mode)})});
  doc.querySelectorAll("[data-password-target]").forEach(function(b){b.setAttribute("aria-label",T.auth_show_password+T.auth_password);b.addEventListener("click",function(){var n=el(this.dataset.passwordTarget),show=n.type==="password";n.type=show?"text":"password";this.textContent=show?T.auth_hide_password:T.auth_show_password;this.setAttribute("aria-pressed",String(show));this.setAttribute("aria-label",(show?T.auth_hide_password:T.auth_show_password)+T.auth_password)})});
@@ -133,7 +140,14 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion){
   if(m==="register"){if(!/^[A-Za-z0-9_\u3400-\u9fff]{3,20}$/.test(data.username.trim()))fail("username",T.auth_username_invalid);if(data.password.length<8||data.password.length>64)fail("password",T.auth_password_invalid);if(data.confirm!==data.password)fail("confirm",T.auth_confirm_invalid);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()))fail("email",T.auth_email_invalid);if(requiresEmail&&!/^\d{6}$/.test(data["email-code"].trim()))fail("email-code",T.auth_email_code_invalid)}
   if(!data.captcha.trim())fail("captcha",T.auth_captcha_invalid);if(errors.length){el(m+"-"+errors[0]).focus();return}
   busy=true;buttons();data.captcha_id=ids[m];if(m==="register"&&requiresEmail)data.email_code=data["email-code"].trim();delete data["email-code"];status("");
-  try{var result=await api.request("/api/auth/"+(m==="register"?"register":"login")+"/",{method:"POST",data:data});api.setUser(result.user);syncHeader();if(onChange)onChange(result.user);close()}
+  try{
+   var result=await api.request("/api/auth/"+(m==="register"?"register":"login")+"/",{method:"POST",data:data});
+   if(m==="register"&&result.status==="pending"){
+    display("login");status(result.message,true);focusForm();await refreshCaptcha("login");
+   }else{
+    api.setUser(result.user);syncHeader();if(onChange)onChange(result.user);close();
+   }
+  }
   catch(failure){if(dialog.open&&mode===m){Object.keys(failure.errors||{}).forEach(function(k){var field=k==="email_code"?"email-code":k;if(fields[m].indexOf(field)>=0)error(m+"-"+field,failure.errors[k])});status(failure.message);await refreshCaptcha(m)}}finally{busy=false;buttons()}
  })});
  el("logout-button").addEventListener("click",async function(){this.disabled=true;try{await api.request("/api/auth/logout/",{method:"POST",data:{}});api.setUser(null);syncHeader();if(onChange)onChange(null)}catch(e){win.alert(e.message)}finally{this.disabled=false}});

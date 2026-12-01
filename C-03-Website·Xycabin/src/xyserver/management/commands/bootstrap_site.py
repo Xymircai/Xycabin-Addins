@@ -12,6 +12,7 @@ class Command(BaseCommand):
 
     def add_arguments(self, parser):
         parser.add_argument('--accounts-stdin', action='store_true')
+        parser.add_argument('--update-superadmins', action='store_true')
 
     @transaction.atomic
     def handle(self, *args, **options):
@@ -28,17 +29,30 @@ class Command(BaseCommand):
                 value['download_url'] = data['downloads'][value['id']].get('baidu', '')
             Resource.objects.get_or_create(slug=value['id'], defaults={'category': category, 'data': value, 'position': i, 'builtin': builtin})
         SiteSettings.objects.get_or_create(key='main')
-        created = 0
+        created = updated = 0
+        if options['update_superadmins'] and not options['accounts_stdin']:
+            raise CommandError('--update-superadmins requires --accounts-stdin')
         if options['accounts_stdin']:
             records = json.load(sys.stdin)
             if not isinstance(records, list):
                 raise CommandError('初始账号须为 JSON 列表')
             for record in records:
                 username = record['username'].strip()
-                if User.objects.filter(username_key=username.casefold()).exists():
-                    continue
-                if record.get('role') not in ('admin', 'user') or not isinstance(record.get('password'), str) or not record['password']:
+                role = record.get('role')
+                password = record.get('password')
+                if role not in ('admin', 'user', 'superadmin') or not isinstance(password, str) or not password:
                     raise CommandError('初始账号定义无效')
-                User.objects.create_user(username=username, password=record['password'], email=record.get('email', ''), is_staff=record['role'] == 'admin')
-                created += 1
-        self.stdout.write('Public content initialized; %s requested accounts created. Existing data preserved.' % created)
+                existing = User.objects.filter(username_key=username.casefold()).first()
+                if existing is None:
+                    User.objects.create_user(username=username, password=password, email=record.get('email', ''),
+                                             is_staff=role != 'user', is_superuser=role == 'superadmin')
+                    created += 1
+                elif role == 'superadmin' and options['update_superadmins']:
+                    existing.username = username
+                    existing.is_staff = existing.is_superuser = existing.is_active = True
+                    existing.registration_status = User.RegistrationStatus.APPROVED
+                    if not existing.check_password(password):
+                        existing.set_password(password)
+                    existing.save()
+                    updated += 1
+        self.stdout.write(f'Public content initialized; {created} requested accounts created, {updated} superadmins set.')

@@ -1206,3 +1206,6 @@ dialog[open]{animation:cabin-dialog-enter .22s ease-out}dialog[open]::backdrop{a
 @media (prefers-reduced-motion: reduce) {
   dialog::backdrop { transition: none; }
 }
+
+#login-gate #welcome-view { min-height: 100dvh; }
+#login-gate #auth-dialog { max-height: calc(100dvh - 24px); }

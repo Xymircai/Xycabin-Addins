@@ -75,7 +75,9 @@ python src/run_server.py setup
 python src/run_server.py serve
 ```
 
-打开 [AuditCabin 本地站点](http://127.0.0.1:8770/)。管理员可在该目录运行 `python src/run_server.py setup --accounts-stdin` 并通过私有标准输入传入初始账号的 JSON 列表，各项包含 `username`、`password`、`role`，角色填 `admin` 或 `user`。本地数据库及上传文件默认位于忽略的 `build/runtime/`。
+打开 [AuditCabin 本地站点](http://127.0.0.1:8770/)，登录后可访问网站。部署者可运行 `python src/run_server.py setup --accounts-stdin`，通过私有标准输入传入初始账号的 JSON 列表。每项包含 `username`、`password` 和 `role`，角色可设为 `superadmin`、`admin` 或 `user`。如需明确重设指定超级管理员账号，请同时指定 `--update-superadmins`。本地数据库及上传文件默认位于 Git 忽略的 `build/runtime/`。
+
+通过网页登录后，管理员可在「管理页面 → 用户信息管理」审核注册申请，也可从「投稿审核」处理送审文件。只有超级管理员可以修改账号角色。注册审核通知使用「系统设置」中配置的发信邮箱。
 
 只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 

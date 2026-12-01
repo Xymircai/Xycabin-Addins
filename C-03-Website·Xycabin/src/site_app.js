@@ -1,6 +1,7 @@
 (async function () {
  "use strict";
  var D=JSON.parse(document.getElementById("site-data").textContent), api=createCabinAPI(window), bootstrap=await api.bootstrap();
+ if(bootstrap&&!bootstrap.user){window.location.reload();return}
  if(bootstrap)Object.keys(bootstrap.public).forEach(function(k){D[k]=bootstrap.public[k]});
  var previewMode=new URLSearchParams(location.search).get('preview')==='sidebar',motion=createCabinMotion(document,window);if(previewMode){document.documentElement.dataset.preview='sidebar';D.background.autoplay=false;D.background.play_on_first_interaction=false}var T=D.text,currentUser=previewMode?null:api.getUser(),adminUI;
  var $=function(id){return document.getElementById(id)}, resources=D.products.map(function(p){return Object.assign({category:"addins",summary:p.tagline},p)}).concat(D.catalog||[]);
@@ -651,8 +652,14 @@
  var uploadsUI=createCabinUploads(document,window,api,function(source){if(authUI)authUI.open("login",source)},categoryName,T);
  var learningUI=createCabinLearning(document,window,api,function(source){if(authUI)authUI.open("login",source)},motion,T);
  syncAccount(currentUser);
- var authUI=previewMode?null:createCabinAuth(D,document,window,function(){closeSidebar();downloads.close()},api,function(user){syncAccount(user);notify(user?"已登录："+user.username:"已退出登录")},motion);
- window.addEventListener("cabin-session",function(){syncAccount(previewMode?null:api.getUser());if(authUI)authUI.sync()});
+ var authUI=previewMode?null:createCabinAuth(D,document,window,function(){closeSidebar();downloads.close()},api,function(user){
+  if(!user&&api.isOnline()){window.location.reload();return}
+  syncAccount(user);notify(user?"已登录："+user.username:"已退出登录");
+ },motion);
+ window.addEventListener("cabin-session",function(){
+  if(bootstrap&&bootstrap.user&&!api.getUser()){window.location.reload();return}
+  syncAccount(previewMode?null:api.getUser());if(authUI)authUI.sync();
+ });
  var cabinAudio=createCabinAudio(D,document,window);
  document.addEventListener("click",function(event){var target=event.target;if(!target.closest("#audio-panel")&&!target.closest("#sound-toggle")){cabinAudio.interaction(event);if(target.closest("button,a,summary"))cabinAudio.click()}},true);
  function scrollProgress(){var max=document.documentElement.scrollHeight-innerHeight;$("reading-progress").style.width=(max>0?scrollY/max*100:0)+"%";$("back-top").hidden=scrollY<500}

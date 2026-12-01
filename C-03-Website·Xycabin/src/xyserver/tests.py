@@ -36,10 +36,10 @@ class WebsiteAccounts(TestCase):
     def test_welcome_download_management_is_separate_from_resources(self):
         endpoint = '/api/admin/welcome-downloads/'
         public = lambda: self.client.get('/api/bootstrap/').json()['public']['welcome_downloads']
-        self.assertEqual([item['resource_slug'] for item in public()],
-                         ['word', 'excel', 'image-to-editable-ppt', 'ppt-master', 'eas-login-helper'])
         self.assertEqual(self.client.get(endpoint).status_code, 401)
         self.client.force_login(self.member)
+        self.assertEqual([item['resource_slug'] for item in public()],
+                         ['word', 'excel', 'image-to-editable-ppt', 'ppt-master', 'eas-login-helper'])
         self.assertEqual(self.client.get(endpoint).status_code, 403)
         self.client.force_login(self.admin)
         self.csrf = self.client.get('/api/bootstrap/').json()['csrf_token']
@@ -79,9 +79,12 @@ class WebsiteAccounts(TestCase):
     def user_payload(self, user, **changes):
         return {'username': user.username, 'email': user.email, 'role': 'admin' if user.is_staff else 'user', 'active': user.is_active, 'password': '', **changes}
 
-    def test_public_content_matches_seed(self):
+    def test_guest_bootstrap_only_contains_auth_settings(self):
         data = self.client.get('/api/bootstrap/').json()
         self.assertIsNone(data['user'])
+        self.assertEqual(set(data['public']), {'registration_enabled', 'email_verification_enabled'})
+        self.client.force_login(self.member)
+        data = self.client.get('/api/bootstrap/').json()
         self.assertEqual(len(data['public']['products']), 2)
         self.assertEqual(len(data['public']['catalog']), 3)
         self.assertNotIn('password', json.dumps(data))
@@ -90,6 +93,7 @@ class WebsiteAccounts(TestCase):
     def test_configured_copy_updates_untouched_rows_and_preserves_admin_edits(self):
         from .services import defaults
 
+        self.client.force_login(self.member)
         baseline = defaults()
         settings = SiteSettings.objects.get(key='main')
         settings.data.update(site_title=baseline['site']['title'], site_intro=baseline['site']['intro'])
@@ -167,9 +171,13 @@ class WebsiteAccounts(TestCase):
         self.disable_email_verification()
         result = self.write('/api/auth/register/', {'username': 'new_member', 'password': 'NewPassword-123', 'confirm': 'NewPassword-123', 'email': 'new@example.test', 'is_staff': True, 'role': 'admin', 'captcha': 'aaaa', 'captcha_id': self.challenge('register')})
         self.assertEqual(result.status_code, 201, result.content)
-        self.assertFalse(result.json()['user']['is_admin'])
-        self.assertFalse(User.objects.get(username='new_member').email_verified)
-        self.assertIsNotNone(self.client.get('/api/auth/session/').json()['user'])
+        self.assertIsNone(result.json()['user'])
+        account = User.objects.get(username='new_member')
+        self.assertFalse(account.email_verified)
+        self.assertFalse(account.is_staff)
+        self.assertFalse(account.is_active)
+        self.assertEqual(account.registration_status, User.RegistrationStatus.PENDING)
+        self.assertIsNone(self.client.get('/api/auth/session/').json()['user'])
 
     def test_registration_password_and_unique_account_validation(self):
         self.disable_email_verification()
@@ -197,10 +205,10 @@ class WebsiteAccounts(TestCase):
 
     def test_current_and_last_admin_guards(self):
         self.login()
-        self.assertEqual(self.write('/api/admin/users/%s/' % self.admin.pk, self.user_payload(self.admin, role='user'), method='patch').status_code, 400)
+        self.assertEqual(self.write('/api/admin/users/%s/' % self.admin.pk, self.user_payload(self.admin, role='user'), method='patch').status_code, 403)
         self.assertEqual(self.write('/api/admin/users/%s/' % self.admin.pk, method='delete').status_code, 400)
-        self.assertEqual(self.write('/api/admin/users/%s/' % self.other.pk, self.user_payload(self.other, role='user'), method='patch').status_code, 200)
-        self.assertEqual(User.objects.filter(is_staff=True, is_active=True).count(), 1)
+        self.assertEqual(self.write('/api/admin/users/%s/' % self.other.pk, self.user_payload(self.other, role='user'), method='patch').status_code, 403)
+        self.assertEqual(User.objects.filter(is_staff=True, is_active=True).count(), 2)
 
     def test_user_listing_never_exposes_password_hash(self):
         self.login()
@@ -212,6 +220,58 @@ class WebsiteAccounts(TestCase):
         self.login()
         User.objects.filter(pk=self.admin.pk).update(is_staff=False)
         self.assertEqual(self.client.get('/api/admin/users/').status_code, 403)
+
+    def test_superadmin_controls_roles_and_is_hidden_from_user_management(self):
+        protected = User.objects.create_superuser('protected_admin', password='Protected-Test-123')
+        protected_url = f'/api/admin/users/{protected.pk}/'
+        member_url = f'/api/admin/users/{self.member.pk}/'
+        self.login()
+        self.assertEqual(self.client.get('/api/admin/users/', {'q': protected.username}).json()['total'], 0)
+        self.assertEqual(self.write(protected_url, method='delete').status_code, 404)
+        self.assertEqual(self.write(protected_url, self.user_payload(protected), method='patch').status_code, 404)
+        self.assertEqual(self.write(member_url, self.user_payload(self.member, role='admin'), method='patch').status_code, 403)
+        self.client.force_login(protected)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertNotContains(self.client.get('/api/admin/users/'), protected.username)
+        self.assertEqual(self.write(member_url, self.user_payload(self.member, role='admin'), method='patch').status_code, 200)
+        self.assertEqual(self.write(member_url, self.user_payload(self.member, role='user'), method='patch').status_code, 200)
+        self.assertEqual(self.write(member_url, self.user_payload(self.member, role='superadmin'), method='patch').status_code, 400)
+
+    @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
+    def test_registration_approval_activates_account_and_sends_or_retries_notice(self):
+        from django.core import mail
+        self.disable_email_verification()
+        payload = self.registration_payload(self.challenge('register'))
+        self.assertEqual(self.write('/api/auth/register/', payload).status_code, 201)
+        account = User.objects.get(username=payload['username'])
+        login_data = {'username': account.username, 'password': payload['password'], 'captcha': 'AAAA',
+                      'captcha_id': self.challenge()}
+        denied = self.write('/api/auth/login/', login_data)
+        self.assertEqual(denied.status_code, 403)
+        self.assertIn('正在审核', denied.json()['message'])
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        review = f'/api/admin/users/{account.pk}/registration/'
+        self.assertEqual(self.write(review, {'action': 'approve'}).status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertContains(self.client.get('/api/admin/users/?registration=pending'), account.username)
+        with patch('xyserver.registration_review.registration_mail_connection', side_effect=ValidationError('SMTP unavailable')):
+            result = self.write(review, {'action': 'approve'})
+        self.assertEqual(result.status_code, 200)
+        self.assertFalse(result.json()['email_sent'])
+        self.assertContains(self.client.get('/api/admin/users/?notification=unsent'), account.username)
+        with patch('xyserver.registration_review.registration_mail_connection',
+                   side_effect=lambda: (mail.get_connection(), 'sender@example.test')):
+            self.assertTrue(self.write(review, {'action': 'retry-email'}).json()['email_sent'])
+            self.assertTrue(self.write(review, {'action': 'retry-email'}).json()['email_sent'])
+        self.assertEqual(len(mail.outbox), 1)
+        self.assertEqual(mail.outbox[0].to, [account.email])
+        self.assertEqual(self.write(review, {'action': 'approve'}).status_code, 409)
+        self.client.logout()
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        login_data['captcha_id'] = self.challenge()
+        self.assertEqual(self.write('/api/auth/login/', login_data).json()['user']['role'], 'user')
 
     def test_disabled_account_loses_session(self):
         self.login('member_test')
@@ -228,6 +288,7 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.write('/api/auth/register/', client=guest, token=token).status_code, 403)
 
     def test_old_website_brand_is_updated_on_read(self):
+        self.client.force_login(self.member)
         settings = SiteSettings.objects.get(key='main')
         settings.data.update(site_title='XyCabin', site_intro='打开 XyCabin 指南')
         settings.save(update_fields=['data'])
@@ -314,9 +375,10 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(Resource.objects.filter(slug=future_slug, category__slug='skills').count(), 1)
             self.assertTrue(AuditEvent.objects.filter(action='upload.approve', target=identity).exists())
             self.client.logout()
-            self.assertContains(self.client.get('/api/bootstrap/'), future_slug)
+            self.assertNotContains(self.client.get('/api/bootstrap/'), future_slug)
             self.assertEqual(self.client.get(public_file).status_code, 401)
             self.client.force_login(self.member)
+            self.assertContains(self.client.get('/api/bootstrap/'), future_slug)
             self.assertEqual(self.client.get('/api/uploads/').json()['items'][0]['review_note'], '审核通过')
             response = self.client.get(public_file)
             self.assertIn('attachment', response['Content-Disposition'])
@@ -446,6 +508,16 @@ class WebsiteAccounts(TestCase):
             asset_id = upload.json()['id']
             self.assertEqual(self.client.get(endpoint).json()['guides'][0]['uploads'][0]['filename'], '演示.gif')
             reader = Client()
+            reader.force_login(self.member)
+            media = '/media/submission-tutorials/' + asset_id
+            self.assertEqual(reader.get(media).status_code, 404)
+            pending = next(r for r in reader.get('/api/bootstrap/').json()['public']['catalog'] if r['id'] == slug)
+            self.assertNotIn('tutorials', pending['guides'][0])
+            reviewer = Client()
+            reviewer.force_login(self.admin)
+            review_url = '/api/admin/shared-uploads/tutorial/' + asset_id + '/'
+            self.assertEqual(reader.patch(review_url, {'status': 'approved'}, content_type='application/json').status_code, 403)
+            self.assertEqual(reviewer.patch(review_url, {'status': 'approved'}, content_type='application/json').status_code, 200)
             resource = next(r for r in reader.get('/api/bootstrap/').json()['public']['catalog'] if r['id'] == slug)
             guide = resource['guides'][0]
             self.assertEqual((guide['title'], guide['steps']), (first['title'], first['steps']))
@@ -496,6 +568,8 @@ class WebsiteAccounts(TestCase):
                 updated = self.write(f'/api/admin/resources/{slug}/', resource, method='patch')
                 self.assertEqual(updated.status_code, 200, updated.content)
                 self.client.logout()
+                self.assertEqual(self.client.get(path).status_code, 401)
+                self.client.force_login(self.member)
                 public = self.client.get('/api/bootstrap/').json()['public']
                 guides = next(item for item in public['catalog'] if item['id'] == slug)['guides']
                 self.assertNotIn('tutorials', guides[0])
@@ -524,23 +598,34 @@ class WebsiteAccounts(TestCase):
         content = b'MZtest-installer'
         encoded = base64.b64encode(content).decode('ascii')
         packages = {'word': {'filename': 'WordUpdater_Setup.exe', 'base64': encoded}}
+        from django.conf import settings
+        from site_core import load, render
+        source = settings.SITE_ROOT
+        snapshot = render(vars(load(source / 'AA-Program/C3-XycabinSite_Configure.py')), source)
         with TemporaryDirectory() as folder:
             root = Path(folder)
             program = root / 'AA-Program'
             downloads = root / 'build/preview/downloads'
             program.mkdir()
             downloads.mkdir(parents=True)
-            (program / 'XyCabin.html').write_text(
-                '<script id="installer-assets" type="application/json">' +
-                json.dumps({'packages': packages}) + '</script>', encoding='utf-8')
+            (root / 'src').mkdir()
+            for name in ('site_gate.js', 'site_api.js', 'site_auth.js'):
+                (root / 'src' / name).write_bytes((source / 'src' / name).read_bytes())
+            from site_core import ASSET_PATTERN
+            import re
+            delivery = re.sub(ASSET_PATTERN, lambda match: match[1] + json.dumps({'packages': packages}) + match[3],
+                              snapshot, flags=re.S)
+            (program / 'XyCabin.html').write_text(delivery, encoding='utf-8')
             (downloads / filename).write_bytes(b'test attachment')
             from .services import defaults
             baseline = defaults()
             with override_settings(SITE_ROOT=root), patch('xyserver.services.defaults', return_value=baseline):
                 self.assertNotContains(self.client.get('/'), encoded)
+                self.assertContains(self.client.get('/'), 'id="login-gate"')
+                self.assertNotContains(self.client.get('/'), 'id="site-data"')
                 bootstrap = self.client.get('/api/bootstrap/')
                 self.assertNotContains(bootstrap, remote)
-                self.assertContains(bootstrap, paths['welcome'])
+                self.assertNotContains(bootstrap, paths['welcome'])
                 for url in paths.values():
                     denied = self.client.get(url)
                     self.assertEqual(denied.status_code, 401, url)
@@ -549,6 +634,7 @@ class WebsiteAccounts(TestCase):
                 browser = self.client.get(paths['welcome'], HTTP_SEC_FETCH_MODE='navigate')
                 self.assertRedirects(browser, '/?login=download', fetch_redirect_response=False)
                 self.client.force_login(self.member)
+                self.assertContains(self.client.get('/api/bootstrap/'), paths['welcome'])
                 for key, body in [('skill', b'test attachment'), ('attachment', b'test attachment'), ('installer', content)]:
                     response = self.client.get(paths[key])
                     self.assertEqual(response.status_code, 200)
@@ -711,7 +797,8 @@ class WebsiteAccounts(TestCase):
         self.assertNotIn('000042', EmailVerification.objects.get().code_digest)
         result = self.write('/api/auth/register/', self.registration_payload(nonce))
         self.assertEqual(result.status_code, 201, result.content)
-        self.assertTrue(result.json()['user']['email_verified'])
+        self.assertIsNone(result.json()['user'])
+        self.assertTrue(User.objects.get(username='verified_member').email_verified)
         self.assertTrue(EmailVerification.objects.get().consumed)
         self.csrf = result.json()['csrf_token']
         self.assertEqual(self.write('/api/auth/register/', self.registration_payload(self.challenge('register'),username='replay_name')).status_code, 400)

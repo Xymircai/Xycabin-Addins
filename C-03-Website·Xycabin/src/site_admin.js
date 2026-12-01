@@ -31,14 +31,91 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
  form.addEventListener('input',function(){doc.getElementById('admin-editor-error').hidden=true});
  form.addEventListener('submit',async function(e){e.preventDefault();if(!form.reportValidity()||!submitAction)return;var button=doc.getElementById('admin-editor-save');button.disabled=true;try{await submitAction(values());closeEditor()}catch(error){var p=doc.getElementById('admin-editor-error');p.textContent=error.message;p.hidden=false;p.scrollIntoView({block:'nearest'})}finally{button.disabled=false}});
  function reload(){win.location.reload()}
- function userEditor(user,refresh){editor(user?'编辑用户':'新增用户',function(){field('用户名','username',user?user.username:'',{required:true});field('邮箱','email',user?user.email:'',{type:'email'});field('角色','role',user?user.role:'user',{options:[['user','普通用户'],['admin','管理员']]});field('账号启用','active',user?user.active:true,{type:'checkbox'});field(user?'设置新密码':'初始密码','password','',{type:'password',required:!user,hint:user?'留空保留原密码，修改后该用户的其他登录会话失效。':'至少 8 个字符。'})},async function(data){await api.request('/api/admin/users/'+(user?user.id+'/':''),{method:user?'PATCH':'POST',data:data});if(user&&api.getUser()&&user.id===api.getUser().id)await api.refreshSession();notify('用户信息已保存');await refresh()})}
+ function userEditor(user,refresh){
+  editor(user?'编辑用户':'新增用户',function(){
+   field('用户名','username',user?user.username:'',{required:true});
+   field('邮箱','email',user?user.email:'',{type:'email'});
+   if(api.getUser().is_superuser){
+    field('角色','role',user?user.role:'user',{options:[['user','普通用户'],['admin','管理员']]});
+   }
+   field('账号启用','active',user?user.active:true,{type:'checkbox'});
+   field(user?'设置新密码':'初始密码','password','',{type:'password',required:!user,
+    hint:user?'留空保留原密码，修改后该用户的其他登录会话失效。':'至少 8 个字符。'});
+  },async function(data){
+   await api.request('/api/admin/users/'+(user?user.id+'/':''),{method:user?'PATCH':'POST',data:data});
+   if(user&&user.id===api.getUser().id)await api.refreshSession();
+   notify('用户信息已保存');
+   await refresh();
+  });
+ }
  async function usersPage(container){
-  var result=await api.request('/api/admin/users/'),overview=await api.request('/api/admin/overview/');
-  var stats=n('div','admin-stats');[['用户总数',overview.users],['有效管理员',overview.administrators],['资源条目',overview.resources]].forEach(function(s){var item=n('div','admin-stat');item.append(n('span','',s[0]),n('strong','num',String(s[1])));stats.appendChild(item)});container.appendChild(stats);
-  var card=n('section','admin-card'),toolbar=n('div','admin-toolbar'),search=n('input');search.type='search';search.placeholder='搜索用户名或邮箱';search.setAttribute('aria-label','搜索用户');toolbar.append(search,b('新增用户','auth-button',function(){userEditor(null,function(){show('users')})}));card.appendChild(toolbar);
-  var wrapper=n('div','admin-table-wrap'),table=n('table','admin-table'),head=n('thead'),tr=n('tr');['账号','邮箱','角色','状态','注册时间','操作'].forEach(function(t){tr.appendChild(n('th','',t))});head.appendChild(tr);table.appendChild(head);var body=n('tbody');table.appendChild(body);wrapper.appendChild(table);card.appendChild(wrapper);container.appendChild(card);
-  function render(items){body.replaceChildren();items.forEach(function(user){var row=n('tr'),name=n('td');name.append(n('strong','',user.username));if(api.getUser()&&api.getUser().id===user.id)name.appendChild(n('small','admin-self','当前账号'));row.append(name,n('td','',user.email||'未设置'));var role=n('td'),state=n('td');role.appendChild(pill(user.is_admin?'管理员':'普通用户',user.is_admin));state.appendChild(pill(user.active?'启用':'停用',user.active));row.append(role,state,n('td','admin-date',date(user.created_at)));var actions=n('td','admin-row-actions');actions.appendChild(b('编辑','admin-link-button',function(){userEditor(user,function(){show('users')})}));actions.appendChild(b('删除','admin-link-button danger',async function(){if(!win.confirm('确认删除账号“'+user.username+'”？此操作不可恢复。'))return;try{await api.request('/api/admin/users/'+user.id+'/',{method:'DELETE'});notify('账号已删除');show('users')}catch(e){notify(e.message)}}));row.appendChild(actions);body.appendChild(row)});if(!items.length){var empty=n('td','admin-empty','没有找到用户');empty.colSpan=6;var row=n('tr');row.appendChild(empty);body.appendChild(row)}}
-  render(result.items);var debounce;search.addEventListener('input',function(){win.clearTimeout(debounce);debounce=win.setTimeout(async function(){try{var found=await api.request('/api/admin/users/?q='+encodeURIComponent(search.value));render(found.items)}catch(e){notify(e.message)}},250)});card.appendChild(note('可修改邮箱、角色、启用状态和密码；不能停用或删除当前管理员账号。'));
+  var endpoint='/api/admin/users/',overview=await api.request('/api/admin/overview/');
+  var stats=n('div','admin-stats');
+  [['可管理用户',overview.users],['有效管理员',overview.administrators],['资源条目',overview.resources]].forEach(function(item){
+   var card=n('div','admin-stat');card.append(n('span','',item[0]),n('strong','num',String(item[1])));stats.append(card);
+  });
+  container.append(stats);
+  var card=n('section','admin-card'),toolbar=n('div','admin-toolbar'),search=n('input'),filter=n('select');
+  search.type='search';search.placeholder='搜索用户名或邮箱';search.setAttribute('aria-label','搜索用户');
+  filter.setAttribute('aria-label','注册审核状态');
+  [['','全部用户'],['pending','待审核注册'],['approved','已通过'],['rejected','未通过'],['unsent','待发送通知']].forEach(function(item){
+   filter.add(new Option(item[1],item[0]));
+  });
+  toolbar.append(search,filter,b('新增用户','auth-button',function(){userEditor(null,load)}));
+  var wrapper=n('div','admin-table-wrap'),table=n('table','admin-table'),head=n('thead'),titles=n('tr'),body=n('tbody');
+  ['账号','邮箱','角色','状态','注册时间','操作'].forEach(function(title){titles.append(n('th','',title))});
+  head.append(titles);table.append(head,body);wrapper.append(table);
+  card.append(toolbar,wrapper,note(api.getUser().is_superuser?'可将账号设为管理员或普通用户。':'可审核注册、修改账号信息和停用账号。'));
+  container.append(card);
+  async function review(user,action){
+   if(action==='reject'&&!win.confirm('拒绝 '+user.username+' 的注册申请？'))return;
+   try{
+    var result=await api.request(endpoint+user.id+'/registration/',{method:'POST',data:{action:action}});
+    notify(result.message);
+    await load();
+   }catch(error){notify(error.message)}
+  }
+  function render(items){
+   body.replaceChildren();
+   items.forEach(function(user){
+    var row=n('tr'),name=n('td'),role=n('td'),state=n('td'),actions=n('td','admin-row-actions'),
+        registration=user.registration_status||'approved',pending=registration==='pending';
+    name.append(n('strong','',user.username));
+    if(user.id===api.getUser().id)name.append(n('small','admin-self','当前账号'));
+    role.append(pill(user.is_admin?'管理员':'普通用户',user.is_admin));
+    state.append(pill(pending?'待审核':registration==='rejected'?'未通过':user.active?'启用':'停用',registration==='approved'&&user.active));
+    if(pending){
+     actions.append(b('审核通过','auth-button',function(){review(user,'approve')}),
+                    b('拒绝','admin-link-button danger',function(){review(user,'reject')}));
+    }else if(registration==='approved'){
+     actions.append(b('编辑','admin-link-button',function(){userEditor(user,load)}));
+     if(user.registration_reviewed&&!user.approval_email_sent&&user.active){
+      actions.append(b('重发通知','admin-link-button',function(){review(user,'retry-email')}));
+     }
+    }
+    if(user.id!==api.getUser().id){
+     actions.append(b('删除','admin-link-button danger',async function(){
+      if(!win.confirm('确认删除账号“'+user.username+'”？此操作不可恢复。'))return;
+      try{await api.request(endpoint+user.id+'/',{method:'DELETE'});notify('账号已删除');await load()}
+      catch(error){notify(error.message)}
+     }));
+    }
+    row.append(name,n('td','',user.email||'未设置'),role,state,n('td','admin-date',date(user.created_at)),actions);
+    body.append(row);
+   });
+   if(!items.length){var cell=n('td','admin-empty','没有找到用户'),row=n('tr');cell.colSpan=6;row.append(cell);body.append(row)}
+  }
+  var revision=0,debounce;
+  async function load(){
+   var ticket=++revision,params=new URLSearchParams({q:search.value});
+   if(filter.value==='unsent')params.set('notification','unsent');
+   else if(filter.value)params.set('registration',filter.value);
+   try{var result=await api.request(endpoint+'?'+params);if(ticket===revision)render(result.items)}
+   catch(error){if(ticket===revision)notify(error.message)}
+  }
+  search.addEventListener('input',function(){win.clearTimeout(debounce);debounce=win.setTimeout(load,250)});
+  filter.addEventListener('change',load);
+  await load();
  }
  function iconField(selected){
   var labels={home:'首页',guide:'指南',feedback:'反馈',addins:'加载项',skills:'Skill',tools:'效率工具',theme:'夜间',music:'音乐',admin:'管理'};
@@ -229,6 +306,46 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
   container.append(card);
   await load(1);
  }
+ async function reviewSharedFiles(container){
+  var endpoint='/api/admin/shared-uploads/', card=n('section','admin-card'),toolbar=n('div','admin-toolbar'),
+      list=n('div','submission-list'),filter=n('select'),revision=0;
+  filter.setAttribute('aria-label','资料与演示文件审核状态');
+  [['pending','待审核'],['approved','已通过'],['rejected','未通过']].forEach(function(item){
+   filter.add(new Option(item[1],item[0]));
+  });
+  toolbar.append(n('h3','','资料与演示文件审核'),filter);
+  card.append(toolbar,list);container.append(card);
+  async function decide(item,status){
+   if(status==='rejected'&&!win.confirm('拒绝共享文件“'+item.name+'”？'))return;
+   try{
+    var result=await api.request(endpoint+item.kind+'/'+item.id+'/',{method:'PATCH',data:{status:status}});
+    notify(result.message);
+    await load();
+   }catch(error){notify(error.message)}
+  }
+  async function load(){
+   var ticket=++revision;
+   try{
+    var data=await api.request(endpoint+'?status='+filter.value);
+    if(ticket!==revision)return;
+    list.replaceChildren();
+    data.items.forEach(function(item){
+     var row=n('article','submission-row'),actions=n('div','admin-row-actions');
+     var file=a('下载送审文件','/downloads/shared-review/'+item.kind+'/'+item.id,'button');
+     actions.append(file);
+     if(filter.value==='pending'){
+      actions.append(b(T.admin_approve,'auth-button',function(){decide(item,'approved')}),
+                     b(T.admin_reject,'admin-link-button danger',function(){decide(item,'rejected')}));
+     }
+     row.append(n('h4','',item.name),n('p','admin-hint',item.location+' · '+date(item.created_at)),actions);
+     list.append(row);
+    });
+    if(!data.items.length)list.append(note('当前没有符合筛选条件的文件。'));
+   }catch(error){if(ticket===revision)list.replaceChildren(statusError(error.message))}
+  }
+  filter.addEventListener('change',load);
+  await load();
+ }
  function openContentPreview(){var dialog=doc.getElementById('content-preview-dialog'),frame=doc.getElementById('content-preview-frame'),url=new URL(win.location.href);url.searchParams.set('preview','sidebar');url.hash='guide';frame.src=url.href;dialog.showModal()}
  var previewDialog=doc.getElementById('content-preview-dialog'),previewFrame=doc.getElementById('content-preview-frame');
  doc.getElementById('content-preview-close').addEventListener('click',function(){previewDialog.close()});
@@ -340,7 +457,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
   header.append(title,headingActions);
   var loading=n('p','admin-hint','正在读取数据…');
   panel.replaceChildren(header,loading);
-  try{var content=n('div','admin-panel-content');if(tab==='users')await usersPage(content);else if(tab==='content')await contentPage(content);else if(tab==='welcome')await welcomePage(content);else if(tab==='uploads')await reviewPage(content,subview);else await settingsPage(content);if(ticket!==sequence)return;loading.replaceWith(content);if(motion)motion.enter(content)}catch(error){if(ticket!==sequence)return;loading.replaceWith(statusError(error.message));if(error.status===401||error.status===403){try{var session=await api.refreshSession();api.setUser(session.user);if(!session.user||!session.user.is_admin)win.location.hash='#welcome'}catch(e){}}}
+  try{var content=n('div','admin-panel-content');if(tab==='users')await usersPage(content);else if(tab==='content')await contentPage(content);else if(tab==='welcome')await welcomePage(content);else if(tab==='uploads')await Promise.all([reviewPage(content,subview),reviewSharedFiles(content)]);else await settingsPage(content);if(ticket!==sequence)return;loading.replaceWith(content);if(motion)motion.enter(content)}catch(error){if(ticket!==sequence)return;loading.replaceWith(statusError(error.message));if(error.status===401||error.status===403){try{var session=await api.refreshSession();api.setUser(session.user);if(!session.user||!session.user.is_admin)win.location.hash='#welcome'}catch(e){}}}
  }
  return {show:show};
 }

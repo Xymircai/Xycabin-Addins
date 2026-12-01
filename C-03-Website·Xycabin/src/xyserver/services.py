@@ -59,7 +59,11 @@ def system_settings():
 
 def user_data(user):
     return {'id': user.pk, 'username': user.username, 'email': user.email,
-            'is_admin': user.is_staff, 'role': 'admin' if user.is_staff else 'user',
+            'is_admin': user.is_staff, 'is_superuser': user.is_superuser,
+            'role': 'superadmin' if user.is_superuser else 'admin' if user.is_staff else 'user',
+            'registration_status': user.registration_status,
+            'registration_reviewed': bool(user.registration_reviewed_at),
+            'approval_email_sent': bool(user.approval_email_sent_at),
             'active': user.is_active, 'email_verified': user.email_verified,
             'created_at': user.date_joined.isoformat(), 'last_login': user.last_login.isoformat() if user.last_login else None}
 

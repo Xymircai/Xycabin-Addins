@@ -11,6 +11,7 @@ urlpatterns = [
     path('downloads/resources/<slug:slug>', views.download_resource),
     path('downloads/welcome/<int:identity>', views.download_welcome),
     path('downloads/review/<uuid:identity>', views.download_review_file),
+    path('downloads/shared-review/<slug:kind>/<uuid:identity>', views.download_shared_review_file),
     path('downloads/learning/<uuid:identity>', views.learning_download),
     path('media/learning/<uuid:identity>', views.learning_preview),
     path('api/bootstrap/', views.bootstrap), path('api/auth/session/', views.session),
@@ -27,6 +28,7 @@ urlpatterns = [
     path('api/auth/login/', views.sign_in), path('api/auth/logout/', views.sign_out),
     path('api/admin/overview/', views.overview), path('api/admin/users/', views.users),
     path('api/admin/users/<int:identity>/', views.user_detail),
+    path('api/admin/users/<int:identity>/registration/', views.review_registration),
     path('api/admin/categories/', views.categories), path('api/admin/categories/<slug:slug>/', views.category_detail),
     path('api/admin/resources/', views.resources), path('api/admin/resources/<slug:slug>/', views.resource_detail),
     path('api/admin/welcome-downloads/', views.welcome_downloads),
@@ -35,5 +37,7 @@ urlpatterns = [
     path('api/admin/submission-formats/', views.submission_format_settings),
     path('api/admin/uploads/', views.review_queue),
     path('api/admin/uploads/<uuid:identity>/', views.review_upload),
+    path('api/admin/shared-uploads/', views.shared_upload_queue),
+    path('api/admin/shared-uploads/<slug:kind>/<uuid:identity>/', views.review_shared_upload),
     path('api/admin/mail-settings/', views.mail_configuration),
 ]

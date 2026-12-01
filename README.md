@@ -147,7 +147,11 @@ B1 三个项目档案的「(2). 最近十轮交付证据」采用滚动窗口：
 
 ## 新增功能、提交与 Release 发布
 
-### 本轮发布记录（2026-11-23）
+### 当前发布
+
+Release `v0.9.9.8`（2026-12-01）由最近一次联合完整重建生成，标签 `v0.9.9.8` 指向构建对应的 main 提交，三个附件与该提交同批。本轮变化、验证边界与三附件 SHA-256 见该 Release 说明。此前的 `v0.9.9.3` 发布与标签已随同名附件覆盖一并退役，旧附件元数据保留在 `C-03-Website·Xycabin/build/release-audit/` 对应轮次的 `backup/` 与 `release-before.json`。
+
+### 历史发布记录（v0.9.9.3 · 2026-11-23）
 
 Release `v0.9.9.3` 包含以下功能与交付改动。
 
@@ -160,7 +164,7 @@ Release `v0.9.9.3` 包含以下功能与交付改动。
 | 本轮验证 | 150% DPI 隔离原生窗体通过 150 项断言，WPS 自建工作簿的格式映射与写回通过 55 项 COM 检查，Excel 后台回归 32 项通过；11 月 23 日联合构建选择「完整验证」，19 项门禁通过，起止 23:33:00 至 23:39:26（北京时间）。前台功能区点击待验收，证据见 B1「最近十轮交付证据」。 |
 | 发布验证 | 联合构建核对两个安装包的签名、五载荷和网页内嵌字节，三份产物经 Release 分发。 |
 
-发布沿用 0.9.9.3，不移动标签；三附件由同一次完整重建生成，HTML 内嵌的两个安装包与独立附件逐字节一致。安装器发布者已由各产品独立证书切换为统一证书，从旧版升级可能出现一次「未知的发行者」确认或需要先卸载旧版，详见 [A-UserGuide.md](C-04-Devlog/A-UserGuide.md)。
+该版三附件由同一次完整重建生成，HTML 内嵌的两个安装包与独立附件逐字节一致。安装器发布者已由各产品独立证书切换为统一证书，从旧版升级可能出现一次「未知的发行者」确认或需要先卸载旧版，详见 [A-UserGuide.md](C-04-Devlog/A-UserGuide.md)。该版标签与附件已于 2026-12-01 由 `v0.9.9.8` 取代。
 
 以下命令使用 **Windows PowerShell**，从仓库任意子目录开始。Python 至少 3.10；Git、GitHub CLI 需已安装，gh 登录账号需有仓库写入和 Release 更新权限。
 
@@ -172,7 +176,7 @@ if ($LASTEXITCODE -ne 0) { throw "请先进入本 Git 仓库" }
 Set-Location -LiteralPath $TaskRoot
 $TaskPython = "python" # 可替换为可用 Python 解释器的绝对路径
 $RepoName = "Xymircai/Xycabin-Addins"
-$ReleaseTag = "v0.9.9.3"
+$ReleaseTag = "v0.9.9.8"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -301,7 +305,7 @@ gh api "repos/$RepoName/commits/main" --jq '.sha[0:7] + " " + .commit.message'
 
 ### 备份和更新现有 Release
 
-沿用 0.9.9.3，不移动已有标签。先确认 GitHub main 已显示 $SourceCommit，再备份旧说明和三个附件。每轮使用新目录，不以新附件覆盖旧备份。
+先确认 GitHub main 已显示 $SourceCommit，再备份旧说明和三个附件。每轮使用新目录，不以新附件覆盖旧备份。同一标签内更新附件用 `--clobber` 覆盖；需要升版时新建标签与发布，并按 [B3](<C-04-Devlog/B3-Spec Coding.md>) 的版本规则同步源码与文档版本号。
 
 ```powershell
 $ReleaseFiles = @(
@@ -350,7 +354,7 @@ Invoke-Checked -Program "gh" -Arguments @("release", "edit", $ReleaseTag, "--rep
 
 核对说明时，将 API 返回的 body 与上传文件实际 UTF-8 字节解码后的文本比较；不要混用自动归一化后的换行。附件仍必须独立校验大小和 SHA-256，不能以说明文本通过代替附件校验。
 
-已有标签与 GitHub 自动生成的“Source code”附件仍对应历史提交，本轮源码使用发布说明中的提交链接和 ZIP。相同版本但字节更新的用户需手动下载并重装；仅在明确指定新四段版本号时升版、新建标签和 Release。
+标签 `v0.9.9.8` 与 GitHub 自动生成的“Source code”附件均指向本轮构建提交，源码可用发布说明中的提交链接、标签页或 ZIP 取得。同一标签内字节更新时，已有用户需手动下载并重装；仅在明确指定新四段版本号时升版、新建标签与 Release，并同步源码、文档与站点版本表。
 
 ### 回填发布证据
 

@@ -170,15 +170,24 @@ namespace Excel_Iterate
                 yield return "正在检查和生成合并链接";
                 if (cancelled()) throw new OperationCanceledException();
                 using (var owned = new HiddenWorkbookApplication(application))
-                using (var calc = new HostCalculation(owned.Application))
                 using (var references = new ComBag())
                 {
-                    ((dynamic)owned.Application).CalculateBeforeSave = false;
                     dynamic books = references.Own(((dynamic)owned.Application).Workbooks);
                     dynamic book = references.Own(books.Open(work, 0, false));
                     if (book == null) throw new IOException("无法打开报表工作副本。");
+                    HostCalculation calculation = null;
                     try
                     {
+                        // Some hosts refuse to change calculation mode until a workbook is open.
+                        try
+                        {
+                            calculation = new HostCalculation(owned.Application);
+                            ((dynamic)owned.Application).CalculateBeforeSave = false;
+                        }
+                        catch (Exception error)
+                        {
+                            throw new InvalidOperationException("合并链接已打开报表副本，但无法切换后台计算模式：" + error.Message, error);
+                        }
                         using (var form = new SingleSummaryForm(true))
                         {
                             var view = (SummaryAreaView)form.Controls[0];
@@ -201,7 +210,11 @@ namespace Excel_Iterate
                         MigrationWindowScope.SetOwnedVisible(book, true);
                         NotesLinkExecution.SaveWithFallback(book, fallback, log);
                     }
-                    finally { book.Close(false); }
+                    finally
+                    {
+                        try { book.Close(false); }
+                        finally { if (calculation != null) calculation.Dispose(); }
+                    }
                 }
                 if (File.Exists(fallback)) File.Replace(fallback, work, null);
                 status(1, "已写链接");

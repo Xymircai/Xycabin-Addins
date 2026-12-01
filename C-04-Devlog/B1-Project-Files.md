@@ -121,6 +121,10 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ### (2). 本轮交付证据
 
+12 月 1 日对报表模板生成和报表一键生成并链接统一行距与字段对齐，架构字段默认 `A,B,D,E`。默认和最小窗口宽度下通过 14 项布局检查。合并链接改在打开后台副本后设置计算模式，计算设置失败的日志带合并或 Notes 阶段。WPS 12.0 一键流程通过 20 项，报表模板通过 17 项，Notes 原生链接通过 104 项。用户现场原工作簿未参与复现。见 [窗口布局检查](../C-01-ExcelIterate/build/report-layout-report-layout.log)、[一键流程实测](../C-01-ExcelIterate/build/report-layout-report-workflow.log)和 [Notes 实测](../C-01-ExcelIterate/build/report-layout-native-notes.log)。
+
+[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 13:51:47 至 13:52:56 运行，标识 `8cc68d4a1cc84360b72c8574072f84de`。编译通过，测试 DLL 为 5572096 字节，SHA-256 为 `ab6dc09ceb68c0dceb71beb43ac763cd0cb2e8852e12d55a3a684be688dcfb0f`。G-11 因缺少项目发布证书及配套 PFX 在签名阶段退出 1。G-12 未运行，未生成正式安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-layout-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
 12 月 1 日在 `integration/summary-on-main` 验证报表一键流程使用统一输出文件夹。WPS 12.0 通过 20 项，覆盖 16 家公司、单体先生成、两级合并引用真实输出、原模板数据保留、旧预设兼容、已填写明细在重跑时保持一致，以及下级尚未交付时拦截上级。见 [WPS 实测](../C-01-ExcelIterate/build/report-workflow-generated-report-workflow.log)。
 
 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 13:03:15 至 13:04:24 运行，标识 `c5ae47c5b39d49ed918b9cb2d1d5517a`。编译通过，测试 DLL 为 5571584 字节，SHA-256 为 `d9148cdfd6a1813df2301269193bff241465c3d9896db5e6d6ab1595a21c1c27`。G-11 因缺少项目发布证书及配套 PFX 在签名阶段退出 1。G-12 未运行，未生成正式安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-workflow-generated-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。

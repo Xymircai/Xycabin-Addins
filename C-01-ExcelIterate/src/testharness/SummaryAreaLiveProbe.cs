@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Drawing;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -197,10 +198,10 @@ internal static class SingleSummaryLiveProbe
             try
             {
                 dynamic sheets = bag.Own(book.Worksheets), roster = bag.Own(sheets.Item(1));
-                ((dynamic)bag.Own(roster.Range["A1:D5"])).Value2 = new object[,] {
-                    { "编码", "简称", "全称", "文件名" }, { "03-", "母公司", "母公司", topFile },
-                    { "03-01-", "子集团", "子集团", groupFile }, { "03-02-", "已填写", "已填写", existingFile },
-                    { "03-01-01-", "新明细", "新明细", leafFile }
+                ((dynamic)bag.Own(roster.Range["A1:E5"])).Value2 = new object[,] {
+                    { "编码", "简称", "其他字段", "全称", "文件名" }, { "03-", "母公司", "不读取", "母公司", topFile },
+                    { "03-01-", "子集团", "不读取", "子集团", groupFile }, { "03-02-", "已填写", "不读取", "已填写", existingFile },
+                    { "03-01-01-", "新明细", "不读取", "新明细", leafFile }
                 };
                 book.SaveAs(structure, 51);
             }
@@ -213,7 +214,7 @@ internal static class SingleSummaryLiveProbe
             form.ApplicationHost = application;
             form.OpenTemplate = path => CompanyWorkbookHost.FromOpenOrDisk(application, path);
             foreach (var field in new Dictionary<string,string> {
-                { "structure", structure }, { "columns", "A,B,C,D" }, { "single", singleTemplate }, { "group", groupTemplate },
+                { "structure", structure }, { "single", singleTemplate }, { "group", groupTemplate },
                 { "output", output }, { "notesRange", "D1:E2" }, { "notesStart", "G1" }
             }) ((TextBox)Get(form, field.Key)).Text = field.Value;
             ((NumericUpDown)Get(form, "notesSpacing")).Value = 3;
@@ -414,6 +415,53 @@ internal static class SingleSummaryLiveProbe
             if (report != null && !report.IsDisposed) report.Close();
             host.SetValue(null, null);
         }
+    }
+
+    private static void ReportFormLayout(ProbeSession session)
+    {
+        foreach (bool oneClick in new[] { false, true }) using (var form = new ConsolidatedWorkbookForm(oneClick))
+        {
+            form.ShowInTaskbar = false;
+            form.Opacity = 0;
+            form.Show();
+            var settings = (TableLayoutPanel)Get(form, "settings");
+            var scroll = (Panel)settings.Parent;
+            var fields = new[] { "structure", "sheet", "columns", "single", "singleSheet", "singleMap", "group", "groupSheet", "groupMap", "output" };
+            Check(((Control)Get(form, "columns")).Text == "A,B,D,E", "new report defaults to columns A,B,D,E");
+            foreach (int width in new[] { form.Width, form.MinimumSize.Width }.Distinct())
+            {
+                form.Width = width;
+                form.PerformLayout();
+                Application.DoEvents();
+                var rowHeights = settings.GetRowHeights();
+                Check(rowHeights.Length == settings.RowCount && rowHeights.Max() - rowHeights.Min() <= 1,
+                    "settings rows have equal height at width " + width + " for " + form.Text + " (" + string.Join(",", rowHeights) + ")");
+                var editors = fields.Select(name => (Control)Get(form, name)).ToArray();
+                var centers = editors.Select(field => field.Parent.PointToScreen(new Point(field.Left, field.Top + field.Height / 2))).ToArray();
+                Check(centers.All(point => point.X == centers[0].X) && centers.Skip(1).Select((point, index) => point.Y - centers[index].Y)
+                    .All(spacing => Math.Abs(spacing - rowHeights[0]) <= 1), "main fields share a vertical alignment and pitch at width " + width);
+                var grid = (DataGridView)Get(form, "grid");
+                Check(!scroll.HorizontalScroll.Visible && grid.Height > grid.ColumnHeadersHeight + grid.RowTemplate.Height,
+                    "settings fit horizontally and the preview stays visible at width " + width);
+                if (oneClick)
+                {
+                    SaveReportFormPreview(form, session.Output("report-settings-" + width + ".png"));
+                    scroll.ScrollControlIntoView(settings.GetControlFromPosition(1, settings.RowCount - 1));
+                    SaveReportFormPreview(form, session.Output("report-links-" + width + ".png"));
+                    scroll.AutoScrollPosition = Point.Empty;
+                }
+            }
+        }
+    }
+
+    private static void SaveReportFormPreview(Form form, string path)
+    {
+        using (var image = new Bitmap(form.Width, form.Height))
+        {
+            form.DrawToBitmap(image, new Rectangle(Point.Empty, image.Size));
+            image.Save(path, System.Drawing.Imaging.ImageFormat.Png);
+        }
+        Console.WriteLine("PREVIEW: " + path);
     }
 
     private static void FileBatchWindow(object application)
@@ -698,6 +746,12 @@ internal static class SingleSummaryLiveProbe
         {
             try
             {
+                if (Array.IndexOf(args, "--report-layout-only") >= 0)
+                {
+                    ReportFormLayout(session);
+                    Console.WriteLine("PASS: " + checks + " report form layout checks");
+                    return session.Finish(0);
+                }
                 Type type=Type.GetTypeFromProgID("Excel.Application",false);
                 if(type==null){Console.WriteLine("SKIP: Excel.Application not registered");return session.Finish(2);}
                 dynamic app=session.Take(Activator.CreateInstance(type));

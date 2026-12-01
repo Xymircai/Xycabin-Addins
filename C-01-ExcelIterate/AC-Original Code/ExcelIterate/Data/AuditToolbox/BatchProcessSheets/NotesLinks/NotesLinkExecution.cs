@@ -188,7 +188,9 @@ namespace Excel_Iterate
             File.SetAttributes(stage,FileAttributes.Normal);Record("Prepared");
             yield return temporaryParent?"已建立 Notes 工作副本。":"已建立执行前备份："+PreBackup;
             Check();hidden=new HiddenWorkbookApplication(sourceApp);Open(false);
-            dynamic worker=hidden.Application;worker.Calculation=-4135;worker.CalculateBeforeSave=false;Record("Writing");
+            dynamic worker=hidden.Application;
+            Step("设置 Notes 后台计算模式",delegate{worker.Calculation=-4135;worker.CalculateBeforeSave=false;});
+            Record("Writing");
             plan.Original.StandardHeight=Convert.ToDouble(((dynamic)sheet).StandardHeight);plan.Original.StandardWidth=Convert.ToDouble(((dynamic)sheet).StandardWidth);
             foreach(var task in plan.Tasks)
             {

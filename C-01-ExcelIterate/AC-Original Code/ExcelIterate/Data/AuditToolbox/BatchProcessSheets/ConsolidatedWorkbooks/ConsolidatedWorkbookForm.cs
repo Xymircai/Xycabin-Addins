@@ -17,11 +17,15 @@ namespace Excel_Iterate
         internal bool RememberConfigurationEnabled;
         internal event Action<bool> BusyChanged;
         internal readonly CompanyStructurePicker Structure=new CompanyStructurePicker(); // compatibility with existing host binding
-        private readonly TextBox structure=Box("",520), columns=Box("A,C,E,G",200), output=Box("",520);
+        private readonly TextBox structure=Box("",520), columns=Box("A,B,D,E",200), output=Box("",520);
         private readonly ComboBox sheet = new ComboBox { Width = 230, DropDownStyle = ComboBoxStyle.DropDownList };
         private readonly TextBox single=Box("",520),singleSheet=Box("Lead",150),singleMap=Box("K2,L2,M2,N2",300);
         private readonly TextBox group=Box("",520),groupSheet=Box("Lead",150),groupMap=Box("K3,L3,M3,N3",300);
-        private readonly FlowLayoutPanel settings=new FlowLayoutPanel{Dock=DockStyle.Top,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};
+        private readonly TableLayoutPanel settings = new TableLayoutPanel
+        {
+            Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, ColumnCount = 2,
+            RowCount = 0, Margin = Padding.Empty
+        };
         private readonly DataGridView grid=new ResultGrid{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false};
         private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true};
         private readonly Timer timer=new Timer{Interval=40};
@@ -29,7 +33,7 @@ namespace Excel_Iterate
         private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
         private readonly bool oneClick;
         private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
-            notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",520);
+            notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",420);
         private readonly NumericUpDown notesSpacing = new NumericUpDown { Minimum = 1, Maximum = 16384, Value = 22, Width = 80 };
         private readonly CheckBox confirmedNotes = new CheckBox { Text = "已核对 Notes 特殊表格（预检要求时勾选）", AutoSize = true };
         private BatchPreset summaryPreset;
@@ -51,7 +55,30 @@ namespace Excel_Iterate
             internal ReportWorkflow Workflow;
         }
         private static TextBox Box(string value,int width){return new TextBox{Text=value,Width=width};}
-        private void Row(string title,params Control[] controls){var line=new FlowLayoutPanel{AutoSize=true,WrapContents=true,Width=1080};line.Controls.Add(new Label{Text=title,Width=155,Height=28,TextAlign=ContentAlignment.MiddleLeft});line.Controls.AddRange(controls);settings.Controls.Add(line);}
+        private void Row(string title, params Control[] controls)
+        {
+            int row = settings.RowCount++;
+            settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            settings.Controls.Add(new Label
+            {
+                Text = title, AutoSize = true, MinimumSize = new Size(0, 38), Anchor = AnchorStyles.Left,
+                TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 2, 12, 2)
+            }, 0, row);
+
+            var line = new FlowLayoutPanel
+            {
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true,
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty
+            };
+            foreach (Control control in controls)
+            {
+                control.Dock = DockStyle.None;
+                control.Anchor = AnchorStyles.Left;
+                control.Margin = new Padding(0, 0, 8, 0);
+                line.Controls.Add(control);
+            }
+            settings.Controls.Add(line, 1, row);
+        }
         private RoundedButton Browse(TextBox field, Action afterSelection = null)
         {
             var button = BatchFormStyle.Button("选择工作簿", 120);
@@ -74,13 +101,15 @@ namespace Excel_Iterate
             Text=oneClick ? "报表一键生成并链接" : "报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
             BatchFormStyle.Paths(this, structure, single, group, output);
             Ui.StylePrimary(start);
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Row("股权架构工作簿",structure,Browse(structure, RefreshStructureSheets));Row("架构工作表",sheet);
-            Row("架构字段列",columns,new Label{AutoSize=true,Text="依次：序号、公司简称、公司全称、完整文件名；填写列字母，用逗号分隔"});
+            Row("架构字段列",columns,new Label{AutoSize=true,Text="依次填写序号、简称、全称、文件名的列字母，用逗号隔开。"});
             Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="依次：序号、简称、全称、文件名（四个单元格）"});
-            Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="四个单列区域或起点；按直系子公司数向下填充，第2行同列更新母公司，尾部旧名单清空"});
+            Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="填写四列或起点。第 2 行填写母公司，自动清除旧名单。"});
             var folder=BatchFormStyle.Button("选择文件夹",120);folder.Click+=delegate{string path=HostDialogService.Folder(this,"报表输出文件夹",true);if(!string.IsNullOrEmpty(path))output.Text=path;};Row("输出文件夹",output,folder);
             if (oneClick) Row("链接来源", new Label { AutoSize = true, Text = "直接使用这个输出文件夹里的明细。新生成的明细保留模板数据，可在生成后填写真实数据。" });
-            Row("格式",new Label{AutoSize=true,Text="完整复制模板，保留千分位、金额精度、字体及合并格式；序号、名称、文件名按文本写入。原文件不变，同名不覆盖。"});
+            Row("格式",new Label{AutoSize=true,Text="保留模板格式，序号、名称、文件名按文本写入。已有的同名文件会保留。"});
             grid.Columns.Add("kind","类型");grid.Columns.Add("company","公司");grid.Columns.Add("rows","Lead 行数");grid.Columns.Add("path","输出文件");grid.Columns.Add("status","状态");Ui.StyleGrid(grid);
             if (oneClick)
             {
@@ -146,7 +175,7 @@ namespace Excel_Iterate
                 if (paths.Length == 1) SetSummaryPreset(BatchPresetStore.Read(paths[0], "summary"));
             }); };
             Row("合并链接预设", summaryName, choose, import);
-            Row("模板外链文件名", templateLinks, new Label { AutoSize = true, Text = "需替换的旧模板文件名，用分号分隔。已匹配 Lead 时可以留空。" });
+            Row("模板外链文件名", templateLinks, new Label { AutoSize = true, Text = "填要替换的旧文件名，用分号隔开。没有则留空。" });
             Row("Notes 表名", new Label { AutoSize = true, Text = "明细" }, notesFrom,
                 new Label { AutoSize = true, Text = "汇总" }, notesTo);
             Row("Notes 放置", new Label { AutoSize = true, Text = "取数范围" }, notesRange,
@@ -156,7 +185,7 @@ namespace Excel_Iterate
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
-            Row("一键预设", presets.Header(new Label { AutoSize = true, Text = "保存模板、合并链接与 Notes 的设置，下次只选架构和输出文件夹。" }));
+            Row("一键预设", presets.Gear, new Label { AutoSize = true, Text = "保存模板、合并链接与 Notes 的设置，下次只选架构和输出文件夹。" });
         }
         private void SetSummaryPreset(BatchPreset value)
         {

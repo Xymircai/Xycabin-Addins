@@ -169,13 +169,13 @@ internal static class CompanyWorkbookProbe
                 Check(form.Controls.Find("companyPick_sourceHeader", true).Length == 1 && form.Controls.Find("companyPick_targetHeader", true).Length == 1 && form.Controls.Find("companyPick_data", true).Length == 1 && form.Controls.Find("companyPick_leadRow", true).Length == 1, "source, data, target and write-row selection buttons registered");
                 form.ShowNamePreview(new List<CompanyWorkbookRecord> { new CompanyWorkbookRecord { Row = 3, Name = "sample", OutputPath = "sample.xlsx" } });
                 form.ApplyPicked("data", new CompanyWorkbookSelection { Sheet = "source", Row = 3, LastRow = 8, Column = 2 });
-                Check(form.NamePreview.Text.Length == 0, "new selected range invalidates old name preview");
+                Check(form.NamePreview.Rows.Count == 0, "new selected range invalidates old name preview");
                 Check(!form.Visible, "production form constructs offline");
                 Check(form.StripExcelSuffix.Checked && form.RemoveTailCharacters.Value == 0, "safe naming defaults");
                 form.ShowNamePreview(new List<CompanyWorkbookRecord> { new CompanyWorkbookRecord { Row = 3, Name = "Company.xlsx", OutputPath = Path.Combine(folder, "Company.xls") } });
-                Check(form.NamePreview.Text.Contains("Company.xlsx → Company.xls"), "preview displays actual final filename alongside raw source");
+                Check(form.NamePreview.Rows.Count == 1 && Equals(form.NamePreview.Rows[0].Cells["raw"].Value, "Company.xlsx") && Equals(form.NamePreview.Rows[0].Cells["file"].Value, "Company.xls"), "preview displays actual final filename alongside raw source");
                 form.RemoveTailCharacters.Value = 1;
-                Check(form.NamePreview.Text.Length == 0, "changing naming rules invalidates the old preview");
+                Check(form.NamePreview.Rows.Count == 0, "changing naming rules invalidates the old preview");
                 form.ResetProgress("新任务");
                 Check(form.Progress.Value == 0 && form.ProgressCounts.Text.Contains("0 / 0") && !form.ProgressTiming.Text.Contains("预计剩余"), "production progress reset clears stale completion and ETA");
             }

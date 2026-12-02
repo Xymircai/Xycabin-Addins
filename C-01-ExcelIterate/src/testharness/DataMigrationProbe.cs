@@ -667,6 +667,45 @@ namespace Excel_Iterate.TestHarness
             Check(DataMigrationHost.Digest(source.FullName) == sourceHash && app.Workbooks.Count == 0,
                 "one-to-five migration preserves the source and closes its temporary workbooks");
         }
+        private static void PathListChecks(string root)
+        {
+            string first = Path.Combine(root, "！01-样本 A.xlsx"), last = Path.Combine(root, "！03-样本（丙）.xlsm");
+            File.WriteAllText(first,"fixture"); File.WriteAllText(last,"fixture");
+            var area = MigrationArea.Parse("C3:D5");
+            var rows = MigrationPathList.Cells(new object[,] { { "\"" + first + "\"", null }, { last, first }, { Path.Combine(root,"missing.xlsx"), "报告.docx" } }, area, "清单");
+            int reads = 0;
+            MigrationPathList.Validate(rows, path => { reads++; return new List<string> { "数据" }; });
+            Check(reads == 2 && rows.Count == 6 && rows[3].Book == rows[0].Book &&
+                rows.Select(c => c.Address).SequenceEqual(new[] {"清单!C3","清单!D3","清单!C4","清单!D4","清单!C5","清单!D5"}),
+                "rectangular manifest keeps row-major positions and reads each workbook once");
+            Check(rows[0].Ready && !rows[1].Ready && rows[2].Ready && !rows[4].Ready && !rows[5].Ready, "blank, missing and invalid paths retain individual diagnostics");
+            var import = rows.Take(4).ToList(); import[1].Skipped = true;
+            var targets = new List<MigrationPathCell>();
+            for (int i=0;i<4;i++)
+            {
+                var book = new MigrationBook { Path=Path.Combine(root,"目标"+i+".xlsx") }; book.Sheets.Add("数据");
+                targets.Add(new MigrationPathCell { Address="目标!B"+(i+1), Text=book.Path, Book=book, Error="" });
+            }
+            using (var form = new DataMigrationForm())
+            {
+                var pair = form.AddPair(new MigrationPair());
+                form.ApplyPathList(false,pair,false,"清单",import);
+                form.ApplyPathList(true,pair,false,"目标",targets);
+                pair.Source.Range="A1"; pair.Target.Range="B2";
+                var plan = form.BuildPlan();
+                Check(plan.Mappings.Select(x=>x.TargetPath).SequenceEqual(new[]{targets[0].Book.Path,targets[2].Book.Path,targets[3].Book.Path}) &&
+                    plan.Mappings.Select(x=>x.Source.Path).SequenceEqual(new[]{first,last,first}),"grouped sources keep skipped and repeated positions on expansion");
+                var preset = form.CapturePreset("清单留位");
+                var restored = MigrationPresetCodec.Read(preset,null);
+                Check(MigrationJson.Num(preset,"version")==3 && restored.Pairs[0].Source.OrderedSlots().SequenceEqual(new[]{first,null,last,first}),
+                    "versioned preset and snapshot round-trip keep the gap and duplicate");
+                form.ApplyPathList(true,null,true,"清单",import);
+                var index = new MigrationNameIndex(form.TargetBooks.Select(item => item.Path));
+                Check(index.Find("样本 A").SequenceEqual(new[]{first}) && !form.TargetBooks.Any(item=>string.IsNullOrEmpty(item.Path)) &&
+                    form.Targets.Rows.Count == 1,"recalculation pool uses real unique paths without adding positional rows");
+            }
+        }
+
         [STAThread] public static int Main(string[] args)
         {
             string root = Path.Combine(Path.GetTempPath(), "migration-probe-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(root);
@@ -674,7 +713,7 @@ namespace Excel_Iterate.TestHarness
             try
             {
                 if(args.Length==1 && args[0]=="--target-picker-ui") { Console.WriteLine("PICKER_BEGIN"); HostDialogService.Register(); var picked=MigrationTargetPicker.Show(null); foreach(string path in picked)Console.WriteLine("PICKED: "+path); Console.WriteLine("PICKER_END count="+picked.Length+"\n"+UiDiagnostics.Text); Directory.Delete(root,true); return 0; }
-                MappingSummaryChecks(); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
+                MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
                 using (var form = new DataMigrationForm()) Check(!form.Visible && form.Mappings.Count == 0 && form.Sources.Columns.Count == 7 && form.Targets.Columns.Count == 6 && form.Sources.Columns.Contains("pick") && form.Sources.Columns.Contains("trigger") && !form.Targets.Columns.Contains("trigger"), "production form constructs without host access");
                 LayoutChecks(); RecalculationTargetChecks(root); PresetChecks(); ArchitectureChecks();
                 FiveTargetValuesChecks(root); BackgroundBindingChecks(); BackgroundLaunchErrorChecks(root);

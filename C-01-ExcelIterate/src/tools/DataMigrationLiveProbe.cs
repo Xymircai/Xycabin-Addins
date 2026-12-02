@@ -412,6 +412,170 @@ internal static class DataMigrationLiveProbe
             "已安装的加载项 DLL 与探针引用的本次构建逐字节一致");
     }
 
+    private static T Named<T>(Control owner, string name) where T : Control
+    { return (T)owner.Controls.Find(name, true).Single(); }
+
+    private static void RunPathListCopy(DataMigrationForm form)
+    {
+        var flags = BindingFlags.Static | BindingFlags.NonPublic;
+        // The foreground production route can be tested without replacing the user's installed add-in.
+        typeof(Connect).GetMethod("PreviewPlan", flags).Invoke(null, new object[] { form, false });
+        while (form.Running) { Application.DoEvents(); System.Threading.Thread.Sleep(12); }
+        Check(ActionButton(form, "执行复制").Enabled, "实际工作簿预检通过");
+        using (var consent = new Timer { Interval = 40 })
+        {
+            consent.Tick += delegate
+            {
+                var prompt = Application.OpenForms.OfType<UiMessageForm>().FirstOrDefault();
+                if (prompt != null) prompt.Positive.PerformClick();
+            };
+            consent.Start();
+            typeof(Connect).GetMethod("ExecutePlan", flags).Invoke(null, new object[] { form, false });
+            while (form.Running) { Application.DoEvents(); System.Threading.Thread.Sleep(12); }
+        }
+    }
+
+    private static void ImportPathRange(DataMigrationForm form, string manifest, string address, bool target, MigrationPair group, bool pool)
+    {
+        form.OpenPathList(target, group, pool);
+        Named<ComboBox>(form, "pathListWorkbook").Text = manifest;
+        Named<TextBox>(form, "pathListAddress").Text = address;
+        Named<Button>(form, "pathListRead").PerformClick();
+        var accept = Named<Button>(form, "pathListAccept");
+        Check(accept.Enabled, "可导入 " + address);
+        accept.PerformClick();
+    }
+
+    private static void PathListRun(ProbeSession session, object application, string[] args)
+    {
+        if (args.Length == 5)
+        {
+            string before = DataMigrationHost.Digest(args[2]);
+            using (var host = new DataMigrationHost(application))
+            {
+                var rows = host.ReadManifest(args[2], args[3], args[4]);
+                MigrationPathList.Validate(rows, host.Sheets);
+                Console.WriteLine("MANIFEST: " + args[3] + "!" + args[4] + " cells=" + rows.Count + " readable=" + rows.Count(c => c.Ready)
+                    + " unavailable=" + rows.Count(c => !c.Ready));
+                foreach (var row in rows.Where(c => !c.Ready)) Console.WriteLine("UNAVAILABLE: " + row.Address + " " + row.Error);
+                Check(rows.Count > 0 && rows.Select(c => c.Address).Distinct().Count() == rows.Count, "清单全部源坐标保留且唯一");
+            }
+            Check(DataMigrationHost.Digest(args[2]) == before, "真实路径清单只读核对后摘要一致");
+        }
+
+        var sources = new[] { session.Output("！01-测试源.xlsx"), session.Output("缺失的源.xlsx"), session.Output("！03-测试源.xlsx") };
+        var targets = Enumerable.Range(1, 3).Select(i => session.Output("目标 " + i + ".xlsx")).ToArray();
+        Make(session, application, sources[0], 51, "明细", delegate(object book, object sh)
+        {
+            Cell(session, sh, "A1", 11.0, false);
+            Cell(session, sh, "F1", 0.0, false);
+            Cell(session, sh, "D1", "=F1*10", true);
+            Cell(session, sh, "G2", 3.0, false); Cell(session, sh, "H2", Path.GetFileName(targets[2]), false);
+            Cell(session, sh, "G3", 1.0, false); Cell(session, sh, "H3", Path.GetFileName(targets[0]), false);
+        });
+        Make(session, application, sources[2], 51, "明细", (b, sh) => Cell(session, sh, "A1", 33.0, false));
+        foreach (string target in targets) Make(session, application, target, 51, "明细", (b, sh) => Cell(session, sh, "B2", 7.0, false));
+        string manifest = session.Output("路径清单.xlsx");
+        Make(session, application, manifest, 51, "外部链接", delegate(object book, object sh)
+        {
+            for (int i = 0; i < 3; i++)
+            {
+                Cell(session, sh, "A" + (3 + i), i == 0 ? "=\"" + sources[i] + "\"" : sources[i], i == 0);
+                Cell(session, sh, "B" + (3 + i), targets[i], false);
+                Cell(session, sh, "C" + (3 + i), sources[i == 1 ? 0 : i], false);
+            }
+        });
+        var original = targets.Select(DataMigrationHost.Digest).ToArray();
+        using (var refs = session.References())
+        {
+            dynamic books = refs.Take(((dynamic)application).Workbooks);
+            object opened = books.Open(manifest, 0, true);
+            session.Own(opened, delegate { ((dynamic)opened).Close(false); });
+            dynamic sheet = refs.Take(((dynamic)opened).ActiveSheet);
+            dynamic range = refs.Take(sheet.Range["A3:A5"]); range.Select();
+            var previous = Connect.HostApplication;
+            Connect.HostApplication = application;
+            try
+            {
+                new Connect().OnDataMigration(null);
+                var form = (DataMigrationForm)MigrationForm();
+                form.ShowPage(0);
+                var addSource = Named<Button>(form, "migrationImportmigrationSources");
+                addSource.PerformClick();
+                Named<Button>(form,"pathListCurrent").PerformClick();
+                var grid = Named<DataGridView>(form,"pathListPreview");
+                Check(grid.Rows.Count == 3 && Equals(grid.Rows[0].Cells["path"].Value,sources[0]) &&
+                    Convert.ToString(grid.Rows[1].Cells["state"].Value).Contains("找不到"), "当前选区读取公式路径并标出中间缺失文件");
+                Check(!Named<Button>(form,"pathListAccept").Enabled, "异常需修正或明确跳过");
+                grid.Rows[1].Cells["path"].Value = sources[0];
+                Named<Button>(form,"pathListRetry").PerformClick();
+                Check(Named<Button>(form,"pathListAccept").Enabled, "修改路径并重试后可用");
+                Named<Button>(form,"pathListCancel").PerformClick();
+                Check(form.Sources.Rows.Count == 1 && form.SourceBooks.Count == 1 && form.SourceBooks[0].Path == manifest, "取消导入保留原配置");
+                addSource.PerformClick(); Named<Button>(form,"pathListCurrent").PerformClick();
+                Named<Button>(form,"pathListSkipErrors").PerformClick(); Named<Button>(form,"pathListAccept").PerformClick();
+                Check(form.Sources.Rows.Count == 3 && form.SourceBooks.Count == 2, "正常源与跳过行保留，清单默认行已复用");
+                form.ShowPage(1); Named<Button>(form,"migrationImportmigrationTargets").PerformClick();
+                Named<ComboBox>(form,"pathListWorkbook").Text = manifest;
+                Named<TextBox>(form,"pathListAddress").Text = "B3:B5";
+                Named<Button>(form,"pathListRead").PerformClick();
+                Check(Named<DataGridView>(form,"pathListPreview").Rows.Count == 3, "指定清单、工作表与目标地址");
+                Named<Button>(form,"pathListAccept").PerformClick();
+                foreach (DataGridViewRow row in form.Sources.Rows) row.Cells["range"].Value = "A1";
+                foreach (DataGridViewRow row in form.Targets.Rows) row.Cells["range"].Value = "B2";
+                var planned = form.BuildPlan();
+                Check(planned.Mappings.Count == 2 && planned.Mappings[0].TargetPath == targets[0] && planned.Mappings[1].TargetPath == targets[2], "缺失的第二对没有使第三家公司前移");
+                RunPathListCopy(form);
+                Check(form.RestorableCount == 2, "两个目标提交并留下备份");
+                for (int i = 0; i < 3; i++)
+                    Check(Convert.ToDouble(MigrationSheetSnapshot.Load(targets[i],"明细").Value(2,2)) == new double[] {11,7,33}[i],
+                        "磁盘重开目标 " + (i + 1) + " 检查 B2");
+                Check(DataMigrationHost.Digest(targets[1]) == original[1],"跳过的公司原件逐字节保留");
+                form.RestoreTargets(false);
+                Check(targets.Select(DataMigrationHost.Digest).SequenceEqual(original),"还原后所有目标与原始摘要相同");
+                form.Close();
+
+                ((dynamic)opened).Activate();
+                new Connect().OnDataMigration(null);
+                form = (DataMigrationForm)MigrationForm();
+                var group = form.PairItems().Single();
+                ImportPathRange(form, manifest, "C3:C5", false, group, false);
+                ImportPathRange(form, manifest, "B3:B5", true, group, false);
+                form.Sources.Rows[0].Cells["range"].Value = "A1";
+                form.Targets.Rows[0].Cells["range"].Value = "B2";
+                Check(form.PairItems().Count == 1 && form.SourceBooks.Count == 2 && group.Source.Books.Count == 3,
+                    "行内清单使用两个不同源文件并保留三次引用");
+                RunPathListCopy(form);
+                Check(targets.Select(path => Convert.ToDouble(MigrationSheetSnapshot.Load(path, "明细").Value(2,2))).SequenceEqual(new double[] {11,11,33}),
+                    "重复源路径分别写入第一和第二个目标");
+                form.RestoreTargets(false);
+                Check(targets.Select(DataMigrationHost.Digest).SequenceEqual(original), "重复路径复制后还原三个原件");
+                form.Close();
+
+                ((dynamic)opened).Activate();
+                new Connect().OnDataMigration(null);
+                form = (DataMigrationForm)MigrationForm();
+                ImportPathRange(form, manifest, "A3", false, null, false);
+                var source = form.PairItems().Single().Source;
+                form.Sources.Rows[0].Cells["range"].Value = "D1";
+                form.SetTrigger(source, new MigrationTrigger { Cell = "F1", Values = "G2:G3", NameColumn = "H" });
+                ImportPathRange(form, manifest, "B3:B5", true, null, true);
+                Check(source.Trigger.Rows.Select(row => row.Path).SequenceEqual(new[] { targets[2], targets[0] }),
+                    "逐行重算从清单目标池按文件名逆序匹配");
+                form.ApplySheet(form.PairItems().Single(), true, "明细");
+                form.Targets.Rows[0].Cells["range"].Value = "B2";
+                RunPathListCopy(form);
+                Check(targets.Select(path => Convert.ToDouble(MigrationSheetSnapshot.Load(path, "明细").Value(2,2))).SequenceEqual(new double[] {10,7,30}),
+                    "逐行重算公式结果写入对应公司，未匹配文件保留原值");
+                form.RestoreTargets(false);
+                Check(targets.Select(DataMigrationHost.Digest).SequenceEqual(original), "逐行重算后还原目标原件");
+                form.Close();
+            }
+            finally { Connect.CloseDataMigrationForm(); Connect.HostApplication = previous; }
+        }
+        foreach (string file in Directory.GetFiles(session.DirectoryPath,"*",SearchOption.AllDirectories)) session.TrackFile(file);
+    }
+
     [STAThread] private static int Main(string[] args)
     {
         Console.OutputEncoding = new UTF8Encoding(false);
@@ -437,7 +601,10 @@ internal static class DataMigrationLiveProbe
             try { return CheckWindowsNotification(); }
             catch (Exception error) { Console.WriteLine("FAIL: " + error); return 1; }
         }
-        using (var session = new ProbeSession("data-migration-live"))
+        bool pathList = (args.Length == 2 || args.Length == 5) && args[0] == "--path-list";
+        using (var session = pathList
+            ? new ProbeSession("excel-iterate-path-list", Path.GetFullPath(args[1]), Console.WriteLine, Marshal.IsComObject, value => Marshal.ReleaseComObject(value))
+            : new ProbeSession("data-migration-live"))
         {
             int code = 1;
             try
@@ -454,6 +621,7 @@ internal static class DataMigrationLiveProbe
                 session.Override(() => (object)app.DisplayAlerts, value => app.DisplayAlerts = (dynamic)value, false, "DisplayAlerts");
                 session.Override(() => (object)app.ScreenUpdating, value => app.ScreenUpdating = (dynamic)value, false, "ScreenUpdating");
                 session.Override(() => (object)app.EnableEvents, value => app.EnableEvents = (dynamic)value, false, "EnableEvents");
+                if (pathList) { PathListRun(session, application, args); return session.Finish(0); }
                 if (args.Length == 0 || (args.Length == 1 && (args[0] == "--quiet-replace" || args[0] == "--quiet-replace-ui")))
                 {
                     // Represent the visible user workbook which owns the add-in

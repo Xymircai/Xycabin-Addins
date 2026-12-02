@@ -387,13 +387,20 @@ internal static class SingleSummaryLiveProbe
         finally{DialogSizeStore.RootOverride=previousRoot;}
         architecture.Close(false);architectureClosed=true;
     }
-    private static void TemplateEntryWindows(object application)
+    private static void TemplateEntryWindows(object application, ProbeSession session)
     {
         var connectType = typeof(CompanyWorkbookForm).Assembly.GetType("Excel_Iterate.Connect", true);
         object connect = Activator.CreateInstance(connectType);
         var host = connectType.GetField("_app", BindingFlags.Static | BindingFlags.NonPublic);
         var singleEntry = connectType.GetMethod("OnCompanyWorkbooks");
         var reportEntry = connectType.GetMethod("OnConsolidatedWorkbooks");
+        string oldRoot = DialogSizeStore.RootOverride;
+        DialogSizeStore.RootOverride = session.DirectoryPath;
+        using (var refs = session.References())
+        {
+            dynamic books = refs.Take(((dynamic)application).Workbooks);
+            object parking = books.Add(); session.Own(parking, delegate { ((dynamic)parking).Close(false); });
+        }
         host.SetValue(null, application);
         Form single = null, report = null;
         try
@@ -406,6 +413,14 @@ internal static class SingleSummaryLiveProbe
             foreach (Form form in Application.OpenForms)
                 if (form is ConsolidatedWorkbookForm) report = form;
             Check(report is ConsolidatedWorkbookForm && report.Text == "报表模板生成", "report template callback opens a different form");
+            var otherEntries = new Dictionary<string,string> { { "OnSingleSummary", "合并批量链接" }, { "OnNotesLinks", "Notes 批量链接" }, { "OnReportWorkflow", "报表生成并链接" } };
+            foreach (var entry in otherEntries)
+            {
+                connectType.GetMethod(entry.Key).Invoke(connect, new object[] { null });
+                var opened = Application.OpenForms.Cast<Form>().Single(item => item.Text == entry.Value);
+                try { Check(opened.Visible, entry.Key + " opens its own report window"); }
+                finally { opened.Close(); }
+            }
             single.Close();
             Check(single.IsDisposed && report.Visible && !report.IsDisposed, "closing the single template leaves report template open");
         }
@@ -414,6 +429,8 @@ internal static class SingleSummaryLiveProbe
             if (single != null && !single.IsDisposed) single.Close();
             if (report != null && !report.IsDisposed) report.Close();
             host.SetValue(null, null);
+            DialogSizeStore.RootOverride = oldRoot;
+            foreach (string file in Directory.GetFiles(session.DirectoryPath, "*", SearchOption.AllDirectories)) session.TrackFile(file);
         }
     }
 
@@ -441,17 +458,59 @@ internal static class SingleSummaryLiveProbe
                 Check(centers.All(point => point.X == centers[0].X) && centers.Skip(1).Select((point, index) => point.Y - centers[index].Y)
                     .All(spacing => Math.Abs(spacing - rowHeights[0]) <= 1), "main fields share a vertical alignment and pitch at width " + width);
                 var grid = (DataGridView)Get(form, "grid");
-                Check(!scroll.HorizontalScroll.Visible && grid.Height > grid.ColumnHeadersHeight + grid.RowTemplate.Height,
-                    "settings fit horizontally and the preview stays visible at width " + width);
+                Check(!scroll.HorizontalScroll.Visible && (oneClick ? !grid.Visible : grid.Visible && grid.Height > grid.ColumnHeadersHeight + grid.RowTemplate.Height),
+                    "settings fit and the current page shows its expected content at width " + width);
                 if (oneClick)
                 {
                     SaveReportFormPreview(form, session.Output("report-settings-" + width + ".png"));
                     scroll.ScrollControlIntoView(settings.GetControlFromPosition(1, settings.RowCount - 1));
                     SaveReportFormPreview(form, session.Output("report-links-" + width + ".png"));
                     scroll.AutoScrollPosition = Point.Empty;
+                    Call(form,"SetStep",1); Application.DoEvents();
+                    Check(grid.Visible && grid.Height > grid.ColumnHeadersHeight + grid.RowTemplate.Height && !scroll.Visible && ((Control)Get(form,"back")).Visible,
+                        "wizard preview uses the available height and can return to settings");
+                    Call(form,"SetStep",2);
+                    Check(grid.Visible && !((Control)Get(form,"start")).Visible && !((Control)Get(form,"preview")).Visible,
+                        "result page keeps per-company statuses without an active duplicate run");
+                    ((Button)Get(form,"back")).PerformClick();
+                    Check(scroll.Visible && !((Button)Get(form,"start")).Enabled,"returning to settings requires a fresh preflight");
                 }
             }
         }
+        using (var notes = new NotesLinksForm())
+        {
+            var tasks = (List<NotesLinkTask>)Get(notes, "tasks");
+            for (int i = 0; i < 4; i++) tasks.Add(new NotesLinkTask { Name = "公司" + (i + 1), Slot = i });
+            Call(notes, "Render");
+            var rows = ((DataGridView)Get(notes, "grid")).Rows;
+            ((TextBox)Get(notes, "sourceRange")).Text = "D1:E3";
+            ((TextBox)Get(notes, "firstStart")).Text = "G2";
+            ((NumericUpDown)Get(notes, "columnSpacing")).Value = 3;
+            rows[1].Cells["selected"].Value = false;
+            Check(Equals(rows[1].Cells["target"].Value, "J2:K4（预留）") && Equals(rows[3].Cells["target"].Value, "P2:Q4"),
+                "Notes immediately repositions every company and preserves unchecked slots");
+            ((TextBox)Get(notes, "firstStart")).Text = "XFC2";
+            Check(Equals(rows[0].Cells["target"].Value, "XFC2:XFD4") && Convert.ToString(rows[3].Cells["target"].Value).Contains("超出"),
+                "a later out-of-bounds company leaves earlier valid target rectangles visible");
+        }
+        using (var sample = new ProbeReportWindows())
+        {
+            foreach (var window in sample.Windows)
+            {
+                window.ShowInTaskbar = false; window.Opacity = 0; window.Show();
+                window.Scale(new SizeF(1.5f,1.5f)); window.PerformLayout(); Application.DoEvents();
+                var actions = DialogFormatting.Walk(window).OfType<Button>().Where(button => button.Visible && (button.Text.Contains("预检") || button.Text == "预览文件名")).ToList();
+                Check(actions.Count > 0 && actions.Any(button => window.RectangleToScreen(window.ClientRectangle).IntersectsWith(button.RectangleToScreen(button.ClientRectangle))),
+                    "150% layout keeps the preview action reachable: " + window.Text);
+                window.Hide();
+            }
+        }
+    }
+
+    private sealed class ProbeReportWindows : IDisposable
+    {
+        internal readonly Form[] Windows = { new CompanyWorkbookForm(), new ConsolidatedWorkbookForm(false), new SingleSummaryForm(true), new NotesLinksForm(), new ConsolidatedWorkbookForm(true) };
+        public void Dispose() { foreach (var window in Windows) window.Dispose(); }
     }
 
     private static void SaveReportFormPreview(Form form, string path)
@@ -752,10 +811,11 @@ internal static class SingleSummaryLiveProbe
                     Console.WriteLine("PASS: " + checks + " report form layout checks");
                     return session.Finish(0);
                 }
-                Type type=Type.GetTypeFromProgID("Excel.Application",false);
-                if(type==null){Console.WriteLine("SKIP: Excel.Application not registered");return session.Finish(2);}
-                dynamic app=session.Take(Activator.CreateInstance(type));
-                Console.WriteLine("HOST: "+Convert.ToString(app.Name)+"; version="+Convert.ToString(app.Version));
+                string[] hostIds = Array.IndexOf(args, "--wps") >= 0
+                    ? new[] { "KET.Application", "et.Application" } : new[] { "Excel.Application" };
+                dynamic app = session.Take(ProbeSession.Connect(hostIds, false));
+                if (app == null) { Console.WriteLine("SKIP: host unavailable: " + string.Join(", ", hostIds)); return session.Finish(2); }
+                Console.WriteLine("HOST: " + app.Name + " " + app.Version + " PATH=" + app.Path);
                 if(!session.Override(()=>app.DisplayAlerts,v=>app.DisplayAlerts=v,false,"DisplayAlerts") ||
                    !session.Override(()=>app.EnableEvents,v=>app.EnableEvents=v,false,"EnableEvents") ||
                    !session.Override(()=>app.ScreenUpdating,v=>app.ScreenUpdating=v,false,"ScreenUpdating"))throw new Exception("Cannot establish isolated host state");
@@ -772,7 +832,7 @@ internal static class SingleSummaryLiveProbe
                     if(Array.IndexOf(args,"--consolidated-only")>=0){ConsolidatedTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" consolidated checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--report-workflow-only")>=0){ReportWorkflowCases((object)app,session);Console.WriteLine("PASS: "+checks+" one-click report checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--structure-only")>=0){StructureTemplates((object)app,session);Console.WriteLine("PASS: "+checks+" structure template checks");return session.Finish(0);}
-                    if(Array.IndexOf(args,"--template-entry-only")>=0){TemplateEntryWindows((object)app);Console.WriteLine("PASS: "+checks+" independent template window checks");return session.Finish(0);}
+                    if(Array.IndexOf(args,"--template-entry-only")>=0){TemplateEntryWindows((object)app,session);Console.WriteLine("PASS: "+checks+" independent template window checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--file-batch-window-only")>=0){FileBatchWindow((object)app);Console.WriteLine("PASS: "+checks+" file batch window checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--file-batch-only")>=0){FileBatch((object)app,session);Console.WriteLine("PASS: "+checks+" file batch checks");return session.Finish(0);}
                     if(Array.IndexOf(args,"--variables-only")>=0){VariableHeaders((object)app,session);Console.WriteLine("PASS: "+checks+" variable header checks");return session.Finish(0);}

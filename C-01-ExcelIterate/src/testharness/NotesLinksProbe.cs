@@ -504,8 +504,11 @@ internal static class NotesLinksProbe
                 }
                 if(Array.IndexOf(args,"--live")>=0)
                 {
-                    Type type=Type.GetTypeFromProgID("Excel.Application",false);if(type==null){Console.WriteLine("SKIP Excel.Application unavailable");return session.Finish(2);}
-                    dynamic app=session.Take(Activator.CreateInstance(type));liveHost=HiddenWorkbookApplication.IsWps((object)app)?"WPS (Excel-compatible ProgID)":"Microsoft Excel";
+                    string[] hostIds = Array.IndexOf(args, "--wps") >= 0
+                        ? new[] { "KET.Application", "et.Application" } : new[] { "Excel.Application" };
+                    dynamic app = session.Take(ProbeSession.Connect(hostIds, false));
+                    if (app == null) { Console.WriteLine("SKIP: host unavailable: " + string.Join(", ", hostIds)); return session.Finish(2); }
+                    liveHost = HiddenWorkbookApplication.IsWps((object)app) ? "WPS" : "Microsoft Excel";
                     if(!session.Override(()=>app.DisplayAlerts,v=>app.DisplayAlerts=v,false,"DisplayAlerts")||!session.Override(()=>app.EnableEvents,v=>app.EnableEvents=v,false,"EnableEvents"))throw new Exception("Cannot establish safe test host state");
                     Live((object)app,session);
                 }

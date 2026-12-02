@@ -52,7 +52,7 @@ namespace Excel_Iterate
             BatchFormStyle.Paths(this, parent, folder);
             Ui.StylePrimary(execute);
             var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=6,Padding=new Padding(14)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute,400));root.RowStyles.Add(new RowStyle(SizeType.Percent,60));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Absolute,18));root.RowStyles.Add(new RowStyle(SizeType.Percent,40));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent,48));root.RowStyles.Add(new RowStyle(SizeType.Percent,52));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Absolute,18));root.RowStyles.Add(new RowStyle(SizeType.Percent,40));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var chooseParent=BatchFormStyle.Button("选择汇总文件",125);chooseParent.Click+=delegate{Attempt(delegate{var paths=HostDialogService.OpenFiles(this,"Excel工作簿 (*.xlsx;*.xlsm)|*.xlsx;*.xlsm");if(paths.Length==0)return;if(paths.Length>1||batchMode.Checked){batchMode.Checked=true;AddBatchFiles(paths);}else{parent.Text=paths[0];if(folder.Text.Length==0)folder.Text=Path.GetDirectoryName(paths[0]);RefreshSheets();}});};
             var addFolder=BatchFormStyle.Button("从文件夹添加",130);addFolder.Click+=delegate{Attempt(delegate{string path=HostDialogService.Folder(this,"选择汇总文件所在的文件夹（不含子文件夹）",true);if(string.IsNullOrEmpty(path))return;batchMode.Checked=true;AddBatchFiles(Directory.GetFiles(path));});};
             var removeFiles=Ui.Button("移除所选行",115);removeFiles.Enabled=false;removeFiles.Click+=delegate{if(busy)return;var item=SelectedBatchItem();if(item==null)return;batchItems.Remove(item);Changed();RenderBatch();};
@@ -102,6 +102,8 @@ namespace Excel_Iterate
             batchMode.CheckedChanged+=delegate{if(busy)return;parent.ReadOnly=batchMode.Checked;removeFiles.Enabled=batchMode.Checked;Text=batchMode.Checked?"Notes 批量链接 · 多文件":"Notes 批量链接";grid.Visible=!batchMode.Checked;batchGrid.Visible=batchMode.Checked;chooseSource.Enabled=!batchMode.Checked;read.Text=batchMode.Checked?"读取并预检":"读取公司";execute.Text=batchMode.Checked?"批量粘贴链接":"备份后更新";undo.Text=batchMode.Checked?"还原所选文件":"还原本次更新";Changed();state.Text=batchMode.Checked?"所有汇总文件共用下方设置，各自读取公司名单；先勾选文件并统一预检。":"选择汇总文件，读取公司名单，再预检。";if(batchMode.Checked&&batchItems.Count==0&&File.Exists(parent.Text))AddBatchFiles(new[]{parent.Text});};
             batchConfirmed.CheckedChanged+=delegate{Changed();};
             root.Controls.Add(parameters,0,0);root.Controls.Add(data,0,1);root.Controls.Add(state,0,2);root.Controls.Add(progress,0,3);root.Controls.Add(log,0,4);root.Controls.Add(actions,0,5);Controls.Add(root);
+            BatchFormStyle.LogToggle(root,4,log,actions);
+            execute.EnabledChanged += delegate { BatchFormStyle.Highlight(preview,execute,execute.Enabled); };
             parent.Leave+=delegate{if(!busy&&!batchMode.Checked&&File.Exists(parent.Text)&&parent.Text!=sheetsPath)Attempt(RefreshSheets);};
             read.Click+=delegate{if(batchMode.Checked)Preview();else Attempt(ReadCompanies);};preview.Click+=delegate{Preview();};execute.Click+=delegate{Attempt(Begin);};cancel.Click+=delegate{stop=true;if(execution!=null)execution.Cancelled=true;if(batchRun!=null)batchRun.Cancelled=true;Append("已请求停止；提交前取消将丢弃临时修改。");};undo.Click+=delegate{Attempt(Restore);};close.Click+=delegate{Close();};execute.Enabled=cancel.Enabled=undo.Enabled=false;
             foreach(Control control in new Control[]{parent,folder,leadSheet,sourceSheet,targetSheet,parentCode,codeColumn,nameColumn,fileColumn,firstRow,lastRow,sourceRange,firstStart,columnSpacing})
@@ -290,8 +292,29 @@ namespace Excel_Iterate
         private void Changed(){if(loading)return;PlacementPreview();batchPreparedKey=null;plan=null;execute.Enabled=false;state.Text="参数或名单已改变，请重新预检。";}
         private void PlacementPreview()
         {
-            try{var area=MigrationArea.Parse(sourceRange.Text);var starts=Enumerable.Range(0,3).Select(i=>NotesLinkRules.Target(area,firstStart.Text,(int)columnSpacing.Value,i)).Select((a,i)=>"第"+(i+1)+"家："+CellAddress.Name(a.Row,a.Column));placementHint.Text=string.Join("；",starts)+"（每家占"+area.Columns+"列，中间空"+((int)columnSpacing.Value-area.Columns)+"列）";}
-            catch(Exception e){placementHint.Text=e.Message;}
+            try
+            {
+                var area = MigrationArea.Parse(sourceRange.Text);
+                var starts = new List<string>();
+                for (int slot = 0; slot < Math.Min(3, tasks.Count == 0 ? 3 : tasks.Count); slot++)
+                {
+                    try { starts.Add("第" + (slot + 1) + "家 " + NotesLinkRules.Target(area, firstStart.Text, (int)columnSpacing.Value, slot).Address); }
+                    catch (InvalidOperationException error) { starts.Add(error.Message); break; }
+                }
+                placementHint.Text = string.Join("　", starts);
+                foreach (DataGridViewRow row in grid.Rows)
+                {
+                    var task = row.Tag as NotesLinkTask;
+                    if (task == null) continue;
+                    try { row.Cells["target"].Value = NotesLinkRules.Target(area, firstStart.Text, (int)columnSpacing.Value, task.Slot).Address + (task.Selected ? "" : "（预留）"); }
+                    catch (InvalidOperationException error) { row.Cells["target"].Value = error.Message; }
+                }
+            }
+            catch (Exception error)
+            {
+                placementHint.Text = error.Message;
+                foreach (DataGridViewRow row in grid.Rows) row.Cells["target"].Value = "待核对";
+            }
         }
         private void SetBusy(bool value)
         {busy=value;parameters.Enabled=grid.Enabled=batchGrid.Enabled=read.Enabled=preview.Enabled=!value;cancel.Enabled=value;execute.Enabled=!value&&(batchMode.Checked?batchPreparedKey==BatchKey()&&batchItems.Any(i=>i.Selected&&i.Ready):plan!=null&&plan.Tasks.All(t=>t.Status.StartsWith("通过",StringComparison.Ordinal)));var item=SelectedBatchItem();undo.Enabled=!value&&(batchMode.Checked?item!=null&&!string.IsNullOrEmpty(item.Backup):lastBackup!=null);if(BusyChanged!=null)BusyChanged(value);}
@@ -318,7 +341,7 @@ namespace Excel_Iterate
                 grid.Rows.Clear();var cfg=Config();
                 foreach(var task in tasks)
                 {
-                    string target="请检查第一家位置和列间距";try{target=NotesLinkRules.Target(MigrationArea.Parse(cfg.SourceRange),cfg.FirstStart,cfg.ColumnSpacing,task.Slot).Address;}catch{}
+                    string target="请检查第一家位置和列间距";try{target=NotesLinkRules.Target(MigrationArea.Parse(cfg.SourceRange),cfg.FirstStart,cfg.ColumnSpacing,task.Slot).Address + (task.Selected ? "" : "（预留）");}catch{}
                     int n=grid.Rows.Add(task.Selected,task.Code,task.Name,task.File,task.Sheet,task.Confirmed,target,task.Status);grid.Rows[n].Tag=task;
                     var cell=new DataGridViewComboBoxCell{DisplayStyle=DataGridViewComboBoxDisplayStyle.DropDownButton,FlatStyle=FlatStyle.Flat};
                     foreach(string name in task.SheetNames.Concat(new[]{task.Sheet.Length>0?task.Sheet:cfg.SourceSheet}).Distinct())cell.Items.Add(name);
@@ -335,7 +358,7 @@ namespace Excel_Iterate
             if(field=="confirmed")task.Confirmed=object.Equals(row.Cells[field].Value,true);
             if(field=="file"){task.File=Convert.ToString(row.Cells[field].Value).Trim().Trim('"');task.Sheet="";task.NameNeedsConfirmation=false;task.Confirmed=false;}
             if(field=="sheet"){task.Sheet=Convert.ToString(row.Cells[field].Value);task.NameNeedsConfirmation=false;}
-            Changed();
+            if (field == "selected" || field == "file" || field == "confirmed" || field == "sheet") Changed();
         }
         private void SelectAll(bool value){if(busy)return;if(batchMode.Checked){foreach(var item in batchItems)item.Selected=value;Changed();RenderBatch();return;}foreach(var task in tasks)task.Selected=value;Changed();Render();}
         private NotesLinkTask CurrentTask(){return grid.CurrentRow==null?tasks.FirstOrDefault(t=>t.Selected):(NotesLinkTask)grid.CurrentRow.Tag;}

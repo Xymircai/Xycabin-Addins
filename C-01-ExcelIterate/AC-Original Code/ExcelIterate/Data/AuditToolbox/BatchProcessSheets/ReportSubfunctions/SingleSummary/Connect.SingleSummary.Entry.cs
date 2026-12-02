@@ -4,7 +4,7 @@ using System.Globalization;
 using System.IO;
 using System.Windows.Forms;
 
-// 功能：Excel-Iterate → 数据 → 审计工具箱 → 批量生成过程表 → 合并批量链接
+// 功能：Excel-Iterate → 数据 → 审计工具箱 → 批量生成过程表 → 报表生成子功能 → 合并批量链接
 // 控件：btnSingleSummary
 namespace Excel_Iterate
 {

@@ -23,6 +23,7 @@ namespace Excel_Iterate
             {
                 if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。");
                 var form = new DataMigrationForm(); _migrationForm = form;
+                form.PathListHost = delegate { return new DataMigrationHost(_app); };
                 form.PreviewRequested += delegate { MigrationAction(form, delegate { PreviewPlan(form, true); }); };
                 form.ExecuteRequested += delegate { MigrationAction(form, delegate { ExecutePlan(form, true); }); };
                 form.CancelRequested += CancelMigration;

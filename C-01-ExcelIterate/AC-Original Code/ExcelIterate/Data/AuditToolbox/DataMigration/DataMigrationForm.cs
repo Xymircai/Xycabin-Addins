@@ -874,6 +874,10 @@ namespace Excel_Iterate
         internal event Action PreviewRequested, ExecuteRequested, CancelRequested, InputsChanged;
         // true = target workbooks, false = source workbooks.
         internal event Action<bool, string[]> BooksPicked;
+        internal Func<DataMigrationHost> PathListHost;
+        private MigrationPathListView pathListView;
+        private MigrationPair defaultSourceRow;
+        private string defaultSourcePath, defaultSourceSheet;
         // Pick a range in the real workbook (opened read-only by the host):
         // target side?, workbook path, sheet, current range, callback with the
         // chosen address (not called when cancelled).
@@ -886,8 +890,8 @@ namespace Excel_Iterate
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 74)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 26)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             SetupSideGrid(Sources, false); SetupSideGrid(Targets, true); SetupMappingBoard();
-            sourcesPage = Page(Sources, "＋ 新增源区域", delegate { AddSideFromUi(false); }, "添加源工作簿…", delegate { PickBooks(false, null); });
-            targetsPage = Page(Targets, "＋ 新增目标区域", delegate { AddSideFromUi(true); }, "添加目标工作簿…", delegate { PickBooks(true, null); });
+            sourcesPage = Page(Sources, "＋ 新增源区域", delegate { AddSideFromUi(false); }, "添加源工作簿…", delegate { PickBooks(false, null); }, delegate { OpenPathList(false, null, false); });
+            targetsPage = Page(Targets, "＋ 新增目标区域", delegate { AddSideFromUi(true); }, "添加目标工作簿…", delegate { PickBooks(true, null); }, delegate { OpenPathList(true, null, false); });
             mappingsPage = Page(Mappings, "＋ 新增映射", delegate { AddMappingRow(); }, null, null);
             tabs.Add("源区域"); tabs.Add("目标区域"); tabs.Add("映射");
             foreach (var page in new Control[] { mappingsPage, targetsPage, sourcesPage }) pageHost.Controls.Add(page);
@@ -943,7 +947,7 @@ namespace Excel_Iterate
             Disposed += delegate { ClosePopups(); restoreTip.Dispose(); pump.Stop(); if (steps != null) { steps.Dispose(); steps = null; } pump.Dispose(); };
             split.Panel2Collapsed = true; edge.Open = false; ShowPage(0); UpdateTabTitles();
         }
-        private static Panel Page(Control content, string addText, Action add, string booksText, Action books)
+        private static Panel Page(Control content, string addText, Action add, string booksText, Action books, Action importPaths = null)
         {
             var page = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Canvas, Padding = new Padding(0, 8, 0, 0), Visible = false };
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, BackColor = Ui.Canvas };
@@ -952,11 +956,16 @@ namespace Excel_Iterate
             content.Margin = Padding.Empty; layout.Controls.Add(content, 0, 0);
             if (addText != null)
             {
-                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
+                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
                 if (booksText != null)
                 {
                     var pick = Ui.Button(booksText, 150); Ui.StyleSecondary(pick); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
                     bar.Controls.Add(pick);
+                    if (importPaths != null)
+                    {
+                        var list = Ui.Button("从单元格导入…", 152); Ui.StyleSecondary(list); list.Name = "migrationImport" + content.Name;
+                        list.Click += delegate { importPaths(); }; bar.Controls.Add(list);
+                    }
                 }
                 var button = Ui.Button(addText, 150); Ui.StyleSecondary(button); button.Margin = Padding.Empty; button.Click += delegate { add(); };
                 bar.Controls.Add(button);
@@ -1227,11 +1236,11 @@ namespace Excel_Iterate
             {
                 if (Running) return;
                 if (chosen.Count == 0) { Message("至少选择一个工作簿。"); return; }
-                foreach (var side in sides) { side.Books.Clear(); side.Books.AddRange(chosen); }
+                foreach (var side in sides) side.SelectBooks(chosen);
                 foreach (var pair in pairs) if (sides.Contains(SideOf(pair, target))) pair.Instances.Clear();
                 RefreshRows(); Changed(); UpdatePreview(); ShowPairDetails();
                 Message("已将 " + sides.Count + " 行" + role + "区域的工作簿替换为：" + string.Join("、", chosen.Select(f => Path.GetFileName(f)).ToArray()) + "。");
-            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, null); })); });
+            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, null); })); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(target, null, false); })); });
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, -1, true);
             bookPopup.Show(grid, new Point(cell.Left, cell.Bottom));
             MigrationDropDownWatch.Attach(bookPopup);
@@ -1452,6 +1461,12 @@ namespace Excel_Iterate
                 if (!target) row.Cells["trigger"].Value = side.Trigger != null ? "on" : "";
                 row.Cells["book"].ToolTipText = byName ? (matched.Count > 0 ? "由逐行重算按文件名匹配：" + Environment.NewLine + string.Join(Environment.NewLine, matched.ToArray()) : "逐行重算没有匹配到已添加的目标工作簿")
                     : side.Books.Count == 0 ? "点击选择" + (target ? "目标" : "源") + "工作簿（可多选）" : string.Join(Environment.NewLine, side.Books.ToArray());
+                if (side.ListOrigin.Length > 0) row.Cells["book"].ToolTipText = side.ListOrigin + Environment.NewLine + row.Cells["book"].ToolTipText;
+                if (side.SkippedSlots.Count > 0)
+                {
+                    row.Cells["book"].Value = (side.Books.Count == 0 ? "" : BooksText(side.Books) + " · ") + "已跳过 " + side.SkippedSlots.Count + " 格";
+                    row.Cells["book"].ToolTipText += Environment.NewLine + string.Join(Environment.NewLine, side.SkippedSlots.Values);
+                }
                 row.Cells["sheet"].Value = side.Sheet.Length == 0 ? "（选择工作表）" : side.Sheet;
                 row.Cells["sheet"].ToolTipText = side.Books.Count == 0 ? "请先选择工作簿" : "点击选择" + (target ? "目标" : "源") + "工作表";
                 if (Convert.ToString(row.Cells["range"].Value) != side.Range) row.Cells["range"].Value = side.Range;
@@ -1741,6 +1756,7 @@ namespace Excel_Iterate
             if (pairs.Any(p => p.Source.Used)) return;
             var side = new MigrationSide { Sheet = sheet ?? "" }; side.Books.Add(Path.GetFullPath(path));
             var pair = AddSide(false, side);
+            defaultSourceRow = pair; defaultSourcePath = Path.GetFullPath(path); defaultSourceSheet = side.Sheet;
             SelectRow(Sources, pair);
         }
         internal MigrationBookPopup CreateBookPopup(MigrationPair pair, bool target)
@@ -1752,15 +1768,14 @@ namespace Excel_Iterate
                 if (Running || !pairs.Contains(pair)) return;
                 var now = target ? pair.Target : pair.Source;
                 if (now.Books.SequenceEqual(chosen, StringComparer.OrdinalIgnoreCase)) return;
-                now.Books.Clear(); now.Books.AddRange(chosen);
+                now.SelectBooks(chosen);
                 pair.Instances.Clear(); RefreshRows(); Changed(); UpdatePreview();
-            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, pair); })); });
+            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, pair); })); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(target, pair, false); })); });
         }
         private void ShowBookPopup(DataGridView grid, DataGridViewRow row, bool target)
         {
             if (Running || grid.ReadOnly) return;
             if (target && IsByName(((MigrationPair)row.Tag).Target)) { ShowMatchedBookMenu(grid, row); return; }
-            if (Pool(target).Count == 0) { PickBooks(target, (MigrationPair)row.Tag); return; }
             bool wasOpen = bookPopup != null && bookPopup.Visible; ClosePopups(); if (wasOpen) return;
             bookPopup = CreateBookPopup((MigrationPair)row.Tag, target);
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, row.Index, true);
@@ -1777,7 +1792,6 @@ namespace Excel_Iterate
             var pair = (MigrationPair)gridRow.Tag; var side = pair.Target;
             var triggers = pairs.Where(x => x.Target == side && x.Source.Used && x.Source.Trigger != null).Select(x => x.Source).Distinct().ToList();
             foreach (var source in triggers) RefreshTrigger(source);
-            if (TargetBooks.Count == 0) { PickTargetPool(); return; }
             bool wasOpen = bookPopup != null && bookPopup.Visible; ClosePopups(); if (wasOpen) return;
             var before = MatchedFiles(side);
             bookPopup = new MigrationBookPopup(grid, TargetBooks, before, "目标工作簿", delegate(IList<string> chosen)
@@ -1808,7 +1822,7 @@ namespace Excel_Iterate
                 RefreshRows(); Changed(); ShowPairDetails();
                 Message((skipped > 0 ? "不写入 " + skipped + " 个触发行。" : "") + (assigned > 0 ? "新增写入 " + assigned + " 个工作簿。" : "")
                     + (unplaced.Count > 0 ? "没有空着的触发行可写入：" + string.Join("、", unplaced.ToArray()) + "。" : "") + (skipped + assigned + unplaced.Count == 0 ? "未改变。" : ""));
-            }, delegate { BeginInvoke(new Action(PickTargetPool)); });
+            }, delegate { BeginInvoke(new Action(PickTargetPool)); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(true, null, true); })); });
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, gridRow.Index, true);
             bookPopup.Show(grid, new Point(cell.Left, cell.Bottom));
             MigrationDropDownWatch.Attach(bookPopup);
@@ -1822,14 +1836,88 @@ namespace Excel_Iterate
                 string[] selections = MigrationTargetPicker.Show(this); if (selections.Length == 0) return;
                 var scan = MigrationTargetScan.Expand(selections, "");
                 if (scan.Files.Count > 0 && BooksPicked != null) BooksPicked(true, scan.Files.ToArray());
-                foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) side.Trigger.Signature = "";
-                foreach (var p in pairs) if (p.Source.Trigger != null) p.Instances.Clear();
-                foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) SplitByFile(side);
-                RebuildViews(); Changed(); ShowPairDetails();
+                RefreshMatchedPool();
                 Message("已添加 " + scan.Files.Count + " 个目标工作簿，逐行重算按文件名重新匹配。" + string.Join("；", scan.Errors.ToArray()));
             }
             catch (Exception error) { Message("添加工作簿失败：" + error.Message); }
         }
+        private void RefreshMatchedPool()
+        {
+            foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) side.Trigger.Signature = "";
+            foreach (var pair in pairs.Where(p => p.Source.Trigger != null)) pair.Instances.Clear();
+            foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) SplitByFile(side);
+            RebuildViews(); Changed(); ShowPairDetails();
+        }
+
+        internal void OpenPathList(bool target, MigrationPair group, bool matchPool)
+        {
+            if (Running || pathListView != null || PathListHost == null) return;
+            ClosePopups(); EndEdits();
+            var content = Controls.Cast<Control>().Where(control => control.Visible).ToList();
+            var view = new MigrationPathListView(PathListHost, target ? "目标" : "源");
+            pathListView = view;
+            Action close = delegate
+            {
+                Controls.Remove(view); pathListView = null;
+                foreach (var control in content) control.Show();
+                view.Dispose();
+            };
+            view.Cancelled += close;
+            view.Accepted += delegate(string workbook, List<MigrationPathCell> cells)
+            { ApplyPathList(target, group, matchPool, workbook, cells); close(); };
+            foreach (var control in content) control.Hide();
+            Controls.Add(view); view.BringToFront(); view.Initialize(); view.Focus();
+        }
+
+        internal void ApplyPathList(bool target, MigrationPair group, bool matchPool, string manifest, IList<MigrationPathCell> cells)
+        {
+            if (Running || cells.Count == 0 || group != null && !pairs.Contains(group)) return;
+            if (cells.Any(c => !c.Ready && !c.Skipped)) throw new InvalidOperationException("请先修正异常路径或勾选跳过本对。");
+            if (!target && defaultSourceRow != null && pairs.Contains(defaultSourceRow) && string.Equals(manifest, defaultSourcePath, StringComparison.OrdinalIgnoreCase))
+            {
+                var side = defaultSourceRow.Source;
+                if (defaultSourceRow.Enabled && defaultSourceRow.Mode == MigrationPair.ModeValues && side.Books.Count == 1 && string.Equals(side.Books[0], defaultSourcePath, StringComparison.OrdinalIgnoreCase)
+                    && side.Sheet == defaultSourceSheet && side.Range.Length == 0 && side.Trigger == null && side.ListOrigin.Length == 0
+                    && pairs.Count(p => p.Source == side) == 1)
+                {
+                    defaultSourceRow.Source = new MigrationSide();
+                    if (!pairs.Any(p => p.Source.Books.Contains(defaultSourcePath, StringComparer.OrdinalIgnoreCase)))
+                        SourceBooks.RemoveAll(book => string.Equals(book.Path, defaultSourcePath, StringComparison.OrdinalIgnoreCase));
+                }
+                defaultSourceRow = null;
+            }
+            var pool = Pool(target);
+            foreach (var book in cells.Where(c => !c.Skipped).Select(c => c.Book).GroupBy(b => b.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
+            {
+                var existing = FindBook(target, book.Path);
+                if (existing == null) pool.Add(book);
+                else { existing.Sheets.Clear(); existing.Sheets.AddRange(book.Sheets); existing.Error = ""; }
+            }
+            if (matchPool) RefreshMatchedPool();
+            else
+            {
+                var gaps = new Queue<MigrationPair>(pairs.Where(p => !SideOf(p, target).Used));
+                foreach (var cell in cells)
+                {
+                    var pair = group ?? (gaps.Count > 0 ? gaps.Dequeue() : null);
+                    if (pair == null) { pair = NewPair(); pairs.Add(pair); }
+                    var side = SideOf(pair, target); side.Used = true;
+                    if (side.ListOrigin.Length == 0) side.ListOrigin = manifest + " · " + cell.Address;
+                    if (cell.Skipped)
+                        side.SkippedSlots.Add(side.SlotCount, cell.Address + " · " + cell.Text + (cell.Error.Length == 0 ? "" : " · " + cell.Error));
+                    else
+                    {
+                        side.Books.Add(cell.Book.Path);
+                        if (side.Sheet.Length == 0) side.Sheet = cell.Book.Sheets[0];
+                    }
+                    pair.Instances.Clear();
+                }
+                RebuildViews(); Changed(); ShowPage(target ? 1 : 0); UpdatePreview();
+            }
+            Message("清单 " + cells.Count + " 格，已加入 " + cells.Count(c => !c.Skipped) + " 项，跳过 " + cells.Count(c => c.Skipped)
+                + (matchPool ? " 项；已按文件名重新匹配。" : " 项；按清单位置配对。"));
+        }
+
         private void ClosePopups()
         {
             Mappings.CloseModeSelection();
@@ -1875,7 +1963,7 @@ namespace Excel_Iterate
         internal int ApplySheet(MigrationPair pair, bool target, string sheet)
         {
             var side = target ? pair.Target : pair.Source; string old = side.Sheet;
-            if (target && IsByName(side)) { side.Sheet = sheet; pair.Instances.Clear(); return 0; }
+            if (target && IsByName(side) || side.SkippedSlots.Count > 0) { side.Sheet = sheet; pair.Instances.Clear(); return 0; }
             var lacking = side.Books.Where(path => { var book = FindBook(target, path); return book != null && book.Sheets.Count > 0 && !book.Sheets.Contains(sheet, StringComparer.OrdinalIgnoreCase); }).ToList();
             pair.Instances.Clear();
             if (lacking.Count == side.Books.Count) return 0;
@@ -2036,7 +2124,7 @@ namespace Excel_Iterate
                 // with the sheet and range it had, if remembered.
                 template = pairs.FirstOrDefault(p => p.Source == source && !p.Target.Used); if (template == null) return 0;
                 if (pairs.Any(p => p.Target == template.Target && p != template)) template.Target = Remembered(template.Target);
-                template.Target.Used = true; template.Target.Books.Clear(); template.Instances.Clear();
+                template.Target.Used = true; template.Target.ResetBooks(new string[0]); template.Instances.Clear();
                 mine.Add(template);
             }
             var covered = new HashSet<string>(mine.Where(p => p.Target != template.Target).SelectMany(p => p.Target.Books), StringComparer.OrdinalIgnoreCase);
@@ -2045,7 +2133,7 @@ namespace Excel_Iterate
             if (files.Count == 0) return 0;
             template.Target.Recalc = true;
             if (files.Count == template.Target.Books.Count && files.All(f => template.Target.Books.Contains(f, StringComparer.OrdinalIgnoreCase))) return 0;
-            template.Target.Books.Clear(); template.Target.Books.AddRange(files);
+            template.Target.ResetBooks(files);
             foreach (var p in pairs.Where(x => x.Target == template.Target)) p.Instances.Clear();
             return files.Count;
         }
@@ -2625,7 +2713,7 @@ namespace Excel_Iterate
             int ok = results.Count(t => t.Status == "成功"), failed = results.Count(t => t.Status == "失败" || t.Status == "冲突"), ready = results.Count(t => t.Ready && t.Status == "可执行");
             int rows = plan.Mappings.Select(m => m.Pair).Distinct().Count(), skipped = plan.Skipped.Count, targets = plan.Mappings.Select(m => m.TargetPath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             return "对照 " + rows + " 行，目标工作簿 " + targets + " 个，共 " + plan.Mappings.Count + " 处写入：成功 " + ok + "，失败/冲突 " + failed + "，可执行 " + ready + "。"
-                + (skipped > 0 ? "逐行重算跳过 " + skipped + " 行（见明细）。" : "")
+                + (skipped > 0 ? "已跳过 " + skipped + " 项（见明细）。" : "")
                 + (plan.Unused.Count > 0 ? "另有 " + plan.Unused.Count + " 个目标工作簿没有触发行匹配，不会写入（见明细，可点击指定）。" : "")
                 + (plan.ReplaceTargets ? "保存方式：校验后更新原文件并备份。" : "保存方式：另存结果副本。")
                 + (plan.Finished == DateTime.MinValue ? "" : plan.Executed

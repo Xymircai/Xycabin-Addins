@@ -26,18 +26,23 @@ namespace Excel_Iterate
             if (pairs.Count == 0) throw new InvalidOperationException("请先在“源区域”和“目标区域”页各新增至少一行。");
             var plan = new MigrationPlan { ReplaceTargets = configuration.ReplaceTargets, AllowEmptySource = configuration.AllowEmptySource };
             var items = new Dictionary<string, MigrationSourceItem>(StringComparer.OrdinalIgnoreCase);
-            var targetPaths = new HashSet<string>(pairs.Where(p => p.Enabled && p.Target.Used).SelectMany(p => p.Target.Books), StringComparer.OrdinalIgnoreCase);
+            var targetPaths = new HashSet<string>(pairs.Where(p => p.Enabled && p.Target.Used).SelectMany(TargetCandidates), StringComparer.OrdinalIgnoreCase);
             var valid = new List<MigrationMapping>();
             for (int number = 1; number <= pairs.Count; number++)
             {
                 var pair = pairs[number - 1]; pair.Instances.Clear();
-                if (!pair.Enabled || RowProblem(pair).Length > 0) continue;
+                if (!pair.Enabled) continue;
+                foreach (string reason in pair.Source.SkippedSlots.Values.Concat(pair.Target.SkippedSlots.Values))
+                    plan.Skipped.Add("映射第 " + number + " 行，清单已跳过：" + reason);
+                if (RowProblem(pair).Length > 0) continue;
                 var source = MigrationArea.Parse(pair.Source.Range); var area = TargetArea(pair);
                 if (pair.Source.Trigger != null) { ExpandTrigger(plan, pair, number, area, targetPaths, valid); continue; }
-                var books = pair.Source.Books.Count == 1 ? pair.Target.Books.Select(t => new KeyValuePair<string, string>(pair.Source.Books[0], t)).ToList()
-                    : pair.Source.Books.Zip(pair.Target.Books, (s, t) => new KeyValuePair<string, string>(s, t)).ToList();
+                var targets = pair.Target.OrderedSlots();
+                var books = pair.Source.SlotCount == 1 ? targets.Select(t => new KeyValuePair<string, string>(pair.Source.Books[0], t))
+                    : pair.Source.OrderedSlots().Zip(targets, (s, t) => new KeyValuePair<string, string>(s, t));
                 foreach (var link in books)
                 {
+                    if (link.Key == null || link.Value == null) continue;
                     string key = link.Key + "\u001f" + pair.Source.Sheet + "\u001f" + pair.Source.Range + "\u001f" + pair.ValuesOnly + "\u001f" + pair.KeepFormat + "\u001f" + pair.FormatOnly + "\u001f" + pair.PasteLinks; MigrationSourceItem item;
                     if (!items.TryGetValue(key, out item)) items[key] = item = new MigrationSourceItem { Path = link.Key, Sheet = pair.Source.Sheet, Range = pair.Source.Range, Name = "映射第 " + number + " 行", ValuesOnly = pair.ValuesOnly, KeepFormat = pair.KeepFormat, FormatOnly = pair.FormatOnly, PasteLinks = pair.PasteLinks };
                     var m = new MigrationMapping { Pair = pair, Source = item, TargetPath = link.Value, TargetSheet = pair.Target.Sheet, Area = area, Start = CellAddress.Name(area.Row, area.Column), TargetRange = area.Address };
@@ -86,6 +91,14 @@ namespace Excel_Iterate
         // 逐行重算: one write per trigger value row, to the workbook its name
         // matched among the added targets. Rows not yet resolved are blocked
         // with the reason; empty, skipped and unmatched rows are left out.
+        private static IEnumerable<string> TargetCandidates(MigrationPair pair)
+        {
+            if (pair.Source.SkippedSlots.Count == 0 || pair.Source.Trigger != null) return pair.Target.Books;
+            if (pair.Source.Books.Count == 0) return Enumerable.Empty<string>();
+            if (pair.Source.SlotCount != pair.Target.SlotCount) return pair.Target.Books;
+            return pair.Source.OrderedSlots().Zip(pair.Target.OrderedSlots(), (source, target) => source == null ? null : target).Where(path => path != null);
+        }
+
         private void ExpandTrigger(MigrationPlan plan, MigrationPair pair, int number, MigrationArea area, HashSet<string> targetPaths, List<MigrationMapping> valid)
         {
             var trigger = pair.Source.Trigger;
@@ -142,20 +155,22 @@ namespace Excel_Iterate
         // Why a mapping row cannot run yet ("" when it can be prechecked).
         internal static string RowProblem(MigrationPair pair, int targetCount)
         {
+            if (pair.Source.Books.Count == 0 && pair.Source.SkippedSlots.Count > 0 || pair.Target.Books.Count == 0 && pair.Target.SkippedSlots.Count > 0)
+                return "清单已跳过：" + string.Join("、", pair.Source.SkippedSlots.Values.Concat(pair.Target.SkippedSlots.Values));
             if (!pair.Source.Used || !pair.Target.Used) return "未配对";
             if (pair.Source.Books.Count == 0) return "未选源工作簿";
             if (pair.Source.Sheet.Length == 0) return "未选源工作表";
             if (pair.Source.Range.Length == 0) return "未设源区域";
             var source = TryParse(pair.Source.Range); if (source == null) return "源区域无效：" + pair.Source.Range;
             bool byName = pair.Source.Trigger != null;
-            if (byName && pair.Source.Books.Count != 1) return "逐行重算只支持一个源工作簿";
+            if (byName && pair.Source.SlotCount != 1) return "逐行重算只支持一个源工作簿";
             if (byName && targetCount == 0) return "请先添加目标工作簿（按文件名匹配）";
             if (!byName && pair.Target.Books.Count == 0) return "未选目标工作簿";
             if (pair.Target.Sheet.Length == 0) return "未选目标工作表";
             if (pair.Target.Range.Length == 0) return "未设目标区域";
             var target = TargetArea(pair); if (target == null) return "目标区域无效：" + pair.Target.Range;
             if (target.Rows != source.Rows || target.Columns != source.Columns) return "形状不一致：源 " + source.Rows + "×" + source.Columns + "，目标 " + target.Rows + "×" + target.Columns;
-            if (!byName && pair.Source.Books.Count > 1 && pair.Source.Books.Count != pair.Target.Books.Count) return "源工作簿 " + pair.Source.Books.Count + " 个与目标 " + pair.Target.Books.Count + " 个无法一一对应";
+            if (!byName && pair.Source.SlotCount > 1 && pair.Source.SlotCount != pair.Target.SlotCount) return "源工作簿 " + pair.Source.SlotCount + " 个与目标 " + pair.Target.SlotCount + " 个无法一一对应";
             return "";
         }
         // Target area of a row: a single start cell takes the source's size.

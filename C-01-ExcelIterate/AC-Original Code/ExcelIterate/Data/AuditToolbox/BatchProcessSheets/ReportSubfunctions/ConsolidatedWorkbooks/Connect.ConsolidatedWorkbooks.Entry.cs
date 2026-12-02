@@ -25,7 +25,7 @@ namespace Excel_Iterate
                 form.RememberConfigurationEnabled=true;form.BusyChanged+=delegate(bool busy){_busy=busy;};form.FormClosed+=delegate{consolidatedForms[mode]=null;form.Dispose();};consolidatedForms[mode]=form;form.RestoreLastConfiguration();
                 IntPtr owner=GetHostWindowHandle();if(owner==IntPtr.Zero)form.Show();else form.Show(new WindowWrapper(owner));
             }
-            catch(Exception error){string title=oneClick?"报表一键生成并链接":"报表模板生成";Log(title+"："+error);UiDialog.Show(error.Message,title,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
+            catch(Exception error){string title=oneClick?"报表生成并链接":"报表模板生成";Log(title+"："+error);UiDialog.Show(error.Message,title,MessageBoxButtons.OK,MessageBoxIcon.Warning);}
         }
         public IPictureDisp GetImage_btnConsolidatedWorkbooks(object control){return GetButtonImageCore("btnConsolidatedWorkbooks");}
     }

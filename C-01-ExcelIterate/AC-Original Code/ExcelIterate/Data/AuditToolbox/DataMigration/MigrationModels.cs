@@ -22,9 +22,42 @@ namespace Excel_Iterate
         // recalculate, read this range and send it to the workbook named on
         // the same row (逐行重算).
         internal MigrationTrigger Trigger;
+        // An explicit skip consumes a physical place in the workbook group.
+        internal readonly SortedDictionary<int, string> SkippedSlots = new SortedDictionary<int, string>();
+        internal string ListOrigin = "";
+        internal int SlotCount { get { return Books.Count + SkippedSlots.Count; } }
+        internal IEnumerable<string> OrderedSlots()
+        {
+            int book = 0;
+            for (int slot = 0; slot < SlotCount; slot++)
+                yield return SkippedSlots.ContainsKey(slot) ? null : Books[book++];
+        }
+        internal void SelectBooks(IList<string> selected)
+        {
+            if (SkippedSlots.Count == 0 || SlotCount == 1) { ResetBooks(selected); return; }
+            var original = new List<string>(OrderedSlots());
+            var keep = new HashSet<string>(selected, StringComparer.OrdinalIgnoreCase);
+            var before = new HashSet<string>(Books, StringComparer.OrdinalIgnoreCase);
+            var replacements = new Queue<string>();
+            foreach (string path in selected) if (before.Add(path)) replacements.Enqueue(path);
+            Books.Clear();
+            for (int i = 0; i < original.Count; i++)
+            {
+                string previous = original[i];
+                if (previous == null) continue;
+                if (keep.Contains(previous)) Books.Add(previous);
+                else if (replacements.Count > 0) Books.Add(replacements.Dequeue());
+                else SkippedSlots[i] = "手动取消选择 · " + previous;
+            }
+            Books.AddRange(replacements);
+        }
+        internal void ResetBooks(IEnumerable<string> paths)
+        {
+            Books.Clear(); Books.AddRange(paths); SkippedSlots.Clear(); ListOrigin = "";
+        }
         // Target created by recalculation; a user copy becomes ordinary.
         internal bool Recalc;
-        internal MigrationSide Copy() { var copy = new MigrationSide { Sheet = Sheet, Range = Range, Used = Used, Trigger = Trigger == null ? null : Trigger.Copy() }; copy.Books.AddRange(Books); return copy; }
+        internal MigrationSide Copy() { var copy = new MigrationSide { Sheet = Sheet, Range = Range, Used = Used, Trigger = Trigger == null ? null : Trigger.Copy() }; copy.Books.AddRange(Books); copy.ListOrigin = ListOrigin; foreach (var skip in SkippedSlots) copy.SkippedSlots.Add(skip.Key, skip.Value); return copy; }
     }
     // One trigger value row and the target workbook its name resolved to.
     internal sealed class MigrationTriggerRow

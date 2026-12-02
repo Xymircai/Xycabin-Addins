@@ -111,14 +111,29 @@ namespace Excel_Iterate
             using(var bag=new ComBag())
             {
                 dynamic sheets=bag.Own(((dynamic)book).Worksheets),lead=bag.Own(sheets.Item("Lead"));
-                string mapped=string.Join(",",plan.Columns.Select(c=>CellAddress.ColumnLetters(c)+"2:"+CellAddress.ColumnLetters(c)+plan.ClearLast));
-                dynamic range=bag.Own(lead.Range[mapped]);
-                object merged=range.MergeCells,array=range.HasArray;
-                if(Convert.ToBoolean(lead.ProtectContents)||merged==null||merged==DBNull.Value||Convert.ToBoolean(merged)||array==null||array==DBNull.Value||Convert.ToBoolean(array))throw new InvalidOperationException("Lead公司写入范围受保护，或包含合并、数组单元格。");
-                try{object spill=range.HasSpill;if(spill==null||spill==DBNull.Value||Convert.ToBoolean(spill))throw new InvalidOperationException("Lead写入范围包含溢出公式。");}
-                catch(Microsoft.CSharp.RuntimeBinder.RuntimeBinderException){}
-                catch(System.Runtime.InteropServices.COMException error){if(error.ErrorCode!=unchecked((int)0x80020003)&&error.ErrorCode!=unchecked((int)0x80020006))throw;}
-                range.ClearContents();
+                if (Convert.ToBoolean(lead.ProtectContents)) throw new InvalidOperationException("Lead 工作表受保护。");
+                var columns = new List<object>();
+                foreach (int index in plan.Columns)
+                {
+                    string column = CellAddress.ColumnLetters(index);
+                    dynamic range = bag.Own(lead.Range[column + "2:" + column + plan.ClearLast]);
+                    columns.Add((object)range);
+                    object merged = range.MergeCells, array = range.HasArray;
+                    if (!Equals(merged, false) || !Equals(array, false))
+                        throw new InvalidOperationException("Lead " + column + " 列包含合并或数组单元格。");
+                    // WPS can only report spill membership for a contiguous range.
+                    try
+                    {
+                        object spill = range.HasSpill;
+                        if (!Equals(spill, false)) throw new InvalidOperationException("Lead " + column + " 列包含溢出公式。");
+                    }
+                    catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException) { }
+                    catch (System.Runtime.InteropServices.COMException error)
+                    {
+                        if (error.ErrorCode != unchecked((int)0x80020003) && error.ErrorCode != unchecked((int)0x80020006)) throw;
+                    }
+                }
+                foreach (dynamic range in columns) range.ClearContents();
                 for(int i=0;i<plan.Entries.Count;i++)
                 {
                     var item=plan.Entries[i];int row=i+2;

@@ -82,10 +82,10 @@ namespace Excel_Iterate
             referenceBody=ReferenceSources;referenceBody.Visible=false;parameters.Controls.Add(referenceBody);
             ReferenceSources.CurrentCellDirtyStateChanged+=delegate {if(ReferenceSources.IsCurrentCellDirty)ReferenceSources.CommitEdit(DataGridViewDataErrorContexts.Commit);};
             ReferenceSources.CellValueChanged+=delegate {InvalidatePlan();};
-            var headerBody = new TableLayoutPanel { AutoSize=true,ColumnCount=1,Dock=DockStyle.Top,Visible=true };
+            var headerBody = new TableLayoutPanel { AutoSize=true,ColumnCount=1,Dock=DockStyle.Top,Visible=false };
             headerBody.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            var expand=Ui.Button("▼ 表头自动填充",180);parameters.Controls.Add(expand);
-            expand.Click+=delegate { headerBody.Visible=!headerBody.Visible;expand.Text=(headerBody.Visible?"▼":"▶")+" 表头自动填充"; };
+            var expand=Ui.Button("▶ 年度与重复变量",180);parameters.Controls.Add(expand);
+            expand.Click+=delegate { headerBody.Visible=!headerBody.Visible;expand.Text=(headerBody.Visible?"▼":"▶")+" 年度与重复变量"; };
             inputs.Add(HeadersEnabled);
             inputs.Add(VariableHeaders);VariableHeaders.CheckedChanged+=delegate{InvalidatePlan();};
             headerBody.Controls.Add(Picker("重复变量来源","repeatSource"));
@@ -105,8 +105,7 @@ namespace Excel_Iterate
             root.RowStyles[0].SizeType=SizeType.Absolute;
             bool fittingParameters=false;Action fitParameters=delegate { if(fittingParameters)return;fittingParameters=true;try{float height=Math.Min(card.GetPreferredSize(new Size(Math.Max(1,parameterScroll.ClientSize.Width-20),0)).Height+6,Math.Max(180,(int)(ClientSize.Height*.55)));if(Math.Abs(root.RowStyles[0].Height-height)>1)root.RowStyles[0].Height=height;}finally{fittingParameters=false;} };
             extraBody.SizeChanged+=delegate{fitParameters();};SizeChanged+=delegate{fitParameters();}; headerBody.VisibleChanged+=delegate{fitParameters();}; referenceBody.VisibleChanged+=delegate{fitParameters();}; HeaderPreview.TextChanged+=delegate{fitParameters();};
-            state.Text = "选区绑定同一工作簿；只复制选中的 Area。未选空隙不变；全程不自动保存。";
-            state.Text = "";
+            state.Text = "框选模板区域、粘贴起点和 Lead 公司列后，读取名单并预检。"; root.Controls.Add(state, 0, 1);
             Companies.Columns.Add(new DataGridViewCheckBoxColumn { Name = "selected", HeaderText = "选用", Width = 70 });
             Companies.Columns.Add(new DataGridViewTextBoxColumn { Name = "row", HeaderText = "Lead 行", ReadOnly = true, Width = 95 });
             Companies.Columns.Add(new DataGridViewTextBoxColumn { Name = "code", HeaderText = "公司编码及简称", Visible=false, ReadOnly = true, Width = 230 });
@@ -119,9 +118,10 @@ namespace Excel_Iterate
             var bar = Ui.ActionBar(); bar.Controls.AddRange(new Control[] { preview, execute, confirm, undo, batchFiles }); root.Controls.Add(bar, 0, 4);
             BatchFormStyle.Paths(this, Folder);
             BatchFormStyle.PathColumn(ReferenceSources.Columns["source"]);
-            BatchFormStyle.Accent(preview);
-            Ui.StylePrimary(execute);
-            Ui.StylePrimary(confirm); preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
+            BatchFormStyle.LogToggle(root, 3, log, bar);
+            execute.EnabledChanged += delegate { BatchFormStyle.Highlight(preview, execute, execute.Enabled); };
+            BatchFormStyle.Highlight(preview, execute, false);
+            Ui.StyleSecondary(confirm); preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); }; undo.Click += delegate { if (UndoRequested != null) UndoRequested(); }; confirm.Click += delegate { if (ConfirmRequested != null) ConfirmRequested(); };
             Controls.Add(root); SetState(false, false, false);
         }

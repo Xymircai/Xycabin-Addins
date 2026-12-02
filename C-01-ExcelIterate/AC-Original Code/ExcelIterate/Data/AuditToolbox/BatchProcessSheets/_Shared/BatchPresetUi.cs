@@ -11,6 +11,33 @@ namespace Excel_Iterate
 {
     internal static class BatchFormStyle
     {
+        internal static Label Section(string text)
+        {
+            var title = Ui.Label(text, 10, true);
+            title.AutoSize = true; title.ForeColor = Ui.BlueHover; title.Margin = new Padding(2, 8, 0, 2);
+            return title;
+        }
+        internal static void Highlight(RoundedButton preview, RoundedButton execute, bool ready)
+        {
+            var primary = ready ? execute : preview; var secondary = ready ? preview : execute;
+            if (primary.BaseColor != Ui.Blue) Ui.StylePrimary(primary);
+            if (secondary.BaseColor != Ui.Btn2Back) Ui.StyleSecondary(secondary);
+        }
+        internal static Action<bool> LogToggle(TableLayoutPanel layout, int row, Control log, FlowLayoutPanel actions)
+        {
+            var button = Ui.Button("展开日志", 104);
+            bool expanded = false;
+            Action<bool> show = delegate(bool open)
+            {
+                expanded = open; layout.SuspendLayout();
+                layout.RowStyles[row].SizeType = open ? SizeType.Percent : SizeType.Absolute;
+                layout.RowStyles[row].Height = open ? 32 : 0;
+                log.Visible = open; button.Text = open ? "收起日志" : "展开日志";
+                layout.ResumeLayout(true);
+            };
+            button.Click += delegate { show(!expanded); };
+            actions.Controls.Add(button); show(false); return show;
+        }
         internal static void Paths(Control owner, params TextBox[] fields)
         {
             var tips = new ToolTip();

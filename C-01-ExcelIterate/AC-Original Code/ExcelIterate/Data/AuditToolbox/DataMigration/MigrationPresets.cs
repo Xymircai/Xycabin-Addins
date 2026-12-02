@@ -143,7 +143,7 @@ namespace Excel_Iterate
     internal sealed class MigrationPreset
     {
         internal const string Format = "xycabin.migration-preset", Extension = ".xymigration.json";
-        internal const int Version = 2;
+        internal const int Version = 3;
         internal string FilePath = "", Name = "";
         internal DateTime Saved;
         internal Dictionary<string, object> Data;
@@ -314,6 +314,9 @@ namespace Excel_Iterate
                         "conditions", side.Trigger.Extra.Select(c => (object)MigrationJson.Obj("cell", c.Cell, "range", c.Range, "column", c.Column, "value", c.Value)).ToList(),
                         "chosen", side.Trigger.Chosen.OrderBy(c => c.Key).Select(c => (object)MigrationJson.Obj("row", (long)c.Key, "path", c.Value, "relative", c.Value.Length == 0 ? "" : RelativeTo(root, c.Value))).ToList());
                 var data = MigrationJson.Obj("id", id, "books", side.Books.Select(book).ToList(), "sheet", side.Sheet, "range", side.Range);
+                if (side.ListOrigin.Length > 0) data["listOrigin"] = side.ListOrigin;
+                if (side.SkippedSlots.Count > 0)
+                    data["skippedSlots"] = side.SkippedSlots.Select(slot => (object)MigrationJson.Obj("index", (long)slot.Key, "reason", slot.Value)).ToList();
                 if (trigger != null) data["trigger"] = trigger;
                 return data;
             };
@@ -322,7 +325,7 @@ namespace Excel_Iterate
                 "target", p.Target.Used ? (object)("t" + (targets.IndexOf(p.Target) + 1)) : null,
                 "enabled", p.Enabled, "valuesOnly", p.ValuesOnly, "keepFormat", p.KeepFormat, "formatOnly", p.FormatOnly, "pasteLinks", p.PasteLinks && p.Source.Trigger == null)).ToList();
             return MigrationJson.Obj(
-                "format", MigrationPreset.Format, "version", (long)MigrationPreset.Version, "name", name,
+                "format", MigrationPreset.Format, "version", sources.Concat(targets).Any(s => s.SkippedSlots.Count > 0) ? (long)MigrationPreset.Version : 2L, "name", name,
                 "saved", DateTime.Now.ToString("s", CultureInfo.InvariantCulture), "root", root,
                 "options", MigrationJson.Obj("replaceTargets", configuration.ReplaceTargets, "allowEmptySource", configuration.AllowEmptySource),
                 "sourceBooks", configuration.SourceBooks.Select(b => book(b.Path)).ToList(),
@@ -348,6 +351,11 @@ namespace Excel_Iterate
                 {
                     var side = new MigrationSide { Used = true, Sheet = MigrationJson.Str(item, "sheet"), Range = MigrationPlanner.NormalizeAddress(MigrationJson.Str(item, "range")) };
                     foreach (var b in MigrationJson.Maps(item, "books")) { string path = pathOf(b); if (path.Length > 0) side.Books.Add(Path.GetFullPath(path)); }
+                    side.ListOrigin = MigrationJson.Str(item, "listOrigin");
+                    foreach (var slot in MigrationJson.Maps(item, "skippedSlots"))
+                        side.SkippedSlots.Add(checked((int)MigrationJson.Num(slot, "index")), MigrationJson.Str(slot, "reason"));
+                    if (side.SkippedSlots.Keys.Any(slot => slot < 0 || slot >= side.SlotCount))
+                        throw new InvalidOperationException("预设中的清单跳过位置超出工作簿组。");
                     var trigger = MigrationJson.Map(item, "trigger");
                     if (list == "sources" && trigger != null)
                     {

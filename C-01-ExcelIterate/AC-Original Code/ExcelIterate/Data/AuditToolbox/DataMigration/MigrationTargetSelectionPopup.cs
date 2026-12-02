@@ -307,23 +307,29 @@ namespace Excel_Iterate
         private readonly LinkLabel invert = new LinkLabel { Name = "migrationBookInvert", Text = "反选", AutoSize = true, LinkBehavior = LinkBehavior.HoverUnderline, BackColor = Color.White };
         private readonly LinkLabel add = new LinkLabel { Name = "migrationBookAdd", Text = "添加工作簿…", AutoSize = true, LinkBehavior = LinkBehavior.HoverUnderline, BackColor = Color.White };
         private readonly Action<IList<string>> apply;
+        private readonly List<string> originalSelection;
         private bool populating;
         internal CheckedListBox List { get { return list; } }
         internal int MatchCount { get { return matching.Count; } }
 
-        internal MigrationBookPopup(DataGridView grid, IEnumerable<MigrationBook> books, IEnumerable<string> selected, string title, Action<IList<string>> onApply, Action onAdd)
-            : base(grid, "migrationBook", "搜索文件名、路径或工作表", "没有匹配的工作簿", 0, new Size(340, 360))
+        internal MigrationBookPopup(DataGridView grid, IEnumerable<MigrationBook> books, IEnumerable<string> selected, string title, Action<IList<string>> onApply, Action onAdd, Action onImport = null)
+            : base(grid, "migrationBook", "搜索文件名、路径或工作表", "没有匹配的工作簿", 0, new Size(410, 360))
         {
             apply = onApply;
-            var chosen = new HashSet<string>(selected ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            originalSelection = (selected ?? new string[0]).ToList();
+            var chosen = new HashSet<string>(originalSelection, StringComparer.OrdinalIgnoreCase);
             foreach (var book in books) choices.Add(new Choice { Path = book.Path, Sheets = string.Join("、", book.Sheets.ToArray()), Selected = chosen.Contains(book.Path) });
             all.Font = invert.Font = add.Font = Font;
-            Strip.Controls.Add(all); Strip.Controls.Add(add); Strip.Controls.Add(invert);
+            var import = new LinkLabel { Text = "从单元格导入…", Name = "migrationBookImport", AutoSize = true, Font = Font, Visible = onImport != null };
+            import.LinkClicked += delegate { Close(); if (onImport != null) onImport(); };
+            Strip.Controls.Add(all); Strip.Controls.Add(add); Strip.Controls.Add(import); Strip.Controls.Add(invert);
             Strip.Layout += delegate
             {
                 var allSize = all.PreferredSize; var invertSize = invert.PreferredSize; var addSize = add.PreferredSize;
                 invert.SetBounds(Strip.Width - P(10) - invertSize.Width, (Strip.Height - invertSize.Height) / 2, invertSize.Width, invertSize.Height);
-                add.SetBounds(invert.Left - P(14) - addSize.Width, (Strip.Height - addSize.Height) / 2, addSize.Width, addSize.Height);
+                var listSize = import.PreferredSize;
+                import.SetBounds(invert.Left - P(12) - listSize.Width, (Strip.Height - listSize.Height) / 2, listSize.Width, listSize.Height);
+                add.SetBounds((onImport != null ? import.Left : invert.Left) - P(12) - addSize.Width, (Strip.Height - addSize.Height) / 2, addSize.Width, addSize.Height);
                 all.SetBounds(P(5), (Strip.Height - allSize.Height) / 2, Math.Min(allSize.Width, Math.Max(0, add.Left - P(12) - P(5))), allSize.Height);
             };
             HostList(list);
@@ -375,7 +381,11 @@ namespace Excel_Iterate
         }
         internal void ApplySelection()
         {
-            apply(choices.Where(c => c.Selected).Select(c => c.Path).ToList()); Close();
+            var checkedPaths = new HashSet<string>(choices.Where(c => c.Selected).Select(c => c.Path), StringComparer.OrdinalIgnoreCase);
+            var ordered = originalSelection.Where(checkedPaths.Contains).ToList();
+            var retained = new HashSet<string>(ordered, StringComparer.OrdinalIgnoreCase);
+            ordered.AddRange(choices.Where(c => c.Selected && !retained.Contains(c.Path)).Select(c => c.Path));
+            apply(ordered); Close();
         }
     }
 

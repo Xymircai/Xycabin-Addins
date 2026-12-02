@@ -89,7 +89,7 @@ namespace Excel_Iterate
         internal MigrationProgress(string message, bool pause) { Message = message; Pause = pause; }
     }
     // Each adapter and all references it acquires stay on its automation STA.
-    internal sealed class DataMigrationHost : IDisposable
+    internal sealed partial class DataMigrationHost : IDisposable
     {
         private readonly object app;
         private readonly CancellationToken cancellation;
@@ -222,6 +222,11 @@ namespace Excel_Iterate
             // never saves it. The normal preflight still requires saved inputs.
             // Closed files are shown through our readonly disposable copy.
             var handle = open ? gateway.Resolve(full, sheetName, true) : ResolveOriginal(full, sheetName, null, true);
+            return PickFromWorkbook(handle, full, sheetName, current, picker, role, ready);
+        }
+
+        private string PickFromWorkbook(MergeWorkbookHandle handle, string full, string sheetName, string current, Func<object, object> picker, string role, Action<Action> ready)
+        {
             ((dynamic)handle.Book).Activate(); ((dynamic)handle.Sheet).Activate();
             object initial = Type.Missing;
             if (!string.IsNullOrWhiteSpace(current)) try { initial = MigrationArea.Parse(current).Address; } catch (InvalidOperationException) { }

@@ -32,6 +32,12 @@ namespace Excel_Iterate
         private readonly ProgressBar progress=new ProgressBar{Dock=DockStyle.Bottom};
         private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
         private readonly bool oneClick;
+        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 1, Padding = new Padding(12) };
+        private readonly Panel settingsPane = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        private readonly Label stepTitle = BatchFormStyle.Section("文件与预设");
+        private readonly RoundedButton back = Ui.Button("返回修改", 108);
+        private int step;
+        private Action<bool> showLog;
         private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
             notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",420);
         private readonly NumericUpDown notesSpacing = new NumericUpDown { Minimum = 1, Maximum = 16384, Value = 22, Width = 80 };
@@ -98,7 +104,7 @@ namespace Excel_Iterate
         internal ConsolidatedWorkbookForm(bool oneClick)
         {
             this.oneClick = oneClick;
-            Text=oneClick ? "报表一键生成并链接" : "报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
+            Text=oneClick ? "报表生成并链接" : "报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
             BatchFormStyle.Paths(this, structure, single, group, output);
             Ui.StylePrimary(start);
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
@@ -119,11 +125,23 @@ namespace Excel_Iterate
                 AddWorkflowSettings();
             }
             BatchFormStyle.PathColumn(grid.Columns["path"]);
-            var split=new SplitContainer{Dock=DockStyle.Fill,Orientation=Orientation.Horizontal};split.Panel1.Controls.Add(grid);split.Panel2.Controls.Add(log);
-            var root=new TableLayoutPanel{Dock=DockStyle.Fill,RowCount=3,ColumnCount=1,Padding=new Padding(12)};root.RowStyles.Add(new RowStyle(SizeType.Absolute,440));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var scroll=new Panel{Dock=DockStyle.Fill,AutoScroll=true};scroll.Controls.Add(settings);root.Controls.Add(scroll,0,0);root.Controls.Add(split,0,1);
-            var actions=Ui.ActionBar();actions.Controls.AddRange(new Control[]{preview,start,stop});root.Controls.Add(actions,0,2);Controls.Add(root);Controls.Add(progress);start.Enabled=stop.Enabled=false;
-            preview.Click+=delegate{Attempt(Preview);};start.Click+=delegate{Attempt(Begin);};stop.Click+=delegate{cancelled=true;};timer.Tick+=delegate{Tick();};
+            grid.Columns["path"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            grid.Columns["company"].Width = 245;
+            foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
+            settingsPane.Controls.Add(settings);
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,47));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent,53)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.Controls.Add(stepTitle,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(grid,0,2); layout.Controls.Add(log,0,3);
+            var actions=Ui.ActionBar(); actions.Controls.AddRange(new Control[]{back,preview,start,stop});
+            showLog=BatchFormStyle.LogToggle(layout,3,log,actions); layout.Controls.Add(actions,0,4);
+            Controls.Add(layout); Controls.Add(progress); start.Enabled=stop.Enabled=false;
+            start.EnabledChanged += delegate { BatchFormStyle.Highlight(preview,start,start.Enabled); };
+            BatchFormStyle.Highlight(preview,start,false);
+            back.Click += delegate { if (!running) { frozen=null; start.Enabled=false; SetStep(0); } };
+            SetStep(0);
+            preview.Click+=delegate{Attempt(delegate { Preview(); if(oneClick) SetStep(1); });};start.Click+=delegate{Attempt(Begin);};stop.Click+=delegate{cancelled=true;};timer.Tick+=delegate{Tick();};
             foreach(var field in Fields())field.TextChanged+=delegate{if(!running)start.Enabled=false;};
             structure.TextChanged += delegate
             {
@@ -139,6 +157,27 @@ namespace Excel_Iterate
             FormClosing+=delegate(object sender,FormClosingEventArgs e){if(running){e.Cancel=true;closePending=true;cancelled=true;}};
             Disposed+=delegate{timer.Dispose();ReleaseWorkflow();Release();Structure.Dispose();};
         }
+        private void SetStep(int next)
+        {
+            step = next;
+            if (!oneClick)
+            {
+                stepTitle.Text = "模板与输出"; back.Visible = false; return;
+            }
+            bool edit = step == 0;
+            layout.SuspendLayout();
+            stepTitle.Text = new[] { "1 / 3　文件与预设", "2 / 3　预检公司与输出", "3 / 3　执行结果" }[step];
+            layout.RowStyles[1].SizeType = edit ? SizeType.Percent : SizeType.Absolute;
+            layout.RowStyles[1].Height = edit ? 100 : 0;
+            layout.RowStyles[2].SizeType = edit ? SizeType.Absolute : SizeType.Percent;
+            layout.RowStyles[2].Height = edit ? 0 : 100;
+            settingsPane.Visible = edit; grid.Visible = !edit;
+            back.Visible = !edit; back.Enabled = !running;
+            preview.Visible = step != 2; preview.Text = edit ? "读取并预检" : "重新预检";
+            start.Visible = step == 1; stop.Visible = step == 2;
+            showLog(false); layout.ResumeLayout(true);
+        }
+
         private IEnumerable<Control> Fields()
         {
             var templateFields = new Control[] {structure,sheet,columns,output,single,singleSheet,singleMap,group,groupSheet,groupMap};
@@ -199,7 +238,7 @@ namespace Excel_Iterate
             if (summaryPreset == null) throw new InvalidOperationException("请先选择合并链接预设。");
             var values = BatchPresetStore.Capture(WorkflowFields());
             values["summary"] = BatchPresetStore.Encode(summaryPreset);
-            return new BatchPreset { Feature = "report-workflow", Name = "报表一键生成并链接", Values = values };
+            return new BatchPreset { Feature = "report-workflow", Name = "报表生成并链接", Values = values };
         }
         private void ApplyWorkflowPreset(BatchPreset preset)
         {
@@ -291,6 +330,7 @@ namespace Excel_Iterate
             if(companies.Any(c=>string.IsNullOrWhiteSpace(c.Short)||string.IsNullOrWhiteSpace(c.Full)||string.IsNullOrWhiteSpace(c.File)))throw new InvalidOperationException("架构表公司简称、全称和文件名称不能为空。");
             var workflow = oneClick ? ReadWorkflowSettings() : null;
             var outputPaths = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var duplicates = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string destination = Path.GetFullPath(output.Text);
             foreach (var company in companies)
             {
@@ -301,24 +341,23 @@ namespace Excel_Iterate
                 if (oneClick && new[] { singleHost.TemplateSource, groupHost.TemplateSource, Path.GetFullPath(StructurePath) }
                     .Contains(path, StringComparer.OrdinalIgnoreCase))
                     throw new InvalidOperationException("输出文件与所选模板或架构工作簿同名，请选择其他输出文件夹：" + path);
-                if (!outputPaths.Add(path))
-                    throw new InvalidOperationException("架构表存在重复输出文件名：" + name);
+                if (!outputPaths.Add(path)) duplicates.Add(path);
             }
             var plannedOutputs = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
             var childrenByParent = companies.Where(company => company.Key != "0").ToLookup(company =>
                 company.Key.Contains("-") ? company.Key.Substring(0, company.Key.LastIndexOf('-')) : "0", StringComparer.Ordinal);
             // Generate all standalone workbooks first. Consolidated descendants may be sources for their ancestors.
             var owners = oneClick ? companies.OrderBy(company => childrenByParent.Contains(company.Key))
-                .ThenByDescending(company => company.Key == "0" ? 0 : company.Key.Count(c => c == '-') + 1) : companies.AsEnumerable();
+                .ThenByDescending(company => company.Key == "0" ? 0 : company.Key.Count(c => c == '-') + 1) : companies.OrderBy(company => string.Join(".",company.Key.Split('-').Select(part => int.Parse(part).ToString("D10"))), StringComparer.Ordinal);
             foreach(var owner in owners)
             {
                 var children=childrenByParent[owner.Key].ToList();bool isGroup=children.Count>0;
                 var rows=isGroup?children:new List<Company>{owner};var host=isGroup?groupHost:singleHost;string target=isGroup?groupSheet.Text:singleSheet.Text;
                 string path=Path.Combine(destination,CompanyWorkbookRules.FileName(owner.File));
                 bool exists = File.Exists(path) || Directory.Exists(path);
-                if (exists && !oneClick) throw new InvalidOperationException("输出已存在或重名："+path);
                 var job=new Job{Owner=owner,Rows=rows,Group=isGroup,Path=path};
-                if (exists) job.Blocked = "已有文件，保留";
+                if (duplicates.Contains(path)) job.Blocked = "架构表中输出文件名重复";
+                else if (exists) job.Blocked = "已有文件，保留";
                 else
                 {
                     try
@@ -348,7 +387,9 @@ namespace Excel_Iterate
                     }
                 }
                 jobs.Add(job);
-                int index = grid.Rows.Add(isGroup?"合并":"单体",owner.Full,rows.Count,path,job.Blocked ?? "待生成");
+                int depth = owner.Key == "0" ? 0 : owner.Key.Count(ch => ch == '-') + 1;
+                string companyLabel = new string('　', depth) + owner.Sequence + "  " + owner.Full;
+                int index = grid.Rows.Add(isGroup?"合并":"单体",companyLabel,rows.Count + (isGroup ? 1 : 0),path,job.Blocked ?? "待生成");
                 grid.Rows[index].Cells[4].ToolTipText = job.Blocked;
                 if (oneClick)
                 {
@@ -356,7 +397,8 @@ namespace Excel_Iterate
                     grid.Rows[index].Cells[6].Value = job.Group && job.Blocked == null ? "待处理" : "—";
                 }
             }
-            frozen=Key();start.Enabled=jobs.Any(job=>job.Blocked==null);
+            frozen = duplicates.Count == 0 ? Key() : null;
+            start.Enabled = frozen != null && jobs.Any(job => job.Blocked == null) && (oneClick || jobs.All(job => job.Blocked == null));
             foreach (var job in jobs.Where(item => item.Blocked != null)) Append(job.Owner.Full + "｜" + job.Blocked);
             Append("预检：合并 "+jobs.Count(j=>j.Group)+" 个，单体 "+jobs.Count(j=>!j.Group)+" 个；跳过或阻止 "+
                 jobs.Count(job=>job.Blocked!=null)+" 个。预检未写入报表。");
@@ -364,12 +406,13 @@ namespace Excel_Iterate
         private void Begin()
         {
             int count = jobs.Count(job => job.Blocked == null);
-            if (frozen != Key() || count == 0) throw new InvalidOperationException("请重新预检。");
+            if (frozen != Key() || count == 0 || !oneClick && count != jobs.Count) throw new InvalidOperationException("请重新预检。");
             string action = oneClick ? "先生成明细，再按层级生成并链接合并报表。使用输出文件夹里的明细，只写链接，不主动刷新。" : "仅写副本中的 Lead，保留模板格式。";
             if (UiDialog.Show(this, "将处理 " + count + " 个工作簿。" + action + "是否继续？", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             position=0;cancelled=false;running=true;settings.Enabled=preview.Enabled=start.Enabled=false;
             stop.Enabled=true;progress.Maximum=jobs.Count;progress.Value=0;
+            if (oneClick) SetStep(2);
             if(BusyChanged!=null)BusyChanged(true);
             timer.Start();
         }
@@ -440,7 +483,7 @@ namespace Excel_Iterate
             catch (Exception error)
             {
                 ReleaseWorkflow();
-                row.Cells[4+workflowStage].Value = cancelled ? "已停止，未交付" : "失败，未交付";
+                row.Cells[4+workflowStage].Value = (cancelled ? "已停止：" : "失败：") + error.Message;
                 row.Cells[4+workflowStage].ToolTipText = error.Message;
                 Append("未交付：" + job.Path + "；" + error.Message);
             }
@@ -455,7 +498,7 @@ namespace Excel_Iterate
                 ReleaseWorkflow();
                 grid.Rows[position].Cells[4+workflowStage].Value = "已停止，未交付";
             }
-            running=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;
+            running=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
             if(BusyChanged!=null)BusyChanged(false);
             Append(cancelled?"已停止，已经交付的文件保留。":"任务结束，请检查逐项状态；如需重试，请重新预检。");
             if(closePending)Close();

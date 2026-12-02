@@ -649,6 +649,11 @@ namespace Excel_Iterate
             try { Batch.Persist(); }
             catch { Batch.State = "Scanned"; Batch.Changes.Clear(); throw; }
             FlushDiagnostics();
+            // Only the newest generation of recovery evidence may survive.
+            // Historical residue is recycled before this batch creates its own
+            // pre-replacement copies; the current Active files are excluded.
+            PurgePreviousGeneration();
+            CreatePreReplaceSnapshots();
             bool includesBreak = Batch.Changes.Any(c => c.Action == LinkAction.Break);
             Operations.Record(includesBreak ? "开始链接处理" : "开始替换", Batch.Changes.Count + "条链接。");
 
@@ -696,17 +701,16 @@ namespace Excel_Iterate
             }
             ClearTemporaryProtection(rollback);
             SaveSummary();
-            // Only a fully resolved batch may have its recovery evidence
-            // recycled. Pending intents, live checkpoints or a persistence
-            // failure keep every file so the next session can still audit it.
-            bool cleanupEligible = (Batch.State == "Completed" || Batch.State == "Undone")
-                && !forward.Cancelled
+            // A clean batch (Completed, or Undone after a successful automatic
+            // rollback) has no recovery need: every managed temp file is
+            // recycled. UndoFailed keeps exactly one generation of evidence
+            // and lets the user export a readable .xlsx copy.
+            bool resolved = (Batch.State == "Completed" || Batch.State == "Undone")
                 && reportedError == null
                 && LogFailure == null
-                && Operations.PersistenceError == null
-                && !Batch.Changes.Any(c => c.Intent)
-                && Batch.Checkpoints.Count == 0;
-            CleanupTemporaryFiles(cleanupEligible, Operations);
+                && Operations.PersistenceError == null;
+            if (Batch.State == "UndoFailed") ExportRecoveryCopy();
+            CleanupTemporaryFiles(resolved ? LinkCleanupOutcome.Full : LinkCleanupOutcome.KeepRecoveryCopies, Operations);
         }
 
         private IEnumerable<string> RunChanges(bool rollback, Func<bool> cancelled, ProcessingResult outcome)
@@ -961,7 +965,8 @@ namespace Excel_Iterate
     {
         internal readonly RadioButton Current=new RadioButton {Text="当前工作簿",Checked=true,AutoSize=true},
             CurrentWindow=new RadioButton {Text=LinkScanSelection.CurrentWindowCaption,AutoSize=true},
-            Other=new RadioButton {Text="自选其他工作簿",AutoSize=true},Folder=new RadioButton {Text="自选其他文件夹",AutoSize=true};
+            Other=new RadioButton {Text="自选其他工作簿",AutoSize=true},Folder=new RadioButton {Text="自选其他文件夹",AutoSize=true},
+            PathList=new RadioButton {Text="单元格路径清单",AutoSize=true};
         internal readonly TextBox LocationBox=new TextBox {ReadOnly=true};
         internal readonly Label Status=Ui.Label("选择范围后扫描链接。",9,true),ScopeLabel=Ui.Label("扫描范围",10,false);
         internal readonly RichTextBox LogView=new RichTextBox {ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,BorderStyle=BorderStyle.None,BackColor=Color.White,Dock=DockStyle.Fill};
@@ -972,10 +977,13 @@ namespace Excel_Iterate
         internal readonly string Guidance = "先扫描链接，在「外部链接」第三列填写完整新路径，或填写「断开链接」，再执行替换。\r\n" +
             "断链会将所选来源的公式转为当前值，并处理未使用的名称。名称仍被使用或无法安全核对时停止。结果自动保存，失败时会尝试回退。";
         private readonly UiCard scope=new UiCard(),logCard=new UiCard();
-        private readonly Label logTitle=Ui.Label("操作日志",10,true),help=Ui.Label("当前工作簿接收清单；文件夹只扫描本层.xlsx，跳过临时文件。",9,false);
+        private readonly Label logTitle=Ui.Label("操作日志",10,true),help=Ui.Label("当前工作簿接收清单；文件夹只扫描本层.xlsx，跳过临时文件；单元格路径清单逐格读取工作簿完整路径。",9,false);
         private readonly FlowLayoutPanel options=new FlowLayoutPanel {WrapContents=true},actions=new FlowLayoutPanel {WrapContents=true};
         private readonly TableLayoutPanel layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(16)};
         private readonly LinkScanSelection selection;
+        internal readonly LinkPathListView pathPanel;
+        private bool panelShown;
+        internal bool PathListPanelShown { get { return panelShown; } }
         private readonly LinkAssistantSession session;
         private readonly System.Windows.Forms.Timer stepTimer=new System.Windows.Forms.Timer {Interval=20};
         private IEnumerator<string> steps;
@@ -985,18 +993,24 @@ namespace Excel_Iterate
         {
             session=bound;Text="链接助手";DialogSizing.Prepare(this,"links.assistant","link",Ui.Blue);
             Operations=session==null?new LinkOperationLog():session.Operations;selection=new LinkScanSelection(session==null?"离线预览.xlsx":session.ReportBookPath,Operations);
-            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder}){opt.Font=Ui.MakeFont(10,FontStyle.Bold,Font);opt.ForeColor=Ui.Blue;options.Controls.Add(opt);}
+            pathPanel=new LinkPathListView(
+                delegate { return session==null?null:new LinkPathWorkbook(session.App,pathPanel.BookPath); },
+                delegate { return session==null?null:session.App; });
+            pathPanel.Dock=DockStyle.Top;pathPanel.Height=268;pathPanel.Visible=false;
+            // 选中「单元格路径清单」即常驻显示面板；导入后仍保留，方便改区域重导。
+            pathPanel.Accepted+=delegate(string summary,string[] paths){SelectPathsFromList(paths,summary);};
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder,PathList}){opt.Font=Ui.MakeFont(10,FontStyle.Bold,Font);opt.ForeColor=Ui.Blue;options.Controls.Add(opt);}
             foreach(var label in new[]{Status,ScopeLabel,help,logTitle}){label.AutoEllipsis=false;label.AutoSize=true;}Status.ForeColor=Ui.Blue;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var scopeRows=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3,Margin=Padding.Empty};
-            scopeRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<3;i++)scopeRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var scopeRows=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=4,Margin=Padding.Empty};
+            scopeRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<4;i++)scopeRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             options.Dock=DockStyle.Top;options.AutoSize=true;options.AutoSizeMode=AutoSizeMode.GrowAndShrink;options.Margin=new Padding(0,0,0,8);
-            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder})opt.Margin=new Padding(0,0,16,4);
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder,PathList})opt.Margin=new Padding(0,0,16,4);
             var pathRow=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
             pathRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             ScopeLabel.Dock=DockStyle.None;ScopeLabel.Anchor=AnchorStyles.Left;ScopeLabel.Margin=new Padding(0,0,8,0);LocationBox.Anchor=AnchorStyles.Left|AnchorStyles.Right;
             pathRow.Controls.Add(ScopeLabel,0,0);pathRow.Controls.Add(LocationBox,1,0);pathRow.Controls.Add(Browse,2,0);
-            scopeRows.Controls.Add(options,0,0);scopeRows.Controls.Add(pathRow,0,1);scopeRows.Controls.Add(help,0,2);
+            scopeRows.Controls.Add(options,0,0);scopeRows.Controls.Add(pathRow,0,1);scopeRows.Controls.Add(help,0,2);scopeRows.Controls.Add(pathPanel,0,3);
             scope.Dock = DockStyle.Top;
             scope.Controls.Add(scopeRows);
             Action fitScope = delegate
@@ -1030,8 +1044,11 @@ namespace Excel_Iterate
             Operations.DisplayReset+=ResetLog;
             CopyLog.Click+=delegate {try{CopyText(LogView.Text);Status.Text="已复制操作日志。";}catch(Exception ex){Status.Text="复制失败，可选择日志文字复制："+ex.Message;}};
             LocationBox.Text=session==null?"离线预览.xlsx":session.ReportBookPath;
-            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder}) opt.CheckedChanged+=delegate {UpdateScope();};
-            Browse.Click+=delegate {if(Other.Checked){string[] selected=HostDialogService.OpenFiles(this);SelectPaths(selected,selected.Length>0);}else {string selected=HostDialogService.Folder(this,"选择仅扫描本层的文件夹",true);SelectPaths(selected==null?new string[0]:new[]{selected},selected!=null);}};
+            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder,PathList}) opt.CheckedChanged+=delegate {UpdateScope();};
+            Browse.Click+=delegate {
+                if(Other.Checked){string[] selected=HostDialogService.OpenFiles(this);SelectPaths(selected,selected.Length>0);}
+                else {string selected=HostDialogService.Folder(this,"选择仅扫描本层的文件夹",true);SelectPaths(selected==null?new string[0]:new[]{selected},selected!=null);}
+            };
             ScanButton.Click+=delegate {Run(false);};ExecuteButton.Click+=delegate {Run(true);};
             stepTimer.Tick+=delegate {Advance();};
             FormClosing += delegate(object sender, FormClosingEventArgs e)
@@ -1054,7 +1071,7 @@ namespace Excel_Iterate
                 scopeDirty = false;
                 Status.Text = session.CanExecute ? "已加载扫描清单，可核对后执行替换。" : "可扫描下一批，上一批结果见操作日志。";
             }
-            Shown+=delegate {layout.PerformLayout();LogView.SelectionStart=0;LogView.SelectionLength=0;LogView.ScrollToCaret();};RefreshActions();
+            Shown+=delegate {layout.PerformLayout();pathPanel.Initialize();LogView.SelectionStart=0;LogView.SelectionLength=0;LogView.ScrollToCaret();};RefreshActions();
         }
         protected override bool ProcessDialogKey(Keys keyData)
         {
@@ -1065,6 +1082,25 @@ namespace Excel_Iterate
         private void ResetLog(){LogView.Clear();LogView.SelectionFont=Ui.MakeFont(9,FontStyle.Regular,Font);}
         private void AppendLog(string line){LogView.AppendText(line);LogView.SelectionStart=LogView.TextLength;LogView.ScrollToCaret();}
         internal void SelectPaths(string[] paths,bool accepted){selection.Choose(paths,accepted);if(accepted){LocationBox.Text=string.Join("；",selection.Picked);scopeDirty=true;RefreshActions();}}
+        internal void SelectPathsFromList(string[] paths,string summary)
+        {
+            if(paths.Length==0){Status.Text="没有可导入的工作簿，请核对清单路径。";return;}
+            SelectPaths(paths,true);
+            LocationBox.Text=summary;scopeDirty=true;RefreshActions();
+            Status.Text="已从单元格导入 "+selection.Picked.Length+" 个工作簿，点击「扫描链接」。";
+        }
+        // 「单元格路径清单」不需要「设置清单…」入口：选中该范围即常驻显示面板，
+        // 扫描范围行右侧按钮隐藏；切回其他范围时再恢复，界面不再出现收起/设置按钮。
+        private void SyncPathPanel()
+        {
+            bool show=PathList.Checked;
+            panelShown=show;
+            pathPanel.Visible=show;
+            Browse.Visible=!show;
+            Browse.Text="选择…";
+            layout.PerformLayout();RefreshActions();
+            if(show)Status.Text="选择指定清单工作簿、指定清单工作表与路径区域；填写后自动读取核对，再点「导入链接清单」。";
+        }
         private void RefreshActions()
         {
             ScanButton.Enabled = !running;
@@ -1074,13 +1110,15 @@ namespace Excel_Iterate
         }
         private void UpdateScope()
         {
-            if (running || (!Current.Checked && !CurrentWindow.Checked && !Other.Checked && !Folder.Checked)) return;
+            if (running || (!Current.Checked && !CurrentWindow.Checked && !Other.Checked && !Folder.Checked && !PathList.Checked)) return;
             LinkScanScope value = Current.Checked ? LinkScanScope.Current : CurrentWindow.Checked ? LinkScanScope.CurrentWindow :
-                Other.Checked ? LinkScanScope.Workbooks : LinkScanScope.Folder;
+                Other.Checked ? LinkScanScope.Workbooks : PathList.Checked ? LinkScanScope.PathList : LinkScanScope.Folder;
             if (!selection.SetScope(value)) return;
             scopeDirty = true;
+            SyncPathPanel();
             LocationBox.Text = Current.Checked ? (session == null ? "离线预览.xlsx" : session.ReportBookPath) :
-                CurrentWindow.Checked ? "扫描时识别此窗口内已保存的 .xlsx 工作簿" : "请点击右侧选择…";
+                CurrentWindow.Checked ? "扫描时识别此窗口内已保存的 .xlsx 工作簿" :
+                PathList.Checked ? "在下方选择清单工作簿、工作表与路径区域" : "请点击右侧选择…";
             RefreshActions();
         }
         private void ShowWindowScopeCount(int count)

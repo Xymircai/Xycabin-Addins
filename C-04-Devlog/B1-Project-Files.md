@@ -75,7 +75,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 | 一键转换 | Excel-Iterate·操作 | 文本提取与过滤、批量插入与删截、工作表批量操作 | 转换选区内容，预览并替换同名表的文字或底层数值，批量设置格式。 |
 | 一键公式 | Excel-Iterate·操作 | 进行公式封装（IFERROR、ROUND、ABS、自定义函数）、移除公式封装、数值计算、相对-绝对转换、公式-数值转换 | 在预填参数或确认窗口应用，可撤销最新对应批次。 |
 | 文件操作 | Excel-Iterate·操作 | 批量处理（文件批量整理、文件批量命名、文件提取名称）、PDF 工具（转为 PDF、编辑 PDF） | 文件批量整理、命名、名称提取；当前文档或批量转 PDF，以及 PDF 水印、拆分和合并。 |
-| 链接助手 | Excel-Iterate·操作 | — | 扫描普通及名称外链，支持替换至暂缺的新路径，断链先核对名称依赖，涉及缺失来源或目标的替换可整簿恢复 |
+| 链接助手 | Excel-Iterate·操作 | — | 扫描普通及名称外链，支持替换至暂缺的新路径，断链先核对名称依赖，涉及缺失来源或目标的替换可整簿恢复；扫描范围新增「单元格路径清单」，逐格读取清单工作簿指定工作表的路径文本，核对去重后转为具体工作簿；临时文件在全部成功或回退成功后全部送入回收站，仅自动回退也失败时保留最新一代执行前 .xlsx 副本与本批日志 |
 | 生成目录 | Excel-Iterate·操作 | — | 链接全部工作表，隐藏表点击后显示并跳转 |
 | 问题反馈 | Excel-Iterate·反馈 | — | 有BUG或新增功能请发送邮箱（打开 QQ 邮箱网页版） |
 | Agent扩展 | Excel-Iterate·扩展 | — | 显示或隐藏 Agent-Evo 选项卡（开关，按用户记住选择） |
@@ -128,6 +128,8 @@ Excel 工程位于 `C-01-ExcelIterate`，配置器维护 Excel-Iterate 选项卡
 移除模板外链文件名输入，按模板及结果的 Lead 文件名匹配已编排区域的公司外链。进度条随合并区域及 Notes 粘贴格数更新，成品发布后计入完成。结果窗口使用蓝色进度条及白底日志。WPS 一键报表 25 项、合并多文件 31 项、窗口布局 30 项和窗口目录 161 项通过。见[一键流程](../C-01-ExcelIterate/build/report-progress-workflow.log)、[合并多文件](../C-01-ExcelIterate/build/report-progress-file-batch.log)、[窗口布局](../C-01-ExcelIterate/build/report-progress-layout-final.log)及[执行页预览](../C-01-ExcelIterate/build/report-progress-previews/report-execution-966.png)。
 
 Excel BAT 完整模式于北京时间 18:29:27 至 18:30:38 运行，标识 3e94ebb0fc82498ab7207026f614be56。源码编译通过，DLL 为 6372352 字节，SHA-256 为 68af643fe1946924d21aa7d14db6b083eadb0357736dc26b372a6f59dcd46088。G-11 因本机缺少固定发布证书及 PFX 在签名阶段退出 1，G-12 未运行。见[BAT 日志](../C-01-ExcelIterate/build/report-progress-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+合入上游 7c70b4a 后，Excel BAT 完整模式于北京时间 20:34:37 至 20:35:50 运行，标识 9d7cd8513ace4d3ab91e5631bb3a808d。源码编译通过，DLL 为 6405632 字节，SHA-256 为 b6997ee1e18db95730bc270311d95058363420040dcda851bd56adb16f95f733。G-11 因本机缺少发布证书及 PFX 在签名阶段退出 1。WPS 一键报表 25 项、窗口布局 30 项、工作簿工具 505 项复测通过。见[合并构建](../C-01-ExcelIterate/build/report-pr-full.log)、[一键流程](../C-01-ExcelIterate/build/report-pr-workflow.log)、[窗口布局](../C-01-ExcelIterate/build/report-pr-layout.log)及[工作簿工具](../C-01-ExcelIterate/build/report-pr-tools.log)。
 
 **第 2 轮 · 12 月 2 日 · 报表生成并链接移除 Notes 手动核对**
 

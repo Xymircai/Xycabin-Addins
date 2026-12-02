@@ -41,7 +41,6 @@ namespace Excel_Iterate
         private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
             notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",420);
         private readonly NumericUpDown notesSpacing = new NumericUpDown { Minimum = 1, Maximum = 16384, Value = 22, Width = 80 };
-        private readonly CheckBox confirmedNotes = new CheckBox { Text = "已核对 Notes 特殊表格（预检要求时勾选）", AutoSize = true };
         private BatchPreset summaryPreset;
         private IEnumerator<string> activeWorkflow;
         private int workflowStage;
@@ -190,7 +189,7 @@ namespace Excel_Iterate
                 { "columns", columns }, { "single", single }, { "singleSheet", singleSheet }, { "singleMap", singleMap },
                 { "group", group }, { "groupSheet", groupSheet }, { "groupMap", groupMap },
                 { "sourceSheet", notesFrom }, { "targetSheet", notesTo }, { "source", notesRange }, { "start", notesStart },
-                { "spacing", notesSpacing }, { "confirmedNotes", confirmedNotes },
+                { "spacing", notesSpacing },
                 { "templateLinks", templateLinks }
             };
         }
@@ -219,8 +218,6 @@ namespace Excel_Iterate
                 new Label { AutoSize = true, Text = "汇总" }, notesTo);
             Row("Notes 放置", new Label { AutoSize = true, Text = "取数范围" }, notesRange,
                 new Label { AutoSize = true, Text = "第一家公司" }, notesStart, new Label { AutoSize = true, Text = "列间距" }, notesSpacing);
-            Row("Notes 核对", confirmedNotes);
-            confirmedNotes.CheckedChanged += delegate { if (!running) start.Enabled = false; };
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
@@ -247,6 +244,7 @@ namespace Excel_Iterate
             if (!values.TryGetValue("summary", out embedded)) throw new InvalidOperationException("缺少合并链接预设。");
             values.Remove("summary");
             values.Remove("workbookPath"); // Legacy workflow presets used an independently configured location.
+            values.Remove("confirmedNotes");
             var parsed = BatchPresetStore.Decode(embedded, "summary");
             SummaryAreaSettings.Read(parsed);
             BatchPresetStore.Apply(WorkflowFields(), values);
@@ -258,7 +256,7 @@ namespace Excel_Iterate
             if (summaryPreset == null) throw new InvalidOperationException("请先选择合并批量链接的区域预设。");
             return new ReportWorkflowSettings
             {
-                Summary = summaryPreset, ConfirmedNotes = confirmedNotes.Checked,
+                Summary = summaryPreset,
                 ReplaceTemplateFiles = templateLinks.Text.Split(';', '；').Where(value => !string.IsNullOrWhiteSpace(value))
                     .Select(value => CompanyWorkbookRules.FileName(value.Trim())).ToArray(),
                 Notes = new NotesLinkConfig
@@ -293,7 +291,7 @@ namespace Excel_Iterate
         private string Key()
         {
             return string.Join("\n", Fields().Select(f=>f.Text)) + (oneClick
-                ? "\n" + confirmedNotes.Checked + "\n" + notesSpacing.Value +
+                ? "\n" + notesSpacing.Value +
                     "\n" + (summaryPreset == null ? "" : BatchPresetStore.Encode(summaryPreset)) : "");
         }
         private void Append(string message){log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+message+Environment.NewLine);}

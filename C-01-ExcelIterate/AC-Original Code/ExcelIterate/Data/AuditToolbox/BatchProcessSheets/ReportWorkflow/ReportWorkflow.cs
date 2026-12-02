@@ -9,7 +9,6 @@ namespace Excel_Iterate
     {
         internal BatchPreset Summary;
         internal NotesLinkConfig Notes;
-        internal bool ConfirmedNotes;
         internal string[] ReplaceTemplateFiles;
     }
 
@@ -58,12 +57,12 @@ namespace Excel_Iterate
                 ConsolidatedWorkbookForm.Job pending;
                 if (plannedOutputs.TryGetValue(file, out pending))
                 {
-                    NotesLinkRules.Resolve(pending.TemplateSheets, notes.SourceSheet);
+                    NotesLinkRules.Resolve(pending.TemplateSheets, notes.SourceSheet, allowFuzzy: false);
                     pendingSources.Add(pending);
                     continue;
                 }
                 NotesLinkRules.RequireWorkbook(file);
-                NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(file), notes.SourceSheet);
+                NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(file), notes.SourceSheet, allowFuzzy: false);
                 existing.Add(file, DataMigrationHost.Digest(file));
             }
         }
@@ -120,7 +119,6 @@ namespace Excel_Iterate
                 if (CompanyStructureTasks.Key(rows[i].Code) != CompanyStructureTasks.Key(children[i].Sequence) ||
                     !string.Equals(Path.GetFileName(rows[i].File), children[i].FileName, StringComparison.OrdinalIgnoreCase))
                     throw new InvalidOperationException("Lead 第 " + rows[i].LeadRow + " 行的编码或文件名与生成任务不一致。");
-                rows[i].Confirmed = settings.ConfirmedNotes;
             }
             return rows;
         }
@@ -221,7 +219,7 @@ namespace Excel_Iterate
                 status(2, "链接中");
                 yield return "正在检查和生成 Notes 链接";
                 if (cancelled()) throw new OperationCanceledException();
-                var plan = NotesLinkPlanner.Build(config, ReadNotesRoster(config), log, cancelled);
+                var plan = NotesLinkPlanner.Build(config, ReadNotesRoster(config), log, cancelled, requireSourceConfirmation: false);
                 if (plan.Tasks.Any(task => !task.Status.StartsWith("通过", StringComparison.Ordinal)))
                     throw new InvalidOperationException("Notes 预检未通过：" + string.Join("；", plan.Tasks
                         .Where(task => !task.Status.StartsWith("通过", StringComparison.Ordinal))

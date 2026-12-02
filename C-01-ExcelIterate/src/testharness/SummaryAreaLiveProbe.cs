@@ -71,7 +71,7 @@ internal static class SingleSummaryLiveProbe
         var settings = new ReportWorkflowSettings
         {
             Summary = preset, Notes = new NotesLinkConfig { SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 },
-            ConfirmedNotes = true, ReplaceTemplateFiles = new string[0]
+            ReplaceTemplateFiles = new string[0]
         };
         var outputs = new Dictionary<string, ConsolidatedWorkbookForm.Job>(StringComparer.OrdinalIgnoreCase);
         bool missing = false;
@@ -80,6 +80,12 @@ internal static class SingleSummaryLiveProbe
         Check(missing && !File.Exists(job.Path), "missing sixteenth detail blocks during preflight without publishing");
         string lastFile = Path.Combine(folder, rows.Last().File);
         MakeWorkflowWorkbook(application, lastFile, false);
+        settings.Notes.SourceSheet = "Not";
+        bool fuzzyNotes = false;
+        try { new ReportWorkflow(job, settings, template, outputs); }
+        catch (InvalidOperationException error) { fuzzyNotes = error.Message.Contains("“Not”"); }
+        Check(fuzzyNotes && !File.Exists(job.Path), "partial Notes sheet name blocks one-click preflight");
+        settings.Notes.SourceSheet = "Notes";
         settings.Notes.TargetSheet = "汇总";
         settings.Notes.FirstStart = "C3";
         bool overlap = false;
@@ -222,8 +228,10 @@ internal static class SingleSummaryLiveProbe
             var oldPreset = new BatchPreset { Feature = "report-workflow", Name = "旧预设", Values =
                 new Dictionary<string, string>(((BatchPreset)form.GetType().GetMethod("CaptureWorkflowPreset", Flags).Invoke(form, null)).Values) };
             oldPreset.Values["workbookPath"] = "True";
-            oldPreset.Values["confirmedNotes"] = "True";
+            oldPreset.Values["confirmedNotes"] = "False";
             Call(form, "ApplyWorkflowPreset", oldPreset);
+            var saved = (BatchPreset)form.GetType().GetMethod("CaptureWorkflowPreset", Flags).Invoke(form, null);
+            Check(!saved.Values.ContainsKey("confirmedNotes"), "legacy confirmation is ignored and omitted from new presets");
             Call(form, "Preview");
             var jobs = (List<ConsolidatedWorkbookForm.Job>)Get(form, "jobs");
             Check(jobs.Select(job => job.Owner.File).SequenceEqual(new[] { leafFile, existingFile, groupFile, topFile }) &&

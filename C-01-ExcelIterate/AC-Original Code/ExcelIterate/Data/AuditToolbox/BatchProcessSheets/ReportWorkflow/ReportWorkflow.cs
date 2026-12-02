@@ -9,7 +9,6 @@ namespace Excel_Iterate
     {
         internal BatchPreset Summary;
         internal NotesLinkConfig Notes;
-        internal string[] ReplaceTemplateFiles;
     }
 
     // All workbook automation is dispatched through the existing host STA.
@@ -22,12 +21,15 @@ namespace Excel_Iterate
         private readonly Dictionary<string, string> existing = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
         private readonly List<ConsolidatedWorkbookForm.Job> pendingSources = new List<ConsolidatedWorkbookForm.Job>();
         private readonly List<CompanyStructureTask> children;
+        private readonly HashSet<string> templateFiles;
 
         internal ReportWorkflow(ConsolidatedWorkbookForm.Job job, ReportWorkflowSettings settings,
-            string templateSnapshot, IDictionary<string, ConsolidatedWorkbookForm.Job> plannedOutputs)
+            string templateSnapshot, IDictionary<string, ConsolidatedWorkbookForm.Job> plannedOutputs,
+            HashSet<string> templateFiles = null)
         {
             this.job = job;
             this.settings = settings;
+            this.templateFiles = templateFiles ?? ReadTemplateLeadFiles(templateSnapshot, job.Sheet, job.Cleanup[3]);
             if (job.Areas.Select(area => area.Row).Distinct().Count() != 1 ||
                 job.Areas.Select(area => area.Column).Distinct().Count() != 4)
                 throw new InvalidOperationException("一键链接需要 Lead 四个字段在不同列、从同一行开始。");
@@ -65,6 +67,20 @@ namespace Excel_Iterate
                 NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(file), notes.SourceSheet, allowFuzzy: false);
                 existing.Add(file, DataMigrationHost.Digest(file));
             }
+        }
+
+        internal static HashSet<string> ReadTemplateLeadFiles(string templateSnapshot, string sheet, MigrationArea fileArea)
+        {
+            var lead = MigrationSheetSnapshot.Load(templateSnapshot, sheet);
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            int last = Math.Min(lead.MaxRow, fileArea.Row + fileArea.Rows - 1);
+            for (int row = fileArea.Row; row <= last; row++)
+            {
+                string name = lead.Value(row, fileArea.Column).Trim();
+                if (SummaryLinkRewriter.IsLinkFile(name) && name.IndexOfAny(Path.GetInvalidFileNameChars()) < 0)
+                    files.Add(name);
+            }
+            return files;
         }
 
         private NotesLinkConfig NotesConfig(string workbook)
@@ -141,7 +157,7 @@ namespace Excel_Iterate
         }
 
         internal IEnumerable<string> Run(object application, Action<string> generate, Action<int, string> status,
-            Action<string> log, Func<bool> cancelled)
+            Action<string> log, Func<bool> cancelled, Action<double> progress = null)
         {
             // Rename at the same directory level so workbook-relative links do not move.
             string work = Path.Combine(folder, ".xy-report-" + Guid.NewGuid().ToString("N") + ".xlsx");
@@ -157,6 +173,7 @@ namespace Excel_Iterate
                 yield return "正在生成模板";
                 if (cancelled()) throw new OperationCanceledException();
                 generate(work);
+                if (progress != null) progress(1.0 / 3);
                 status(0, "已生成副本");
                 var config = NotesConfig(work);
                 var roster = ReadNotesRoster(config);
@@ -192,13 +209,14 @@ namespace Excel_Iterate
                             view.LogSink = log;
                             using (var summary = new SummaryAreaHost(owned.Application, form, view, null, () => true))
                             {
-                                summary.PrepareWorkflowFile(SummaryPreset(work), children, settings.ReplaceTemplateFiles);
+                                summary.PrepareWorkflowFile(SummaryPreset(work), children, templateFiles);
                                 guarded = summary.WorkflowProtectedAreas().Concat(LeadAreas()).ToList();
                                 RejectOverlap(targetSheet, roster.Select(row => NotesLinkRules.Target(noteRange,
                                     config.FirstStart, config.ColumnSpacing, row.Slot)).Concat(new[] { cleanup }), guarded);
                                 summary.StartBatchFile();
                                 while (!summary.StepBatchFile())
                                 {
+                                    if (progress != null) progress((1 + summary.BatchWriteProgress) / 3);
                                     yield return "合并链接 " + summary.BatchProgressText;
                                     if (cancelled()) throw new OperationCanceledException();
                                 }
@@ -215,6 +233,7 @@ namespace Excel_Iterate
                     }
                 }
                 if (File.Exists(fallback)) File.Replace(fallback, work, null);
+                if (progress != null) progress(2.0 / 3);
                 status(1, "已写链接");
                 status(2, "链接中");
                 yield return "正在检查和生成 Notes 链接";
@@ -228,8 +247,16 @@ namespace Excel_Iterate
                 using (var worker = new NotesLinkExecution(application, plan, log, temporaryParent: true))
                 using (var iterator = worker.Run().GetEnumerator())
                 {
+                    int cells = plan.Tasks.SelectMany(task => task.Blocks.Concat(task.Anchors)).Sum(area => area.Rows * area.Columns);
                     while (iterator.MoveNext())
                     {
+                        if (progress != null)
+                        {
+                            // Reserve part of this stage for saving and verifying the workbook.
+                            double pasted = 0.9 * worker.FormulaWrites / Math.Max(1, cells);
+                            if (worker.Committed) pasted = 0.95;
+                            progress((2 + pasted) / 3);
+                        }
                         yield return iterator.Current;
                         if (cancelled()) { worker.Cancelled = true; throw new OperationCanceledException(); }
                     }
@@ -247,6 +274,7 @@ namespace Excel_Iterate
                 if (cancelled()) throw new OperationCanceledException();
                 File.Move(work, job.Path);
                 job.Delivered = true;
+                if (progress != null) progress(1);
                 status(2, "已写链接");
                 log("成品已发布，未主动更新外链或重算：" + job.Path);
             }

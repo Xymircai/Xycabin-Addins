@@ -16,7 +16,7 @@ internal static class SingleSummaryLiveProbe
     private static void Set(object host,string name,object value){host.GetType().GetField(name,Flags).SetValue(host,value);}
     private static object Get(object host,string name){return host.GetType().GetField(name,Flags).GetValue(host);}
     private static void Call(object host,string name,params object[] args){try{host.GetType().GetMethod(name,Flags).Invoke(host,args);}catch(TargetInvocationException e){throw e.InnerException;}}
-    private static void MakeWorkflowWorkbook(object application, string file, bool template, string source = "BS!A1")
+    private static void MakeWorkflowWorkbook(object application, string file, bool template, string source = "BS!A1", string templateFile = null)
     {
         using (var bag = new ComBag())
         {
@@ -32,7 +32,10 @@ internal static class SingleSummaryLiveProbe
                 {
                     dynamic summary = bag.Own(sheets.Add());
                     summary.Name = "汇总";
-                    ((dynamic)bag.Own(summary.Range["A3"])).Value2 = source;
+                    dynamic sample = bag.Own(summary.Range["A3"]);
+                    if (source.StartsWith("=", StringComparison.Ordinal)) sample.Formula = source;
+                    else sample.Value2 = source;
+                    if (templateFile != null) ((dynamic)bag.Own(first.Range["N3"])).Value2 = templateFile;
                     ((dynamic)bag.Own(first.Range["K19:N19"])).Value2 = "旧名单";
                 }
                 book.SaveAs(file, 51);
@@ -45,7 +48,10 @@ internal static class SingleSummaryLiveProbe
         string template = session.Output("合并报表模板.xlsx");
         string folder = session.Output("明细");
         Directory.CreateDirectory(folder);
-        MakeWorkflowWorkbook(application, template, true);
+        string sample = session.Output("旧模板明细.xlsx");
+        MakeWorkflowWorkbook(application, sample, false);
+        string templateLink = SummaryTextReference.External(Path.GetDirectoryName(sample), Path.GetFileName(sample), "BS!A1");
+        MakeWorkflowWorkbook(application, template, true, templateLink, Path.GetFileName(sample));
         var rows = Enumerable.Range(1, 16).Select(index => new ConsolidatedWorkbookForm.Company
         {
             Row = index + 3, Sequence = "03-" + index.ToString("D2") + "-", Short = "简称" + index,
@@ -70,8 +76,7 @@ internal static class SingleSummaryLiveProbe
         }};
         var settings = new ReportWorkflowSettings
         {
-            Summary = preset, Notes = new NotesLinkConfig { SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 },
-            ReplaceTemplateFiles = new string[0]
+            Summary = preset, Notes = new NotesLinkConfig { SourceRange = "D1:E2", FirstStart = "G1", ColumnSpacing = 3 }
         };
         var outputs = new Dictionary<string, ConsolidatedWorkbookForm.Job>(StringComparer.OrdinalIgnoreCase);
         bool missing = false;
@@ -80,6 +85,26 @@ internal static class SingleSummaryLiveProbe
         Check(missing && !File.Exists(job.Path), "missing sixteenth detail blocks during preflight without publishing");
         string lastFile = Path.Combine(folder, rows.Last().File);
         MakeWorkflowWorkbook(application, lastFile, false);
+        string unlisted = session.Output("文件不在模板名单.xlsx");
+        MakeWorkflowWorkbook(application, unlisted, true, templateLink);
+        using (var host = CompanyWorkbookHost.FromOpenOrDisk(application, unlisted))
+        {
+            var flow = new ReportWorkflow(job, settings, host.Snapshot, outputs);
+            var messages = new List<string>();
+            bool blocked = false;
+            try
+            {
+                foreach (string message in flow.Run(application, path => ConsolidatedWorkbookForm.Generate(host, job, path, null),
+                    (stage, state) => { }, messages.Add, () => false)) { }
+            }
+            catch (InvalidOperationException error)
+            {
+                if (!error.Message.Contains("阻断项")) throw;
+                blocked = true;
+            }
+            Check(blocked && messages.Any(message => message.Contains("引用来源待确认") && message.Contains(Path.GetFileName(sample))) &&
+                !File.Exists(job.Path), "an external file missing from both Lead lists is blocked");
+        }
         settings.Notes.SourceSheet = "Not";
         bool fuzzyNotes = false;
         try { new ReportWorkflow(job, settings, template, outputs); }
@@ -123,12 +148,20 @@ internal static class SingleSummaryLiveProbe
             var flow = new ReportWorkflow(job, settings, host.Snapshot, outputs);
             Check(!File.Exists(job.Path), "successful workflow preflight does not publish an output");
             var stages = new Dictionary<int,string>();
+            var progress = new List<double>();
             foreach (string message in flow.Run(application, path => ConsolidatedWorkbookForm.Generate(host, job, path, Console.WriteLine),
-                (step, state) => stages[step] = state, Console.WriteLine, () => false))
+                (step, state) => stages[step] = state, Console.WriteLine, () => false, value =>
+                {
+                    if (value >= 1 && !File.Exists(job.Path)) throw new Exception("Progress completed before publication.");
+                    progress.Add(value);
+                }))
             {
                 Console.WriteLine(message);
                 if (File.Exists(job.Path)) throw new InvalidOperationException("workflow exposed a partially built file");
             }
+            Check(progress.Any(value => value > 1.0 / 3 && value < 2.0 / 3) &&
+                progress.Any(value => value > 2.0 / 3 && value < 1) && progress.Last() == 1 &&
+                progress.SequenceEqual(progress.OrderBy(value => value)), "progress advances during both link stages and completes on publication");
             Check(File.Exists(job.Path) && stages.Count == 3 && stages[2] == "已写链接", "three stages publish one report");
         }
         var actual = XlsxLinkPackage.Scan(job.Path).Select(link => link.SourcePath).ToList();
@@ -229,9 +262,11 @@ internal static class SingleSummaryLiveProbe
                 new Dictionary<string, string>(((BatchPreset)form.GetType().GetMethod("CaptureWorkflowPreset", Flags).Invoke(form, null)).Values) };
             oldPreset.Values["workbookPath"] = "True";
             oldPreset.Values["confirmedNotes"] = "False";
+            oldPreset.Values["templateLinks"] = "共享参数.xlsx";
             Call(form, "ApplyWorkflowPreset", oldPreset);
             var saved = (BatchPreset)form.GetType().GetMethod("CaptureWorkflowPreset", Flags).Invoke(form, null);
             Check(!saved.Values.ContainsKey("confirmedNotes"), "legacy confirmation is ignored and omitted from new presets");
+            Check(!saved.Values.ContainsKey("templateLinks"), "old presets load and omit the removed template link field");
             Call(form, "Preview");
             var jobs = (List<ConsolidatedWorkbookForm.Job>)Get(form, "jobs");
             Check(jobs.Select(job => job.Owner.File).SequenceEqual(new[] { leafFile, existingFile, groupFile, topFile }) &&
@@ -246,7 +281,6 @@ internal static class SingleSummaryLiveProbe
             }
             catch (IOException error) { dependencyGuard = error.Message.Contains(groupFile); }
             Check(dependencyGuard && !File.Exists(parent.Path), "parent waits for the dependency to publish successfully");
-            ((ProgressBar)Get(form, "progress")).Maximum = jobs.Count;
             Set(form, "running", true);
             for (int i = 0; (bool)Get(form, "running") && i < 1000; i++)
             {
@@ -480,6 +514,13 @@ internal static class SingleSummaryLiveProbe
                     Call(form,"SetStep",2);
                     Check(grid.Visible && !((Control)Get(form,"start")).Visible && !((Control)Get(form,"preview")).Visible,
                         "result page keeps per-company statuses without an active duplicate run");
+                    var progress = (UiProgressBar)Get(form, "progress");
+                    ((Action<bool>)Get(form, "showLog"))(true);
+                    var log = (RichTextBox)Get(form, "log");
+                    Check(progress.Visible && progress.Height >= 8 && progress.ForeColor == Ui.Blue &&
+                        log.Visible && log.BackColor == Color.White && log.Parent.BackColor == Color.White,
+                        "result page fits the blue progress bar and white log at width " + width);
+                    SaveReportFormPreview(form, session.Output("report-execution-" + width + ".png"));
                     ((Button)Get(form,"back")).PerformClick();
                     Check(scroll.Visible && !((Button)Get(form,"start")).Enabled,"returning to settings requires a fresh preflight");
                 }
@@ -510,6 +551,17 @@ internal static class SingleSummaryLiveProbe
                 var actions = DialogFormatting.Walk(window).OfType<Button>().Where(button => button.Visible && (button.Text.Contains("预检") || button.Text == "预览文件名")).ToList();
                 Check(actions.Count > 0 && actions.Any(button => window.RectangleToScreen(window.ClientRectangle).IntersectsWith(button.RectangleToScreen(button.ClientRectangle))),
                     "150% layout keeps the preview action reachable: " + window.Text);
+                if (window.Text == "报表生成并链接")
+                {
+                    Call(window, "SetStep", 2);
+                    ((Action<bool>)Get(window, "showLog"))(true);
+                    window.PerformLayout();
+                    var log = (RichTextBox)Get(window, "log");
+                    var progress = (UiProgressBar)Get(window, "progress");
+                    var viewport = window.RectangleToScreen(window.ClientRectangle);
+                    Check(progress.Visible && log.Visible && viewport.Contains(progress.RectangleToScreen(progress.ClientRectangle)) &&
+                        viewport.Contains(log.RectangleToScreen(log.ClientRectangle)), "150% layout keeps progress and white log on the result page");
+                }
                 window.Hide();
             }
         }

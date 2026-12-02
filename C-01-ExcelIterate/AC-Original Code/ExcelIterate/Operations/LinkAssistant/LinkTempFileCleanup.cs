@@ -3,24 +3,33 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text.RegularExpressions;
-using System.Xml;
-using System.Xml.Serialization;
 
 namespace Excel_Iterate
 {
-    // Recycles link-assistant temporary files after a completed batch. Physical
-    // deletion is concentrated here: ClearTemporaryProtection only releases
-    // checkpoint state, so recovery evidence is never removed twice.
+    internal enum LinkCleanupOutcome { Full, KeepRecoveryCopies }
+
+    // Recycles link-assistant temporary files. The replacement transaction is
+    // unchanged: a partial failure still rolls the whole batch back. Only the
+    // cleanup rule changed. A batch that ended cleanly (Completed, or Undone
+    // after a successful automatic rollback) loses every managed temp file in
+    // scope, including historic residue from other reports. Only an automatic
+    // rollback that failed (UndoFailed) keeps one generation of recovery
+    // evidence, and a new replacement always retires the previous generation.
+    // Historic batch state, timestamps and checkpoints no longer protect
+    // anything; files are retained only when they belong to the newest
+    // generation's evidence or the file system refuses the recycle operation.
     internal sealed class LinkTempFileCleanup
     {
-        // Offline probe seams. Production always keeps both defaults: cleanup
-        // is on and every removal goes through the shell recycle bin.
+        // Offline probe seams. Production always keeps both defaults.
         internal static bool Enabled = true;
         internal static Action<string> RecycleFile = RecycleFiles.Send;
+        internal static Func<string, string> PickFolder = delegate(string description)
+        { return HostDialogService.Folder(null, description, true); };
         internal static void ResetSeams()
         {
             Enabled = true;
             RecycleFile = RecycleFiles.Send;
+            PickFolder = delegate(string description) { return HostDialogService.Folder(null, description, true); };
         }
 
         private static readonly Regex JournalPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{24})\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
@@ -32,15 +41,14 @@ namespace Excel_Iterate
 
         internal sealed class Item
         {
-            internal string Path, Name, Kind, BatchId, ProtectReason;
-            internal LinkBatch Journal;
+            internal string Path, Name, Kind, BatchId;
             internal DateTime LastWriteUtc;
         }
         internal sealed class Report
         {
             internal readonly List<Item> Recycled = new List<Item>();
             internal readonly List<Item> Kept = new List<Item>();
-            internal readonly List<Item> Protected = new List<Item>();
+            internal readonly List<Item> Recovery = new List<Item>();
         }
 
         internal static bool IsManaged(string path)
@@ -62,19 +70,11 @@ namespace Excel_Iterate
             else if (JournalPattern.Match(name).Success) item.Kind = "Journal";
             else if ((match = ArchivePattern.Match(name)).Success) { item.Kind = "Archive"; item.BatchId = match.Groups[1].Value; }
             else if ((match = BackupPattern.Match(name)).Success) { item.Kind = "Backup"; item.BatchId = match.Groups[1].Value; }
-            else if (StagePattern.IsMatch(name)) item.Kind = "Stage";
+            else if ((match = StagePattern.Match(name)).Success) { item.Kind = "Stage"; item.BatchId = match.Groups[1].Value; }
             else return null;
             try { item.LastWriteUtc = File.GetLastWriteTimeUtc(path); }
             catch { item.LastWriteUtc = DateTime.UtcNow; }
             return item;
-        }
-
-        internal static bool NeedsProtection(LinkBatch batch)
-        {
-            if (batch == null) return true;
-            if (batch.State == "Active" || batch.State == "UndoFailed" || batch.State == "Scanned") return true;
-            if (batch.Checkpoints != null && batch.Checkpoints.Count > 0) return true;
-            return false;
         }
 
         private static int Rank(Item item)
@@ -92,15 +92,14 @@ namespace Excel_Iterate
 
         internal static Report Run(
             IEnumerable<string> directories,
-            string currentBatchId,
+            Func<string, bool> keepEvidence,
             Func<string, bool> isCurrentBatchFile,
-            Func<string, bool> isProtectedBatchId,
-            DateTime sessionStartUtc,
             Action<string> recycle,
             Action<string, string> record)
         {
             Report report = new Report();
             if (record == null) record = delegate(string kind, string message) { };
+            if (recycle == null) recycle = RecycleFiles.Send;
             List<Item> items = new List<Item>();
             HashSet<string> seenDirectories = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (directories == null) directories = new string[0];
@@ -121,68 +120,21 @@ namespace Excel_Iterate
                 }
             }
 
-            HashSet<string> protectedIds = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-            foreach (Item item in items)
+            foreach (Item item in items.OrderBy(Rank))
             {
-                if (item.Kind != "Journal" && item.Kind != "Archive") continue;
-                LinkBatch batch;
-                try { batch = LinkBatch.Inspect(item.Path); }
-                catch { batch = null; } // An unreadable record must never abort cleanup.
-                item.Journal = batch;
-                if (item.BatchId == null && batch != null) item.BatchId = batch.Id;
-                if (batch == null)
-                {
-                    item.ProtectReason = "批次记录无法解析";
-                    if (item.BatchId != null) protectedIds.Add(item.BatchId);
-                }
-                else if (NeedsProtection(batch)) protectedIds.Add(batch.Id);
-            }
-
-            foreach (Item item in items)
-            {
-                if (item.ProtectReason != null) { report.Protected.Add(item); continue; }
-                // The session has already proven this batch fully resolved
-                // (cleanupEligible), so its own files bypass the generic
-                // protection set built from historic/interrupted records.
-                bool current = (isCurrentBatchFile != null && isCurrentBatchFile(item.Path))
-                    || (!string.IsNullOrEmpty(currentBatchId) && item.BatchId != null &&
-                        string.Equals(item.BatchId, currentBatchId, StringComparison.OrdinalIgnoreCase));
+                if (keepEvidence != null && keepEvidence(item.Path))
+                { report.Recovery.Add(item); record("恢复副本已保留", item.Name); continue; }
+                // Startup purge only: the new batch's own Active files are not
+                // counted at all. End-of-batch cleanup passes null here.
+                if (isCurrentBatchFile != null && isCurrentBatchFile(item.Path)) continue;
+                if (!File.Exists(item.Path)) { record("已清理临时文件", item.Name + "（已不存在，跳过）"); continue; }
                 try
                 {
                     if ((File.GetAttributes(item.Path) & FileAttributes.ReparsePoint) != 0)
-                    { item.ProtectReason = "重解析点"; report.Protected.Add(item); continue; }
+                    { report.Kept.Add(item); record("临时文件未清理", item.Name + "；原因：重解析点，避免跟随链接误删；已保留"); continue; }
                 }
                 catch (Exception ex)
-                { item.ProtectReason = "属性读取失败：" + ex.Message; report.Protected.Add(item); continue; }
-
-                if (current) continue;
-
-                if (isProtectedBatchId != null && item.BatchId != null && isProtectedBatchId(item.BatchId))
-                { item.ProtectReason = "批次仍有待回退副本"; report.Protected.Add(item); continue; }
-                if (item.BatchId != null && protectedIds.Contains(item.BatchId))
-                { item.ProtectReason = "批次状态未结束"; report.Protected.Add(item); continue; }
-
-                if (item.Kind == "Journal")
-                {
-                    LinkBatch batch = item.Journal;
-                    if (batch == null || (batch.State != "Completed" && batch.State != "Undone")
-                        || (batch.Checkpoints != null && batch.Checkpoints.Count > 0)
-                        || item.LastWriteUtc >= sessionStartUtc)
-                    {
-                        item.ProtectReason = "其它报告簿的批次记录可能仍在使用";
-                        report.Protected.Add(item); continue;
-                    }
-                }
-                if ((item.Kind == "Tmp" || item.Kind == "Stage") && item.LastWriteUtc >= sessionStartUtc)
-                {
-                    item.ProtectReason = "近期写入的原子/暂存文件";
-                    report.Protected.Add(item); continue;
-                }
-            }
-
-            foreach (Item item in items.Where(i => i.ProtectReason == null).OrderBy(Rank))
-            {
-                if (!File.Exists(item.Path)) { record("已清理临时文件", item.Name + "（已不存在，跳过）"); continue; }
+                { report.Kept.Add(item); record("临时文件未清理", item.Name + "；原因：属性读取失败：" + ex.Message + "；已保留"); continue; }
                 try
                 {
                     recycle(item.Path);
@@ -191,13 +143,12 @@ namespace Excel_Iterate
                 }
                 catch (Exception ex)
                 {
-                    item.ProtectReason = ex.Message;
                     report.Kept.Add(item);
                     record("临时文件未清理", item.Name + "；原因：" + ex.Message + "；已保留");
                 }
             }
-            record("临时文件清理完成", "共 " + items.Count + " 个，成功 " + report.Recycled.Count +
-                " 个，保留 " + report.Kept.Count + " 个；受保护未清理 " + report.Protected.Count + " 个");
+            record("临时文件清理完成", "共 " + items.Count + " 个，已送入回收站 " + report.Recycled.Count +
+                " 个，回收失败保留 " + report.Kept.Count + " 个，恢复副本保留 " + report.Recovery.Count + " 个");
             return report;
         }
     }
@@ -206,25 +157,145 @@ namespace Excel_Iterate
     {
         // The cleanup result is written to the log card only. It must never
         // persist after this point: SaveSummary has already written the journal.
-        internal void CleanupTemporaryFiles(bool eligible, LinkOperationLog log)
+        internal void CleanupTemporaryFiles(LinkCleanupOutcome outcome, LinkOperationLog log)
         {
-            if (!eligible || !LinkTempFileCleanup.Enabled) return;
-            deferDiagnostics = true; // first action: no diagnostic may recreate the .log
+            if (!LinkTempFileCleanup.Enabled) return;
+            // No diagnostic may recreate the .EI_LinkBatch_<Id>.log after it
+            // has been recycled. Scan() resets this flag in its finally block,
+            // so the suppression deliberately lasts until the next batch.
+            deferDiagnostics = true;
             try
             {
-                LinkTempFileCleanup.Run(
-                    BuildCleanupDirectories(),
-                    Batch == null ? null : Batch.Id,
-                    IsCurrentBatchFile,
-                    IsProtectedBatchId,
-                    sessionStartUtc,
-                    LinkTempFileCleanup.RecycleFile,
-                    log.Record);
+                Func<string, bool> keep = outcome == LinkCleanupOutcome.KeepRecoveryCopies
+                    ? (Func<string, bool>)KeepRecoveryCopy : null;
+                LinkTempFileCleanup.Run(BuildCleanupDirectories(), keep, null,
+                    LinkTempFileCleanup.RecycleFile, log.Record);
             }
             catch (Exception ex)
             {
                 log.Record("临时文件清理未完成", ex.Message + "；已保留原有文件。");
             }
+        }
+
+        // Exactly one generation survives: the failed batch's own pre-replace
+        // .xlsx copies, its log/journal and any still-pending checkpoint
+        // backups. Checkpoint backup names do not contain Batch.Id, so they
+        // must be matched by path or the only usable recovery copy would be
+        // recycled while claiming to keep recovery evidence.
+        private bool KeepRecoveryCopy(string path)
+        {
+            if (Batch == null) return false;
+            string name = Path.GetFileName(path);
+            try
+            {
+                if (string.Equals(name, Path.GetFileName(Batch.Journal), StringComparison.OrdinalIgnoreCase)) return true;
+                if (string.Equals(name, Path.GetFileName(LinkBatch.JournalPath(ReportBookPath, true)), StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            catch { }
+            if (MatchesCheckpointBackup(path)) return true;
+            return !string.IsNullOrEmpty(Batch.Id) && name.IndexOf(Batch.Id, StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        private bool MatchesCheckpointBackup(string path)
+        {
+            if (Batch == null || Batch.Checkpoints == null) return false;
+            foreach (LinkWorkbookCheckpoint checkpoint in Batch.Checkpoints)
+            {
+                if (checkpoint == null || string.IsNullOrEmpty(checkpoint.Backup)) continue;
+                string full;
+                try { full = Path.GetFullPath(checkpoint.Backup); } catch { continue; }
+                if (string.Equals(path, full, StringComparison.OrdinalIgnoreCase)) return true;
+            }
+            return false;
+        }
+
+        // Called right after a new batch is persisted. A new replacement always
+        // retires the previous generation: at most one generation of recovery
+        // evidence may exist and it must belong to the newest batch. Batch
+        // state, age, checkpoints and parse failures are no longer protection
+        // rules, so even an unresolved UndoFailed archive from the previous run
+        // is recycled here. The new batch's own Active files are excluded.
+        internal void PurgePreviousGeneration()
+        {
+            if (!LinkTempFileCleanup.Enabled || Batch == null) return;
+            List<string> directories = BuildCleanupDirectories();
+            int retired = 0;
+            foreach (string directory in directories)
+            {
+                string[] backups;
+                try { backups = Directory.GetFiles(directory, ".EI_LinkBackup_*.xlsx", SearchOption.TopDirectoryOnly); }
+                catch { continue; }
+                retired += backups.Count(p => !IsCurrentBatchFile(p));
+            }
+            LinkTempFileCleanup.Run(directories, null, IsCurrentBatchFile,
+                LinkTempFileCleanup.RecycleFile, Operations.Record);
+            if (retired > 0)
+                Operations.Record("上一代备份已清理", "已将 " + retired + " 个上一代整簿副本送入回收站，可从回收站恢复；如需长期保留，请在本次回退失败时另存备份。");
+        }
+
+        // A full pre-replacement copy for every owner, so even a plain host
+        // replacement (which has no checkpoint backup) can export a recoverable
+        // .xlsx when automatic rollback fails. Owners that already have a live
+        // checkpoint backup reuse it instead of copying the workbook twice.
+        internal void CreatePreReplaceSnapshots()
+        {
+            if (!LinkTempFileCleanup.Enabled || Batch == null || Batch.Changes == null) return;
+            foreach (string owner in Batch.Changes.Select(c => c.Owner).Distinct(StringComparer.OrdinalIgnoreCase))
+            {
+                try
+                {
+                    if (!File.Exists(owner)) continue;
+                    if (Batch.Checkpoints != null && Batch.Checkpoints.Any(c =>
+                        string.Equals(c.Owner, owner, StringComparison.OrdinalIgnoreCase) && File.Exists(c.Backup))) continue;
+                    string directory = Path.GetDirectoryName(Path.GetFullPath(owner));
+                    string snapshot = Path.Combine(directory, ".EI_LinkBackup_" + Batch.Id + "_" + Guid.NewGuid().ToString("N") + ".xlsx");
+                    File.Copy(owner, snapshot, false);
+                }
+                catch (Exception ex) { Operations.Trace("执行前快照未生成", owner + "；" + ex.Message); }
+            }
+        }
+
+        // Only called when automatic rollback failed. Copies the current
+        // generation's pre-replacement .xlsx files into a user-chosen folder.
+        // Those copies are user assets: never tracked, never recycled.
+        internal string ExportRecoveryCopy()
+        {
+            if (!LinkTempFileCleanup.Enabled || Batch == null) return null;
+            List<string> copies = new List<string>();
+            foreach (string directory in BuildCleanupDirectories())
+            {
+                try { copies.AddRange(Directory.GetFiles(directory, ".EI_LinkBackup_" + Batch.Id + "_*.xlsx", SearchOption.TopDirectoryOnly)); }
+                catch { }
+            }
+            if (Batch.Checkpoints != null)
+                foreach (LinkWorkbookCheckpoint checkpoint in Batch.Checkpoints)
+                {
+                    if (checkpoint == null || string.IsNullOrEmpty(checkpoint.Backup) || !File.Exists(checkpoint.Backup)) continue;
+                    string full;
+                    try { full = Path.GetFullPath(checkpoint.Backup); } catch { continue; }
+                    if (!copies.Any(p => string.Equals(p, full, StringComparison.OrdinalIgnoreCase))) copies.Add(full);
+                }
+            if (copies.Count == 0)
+            {
+                Operations.Record("无整簿备份可另存", "本批未生成执行前整簿副本；恢复依据保留在操作日志与批次记录中。");
+                return null;
+            }
+            string folder;
+            try { folder = LinkTempFileCleanup.PickFolder("选择保存替换前备份的文件夹"); }
+            catch (Exception ex) { Operations.Record("备份保存位置未选择", Reason(ex)); return null; }
+            if (string.IsNullOrEmpty(folder))
+            {
+                Operations.Record("未指定备份保存位置", "执行前整簿 xlsx 副本与本批日志保留在原目录，请查看操作日志。");
+                return null;
+            }
+            int index = 0;
+            foreach (string copy in copies)
+            {
+                string target = Path.Combine(folder, "替换前备份_" + Batch.Id.Substring(0, 8) + "_" + (++index).ToString("00") + ".xlsx");
+                try { File.Copy(copy, target, false); Operations.Record("恢复副本已保存", target); }
+                catch (Exception ex) { Operations.Record("恢复副本保存失败", copy + "；" + Reason(ex)); }
+            }
+            return folder;
         }
 
         private List<string> BuildCleanupDirectories()
@@ -265,17 +336,8 @@ namespace Excel_Iterate
                 if (string.Equals(name, Path.GetFileName(LinkBatch.JournalPath(ReportBookPath, true)), StringComparison.OrdinalIgnoreCase)) return true;
             }
             catch { }
-            return name.IndexOf(Batch.Id, StringComparison.OrdinalIgnoreCase) >= 0;
-        }
-
-        private bool IsProtectedBatchId(string id)
-        {
-            if (Batch == null || string.IsNullOrEmpty(id)) return false;
-            if (Batch.State == "UndoFailed" || Batch.State == "Active") return true;
-            foreach (LinkWorkbookCheckpoint checkpoint in Batch.Checkpoints)
-                if (checkpoint.NeedsRestore && checkpoint.Backup != null &&
-                    checkpoint.Backup.IndexOf(id, StringComparison.OrdinalIgnoreCase) >= 0) return true;
-            return false;
+            if (MatchesCheckpointBackup(path)) return true;
+            return !string.IsNullOrEmpty(Batch.Id) && name.IndexOf(Batch.Id, StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }
 }

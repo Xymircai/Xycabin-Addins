@@ -151,6 +151,8 @@
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBreakActions.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkNameAnalysis.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs",
+    "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathList.cs",
+    "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathListView.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/Connect.FileNames.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/FileNamesLayout.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/FileOcr.cs",
@@ -1042,6 +1044,8 @@
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBreakActions.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkNameAnalysis.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathList.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathListView.cs",
         "AC-Original Code/ExcelIterate/_Shared/WorkbookSaving.cs",
         "AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs"
       ],

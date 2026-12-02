@@ -129,7 +129,9 @@ namespace Excel_Iterate
         }
     }
 
-    internal enum LinkScanScope { Current, CurrentWindow, Workbooks, Folder }
+    // PathList：不通过文件管理器逐个挑工作簿，而是读清单工作簿某工作表的
+    // 单元格区域，把每格路径文本转换为具体工作簿（见 LinkPathList.cs）。
+    internal enum LinkScanScope { Current, CurrentWindow, Workbooks, Folder, PathList }
     internal sealed class LinkScanSelection
     {
         [DllImport("user32.dll")]
@@ -165,6 +167,7 @@ namespace Excel_Iterate
                 case LinkScanScope.Current: return "当前工作簿";
                 case LinkScanScope.CurrentWindow: return CurrentWindowCaption;
                 case LinkScanScope.Workbooks: return "自选其他工作簿";
+                case LinkScanScope.PathList: return "从单元格导入的工作簿清单";
                 default: return "自选其他文件夹（仅本层）";
             }
         }
@@ -173,8 +176,9 @@ namespace Excel_Iterate
             log.Trace("开始扫描", ScopeCaption());
             if (Scope == LinkScanScope.Current) return new[] { current };
             if (Scope == LinkScanScope.CurrentWindow) return WindowCandidates(app, windowRoot);
-            if (Picked.Length == 0) throw new InvalidOperationException("请先选择工作簿或文件夹。");
-            if (Scope == LinkScanScope.Workbooks) return (string[])Picked.Clone();
+            if (Picked.Length == 0) throw new InvalidOperationException(Scope == LinkScanScope.PathList
+                ? "请先从单元格导入工作簿清单。" : "请先选择工作簿或文件夹。");
+            if (Scope == LinkScanScope.Workbooks || Scope == LinkScanScope.PathList) return (string[])Picked.Clone();
             int skipped;
             string[] files = FolderCandidates(Picked[0], out skipped);
             log.Trace("文件夹扫描", Picked[0] + "；纳入 " + files.Length + " 个工作簿；跳过临时文件 " + skipped + " 个；不扫描子文件夹");

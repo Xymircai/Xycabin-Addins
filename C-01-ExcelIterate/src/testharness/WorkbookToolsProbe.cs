@@ -42,6 +42,96 @@ partial class WorkbookToolsProbe {
         }
         Check(stop, "fixture reaches the requested save boundary: " + progress);
     }
+    // 链接助手「单元格路径清单」：模仿批量复制数据的「从单元格导入」。
+    // 全部离线：区域解析、逐格取值、路径规范化、扫描候选，不连接宿主（R-29）。
+    static void LinkPathListChecks(string folder,string a,string b,string c) {
+        var area=LinkPathArea.Parse("A3:A79");
+        Check(area.Row==3&&area.Column==1&&area.Rows==77&&area.Columns==1,"A3:A79 parses to 77 rows in one column");
+        Check(LinkPathArea.Parse("$A$3:$A$79").Address=="A3:A79","absolute markers normalized");
+        Check(LinkPathArea.Parse("外部链接!A3:A79").Rows==77,"sheet-qualified address accepted");
+        Check(LinkPathArea.Parse("A3").Rows==1,"single starting cell accepted");
+        Reject(()=>LinkPathArea.Parse("A0:B2"),"zero row refused");
+        Reject(()=>LinkPathArea.Parse("A1:Z99!"),"malformed address refused");
+        object[,] values=new object[77,1];
+        for(int i=0;i<77;i++)values[i,0]=@"N:\EASDATA\GROUP_HFGXJS_20261231\！"+i.ToString("00")+"-合肥高新控股集团有限公司（合并）.xlsx";
+        var cells=LinkPathList.Cells(values,area,"外部链接");
+        Check(cells.Count==77,"every cell of A3:A79 is visited");
+        Check(cells[0].Address=="外部链接!A3"&&cells[76].Address=="外部链接!A79","first and last cell addresses");
+        Check(cells[0].Text.Contains("！00-")&&cells[76].Text.Contains("！76-")&&cells[0].Text!=cells[76].Text,"per-cell text kept separately, including fullwidth characters");
+        var single=LinkPathList.Cells(@"C:\Temp\one.xlsx",LinkPathArea.Parse("A3"),"S");
+        Check(single.Count==1&&single[0].Text==@"C:\Temp\one.xlsx","scalar Value2 of a single cell is recognized");
+        string local=Path.Combine(folder,"清单目标.xlsx");File.WriteAllBytes(local,new byte[]{80,75,3,4,0,0,0,0});
+        var probe=new List<LinkPathCell>{
+            new LinkPathCell{Text=local,Error=""},
+            new LinkPathCell{Text="\""+local+"\"",Error=""},
+            new LinkPathCell{Text="",Error=""},
+            new LinkPathCell{Text="relative.xlsx",Error=""},
+            new LinkPathCell{Text=Path.Combine(folder,"x.xls"),Error=""},
+            new LinkPathCell{Text=Path.Combine(folder,"missing.xlsx"),Error=""}
+        };
+        LinkPathList.Validate(probe);
+        Check(probe[0].Ready&&probe[1].Ready,"path text is converted into a concrete workbook");
+        Check(probe[0].Path==local&&probe[1].Path==local,"surrounding quotes normalized");
+        Check(probe[2].Error=="单元格为空","blank cell reported");
+        Check(probe[3].Error.Contains("完整"),"relative path refused");
+        Check(probe[4].Error.Contains(".xlsx"),"non-xlsx extension refused");
+        Check(probe[5].Error.Length>0,"missing file reported");
+        var journal=new LinkOperationLog();
+        var scope=new LinkScanSelection(Path.Combine(folder,"接收清单.xlsx"),journal);
+        Check(scope.SetScope(LinkScanScope.PathList),"PathList scan scope registered");
+        Reject(()=>scope.Candidates(),"empty path list refused before scan");
+        scope.Choose(new[]{local,local,a,b},true);
+        var candidates=scope.Candidates();
+        Check(candidates.Length==3,"imported paths deduplicate into scan candidates");
+        Check(candidates.Contains(local,StringComparer.OrdinalIgnoreCase),"imported path survives into scan candidates");
+        using(var view=new LinkPathListView(()=>null,()=>null)) {
+            Check(view.Name=="linkPathList","path list view constructs without a host (offline preview)");
+            var buttons=new List<System.Windows.Forms.Button>();var labels=new List<string>();
+            Action<System.Windows.Forms.Control> collect=null;
+            collect=node=>{
+                var foundButton=node as System.Windows.Forms.Button;if(foundButton!=null)buttons.Add(foundButton);
+                var foundLabel=node as System.Windows.Forms.Label;if(foundLabel!=null)labels.Add(foundLabel.Text);
+                foreach(System.Windows.Forms.Control child in node.Controls)collect(child);};
+            collect(view);
+            Check(buttons.Count(btn=>btn.Text=="再次读取区域")==1,"retry button renamed to 再次读取区域");
+            Check(buttons.Count(btn=>btn.Text=="跳过异常区域")==1,"skip button renamed to 跳过异常区域");
+            Check(buttons.Count(btn=>btn.Text=="导入链接清单")==1,"accept button renamed to 导入链接清单");
+            Check(!buttons.Any(btn=>btn.Text=="读取并核对"||btn.Text=="取消"||btn.Text=="重试路径"||btn.Text=="跳过全部异常"||btn.Text=="导入清单"),"read/cancel buttons removed and legacy captions retired");
+            Check(labels.Contains("指定清单工作簿")&&labels.Contains("指定清单工作表"),"field labels renamed to 指定清单工作簿 / 指定清单工作表");
+            Check(typeof(LinkPathListView).GetEvent("Cancelled",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.Public|System.Reflection.BindingFlags.NonPublic)==null,"Cancelled event removed with the cancel button");
+            var acceptButton=buttons.Single(btn=>btn.Text=="导入链接清单");
+            var skipButton=buttons.Single(btn=>btn.Text=="跳过异常区域");
+            var acceptBase=(System.Drawing.Color)acceptButton.GetType().GetProperty("BaseColor").GetValue(acceptButton,null);
+            var skipBase=(System.Drawing.Color)skipButton.GetType().GetProperty("BaseColor").GetValue(skipButton,null);
+            Check(acceptBase==Ui.Blue,"import button keeps the primary blue fill");
+            Check(skipBase.R>240&&skipBase.G<235&&skipBase.B<235&&skipBase.R>skipBase.G,"skip button uses a light warning red fill");
+            Check(!skipButton.Enabled,"skip button disabled while the area has no error cells");
+            var cellsField=typeof(LinkPathListView).GetField("cells",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var summaryMethod=typeof(LinkPathListView).GetMethod("Summary",System.Reflection.BindingFlags.Instance|System.Reflection.BindingFlags.NonPublic);
+            var fixture=(List<LinkPathCell>)cellsField.GetValue(view);
+            fixture.Add(new LinkPathCell{Text="bad",Error="找不到文件"});
+            summaryMethod.Invoke(view,null);
+            Check(skipButton.Enabled,"skip button enabled once an error cell exists");
+            fixture[0].Skipped=true;summaryMethod.Invoke(view,null);
+            Check(!skipButton.Enabled,"skip button disabled again after all error cells are skipped");
+            fixture.Clear();summaryMethod.Invoke(view,null);
+        }
+        using(var form=new LinkAssistantForm(null)) {
+            Check(!form.PathListPanelShown&&form.Browse.Text=="选择…","path panel inactive before PathList scope");
+            form.PathList.Checked=true;
+            Check(form.PathListPanelShown,"PathList scope shows the panel immediately, no setup click needed");
+            Check(form.Browse.Text=="选择…"&&form.LocationBox.Text=="在下方选择清单工作簿、工作表与路径区域","no setup/collapse caption and no setup hint remain");
+            bool forbidden=false;
+            Action<System.Windows.Forms.Control> walk=null;
+            walk=node=>{var button=node as System.Windows.Forms.Button;
+                if(button!=null&&(button.Text=="设置清单…"||button.Text=="收起清单…"))forbidden=true;
+                foreach(System.Windows.Forms.Control child in node.Controls)walk(child);};
+            walk(form);
+            Check(!forbidden,"neither 设置清单 nor 收起清单 button remains");
+            form.Current.Checked=true;
+            Check(!form.PathListPanelShown&&form.Browse.Text=="选择…","switching back deactivates the panel and restores 选择… caption");
+        }
+    }
     static void JournalChecks(string folder,string a,string b,string c) {
         var journal=new LinkOperationLog();var lines=new StringBuilder();journal.LineAdded+=line=>lines.Append(line);
         journal.Record("开始","中文路径与多次操作");journal.EnablePersistence(Path.Combine(folder,"journals"));journal.Record("结束","第二次操作");
@@ -392,6 +482,16 @@ partial class WorkbookToolsProbe {
     }
     static void CleanupChecks(string folder,string a,string b,string c)
     {
+        // G-12 launches probes from build/runs/<hash>/validation/, where the
+        // long managed temp names can push a full path past MAX_PATH (260).
+        // Keep this fixture in a short system-temp root instead.
+        string shortRoot=Path.Combine(Path.GetTempPath(),"wbc-"+Guid.NewGuid().ToString("N").Substring(0,8));
+        Directory.CreateDirectory(shortRoot);
+        try{CleanupChecksCore(shortRoot,a,b,c);}
+        finally{try{Directory.Delete(shortRoot,true);}catch{}}
+    }
+    static void CleanupChecksCore(string folder,string a,string b,string c)
+    {
         string root=Path.Combine(folder,"cleanup"),other=Path.Combine(folder,"cleanup-other");
         Directory.CreateDirectory(root);Directory.CreateDirectory(other);
         string report=Path.Combine(root,"receiver.xlsx");Package(report);
@@ -421,41 +521,68 @@ partial class WorkbookToolsProbe {
         Check(!LinkTempFileCleanup.IsManaged(keep)&&LinkTempFileCleanup.IsManaged(journal)&&
             LinkTempFileCleanup.IsManaged(backup)&&LinkTempFileCleanup.IsManaged(stage),
             "only controlled EI link temp prefixes are eligible for cleanup");
-        Check(LinkTempFileCleanup.NeedsProtection(null)&&
-            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="UndoFailed"})&&
-            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Scanned"})&&
-            !LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Completed"})&&
-            LinkTempFileCleanup.NeedsProtection(new LinkBatch{State="Completed",Checkpoints=new List<LinkWorkbookCheckpoint>{new LinkWorkbookCheckpoint()}}),
-            "unresolved, unreadable and checkpoint-bearing batches stay protected");
 
+        // Full outcome: batch state, age, parse failures and checkpoints are no
+        // longer protection rules. Every managed file in scope is recycled.
         var recycled=new List<string>();var messages=new List<string>();
-        var result=LinkTempFileCleanup.Run(new[]{root,other,root},doneId,
-            p=>string.Equals(Path.GetFileName(p),Path.GetFileName(journal),StringComparison.OrdinalIgnoreCase),
-            id=>false,start,
+        var result=LinkTempFileCleanup.Run(new[]{root,other,root},null,null,
             p=>{recycled.Add(Path.GetFileName(p));File.Delete(p);},
             (k,m)=>messages.Add(k+"|"+m));
-        Check(result.Recycled.Count==6,"a resolved batch and its historic leftovers are recycled across directories: "+result.Recycled.Count);
-        Check(result.Protected.Count==5,"unresolved, unreadable and recent files stay on disk: "+result.Protected.Count);
-        Check(!all.Take(6).Any(File.Exists),"log, tmp, backup, archive, stage and current journal are removed");
-        Check(all.Skip(6).All(File.Exists),"protected temp files are never removed");
+        Check(result.Recycled.Count==11,"a clean batch recycles all 11 managed files including historic residue: "+result.Recycled.Count);
+        Check(result.Kept.Count==0&&result.Recovery.Count==0,"no protection rule leaves anything behind");
+        Check(!all.Any(File.Exists),"active, unreadable, recent and checkpoint-bearing residue are all removed");
         Check(File.Exists(keep)&&File.Exists(report),"cleanup never touches unrelated user files");
-        Check(recycled.Count==6&&recycled[5]==Path.GetFileName(journal),"the current journal is recycled last so failures stay discoverable");
-        Check(messages.Any(m=>m.StartsWith("临时文件清理完成|"))&&messages.Any(m=>m.StartsWith("已清理临时文件|")),
+        Check(recycled.Count==11&&recycled[10]==Path.GetFileName(journal),"the 24-digit journal is recycled last so failures stay discoverable");
+        Check(messages.Any(m=>m.StartsWith("临时文件清理完成|")&&m.Contains("已送入回收站 11"))&&
+            messages.Any(m=>m.StartsWith("已清理临时文件|")),
             "cleanup reports both per-file results and a summary to the log card");
+        Check(!messages.Any(m=>m.Contains("受保护")),"the obsolete protected summary is gone");
 
+        // Startup purge: the new batch's own Active files are skipped and not
+        // counted in any bucket; previous generation files are recycled.
+        string guardDir=Path.Combine(folder,"cleanup-guard");Directory.CreateDirectory(guardDir);
+        string currentJournal=Path.Combine(guardDir,".EI_LinkBatch_"+doneId+".xml");
+        string currentLog=Path.Combine(guardDir,".EI_LinkBatch_"+doneId+".log");
+        string stale=Path.Combine(guardDir,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
+        foreach(string p in new[]{currentJournal,currentLog,stale})File.WriteAllText(p,"seed",new UTF8Encoding(false));
+        var purgeMessages=new List<string>();
+        var purgeResult=LinkTempFileCleanup.Run(new[]{guardDir},null,
+            p=>Path.GetFileName(p).IndexOf(doneId,StringComparison.OrdinalIgnoreCase)>=0,
+            p=>File.Delete(p),(k,m)=>purgeMessages.Add(k+"|"+m));
+        Check(purgeResult.Recycled.Count==1&&!File.Exists(stale),"startup purge retires the previous generation");
+        Check(File.Exists(currentJournal)&&File.Exists(currentLog),"the new batch's Active files survive the startup purge");
+        Check(purgeResult.Recycled.Count+purgeResult.Kept.Count+purgeResult.Recovery.Count==1,
+            "skipped current-batch files are not counted as recycled, kept or recovery");
+        Check(purgeMessages.Any(m=>m.StartsWith("临时文件清理完成|")&&m.Contains("共 3 个")),
+            "the summary still counts skipped current-batch files in scope");
+
+        // Recovery evidence is the only intentional retention.
+        string recoveryDir=Path.Combine(folder,"cleanup-recovery");Directory.CreateDirectory(recoveryDir);
+        string evidence=Path.Combine(recoveryDir,".EI_LinkBackup_"+Guid.NewGuid().ToString("N")+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+        string residue=Path.Combine(recoveryDir,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
+        File.WriteAllText(evidence,"seed",new UTF8Encoding(false));File.WriteAllText(residue,"seed",new UTF8Encoding(false));
+        var recMessages=new List<string>();
+        var recResult=LinkTempFileCleanup.Run(new[]{recoveryDir},p=>p==evidence,null,
+            p=>File.Delete(p),(k,m)=>recMessages.Add(k+"|"+m));
+        Check(recResult.Recovery.Count==1&&recResult.Recycled.Count==1&&recResult.Kept.Count==0,
+            "keepEvidence retains the newest recovery copy while historic residue is recycled");
+        Check(File.Exists(evidence)&&!File.Exists(residue),"recovery evidence stays on disk, residue does not");
+        Check(recMessages.Any(m=>m.StartsWith("恢复副本已保留|")),"retained recovery copies are reported to the log card");
+
+        // A refused recycle is the only failure path that keeps a file, and it
+        // is reported per file instead of a silent "protected" summary.
         string refused=Path.Combine(root,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
         File.WriteAllText(refused,"seed",new UTF8Encoding(false));File.SetLastWriteTimeUtc(refused,old);
         var failures=new List<string>();
-        LinkTempFileCleanup.Run(new[]{root},null,null,null,start,
+        var failResult=LinkTempFileCleanup.Run(new[]{root},null,null,
             p=>{if(p==refused)throw new IOException("recycle refused");File.Delete(p);},
             (k,m)=>failures.Add(k+"|"+m));
-        Check(File.Exists(refused),"a refused recycle keeps the file on disk instead of deleting it permanently");
+        Check(File.Exists(refused)&&failResult.Kept.Count==1&&failResult.Recovery.Count==0,
+            "a refused recycle keeps the file on disk instead of deleting it permanently");
         Check(failures.Any(m=>m.StartsWith("临时文件未清理|")&&m.Contains("已保留")),"recycle failure is reported in the log card");
         File.Delete(refused);
 
-        // Foreign report journals: only a resolved, old, checkpoint-free one is
-        // historical residue. Scanned, recent or checkpoint-bearing records of
-        // another workbook must never be removed by this session.
+        // Foreign report journals: state, age and checkpoints no longer matter.
         string foreignDir=Path.Combine(folder,"cleanup-foreign");Directory.CreateDirectory(foreignDir);
         string fr1=Path.Combine(foreignDir,"foreign1.xlsx"),fr2=Path.Combine(foreignDir,"foreign2.xlsx"),fr3=Path.Combine(foreignDir,"foreign3.xlsx");
         Package(fr1);Package(fr2);Package(fr3);
@@ -465,43 +592,109 @@ partial class WorkbookToolsProbe {
         WriteBatchXml(fj3,fr3,Guid.NewGuid().ToString("N"),"Completed",new List<LinkWorkbookCheckpoint>{new LinkWorkbookCheckpoint()});
         File.SetLastWriteTimeUtc(fj1,old);File.SetLastWriteTimeUtc(fj2,old);File.SetLastWriteTimeUtc(fj3,start.AddMinutes(5));
         var foreignRecycled=new List<string>();
-        LinkTempFileCleanup.Run(new[]{foreignDir},null,null,null,start,
+        LinkTempFileCleanup.Run(new[]{foreignDir},null,null,
             p=>{foreignRecycled.Add(Path.GetFileName(p));File.Delete(p);},null);
-        Check(foreignRecycled.SequenceEqual(new[]{Path.GetFileName(fj1)}),"only resolved old foreign journals are recycled");
-        Check(File.Exists(fj2)&&File.Exists(fj3),"scanned, recent or checkpoint-bearing foreign journals stay on disk");
-        string guardDir=Path.Combine(folder,"cleanup-guard");Directory.CreateDirectory(guardDir);
-        string guarded=Path.Combine(guardDir,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
-        File.WriteAllText(guarded,"seed",new UTF8Encoding(false));File.SetLastWriteTimeUtc(guarded,old);
-        LinkTempFileCleanup.Run(new[]{guardDir},null,null,id=>true,start,p=>File.Delete(p),null);
-        Check(File.Exists(guarded),"a live rollback batch id protects all of its leftovers");
+        Check(foreignRecycled.Count==3,"historic foreign journals are recycled regardless of state, checkpoints or age");
+        Check(!File.Exists(fj1)&&!File.Exists(fj2)&&!File.Exists(fj3),"no scanned, recent or checkpoint-bearing journal is protected");
 
-        // Integration: a real completed Execute must clean its own journal/log
-        // and must not let the diagnostic flush recreate the .log afterwards.
+        // Integration: the replacement transaction is untouched, and a clean
+        // Execute still recycles its own journal, log and pre-replace snapshot.
+        string intDir=Path.Combine(folder,"cleanup-integration");Directory.CreateDirectory(intDir);
+        string intReport=Path.Combine(intDir,"receiver.xlsx");Package(intReport);
+        string intTarget=Path.Combine(intDir,"target.xlsx");Package(intTarget,a);
         LinkTempFileCleanup.Enabled=true;
         LinkTempFileCleanup.RecycleFile=File.Delete;
+        LinkTempFileCleanup.PickFolder=d=>null;
+        var recycledNames=new List<string>();
         try
         {
-            string target=Path.Combine(root,"target.xlsx");Package(target,a);
-            var session=JournalSession(report,new[]{target},a,c,true);
+            LinkTempFileCleanup.RecycleFile=p=>{recycledNames.Add(Path.GetFileName(p));File.Delete(p);};
+            var session=JournalSession(intReport,new[]{intTarget},a,c,true);
             var sheet=((LinkFakeApp)session.App).Workbooks.Items[0].Sheet;
-            session.Scan(new[]{target});
+            session.Scan(new[]{intTarget});
             sheet.Values[1,2]=c;
             string summary=session.Execute(null);
             Check(summary.Contains("成功1条"),"cleanup integration fixture commits a replacement: "+summary);
+            Check(session.Batch.State=="Completed","the success path still ends in Completed with automatic rollback intact");
             Check(session.Operations.Text.Contains("临时文件清理完成"),"cleanup result appears in the log card after Execute");
             Check(!File.Exists(session.Batch.Journal),"a completed batch recycles its own 24-digit journal");
-            Check(!File.Exists(session.Batch.LogPath(root)),"diagnostic flush does not recreate the cleaned .log");
-            Check(LinkBatch.Load(report)==null,"reopen after cleanup no longer loads the previous batch");
+            Check(!File.Exists(session.Batch.LogPath(intDir)),"diagnostic flush does not recreate the cleaned .log");
+            Check(LinkBatch.Load(intReport)==null,"reopen after cleanup no longer loads the previous batch");
+            Check(Directory.GetFiles(intDir,".EI_LinkBackup_*.xlsx").Length==0,"pre-replace whole-workbook snapshots are recycled on a clean batch");
+            Check(recycledNames.Any(n=>n.StartsWith(".EI_LinkBackup_"+session.Batch.Id+"_")),
+                "Execute creates a pre-replace .xlsx snapshot for every owner before replacing");
 
-            string skippedReport=Path.Combine(root,"skipped-receiver.xlsx"),skippedTarget=Path.Combine(root,"skipped-target.xlsx");
-            Package(skippedReport);Package(skippedTarget,a);
-            var skipped=JournalSession(skippedReport,new[]{skippedTarget},a,c,true);
-            skipped.Scan(new[]{skippedTarget});
-            skipped.CleanupTemporaryFiles(false,skipped.Operations);
-            Check(File.Exists(skipped.Batch.Journal),"an ineligible batch keeps its journal for recovery");
-            Check(!skipped.Operations.Text.Contains("临时文件清理完成"),"ineligible batches report no cleanup result");
+            // A failed rollback keeps exactly the newest generation.
+            string keepDir=Path.Combine(folder,"cleanup-keep");Directory.CreateDirectory(keepDir);
+            string keepReport=Path.Combine(keepDir,"receiver.xlsx");Package(keepReport);
+            string keepTarget=Path.Combine(keepDir,"target.xlsx");Package(keepTarget,a);
+            var keepSession=JournalSession(keepReport,new[]{keepTarget},a,c,true);
+            keepSession.Scan(new[]{keepTarget});
+            string keptId=keepSession.Batch.Id;
+            string keptLog=Path.Combine(keepDir,".EI_LinkBatch_"+keptId+".log");
+            string keptBackup=Path.Combine(keepDir,".EI_LinkBackup_"+keptId+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+            string staleLog=Path.Combine(keepDir,".EI_LinkBatch_"+Guid.NewGuid().ToString("N")+".log");
+            File.WriteAllText(keptLog,"seed",new UTF8Encoding(false));
+            File.WriteAllText(keptBackup,"seed",new UTF8Encoding(false));
+            File.WriteAllText(staleLog,"seed",new UTF8Encoding(false));
+            keepSession.CleanupTemporaryFiles(LinkCleanupOutcome.KeepRecoveryCopies,keepSession.Operations);
+            Check(File.Exists(keepSession.Batch.Journal)&&File.Exists(keptLog)&&File.Exists(keptBackup),
+                "a failed rollback keeps the newest generation: xlsx copy, batch log and journal");
+            Check(!File.Exists(staleLog),"historic residue is still recycled when the newest batch keeps evidence");
+            Check(keepSession.Operations.Text.Contains("恢复副本已保留"),"retained recovery evidence is reported in the log card");
+
+            // Checkpoint backups do not carry Batch.Id, but they are the only
+            // usable restore source after UndoFailed and must survive too.
+            string cpDir=Path.Combine(folder,"cleanup-checkpoint");Directory.CreateDirectory(cpDir);
+            string cpReport=Path.Combine(cpDir,"receiver.xlsx");Package(cpReport);
+            string cpTarget=Path.Combine(cpDir,"target.xlsx");Package(cpTarget,a);
+            var cpSession=JournalSession(cpReport,new[]{cpTarget},a,c,true);
+            cpSession.Scan(new[]{cpTarget});
+            string cpBackup=Path.Combine(cpDir,".EI_LinkBackup_"+Guid.NewGuid().ToString("N")+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+            File.WriteAllText(cpBackup,"seed",new UTF8Encoding(false));
+            cpSession.Batch.Checkpoints.Add(new LinkWorkbookCheckpoint{Owner=cpTarget,Backup=cpBackup,Applied=true});
+            cpSession.CleanupTemporaryFiles(LinkCleanupOutcome.KeepRecoveryCopies,cpSession.Operations);
+            Check(File.Exists(cpBackup),"a pending checkpoint backup is retained as recovery evidence even without Batch.Id in its name");
+
+            // Only a failed rollback exports a readable .xlsx into a user folder.
+            string exportDir=Path.Combine(folder,"cleanup-export");Directory.CreateDirectory(exportDir);
+            Package(intTarget,a);
+            string exReport=Path.Combine(intDir,"export-receiver.xlsx");Package(exReport);
+            var exSession=JournalSession(exReport,new[]{intTarget},a,c,true);
+            exSession.Scan(new[]{intTarget});
+            string exId=exSession.Batch.Id;
+            string exSnapshot=Path.Combine(intDir,".EI_LinkBackup_"+exId+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+            File.WriteAllText(exSnapshot,"seed",new UTF8Encoding(false));
+            LinkTempFileCleanup.PickFolder=d=>exportDir;
+            exSession.ExportRecoveryCopy();
+            Check(Directory.GetFiles(exportDir,"替换前备份_*.xlsx").Length==1,"a failed rollback exports a readable .xlsx copy to the chosen folder");
+            LinkTempFileCleanup.PickFolder=d=>null;
+            exSession.ExportRecoveryCopy();
+            Check(exSession.Operations.Text.Contains("未指定备份保存位置"),"cancelling the folder picker keeps the original copies and warns");
+            exSession.CleanupTemporaryFiles(LinkCleanupOutcome.Full,exSession.Operations);
+            Check(Directory.GetFiles(exportDir,"替换前备份_*.xlsx").Length==1,"user-owned recovery copies are never tracked or recycled");
+
+            // A new replacement retires the previous generation unconditionally.
+            string prevDir=Path.Combine(folder,"cleanup-previous");Directory.CreateDirectory(prevDir);
+            string prevReport=Path.Combine(prevDir,"receiver.xlsx");Package(prevReport);
+            string prevTarget=Path.Combine(prevDir,"target.xlsx");Package(prevTarget,a);
+            var prevSession=JournalSession(prevReport,new[]{prevTarget},a,c,true);
+            prevSession.Scan(new[]{prevTarget});
+            string prevId=prevSession.Batch.Id;
+            string prevArchive=Path.Combine(prevDir,".EI_LinkBatch_"+prevId+".xml");
+            string prevBackup=Path.Combine(prevDir,".EI_LinkBackup_"+prevId+"_"+Guid.NewGuid().ToString("N")+".xlsx");
+            WriteBatchXml(prevArchive,prevReport,prevId,"UndoFailed",new List<LinkWorkbookCheckpoint>{new LinkWorkbookCheckpoint()});
+            File.WriteAllText(prevBackup,"seed",new UTF8Encoding(false));
+            var fresh=JournalSession(prevReport,new[]{prevTarget},a,c,true);
+            fresh.Scan(new[]{prevTarget});
+            string freshJournal=fresh.Batch.Journal;
+            fresh.PurgePreviousGeneration();
+            Check(!File.Exists(prevArchive)&&!File.Exists(prevBackup),
+                "a new operation retires the previous UndoFailed generation instead of protecting it");
+            Check(File.Exists(freshJournal),"the new batch journal survives the startup purge");
+            Check(fresh.Operations.Text.Contains("上一代备份已清理"),"retiring a previous backup is reported to the user");
         }
-        finally { LinkTempFileCleanup.Enabled=false;LinkTempFileCleanup.RecycleFile=File.Delete; }
+        finally { LinkTempFileCleanup.Enabled=false;LinkTempFileCleanup.RecycleFile=File.Delete;LinkTempFileCleanup.PickFolder=d=>null; }
     }
     static void OutputFormatChecks()
     {
@@ -632,6 +825,7 @@ partial class WorkbookToolsProbe {
             // CleanupChecks turns it back on for the dedicated assertions.
             LinkTempFileCleanup.Enabled=false;
             LinkTempFileCleanup.RecycleFile=File.Delete;
+            LinkTempFileCleanup.PickFolder=d=>null;
             string literal=Path.Combine(folder,"中文 %20#来源.xlsx"),owner=Path.Combine(folder,"owner.xlsx");
             var known=new[]{new ExternalLinkInfo{OwnerPath=owner,SourcePath=literal,RawTarget=new Uri(literal).AbsoluteUri}};
             foreach(string token in new[]{literal,new Uri(literal).AbsoluteUri,Path.GetFileName(literal),Path.GetPathRoot(literal)=="\\"?literal:literal.Substring(2)})
@@ -721,6 +915,7 @@ partial class WorkbookToolsProbe {
             DirectoryOutputChecks(folder);
             AdvancedFilterOutputChecks(folder);
             JournalChecks(folder,a,b,c);
+            LinkPathListChecks(folder,a,b,c);
             ResultChecks(folder,a,b,c);
             MissingDestinations(folder);
             ClosedCheckpointSharingViolation(folder);

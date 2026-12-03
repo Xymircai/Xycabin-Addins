@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "C-00-Shared"))
 from process_support import run_process
 sys.path.insert(0, str(ROOT / "src"))
-from site_core import load, render, payload, embedded_snapshot, installer_assets
+from site_core import attach_installers, excel_update_manifest, load, render, payload, embedded_snapshot, installer_assets
 
 
 class Structure(HTMLParser):
@@ -62,6 +62,22 @@ def main():
         except ValueError:
             pass
     assert {"word", "excel"}.issubset({p["id"] for p in embedded["products"]})
+    assert excel_update_manifest(source) is None, "An embedded preview must not advertise an installer"
+    with tempfile.TemporaryDirectory() as folder:
+        installer = Path(folder) / 'Excel_Iterate_Setup.exe'
+        installer.write_bytes(b'MZ test installer')
+        page = attach_installers(source, {'excel': installer})
+        excel = next(p for p in embedded['products'] if p['id'] == 'excel')
+        manifest = excel_update_manifest(page)
+        assert manifest == {
+            'version': excel['version'],
+            'downloadPage': '/#guide/excel/downloads',
+            'notes': next((v['summary'] for v in excel['versions'] if v['version'] == excel['version']), ''),
+        }
+        assets = installer_assets(page)['packages']
+        assets['excel']['version'] = '65535.0.0.0'
+        assert excel_update_manifest(source, assets) is None, "An invalid version must not be published"
+    print('Excel update manifest: published installer, download route and missing-package checks PASS', flush=True)
     assert len(embedded["workflow"]) >= 1
     assert not re.search(r'<(?:script|link)[^>]*(?:src|href)=["\']https?://', source)
     api_source = (ROOT / 'src/site_api.js').read_text(encoding='utf-8')

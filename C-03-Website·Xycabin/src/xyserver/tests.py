@@ -90,6 +90,26 @@ class WebsiteAccounts(TestCase):
         self.assertNotIn('password', json.dumps(data))
         self.assertTrue(data['public']['email_verification_enabled'])
 
+    def test_guest_gets_only_published_excel_update_metadata(self):
+        product = {'id': 'excel', 'version': '0.9.9.8',
+                   'versions': [{'version': '0.9.9.8', 'summary': '更新说明'}]}
+        page = '<script id="site-data" type="application/json">' + json.dumps({'products': [product]}) + '</script>'
+        package = {'filename': 'Excel_Iterate_Setup.exe', 'version': '0.9.9.8', 'base64': 'TVo='}
+        guest = Client()
+        with patch('xyserver.views.site_delivery', return_value=(page, {'excel': package})):
+            response = guest.get('/update.json')
+            self.assertEqual(response.status_code, 200)
+            self.assertEqual(response.json(), {'version': '0.9.9.8', 'downloadPage': '/#guide/excel/downloads', 'notes': '更新说明'})
+            self.assertIn('no-store', response['Cache-Control'])
+            self.assertEqual(guest.get('/downloads/addins/excel/default').status_code, 401)
+            Resource.objects.filter(slug='excel').update(visible=False)
+            self.assertEqual(guest.get('/update.json').status_code, 404)
+        Resource.objects.filter(slug='excel').update(visible=True)
+        with patch('xyserver.views.site_delivery', return_value=(page, {})):
+            self.assertEqual(guest.get('/update.json').status_code, 404)
+        with patch('xyserver.views.site_delivery', return_value=(page, {'excel': {**package, 'version': '0.9.9.7'}})):
+            self.assertEqual(guest.get('/update.json').status_code, 404)
+
     def test_configured_copy_updates_untouched_rows_and_preserves_admin_edits(self):
         from .services import defaults
 

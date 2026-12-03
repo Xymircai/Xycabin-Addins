@@ -3,6 +3,7 @@ from . import views
 
 urlpatterns = [
     path('', views.index), path('index.html', views.index), path('XyCabin.html', views.index),
+    path('update.json', views.excel_update),
     path('media/<slug:identity>', views.site_video),
     path('media/tutorials/<slug:slug>/<slug:guide_id>/<str:filename>', views.tutorial_media),
     path('media/submission-tutorials/<uuid:identity>', views.uploaded_tutorial_media),

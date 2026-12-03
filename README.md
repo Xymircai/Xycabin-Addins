@@ -81,6 +81,14 @@ python src/run_server.py serve
 
 只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 
+「检查更新」从官网根目录读取 `/update.json`。Django 部署自动使用已上架且内嵌 Excel 安装包的网页版本，检查版本无需登录。纯静态部署时，从准备上线的同一份网页生成清单，并将 `update.json` 与网页一起发布到官网根目录。
+
+```powershell
+$updateManifest = python src/site_core.py --update-manifest AA-Program/XyCabin.html
+if ($LASTEXITCODE -ne 0) { throw "生成更新清单失败" }
+$updateManifest | Set-Content -LiteralPath update.json -Encoding ascii
+```
+
 ## 构建
 
 ### 环境要求

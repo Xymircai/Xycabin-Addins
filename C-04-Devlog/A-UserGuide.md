@@ -236,6 +236,8 @@
 
 　　点击“扩展 → Agent扩展”显示 Agent-Evo，再次点击隐藏；选择按用户记住。
 
+　　「检查更新」位于「Agent扩展」右侧。按钮从 XyCabin 官网公开读取已上架的 Excel-Iterate 版本。发现新版时，点击「前往下载」打开同一个网站的 Excel-Iterate 下载页。
+
 #### a. 调用API
 
 　　调用API 下分智能云-API（百度智能云、阿里智能云控制台）和 Agent-API；Agent-API 再分国内Agent（WorkBuddy、TRAE、Qoder、DeepSeek、豆包、Kimi）与国外Agent（ChatGPT、Claude、Gemini），选择后在默认浏览器打开。

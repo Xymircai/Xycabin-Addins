@@ -19,7 +19,7 @@ from django.utils import timezone
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.cache import never_cache
 
-from site_core import TUTORIAL_TYPES, embedded_snapshot, installer_assets, tutorial_files
+from site_core import TUTORIAL_TYPES, embedded_snapshot, excel_update_manifest, installer_assets, tutorial_files
 
 from .learning import can_manage, discard_blob, insert_item, item_data, item_name, learning_path, parent_folder, preview_type, trail
 from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
@@ -791,6 +791,18 @@ def site_delivery():
         return read_site_delivery(path, entry.st_mtime_ns, entry.st_size)
     except FileNotFoundError:
         return '', {}
+
+@never_cache
+@endpoint(['GET', 'HEAD'])
+def excel_update(request):
+    resource = published_resources().filter(slug='excel', builtin=True).first()
+    if resource is None or resource_data(resource, public=True).get('download_url', '') is None:
+        return JsonResponse({'message': '尚未发布可下载的 Excel-Iterate 版本'}, status=404)
+    page, packages = site_delivery()
+    manifest = excel_update_manifest(page, packages)
+    if manifest is None:
+        return JsonResponse({'message': '尚未发布可下载的 Excel-Iterate 版本'}, status=404)
+    return JsonResponse(manifest)
 
 
 @never_cache

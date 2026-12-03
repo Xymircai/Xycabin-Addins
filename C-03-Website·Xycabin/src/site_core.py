@@ -1,6 +1,7 @@
 """Build a self-contained, offline website from C3-XycabinSite_Configure.py."""
 from pathlib import Path
 import copy
+import argparse
 import base64
 import html
 import json
@@ -359,6 +360,27 @@ def installer_assets(text):
     if not isinstance(data,dict) or set(data)!={"packages"} or not isinstance(data["packages"],dict): raise ValueError("安装包数据格式不正确")
     return data
 
+def excel_update_manifest(text, packages=None):
+    """Public version metadata for the installer contained in the deployed page."""
+    if packages is None:
+        packages = installer_assets(text)["packages"]
+    asset = packages.get("excel")
+    if not isinstance(asset, dict) or asset.get("filename") != "Excel_Iterate_Setup.exe" or not asset.get("base64"):
+        return None
+    version = asset.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,5}){3}", version):
+        return None
+    if any(int(part) > 65534 for part in version.split(".")):
+        return None
+    data = re.search(r'<script id="site-data" type="application/json">(.*?)</script>', text, re.S)
+    if data is None:
+        return None
+    product = next((p for p in json.loads(data.group(1))["products"] if p["id"] == "excel"), None)
+    if product is None or product["version"] != version:
+        return None
+    notes = next((v["summary"] for v in product["versions"] if v["version"] == version), "")
+    return {"version": version, "downloadPage": "/#guide/excel/downloads", "notes": notes}
+
 def embedded_snapshot(text):
     installer_assets(text)
     return re.sub(ASSET_PATTERN,lambda m:m.group(1)+'{"packages":{}}'+m.group(3),text,flags=re.S)
@@ -452,5 +474,15 @@ def validate_snapshot(path, project=None, require_embedded=False):
 
 
 if __name__ == "__main__":
-    site_root = Path(__file__).resolve().parents[1]
-    generate(vars(load(site_root / "AA-Program/C3-XycabinSite_Configure.py")), site_root)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update-manifest", type=Path, metavar="PUBLISHED_HTML",
+                        help="read the published webpage and write its Excel update metadata to stdout")
+    args = parser.parse_args()
+    if args.update_manifest:
+        manifest = excel_update_manifest(args.update_manifest.read_text(encoding="utf-8"))
+        if manifest is None:
+            parser.error("网页尚未包含版本一致的 Excel-Iterate 安装包")
+        print(json.dumps(manifest))
+    else:
+        site_root = Path(__file__).resolve().parents[1]
+        generate(vars(load(site_root / "AA-Program/C3-XycabinSite_Configure.py")), site_root)

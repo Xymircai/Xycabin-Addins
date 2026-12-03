@@ -7,7 +7,6 @@ using System.Runtime.InteropServices;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
-using Microsoft.Win32;
 
 namespace Excel_Iterate
 {
@@ -20,7 +19,7 @@ namespace Excel_Iterate
     internal sealed class MigrationBackgroundSession
     {
         private const int StartupMilliseconds = MigrationComBridge.StartupMilliseconds, CancelGraceMilliseconds = 10000;
-        private readonly string desktopName = MigrationComBridge.DesktopPrefix + Guid.NewGuid().ToString("N");
+        private string desktopName;
         private IntPtr desktop, job;
         private volatile bool ready;
         private volatile string startupStep = "查找 WPS 表格自动化程序";
@@ -43,29 +42,35 @@ namespace Excel_Iterate
             try
             {
                 cancellation.ThrowIfCancellationRequested();
-                var server = RegisteredServer();
-                startupStep = "创建后台会话";
-                desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x000F01FF, IntPtr.Zero);
-                Require(desktop != IntPtr.Zero, "创建私有桌面");
-                job = CreateJobObject(IntPtr.Zero, @"Local\" + desktopName);
-                Require(job != IntPtr.Zero, "创建后台进程作业");
-                var limits = new ExtendedLimits();
-                limits.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
-                Require(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(ExtendedLimits))), "设置后台进程退出策略");
-                startupStep = "创建后台连接管道";
-                using (var pipe = MigrationComBridge.CreatePipe(MigrationComBridge.PipeName(desktopName)))
+                using (var caller = Process.GetCurrentProcess())
                 {
-                    var connection = pipe.BeginWaitForConnection(null, null);
-                    cancellation.ThrowIfCancellationRequested();
-                    startupStep = "启动后台 WPS";
-                    int serverPid = StartProcess(server.Executable, server.Command + " -Embedding");
-                    using (var caller = Process.GetCurrentProcess())
-                        Connect.Log("复制后台 WPS 已启动，PID=" + serverPid + "，桌面=" + desktopName
-                            + "，调用方=" + caller.ProcessName + "/" + caller.Id);
-                    startupStep = "创建后台自动化线程";
-                    RunSta(() => MigrationComBridge.Receive(pipe, connection, pid => OwnsRegisteredProcess(pid, server.Executable), cancellation),
-                        operation, cancellation);
+                    string callerId = caller.ProcessName + "/" + caller.Id;
+                    Connect.Log("复制后台 WPS 查找启动程序，调用方=" + callerId + "，位数=" + (Environment.Is64BitProcess ? "64" : "32"));
+                    string hostExecutable = null;
+                    try { hostExecutable = caller.MainModule.FileName; }
+                    catch (Win32Exception error) { Connect.Log("复制后台 WPS 读取当前进程路径：" + error.Message); }
+                    Exception startupFailure = null;
+                    foreach (var server in MigrationWpsStartup.Discover(hostExecutable))
+                    {
+                        cancellation.ThrowIfCancellationRequested();
+                        bool launching = false;
+                        try
+                        {
+                            RunServer(server, callerId, operation, cancellation, ref launching);
+                            return;
+                        }
+                        catch (Exception error)
+                        {
+                            // A ready session may have touched target files. Retry startup only.
+                            if (!launching || ready || cancellation.IsCancellationRequested) throw;
+                            startupFailure = error;
+                            Connect.Log("复制后台 WPS 启动失败，来源=" + server.Source + "，阶段=" + startupStep + "，" + error);
+                        }
+                        finally { Dispose(); }
+                    }
+                    if (startupFailure != null) System.Runtime.ExceptionServices.ExceptionDispatchInfo.Capture(startupFailure).Throw();
                 }
+                throw new InvalidOperationException("没有找到可启动的 WPS 表格程序。请检查 WPS 表格安装。");
             }
             catch (Exception error)
             {
@@ -73,7 +78,34 @@ namespace Excel_Iterate
                 if (!ready) throw new MigrationBackgroundUnavailableException(new InvalidOperationException(startupStep + "：" + error.Message, error));
                 throw;
             }
-            finally { Dispose(); }
+        }
+
+        private void RunServer(MigrationWpsStartup server, string callerId,
+            Func<object, IEnumerable<MigrationProgress>> operation, CancellationToken cancellation, ref bool launching)
+        {
+            desktopName = MigrationComBridge.DesktopPrefix + Guid.NewGuid().ToString("N");
+            startupStep = "创建后台会话";
+            desktop = CreateDesktop(desktopName, IntPtr.Zero, IntPtr.Zero, 0, 0x000F01FF, IntPtr.Zero);
+            Require(desktop != IntPtr.Zero, "创建私有桌面");
+            job = CreateJobObject(IntPtr.Zero, @"Local\" + desktopName);
+            Require(job != IntPtr.Zero, "创建后台进程作业");
+            var limits = new ExtendedLimits();
+            limits.Basic.Flags = 0x2000; // JOB_OBJECT_LIMIT_KILL_ON_JOB_CLOSE
+            Require(SetInformationJobObject(job, 9, ref limits, Marshal.SizeOf(typeof(ExtendedLimits))), "设置后台进程退出策略");
+            startupStep = "创建后台连接管道";
+            using (var pipe = MigrationComBridge.CreatePipe(MigrationComBridge.PipeName(desktopName)))
+            {
+                var connection = pipe.BeginWaitForConnection(null, null);
+                cancellation.ThrowIfCancellationRequested();
+                startupStep = "启动后台 WPS";
+                launching = true;
+                int serverPid = StartProcess(server.Executable, server.Command + " -Embedding");
+                Connect.Log("复制后台 WPS 已启动，PID=" + serverPid + "，桌面=" + desktopName
+                    + "，调用方=" + callerId + "，来源=" + server.Source);
+                startupStep = "创建后台自动化线程";
+                RunSta(() => MigrationComBridge.Receive(pipe, connection, pid => OwnsServerProcess(pid, server.Executable), cancellation),
+                    operation, cancellation);
+            }
         }
 
         private int StartProcess(string executable, string command)
@@ -231,7 +263,7 @@ namespace Excel_Iterate
             finally { CloseHandle(process); }
         }
 
-        private bool OwnsRegisteredProcess(uint pid, string executable)
+        private bool OwnsServerProcess(uint pid, string executable)
         {
             IntPtr process = OpenProcess(0x1000, false, pid);
             if (process == IntPtr.Zero) return false;
@@ -248,30 +280,6 @@ namespace Excel_Iterate
                     string.Equals(image, Path.Combine(Path.GetDirectoryName(executable), "et.exe"), StringComparison.OrdinalIgnoreCase);
             }
             finally { CloseHandle(process); }
-        }
-
-        private sealed class Server
-        {
-            internal string Command, Executable;
-        }
-
-        private static Server RegisteredServer()
-        {
-            foreach (string id in new[] { "KET.Application", "et.Application" })
-            {
-                var type = Type.GetTypeFromProgID(id, false);
-                if (type == null) continue;
-                string command;
-                using (var key = Registry.ClassesRoot.OpenSubKey(@"CLSID\" + type.GUID.ToString("B") + @"\LocalServer32"))
-                    command = key == null ? null : key.GetValue(null) as string;
-                if (string.IsNullOrWhiteSpace(command)) continue;
-                command = command.Trim();
-                int end = command[0] == '"' ? command.IndexOf('"', 1) : command.IndexOf(' ');
-                string executable = (end > 0 ? command.Substring(0, end) : command).Trim('"');
-                if (Path.IsPathRooted(executable) && File.Exists(executable))
-                    return new Server { Command = command, Executable = executable };
-            }
-            throw new InvalidOperationException("没有找到已注册的 WPS 表格自动化程序。");
         }
 
         private static void Require(bool success, string operation)

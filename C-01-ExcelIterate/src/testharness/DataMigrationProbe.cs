@@ -10,6 +10,7 @@ using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Excel_Iterate;
+using Microsoft.Win32;
 
 namespace Excel_Iterate.TestHarness
 {
@@ -668,6 +669,72 @@ namespace Excel_Iterate.TestHarness
             using (var file = File.Create(macro)) using (var zip = new ZipArchive(file, ZipArchiveMode.Create)) using (var writer = new StreamWriter(zip.CreateEntry("xl/vbaProject.bin").Open())) writer.Write("fixture VBA bytes");
             Check(DataMigrationHost.MacroFingerprints(macro).Count == 1, "VBA payload fingerprint captured independently of workbook edits");
         }
+        private static void BackgroundDiscoveryChecks(string root)
+        {
+            string install = Path.Combine(root, "WPS test"), office = Path.Combine(install, "office6");
+            Directory.CreateDirectory(office);
+            string wps = Path.Combine(office, "wps.exe"), et = Path.Combine(office, "et.exe");
+            File.WriteAllText(wps, "fixture");
+            File.WriteAllText(et, "fixture");
+            string clsid = Guid.NewGuid().ToString("B");
+            string localServer = @"CLSID\" + clsid + @"\LocalServer32";
+            const string progId = @"KET.Application\CLSID", installKey = @"Software\Kingsoft\Office\6.0\Common";
+            const string appPaths = @"Software\Microsoft\Windows\CurrentVersion\App Paths\et.exe";
+            const string arguments = " /prometheus /et /Automation";
+            var views = new[] { RegistryView.Registry32, RegistryView.Registry64 };
+            var registry = new Dictionary<Tuple<RegistryHive, RegistryView, string, string>, string>();
+            MigrationWpsStartup.RegistryReader read = (hive, view, key, name) =>
+            {
+                string value;
+                return registry.TryGetValue(Tuple.Create(hive, view, key, name), out value) ? value : null;
+            };
+            var log = new List<string>();
+            string otherHost = Path.Combine(root, "EXCEL.EXE");
+            Func<MigrationWpsStartup[]> discover = () => MigrationWpsStartup.Discover(views, read, otherHost,
+                path => path == et, log.Add).ToArray();
+            var command32 = Tuple.Create(RegistryHive.ClassesRoot, views[0], localServer, (string)null);
+            var command64 = Tuple.Create(RegistryHive.ClassesRoot, views[1], localServer, (string)null);
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[0], progId, (string)null)] = clsid;
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[1], progId, (string)null)] = clsid;
+            registry[command64] = wps + arguments;
+            var candidates = discover();
+            Check(candidates.Length == 1 && candidates[0].Source.StartsWith("Registry64")
+                && candidates[0].Executable == wps && candidates[0].Command == "\"" + wps + "\"" + arguments
+                && log.Any(line => line.Contains("Registry32") && line.Contains("LocalServer32")),
+                "a 32-bit caller resolves the registered 64-bit WPS command and quotes paths containing spaces");
+
+            registry[command32] = "\"" + wps + "\"" + arguments;
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[0], localServer, "ServerExecutable")] = et;
+            candidates = discover();
+            Check(candidates.Length == 1 && candidates[0].Source.StartsWith("Registry32")
+                && candidates[0].Executable == et && candidates[0].Command == "\"" + et + "\"" + arguments,
+                "the native registry view takes priority and ServerExecutable identifies the program");
+
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[0], localServer, "ServerExecutable")] = Path.Combine(office, "missing.exe");
+            registry[Tuple.Create(RegistryHive.CurrentUser, views[0], installKey, "InstallRoot")] = install;
+            candidates = discover();
+            Check(candidates.Length == 2 && candidates[0].Executable == wps && candidates[1].Executable == et
+                && candidates[1].Source.Contains("InstallRoot") && candidates[1].Command == "\"" + et + "\"",
+                "a stale primary registration is skipped and the verified installation remains available for startup retry");
+
+            registry.Remove(command64);
+            candidates = discover();
+            Check(candidates.Length == 1 && candidates[0].Executable == et && candidates[0].Source.Contains("InstallRoot"),
+                "the WPS installation can start the spreadsheet host without either COM launch command");
+            registry.Clear();
+            registry[Tuple.Create(RegistryHive.LocalMachine, views[1], appPaths, (string)null)] = wps;
+            candidates = discover();
+            Check(candidates.Length == 1 && candidates[0].Executable == et && candidates[0].Source.Contains("App Paths"),
+                "an App Paths entry pointing at the WPS launcher finds its sibling spreadsheet host");
+            Check(!MigrationWpsStartup.Discover(views, read, otherHost, path => false, log.Add).Any(),
+                "untrusted fallback executable is never selected");
+            registry.Clear();
+            candidates = MigrationWpsStartup.Discover(views, read, et, path => path == et, log.Add).ToArray();
+            Check(candidates.Length == 1 && candidates[0].Executable == et && candidates[0].Source.Contains("当前 WPS"),
+                "the current WPS executable supplies an independent launch path without registry entries");
+            Check(discover().Length == 0, "an Excel host alone does not become a WPS background candidate");
+        }
+
         private static void BackgroundLaunchErrorChecks(string root)
         {
             string missing = Path.Combine(root, "missing-worker.exe");
@@ -847,7 +914,7 @@ namespace Excel_Iterate.TestHarness
                 MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); RunProgressChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
                 using (var form = new DataMigrationForm()) Check(!form.Visible && form.Mappings.Count == 0 && form.Sources.Columns.Count == 7 && form.Targets.Columns.Count == 6 && form.Sources.Columns.Contains("pick") && form.Sources.Columns.Contains("trigger") && !form.Targets.Columns.Contains("trigger"), "production form constructs without host access");
                 PathListViewUiChecks(); LayoutChecks(); RecalculationTargetChecks(root); PresetChecks(); ArchitectureChecks();
-                FiveTargetValuesChecks(root); BackgroundBindingChecks(); BackgroundLaunchErrorChecks(root);
+                FiveTargetValuesChecks(root); BackgroundBindingChecks(); BackgroundDiscoveryChecks(root); BackgroundLaunchErrorChecks(root);
                 if (args.Length == 2 && args[0] == "--render") Render(root, Path.GetFullPath(args[1]));
                 Console.WriteLine("PASS: DataMigrationProbe " + count + " assertions; managed fixtures only, no WPS connection");
                 Directory.Delete(root, true); return 0;

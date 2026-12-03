@@ -28,9 +28,9 @@ internal static class UpdateCheckProbe
             return UpdateCheckClient.ReadManifest(content);
     }
 
-    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads")
+    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", string product = "excel")
     {
-        return @"{""version"":""" + version + @""",""downloadPage"":""" + downloadPage + @""",""notes"":""更新说明""}";
+        return @"{""product"":""" + product + @""",""version"":""" + version + @""",""downloadPage"":""" + downloadPage + @""",""notes"":""更新说明""}";
     }
 
     private sealed class WebsiteHandler : HttpMessageHandler
@@ -38,7 +38,7 @@ internal static class UpdateCheckProbe
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
             Check(request.Method == HttpMethod.Get &&
-                request.RequestUri.AbsoluteUri == "https://www.gyrsmsj.com/update.json" &&
+                request.RequestUri.AbsoluteUri == "https://www.gyrsmsj.com/updates/excel.json" &&
                 request.Headers.UserAgent.Count != 0 &&
                 request.Headers.Accept.Any(value => value.MediaType == "application/json"),
                 "The update check must request the website manifest.");
@@ -100,7 +100,8 @@ internal static class UpdateCheckProbe
             Reject(ManifestJson("0.9.9.10", "https://other.example.test/"), "Reject a different download host.");
             Reject(ManifestJson("0.9.9.10", "http://www.gyrsmsj.com/"), "Reject insecure downloads.");
             Reject(ManifestJson("0.9.9.10", "https://www.gyrsmsj.com:9443/"), "Reject a different download port.");
-            Reject(@"{""version"":""0.9.9.10""}", "Reject a missing download page.");
+            Reject(@"{""product"":""excel"",""version"":""0.9.9.10""}", "Reject a missing download page.");
+            Reject(ManifestJson("0.9.9.10", "/#guide/word/downloads", "word"), "Reject another add-in's version on the same site.");
             CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本 0.9.9.10", true);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);
             CheckDialog(release.Version, token => { throw new IOException("模拟连接失败"); }, "暂时无法检查更新", false);

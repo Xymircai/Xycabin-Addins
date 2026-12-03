@@ -25,7 +25,7 @@ namespace Excel_Iterate
 
     internal static class UpdateCheckClient
     {
-        private static readonly Uri ManifestAddress = new Uri("https://www.gyrsmsj.com/update.json");
+        private static readonly Uri ManifestAddress = new Uri("https://www.gyrsmsj.com/updates/excel.json");
 
         private static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
@@ -35,6 +35,7 @@ namespace Excel_Iterate
         [DataContract]
         private sealed class Manifest
         {
+            [DataMember(Name = "product", IsRequired = true)] internal string Product;
             [DataMember(Name = "version", IsRequired = true)] internal string Version;
             [DataMember(Name = "downloadPage", IsRequired = true)] internal string DownloadPage;
             [DataMember(Name = "notes")] internal string Notes;
@@ -59,8 +60,10 @@ namespace Excel_Iterate
         internal static UpdateRelease ReadManifest(Stream stream)
         {
             var data = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
+            if (data == null || data.Product != "excel")
+                throw new InvalidDataException("未读到 Excel-Iterate 的版本信息。");
             Version version;
-            if (data == null || !Version.TryParse(data.Version, out version) || version.Revision < 0 ||
+            if (!Version.TryParse(data.Version, out version) || version.Revision < 0 ||
                 version.Major > 65534 || version.Minor > 65534 || version.Build > 65534 || version.Revision > 65534)
                 throw new InvalidDataException("未读到有效的四段版本号。");
 

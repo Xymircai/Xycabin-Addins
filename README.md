@@ -81,12 +81,13 @@ python src/run_server.py serve
 
 只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 
-「检查更新」从官网根目录读取 `/update.json`。Django 部署自动使用已上架且内嵌 Excel 安装包的网页版本，检查版本无需登录。纯静态部署时，从准备上线的同一份网页生成清单，并将 `update.json` 与网页一起发布到官网根目录。
+官网按插件提供更新清单。Excel-Iterate 的「检查更新」只读取 `/updates/excel.json`。WordUpdater 的版本信息可单独从 `/updates/word.json` 获取。Django 站点根据已上架网页内嵌的安装包生成对应清单，读取版本无需登录。纯静态站点可用下面的命令生成 Excel 清单，并把生成的 `updates` 目录与网页一起发布到官网根目录。
 
 ```powershell
-$updateManifest = python src/site_core.py --update-manifest AA-Program/XyCabin.html
+$updateManifest = python src/site_core.py --update-manifest AA-Program/XyCabin.html --product excel
 if ($LASTEXITCODE -ne 0) { throw "生成更新清单失败" }
-$updateManifest | Set-Content -LiteralPath update.json -Encoding ascii
+New-Item -ItemType Directory -Path updates -Force | Out-Null
+$updateManifest | Set-Content -LiteralPath updates/excel.json -Encoding ascii
 ```
 
 ## 构建

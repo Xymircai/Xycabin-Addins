@@ -44,6 +44,46 @@ namespace Excel_Iterate.TestHarness
             var spare = new MigrationPlan(); spare.Unused.Add(@"D:\a\多余.xlsx");
             Check(DataMigrationForm.PlanSummary(spare).Contains("1 个目标工作簿没有触发行匹配，不会写入"), "added targets no trigger row matched are reported, not written");
         }
+        private static void PathListViewUiChecks()
+        {
+            using (var view = new MigrationPathListView(() => null, "源"))
+            {
+                var buttons = new List<System.Windows.Forms.Button>();
+                var labels = new List<string>();
+                Action<System.Windows.Forms.Control> collect = null;
+                collect = node =>
+                {
+                    var foundButton = node as System.Windows.Forms.Button; if (foundButton != null) buttons.Add(foundButton);
+                    var foundLabel = node as System.Windows.Forms.Label; if (foundLabel != null) labels.Add(foundLabel.Text);
+                    foreach (System.Windows.Forms.Control child in node.Controls) collect(child);
+                };
+                collect(view);
+                Check(buttons.Count(item => item.Text == "再次读取区域") == 1, "path list retry button renamed to 再次读取区域");
+                Check(buttons.Count(item => item.Text == "跳过异常区域") == 1, "path list skip button renamed to 跳过异常区域");
+                Check(buttons.Count(item => item.Text == "导入链接清单") == 1, "path list accept button renamed to 导入链接清单");
+                Check(!buttons.Any(item => item.Text == "读取并核对" || item.Text == "取消" || item.Text == "重试路径" || item.Text == "跳过全部异常" || item.Text == "导入清单"), "path list read/cancel buttons removed and legacy captions retired");
+                Check(labels.Contains("指定清单工作簿") && labels.Contains("指定清单工作表"), "path list field labels renamed");
+                Check(typeof(MigrationPathListView).GetEvent("Cancelled", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) == null, "path list Cancelled event removed with the cancel button");
+                var acceptButton = buttons.Single(item => item.Text == "导入链接清单");
+                var skipButton = buttons.Single(item => item.Text == "跳过异常区域");
+                var acceptBase = (Color)acceptButton.GetType().GetProperty("BaseColor").GetValue(acceptButton, null);
+                var skipBase = (Color)skipButton.GetType().GetProperty("BaseColor").GetValue(skipButton, null);
+                Check(acceptBase == Ui.Blue, "path list import button keeps primary blue");
+                Check(skipBase.R > 240 && skipBase.G < 235 && skipBase.B < 235 && skipBase.R > skipBase.G, "path list skip button uses light warning red");
+                Check(!skipButton.Enabled, "path list skip button disabled without error cells");
+                var cellsField = typeof(MigrationPathListView).GetField("cells", BindingFlags.Instance | BindingFlags.NonPublic);
+                var summaryMethod = typeof(MigrationPathListView).GetMethod("Summary", BindingFlags.Instance | BindingFlags.NonPublic);
+                var fixture = (List<MigrationPathCell>)cellsField.GetValue(view);
+                fixture.Add(new MigrationPathCell { Text = "bad", Error = "找不到文件" });
+                summaryMethod.Invoke(view, null);
+                Check(skipButton.Enabled, "path list skip button enabled once an error cell exists");
+                fixture[0].Skipped = true; summaryMethod.Invoke(view, null);
+                Check(!skipButton.Enabled, "path list skip button disabled after all error cells are skipped");
+                fixture.Clear(); summaryMethod.Invoke(view, null);
+            }
+            Check(typeof(DataMigrationForm).GetMethod("ClosePathList", BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic) != null,
+                "window close returns to the main page through ClosePathList instead of closing the addin");
+        }
         private static void FormulaChecks()
         {
             var c = Context(99, 2);
@@ -268,6 +308,97 @@ namespace Excel_Iterate.TestHarness
                 form.Run(ReentrantStep(delegate { tick.Invoke(form, new object[0]); premature = completed; }), delegate { completed = true; }, delegate(Exception error) { failure = error; });
                 tick.Invoke(form, new object[0]);
                 Check(!premature && completed && failure == null, "COM message pumping cannot reenter MoveNext and dispose a running migration session");
+            }
+        }
+        private static MigrationMapping RunMapping(string status)
+        { return new MigrationMapping { Result = new MigrationTarget { Status = status } }; }
+        private static void RunProgressChecks()
+        {
+            var plan = new MigrationPlan();
+            foreach (string status in new[] { "成功", "失败", "已取消", "等待写入", "复核源文件", "可执行", "待执行", "待预检" })
+                plan.Mappings.Add(RunMapping(status));
+            var snapshot = DataMigrationForm.MeasureRun(plan);
+            Check(snapshot.Total == 8 && snapshot.Done == 3 && snapshot.Active == 2 && snapshot.Prepared == 6
+                && snapshot.Succeeded == 1 && snapshot.Failed == 2,
+                "run progress counts terminal, in-flight and prechecked writes from the shared plan targets");
+            Check(DataMigrationForm.MeasureRun(null).Total == 0 && DataMigrationForm.MeasureRun(new MigrationPlan()).Total == 0
+                && DataMigrationForm.RunFraction(0, 0, 0, 0) == 0,
+                "run progress is empty without a plan or with no mappings");
+            Check(Math.Abs(DataMigrationForm.RunFraction(0, 0, 8, 8) - 0.25) < 1e-9
+                && Math.Abs(DataMigrationForm.RunFraction(4, 0, 8, 8) - 0.625) < 1e-9
+                && Math.Abs(DataMigrationForm.RunFraction(0, 8, 8, 8) - 0.625) < 1e-9
+                && DataMigrationForm.RunFraction(8, 0, 8, 8) == 1,
+                "read phase owns a quarter of the bar, in-flight writes half weight, terminal writes full weight");
+            Check(DataMigrationForm.RunFraction(0, 0, 4, 8) < DataMigrationForm.RunFraction(0, 0, 8, 8)
+                && DataMigrationForm.RunFraction(0, 0, 8, 8) < DataMigrationForm.RunFraction(4, 0, 8, 8)
+                && DataMigrationForm.RunFraction(4, 0, 8, 8) < DataMigrationForm.RunFraction(8, 0, 8, 8)
+                && DataMigrationForm.RunFraction(99, 99, 99, 8) == 1,
+                "run progress never goes backwards or past 100%");
+            var preparing = new DataMigrationForm.RunSnapshot { Total = 8, Prepared = 8 };
+            var writing = new DataMigrationForm.RunSnapshot { Total = 8, Prepared = 8, Done = 4, Succeeded = 4 };
+            Check(DataMigrationForm.RunCaption(false, preparing, 0.25).Contains("正在准备源文件")
+                && DataMigrationForm.RunCaption(false, preparing, 0.25).Contains("已核对 8 / 8 处，25%"),
+                "the bar names the read phase and how many writes have been prechecked");
+            Check(DataMigrationForm.RunCaption(false, writing, 0.625).Contains("已完成 4 / 8 处写入（63%）"),
+                "the bar reports finished writes and a percentage while copying");
+            Check(DataMigrationForm.RunCaption(true, writing, 0.625).StartsWith("执行结束")
+                && DataMigrationForm.RunCaption(false, new DataMigrationForm.RunSnapshot(), 0).Contains("任务数未确定"),
+                "the finished caption stays on screen and an empty plan is reported as undetermined");
+            Check(DataMigrationForm.RunTiming(0, 0, 120000).Contains("预计耗时约 2 分")
+                && DataMigrationForm.RunTiming(0, 0, 120000).Contains("按预检估算"),
+                "before any progress the ETA falls back to the precheck estimate");
+            Check(DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("已用 00:01:00")
+                && DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("预计剩余约 1 分")
+                && DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("按当前进度与已用时间估算"),
+                "once work starts the ETA comes from elapsed time and progress");
+            Check(DataMigrationForm.RunTiming(1, 60000, 0).Contains("已全部处理")
+                && DataMigrationForm.RunTiming(0.25, 65000, 0).Contains("预计剩余约 3 分 15 秒"),
+                "ETA scales with the remaining fraction and a full bar reports completion");
+            Check(DataMigrationForm.RunFinishTiming(65000, 5, 3) == "已用 00:01:05 · 成功 5 处，未成功 3 处",
+                "the finished timing line keeps elapsed time and outcome counts");
+            using (var form = new DataMigrationForm())
+            {
+                var all = DialogFormatting.Walk(form).ToList();
+                var bar = all.OfType<UiProgressBar>().Single();
+                var card = all.Single(c => c.Name == "migrationRunProgressCard");
+                var caption = all.Single(c => c.Name == "migrationRunProgressCaption");
+                var timing = all.Single(c => c.Name == "migrationRunProgressTiming");
+                Check(bar.Maximum == 1000 && bar.Minimum == 0 && bar.ForeColor == Ui.Blue && bar.Parent == card
+                    && caption.Parent == card && timing.Parent == card && !card.Visible,
+                    "the progress bar is embedded in the main window, not a new dialog, and starts hidden");
+                var render = typeof(DataMigrationForm).GetMethod("RenderRunProgress", BindingFlags.NonPublic | BindingFlags.Instance);
+                var finish = typeof(DataMigrationForm).GetMethod("Finish", BindingFlags.NonPublic | BindingFlags.Instance);
+                var pump = (System.Windows.Forms.Timer)typeof(DataMigrationForm).GetField("pump", BindingFlags.NonPublic | BindingFlags.Instance).GetValue(form);
+                // Control.Visible is reported through the whole parent chain,
+                // so show the window before asserting the bar's visibility.
+                form.Show();
+                try
+                {
+                    form.Run(Enumerable.Repeat(new MigrationProgress("fixture"), 2), delegate { }, delegate(Exception error) { });
+                    pump.Stop();
+                    Check(!card.Visible && bar.Value == 0, "a precheck without a plan keeps the original single status line");
+                    finish.Invoke(form, new object[] { null });
+                    var runPlan = new MigrationPlan { EstimatedMilliseconds = 120000 };
+                    for (int i = 0; i < 4; i++) runPlan.Mappings.Add(RunMapping("待执行"));
+                    form.Run(Enumerable.Repeat(new MigrationProgress("正在预检源区域…"), 2), delegate { }, delegate(Exception error) { }, runPlan);
+                    pump.Stop();
+                    Check(card.Visible, "copy run shows the progress card [visible=" + card.Visible + "]");
+                    Check(bar.Value == 0, "copy run starts at 0% [value=" + bar.Value + "]");
+                    Check(caption.Text.Contains("正在准备源文件"), "caption names the read phase [caption=" + caption.Text + "]");
+                    Check(timing.Text.Contains("预计耗时约 2 分"), "timing shows the precheck estimate [timing=" + timing.Text + "]");
+                    render.Invoke(form, new object[] { "正在读取 " + new string('x', 90), false });
+                    Check(timing.Text.Contains("当前：") && timing.Text.EndsWith("…") && timing.Text.Length < 140,
+                        "long host messages are shortened on the progress line");
+                    foreach (var mapping in runPlan.Mappings) mapping.Result.Status = "成功";
+                    render.Invoke(form, new object[] { "正在写入", false });
+                    Check(bar.Value == 1000 && caption.Text.Contains("已完成 4 / 4 处写入（100%）")
+                        && timing.Text.Contains("已全部处理"),
+                        "the bar reaches 100% when every shared target reaches a terminal status");
+                    finish.Invoke(form, new object[] { null });
+                    Check(card.Visible && caption.Text.StartsWith("执行结束") && timing.Text.Contains("成功 4 处"),
+                        "the completed bar stays visible beside the results instead of jumping straight to results");
+                }
+                finally { pump.Stop(); form.Hide(); }
             }
         }
         public sealed class EventSheet { public object Parent { get; set; } }
@@ -713,9 +844,9 @@ namespace Excel_Iterate.TestHarness
             try
             {
                 if(args.Length==1 && args[0]=="--target-picker-ui") { Console.WriteLine("PICKER_BEGIN"); HostDialogService.Register(); var picked=MigrationTargetPicker.Show(null); foreach(string path in picked)Console.WriteLine("PICKED: "+path); Console.WriteLine("PICKER_END count="+picked.Length+"\n"+UiDiagnostics.Text); Directory.Delete(root,true); return 0; }
-                MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
+                MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); RunProgressChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
                 using (var form = new DataMigrationForm()) Check(!form.Visible && form.Mappings.Count == 0 && form.Sources.Columns.Count == 7 && form.Targets.Columns.Count == 6 && form.Sources.Columns.Contains("pick") && form.Sources.Columns.Contains("trigger") && !form.Targets.Columns.Contains("trigger"), "production form constructs without host access");
-                LayoutChecks(); RecalculationTargetChecks(root); PresetChecks(); ArchitectureChecks();
+                PathListViewUiChecks(); LayoutChecks(); RecalculationTargetChecks(root); PresetChecks(); ArchitectureChecks();
                 FiveTargetValuesChecks(root); BackgroundBindingChecks(); BackgroundLaunchErrorChecks(root);
                 if (args.Length == 2 && args[0] == "--render") Render(root, Path.GetFullPath(args[1]));
                 Console.WriteLine("PASS: DataMigrationProbe " + count + " assertions; managed fixtures only, no WPS connection");

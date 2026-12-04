@@ -25,7 +25,7 @@ namespace Excel_Iterate
 
     internal static class UpdateCheckClient
     {
-        private static readonly Uri ManifestAddress = new Uri("https://gyrsmsj.com/update/manifest.json");
+        internal static readonly Uri ManifestAddress = new Uri("https://gyrsmsj.com/update/manifest.json");
 
         private static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
@@ -55,21 +55,48 @@ namespace Excel_Iterate
 
         internal static async Task<UpdateRelease> ReadAsync(CancellationToken cancellation, HttpClient client = null)
         {
-            using (var request = new HttpRequestMessage(HttpMethod.Get, ManifestAddress))
+            var address = ManifestAddress;
+            for (int redirects = 0; ; redirects++)
             {
-                request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
-                request.Headers.UserAgent.ParseAdd("Excel-Iterate");
-                request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
-                using (var response = await (client ?? Client).SendAsync(request, cancellation).ConfigureAwait(false))
+                using (var request = new HttpRequestMessage(HttpMethod.Get, address))
                 {
-                    response.EnsureSuccessStatusCode();
-                    using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
-                        return ReadManifest(stream);
+                    request.Headers.CacheControl = new CacheControlHeaderValue { NoCache = true };
+                    request.Headers.UserAgent.ParseAdd("Excel-Iterate");
+                    request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
+                    using (var response = await (client ?? Client).SendAsync(request, cancellation).ConfigureAwait(false))
+                    {
+                        int status = (int)response.StatusCode;
+                        if (status == 301 || status == 302 || status == 303 || status == 307 || status == 308)
+                        {
+                            var location = response.Headers.Location;
+                            Uri redirected;
+                            if (redirects == 2 || location == null || !Uri.TryCreate(address, location, out redirected) ||
+                                !IsWebsiteAddress(redirected) || redirected.AbsolutePath != ManifestAddress.AbsolutePath)
+                                throw new InvalidDataException("官网版本接口跳转到了其他地址（HTTP " + status + "）。");
+                            address = redirected;
+                            continue;
+                        }
+                        if (!response.IsSuccessStatusCode)
+                            throw new InvalidDataException("官网版本接口返回 HTTP " + status + "。");
+                        if (response.Content == null)
+                            throw new InvalidDataException("官网版本接口返回了空内容。");
+                        using (var stream = await response.Content.ReadAsStreamAsync().ConfigureAwait(false))
+                        {
+                            try { return ReadManifest(stream, address); }
+                            catch (SerializationException error)
+                            {
+                                var contentType = response.Content.Headers.ContentType;
+                                if (contentType != null && contentType.MediaType == "text/html")
+                                    throw new InvalidDataException("官网版本接口返回了网页。请确认访客可以直接读取版本清单。", error);
+                                throw;
+                            }
+                        }
+                    }
                 }
             }
         }
 
-        internal static UpdateRelease ReadManifest(Stream stream)
+        internal static UpdateRelease ReadManifest(Stream stream, Uri source = null)
         {
             var manifest = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
             if (manifest == null || manifest.Schema != 1)
@@ -83,11 +110,17 @@ namespace Excel_Iterate
                 throw new InvalidDataException("未读到有效的四段版本号。");
 
             Uri page;
-            if (string.IsNullOrWhiteSpace(data.DownloadPage) || !Uri.TryCreate(ManifestAddress, data.DownloadPage, out page) ||
-                page.Scheme != Uri.UriSchemeHttps || page.UserInfo.Length != 0 ||
-                !string.Equals(page.IdnHost, ManifestAddress.IdnHost, StringComparison.OrdinalIgnoreCase) || page.Port != ManifestAddress.Port)
+            if (string.IsNullOrWhiteSpace(data.DownloadPage) || !Uri.TryCreate(source ?? ManifestAddress, data.DownloadPage, out page) ||
+                !IsWebsiteAddress(page))
                 throw new InvalidDataException("下载页须位于更新网站。");
             return new UpdateRelease(version, page, (data.Notes ?? "").Trim());
+        }
+
+        private static bool IsWebsiteAddress(Uri uri)
+        {
+            return uri.Scheme == Uri.UriSchemeHttps && uri.Port == 443 && uri.UserInfo.Length == 0 &&
+                (string.Equals(uri.IdnHost, "gyrsmsj.com", StringComparison.OrdinalIgnoreCase) ||
+                 string.Equals(uri.IdnHost, "www.gyrsmsj.com", StringComparison.OrdinalIgnoreCase));
         }
     }
 }

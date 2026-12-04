@@ -236,7 +236,7 @@
 
 　　点击“扩展 → Agent扩展”显示 Agent-Evo，再次点击隐藏；选择按用户记住。
 
-　　「检查更新」位于「Agent扩展」右侧。按钮从 XyCabin 官网的统一更新接口读取 Excel-Iterate 已上架版本。发现新版时，点击「前往下载」打开官网的 Excel-Iterate 下载页。
+　　「检查更新」位于「Agent扩展」右侧。按钮从 XyCabin 官网的统一更新接口读取 Excel-Iterate 已上架版本。发现新版时，点击「前往下载」打开官网的 Excel-Iterate 下载页。检查失败时，弹窗会显示原因和版本接口地址。
 
 #### a. 调用API
 

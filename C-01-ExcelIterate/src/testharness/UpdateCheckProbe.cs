@@ -38,18 +38,51 @@ internal static class UpdateCheckProbe
 
     private sealed class WebsiteHandler : HttpMessageHandler
     {
+        private readonly Func<HttpRequestMessage, HttpResponseMessage> response;
+
+        internal WebsiteHandler(Func<HttpRequestMessage, HttpResponseMessage> response)
+        { this.response = response; }
+
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
+            if (response != null) return Task.FromResult(response(request));
             Check(request.Method == HttpMethod.Get &&
                 request.RequestUri.AbsoluteUri == "https://gyrsmsj.com/update/manifest.json" &&
                 request.Headers.UserAgent.Count != 0 &&
                 request.Headers.Accept.Any(value => value.MediaType == "application/json"),
                 "The update check must request the website manifest.");
-            return Task.FromResult(new HttpResponseMessage(HttpStatusCode.OK)
-            {
-                Content = new StringContent(ManifestJson("0.9.9.10"), Encoding.UTF8, "application/json")
-            });
+            return Task.FromResult(JsonResponse());
         }
+    }
+
+    private static HttpResponseMessage JsonResponse()
+    {
+        return new HttpResponseMessage(HttpStatusCode.OK)
+        { Content = new StringContent(ManifestJson("0.9.9.10"), Encoding.UTF8, "application/json") };
+    }
+
+    private static HttpResponseMessage Redirect(string destination)
+    {
+        var response = new HttpResponseMessage(HttpStatusCode.MovedPermanently);
+        response.Headers.Location = new Uri(destination);
+        return response;
+    }
+
+    private static UpdateRelease Fetch(Func<HttpRequestMessage, HttpResponseMessage> response = null)
+    {
+        using (var client = new HttpClient(new WebsiteHandler(response)))
+            return UpdateCheckClient.ReadAsync(CancellationToken.None, client).GetAwaiter().GetResult();
+    }
+
+    private static void RejectRequest(Func<HttpRequestMessage, HttpResponseMessage> response, string expected)
+    {
+        try { Fetch(response); }
+        catch (InvalidDataException error)
+        {
+            Check(error.Message.Contains(expected), "Unexpected request diagnostic: " + error.Message);
+            return;
+        }
+        throw new InvalidOperationException("Expected request failure: " + expected);
     }
 
     private static void Reject(string json, string detail)
@@ -91,9 +124,21 @@ internal static class UpdateCheckProbe
             Check(button.GetAttribute("label") == "检查更新" && button.GetAttribute("onAction") == "OnCheckForUpdates",
                 "Update button must invoke the check callback.");
 
-            UpdateRelease release;
-            using (var client = new HttpClient(new WebsiteHandler()))
-                release = UpdateCheckClient.ReadAsync(CancellationToken.None, client).GetAwaiter().GetResult();
+            UpdateRelease release = Fetch();
+            int requests = 0;
+            var redirected = Fetch(request =>
+            {
+                requests++;
+                if (request.RequestUri.Host == "gyrsmsj.com") return Redirect("https://www.gyrsmsj.com/update/manifest.json");
+                return JsonResponse();
+            });
+            Check(requests == 2 && redirected.DownloadPage.AbsoluteUri == "https://www.gyrsmsj.com/#guide/excel/downloads",
+                "Follow the official HTTPS redirect and resolve download paths on that host.");
+            RejectRequest(request => Redirect("https://other.example.test/update/manifest.json"), "HTTP 301");
+            RejectRequest(request => Redirect("https://gyrsmsj.com/login"), "HTTP 301");
+            RejectRequest(request => new HttpResponseMessage(HttpStatusCode.NotFound), "HTTP 404");
+            RejectRequest(request => new HttpResponseMessage(HttpStatusCode.OK)
+                { Content = new StringContent("<html>登录</html>", Encoding.UTF8, "text/html") }, "官网版本接口返回了网页");
             Check(release.Version > new Version(0, 9, 9, 8), "Versions must compare numerically.");
             Check(release.Version == new Version(0, 9, 9, 10), "Use products.excel and ignore other products and resource listings.");
             Check(release.Version <= new Version(0, 9, 9, 10) && release.Version <= new Version(1, 0, 0, 0),
@@ -111,6 +156,9 @@ internal static class UpdateCheckProbe
             CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本 0.9.9.10", true);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);
             CheckDialog(release.Version, token => { throw new IOException("模拟连接失败"); }, "暂时无法检查更新", false);
+            CheckDialog(release.Version, token => { throw new HttpRequestException("模拟网络错误"); }, "无法连接官网", false);
+            CheckDialog(release.Version, token => { throw new TaskCanceledException(); }, "连接官网超时", false);
+            CheckDialog(release.Version, token => { throw new InvalidDataException("官网版本接口返回 HTTP 404。"); }, "HTTP 404", false);
             CheckDialog(release.Version, null, "版本号和更新说明会显示在这里", false);
             if (args.Length == 1)
             {

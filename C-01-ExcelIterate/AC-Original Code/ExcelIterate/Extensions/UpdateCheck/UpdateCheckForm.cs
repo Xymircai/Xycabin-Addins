@@ -1,9 +1,13 @@
 using System;
 using System.Diagnostics;
 using System.Drawing;
+using System.IO;
+using System.Net.Http;
+using System.Runtime.Serialization;
 using System.Threading;
 using System.Threading.Tasks;
 using System.Windows.Forms;
+using System.Xml;
 
 namespace Excel_Iterate
 {
@@ -70,8 +74,14 @@ namespace Excel_Iterate
             catch (Exception error)
             {
                 if (cancellation == null || IsDisposed || Disposing) return;
-                Connect.Log("检查更新失败：" + error.Message);
-                message.Text = "暂时无法检查更新，请稍后重试。";
+                Connect.Log("检查更新失败 [" + UpdateCheckClient.ManifestAddress + "]：" + error);
+                string detail;
+                if (error is InvalidDataException) detail = error.Message;
+                else if (error is OperationCanceledException) detail = "连接官网超时。请确认这台电脑能打开版本接口。";
+                else if (error is HttpRequestException) detail = "无法连接官网。请在这台电脑的浏览器中打开版本接口。";
+                else if (error is SerializationException || error is XmlException) detail = "官网返回的版本清单格式无法识别。";
+                else detail = "暂时无法检查更新，请查看插件日志。";
+                message.Text = detail + "\r\n\r\n" + UpdateCheckClient.ManifestAddress;
             }
         }
 

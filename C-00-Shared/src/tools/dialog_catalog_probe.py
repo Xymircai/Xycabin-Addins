@@ -50,6 +50,7 @@ def main():
  expected={'AgentDocumentForm','DeveloperPasswordForm','UiMessageForm','DialogSizesForm','CommandCustomizationForm','RequirementsForm','PdfToolsForm'}
  expected |= {'LinkViewForm'} if project['host']=='Word' else {'TrackerForm','ErrorSourceForm','ColumnFilterForm','FormulaOptionsForm','CustomFunctionForm','CellConversionForm','WorksheetBatchForm','LinkAssistantForm','OrganizeFilesForm','RenameFilesForm','FileNamesForm','OcrPrefixesForm','OcrFieldsForm','MergeHeadersForm','SingleSummaryForm','CompanyWorkbookForm','ConsolidatedWorkbookForm','NotesLinksForm','BatchProgressForm','BatchPresetNameForm','BatchPresetManagerForm','DataMigrationForm','MigrationNameDialog','MigrationRelocateDialog','MigrationPresetManager','EliminationForm'}
  found=set()
+ if project['host']=='Excel':expected.add('UpdateCheckForm')
  for name in project['sources']:
   text=source_path(name, addin=True).read_text(encoding='utf-8-sig')
   found.update(re.findall(r'class\s+(\w+Form)\s*:\s*(?:Form|FileToolForm)\b',text))
@@ -59,6 +60,7 @@ def main():
  checks={'AgentDocumentForm.cs':['agent.user','agent.developer','agent.developerpassword'],'UiKit.cs':['message.ok','message.yesno','message.okcancel'], 'DialogSizeEditor.cs':['agent.dialogsizes','agent.developerpassword'], 'AgentCustomization.cs':['agent.notes','agent.'], 'DialogFormatting.cs':['agent.format'],'PdfToolsForm.cs':['file.pdf.']}
  if project['host']=='Word':checks['LinkViewForm.cs']=['word.links']
  else:checks.update({'TrackerForm.cs':['trace.precedents','trace.dependents'],'ErrorSourceForm.cs':['trace.errorsources'],'ColumnFilterForm.cs':['columns.filter'],'FormulaOptionsForm.cs':['"formula." + operation.ToString().ToLowerInvariant()'],'CustomFunctionForm.cs':['formula.custom'],'CellConversionForm.cs':['conversion.text','formula.references','conversion.batchInsertTrimDelete'],'WorksheetBatchForm.cs':['conversion.worksheetBatch'],'LinkAssistant.cs':['links.assistant'],'FileToolForms.cs':['file.organize','file.rename'],'Connect.FileNames.cs':['file.names'],'MergeHeadersForm.cs':['merge.headers'],'SingleSummaryForm.cs':['summary.single'],'CompanyWorkbookForm.cs':['company.workbooks'],'BatchProgress.cs':['audit.batch.progress'],'BatchPresetUi.cs':['batch.preset.name','batch.preset.manager'],'DataMigrationForm.cs':['migration.data','migration.preset.name','migration.preset.manager','migration.preset.relocate'],'EliminationForm.cs':['elimination.receivable','elimination.revenuecost']})
+ if project['host']=='Excel':checks['UpdateCheckForm.cs']=['extension.updateCheck']
  for name,tokens in checks.items():
   text=source_text(name)
   if any(token not in text for token in tokens):raise ValueError('缺少稳定尺寸标识：'+name)

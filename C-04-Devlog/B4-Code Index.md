@@ -12,7 +12,7 @@
 
 # 一. Excel-Iterate 功能代码索引
 
-项目根目录：`C-01-ExcelIterate/`。当前收录 56 个末级入口，含禁用占位项。
+项目根目录：`C-01-ExcelIterate/`。当前收录 57 个末级入口，含禁用占位项。
 
 工程底座：[ThisAddIn.cs](<../C-01-ExcelIterate/src/addin/ThisAddIn.cs>)、[Connect.cs](<../C-01-ExcelIterate/src/addin/Connect.cs>)、[UiKit.cs](<../C-00-Shared/src/addin/UiKit.cs>)、[HostDialogService.cs](<../C-00-Shared/src/addin/HostDialogService.cs>)。
 
@@ -48,7 +48,8 @@ AC-Original Code/
    │  ├─ TracePrecedents/（追踪引用）
    │  └─ _Shared/（同项目共用业务代码）
    ├─ Extensions/（扩展）
-   │  └─ AgentExtension/（Agent扩展）
+   │  ├─ AgentExtension/（Agent扩展）
+   │  └─ UpdateCheck/（检查更新）
    ├─ Feedback/（反馈）
    │  └─ Feedback/（问题反馈）
    ├─ Operations/（操作）
@@ -127,6 +128,7 @@ AC-Original Code/
 | 操作 → 生成目录 | `btnGenerateDirectory` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/>) | [Connect.GenerateDirectory.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs>)；`OnGenerateDirectory()` | [DirectoryNavigation.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/DirectoryNavigation.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) |
 | 反馈 → 问题反馈 | `btnFeedback` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
 | 扩展 → Agent扩展 | `btnAgentExtension` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/>) | [Connect.AgentExtension.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs>)；`OnToggleAgentExtension()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) |
+| 扩展 → 检查更新 | `btnUpdateCheck` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [UpdateCheckClient.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs>) → [UpdateCheckForm.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs>) |
 
 ## 2. Agent-Evo 选项卡
 

@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Drawing;
 using System.IO;
 using System.Linq;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Windows.Forms;
 namespace Excel_Iterate
@@ -27,21 +28,35 @@ namespace Excel_Iterate
             RowCount = 0, Margin = Padding.Empty
         };
         private readonly DataGridView grid=new ResultGrid{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false};
-        private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true};
+        private readonly RichTextBox log = new RichTextBox
+        {
+            Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, ForeColor = Ui.Ink,
+            BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.Vertical
+        };
+        private readonly StringBuilder pendingLog = new StringBuilder();
         private readonly Timer timer=new Timer{Interval=40};
-        private readonly ProgressBar progress=new ProgressBar{Dock=DockStyle.Bottom};
+        private readonly UiProgressBar progress = new UiProgressBar
+        {
+            Dock = DockStyle.Fill, ForeColor = Ui.Blue, Maximum = 1000,
+            Margin = Padding.Empty, AccessibleName = "报表处理进度"
+        };
+        private readonly UiCard progressCard = new UiCard
+        {
+            Dock = DockStyle.Fill, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 8, 0, 3)
+        };
+        private readonly Label progressDetail = Ui.Label("准备生成", 9.5f, false);
+        private readonly Label progressCount = Ui.Label("", 9.5f, true);
         private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
         private readonly bool oneClick;
-        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 5, ColumnCount = 1, Padding = new Padding(12) };
+        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, Padding = new Padding(12) };
         private readonly Panel settingsPane = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
         private readonly Label stepTitle = BatchFormStyle.Section("文件与预设");
         private readonly RoundedButton back = Ui.Button("返回修改", 108);
         private int step;
         private Action<bool> showLog;
         private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
-            notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80), templateLinks=Box("",420);
+            notesTo=Box("Notes",96), notesRange=Box("D1:X1700",124), notesStart=Box("AV1",80);
         private readonly NumericUpDown notesSpacing = new NumericUpDown { Minimum = 1, Maximum = 16384, Value = 22, Width = 80 };
-        private readonly CheckBox confirmedNotes = new CheckBox { Text = "已核对 Notes 特殊表格（预检要求时勾选）", AutoSize = true };
         private BatchPreset summaryPreset;
         private IEnumerator<string> activeWorkflow;
         private int workflowStage;
@@ -132,11 +147,15 @@ namespace Excel_Iterate
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,47));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent,53)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.Controls.Add(stepTitle,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(grid,0,2); layout.Controls.Add(log,0,3);
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var logCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12, 9, 12, 9), Margin = new Padding(0, 8, 0, 0) };
+            logCard.Controls.Add(log);
+            log.AccessibleName = "运行日志";
+            layout.Controls.Add(stepTitle,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(grid,0,2); layout.Controls.Add(logCard,0,3);
+            AddProgressCard();
             var actions=Ui.ActionBar(); actions.Controls.AddRange(new Control[]{back,preview,start,stop});
-            showLog=BatchFormStyle.LogToggle(layout,3,log,actions); layout.Controls.Add(actions,0,4);
-            Controls.Add(layout); Controls.Add(progress); start.Enabled=stop.Enabled=false;
+            showLog=BatchFormStyle.LogToggle(layout,3,logCard,actions); layout.Controls.Add(actions,0,5);
+            Controls.Add(layout); start.Enabled=stop.Enabled=false;
             start.EnabledChanged += delegate { BatchFormStyle.Highlight(preview,start,start.Enabled); };
             BatchFormStyle.Highlight(preview,start,false);
             back.Click += delegate { if (!running) { frozen=null; start.Enabled=false; SetStep(0); } };
@@ -157,6 +176,25 @@ namespace Excel_Iterate
             FormClosing+=delegate(object sender,FormClosingEventArgs e){if(running){e.Cancel=true;closePending=true;cancelled=true;}};
             Disposed+=delegate{timer.Dispose();ReleaseWorkflow();Release();Structure.Dispose();};
         }
+        private void AddProgressCard()
+        {
+            var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty };
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 176));
+            content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            content.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
+            progressCount.ForeColor = Ui.BlueDown;
+            progressCount.TextAlign = ContentAlignment.MiddleRight;
+            progressDetail.ForeColor = Ui.InkDim;
+            content.Controls.Add(progressDetail, 0, 0);
+            content.Controls.Add(progressCount, 1, 0);
+            content.Controls.Add(progress, 0, 1);
+            content.SetColumnSpan(progress, 2);
+            progressCard.Height = 53;
+            progressCard.Controls.Add(content);
+            layout.Controls.Add(progressCard, 0, 4);
+            progressCard.Visible = false;
+        }
         private void SetStep(int next)
         {
             step = next;
@@ -175,6 +213,7 @@ namespace Excel_Iterate
             back.Visible = !edit; back.Enabled = !running;
             preview.Visible = step != 2; preview.Text = edit ? "读取并预检" : "重新预检";
             start.Visible = step == 1; stop.Visible = step == 2;
+            progressCard.Visible = step == 2;
             showLog(false); layout.ResumeLayout(true);
         }
 
@@ -190,8 +229,7 @@ namespace Excel_Iterate
                 { "columns", columns }, { "single", single }, { "singleSheet", singleSheet }, { "singleMap", singleMap },
                 { "group", group }, { "groupSheet", groupSheet }, { "groupMap", groupMap },
                 { "sourceSheet", notesFrom }, { "targetSheet", notesTo }, { "source", notesRange }, { "start", notesStart },
-                { "spacing", notesSpacing }, { "confirmedNotes", confirmedNotes },
-                { "templateLinks", templateLinks }
+                { "spacing", notesSpacing }
             };
         }
         private void AddWorkflowSettings()
@@ -214,13 +252,10 @@ namespace Excel_Iterate
                 if (paths.Length == 1) SetSummaryPreset(BatchPresetStore.Read(paths[0], "summary"));
             }); };
             Row("合并链接预设", summaryName, choose, import);
-            Row("模板外链文件名", templateLinks, new Label { AutoSize = true, Text = "填要替换的旧文件名，用分号隔开。没有则留空。" });
             Row("Notes 表名", new Label { AutoSize = true, Text = "明细" }, notesFrom,
                 new Label { AutoSize = true, Text = "汇总" }, notesTo);
             Row("Notes 放置", new Label { AutoSize = true, Text = "取数范围" }, notesRange,
                 new Label { AutoSize = true, Text = "第一家公司" }, notesStart, new Label { AutoSize = true, Text = "列间距" }, notesSpacing);
-            Row("Notes 核对", confirmedNotes);
-            confirmedNotes.CheckedChanged += delegate { if (!running) start.Enabled = false; };
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
@@ -247,6 +282,8 @@ namespace Excel_Iterate
             if (!values.TryGetValue("summary", out embedded)) throw new InvalidOperationException("缺少合并链接预设。");
             values.Remove("summary");
             values.Remove("workbookPath"); // Legacy workflow presets used an independently configured location.
+            values.Remove("confirmedNotes");
+            values.Remove("templateLinks");
             var parsed = BatchPresetStore.Decode(embedded, "summary");
             SummaryAreaSettings.Read(parsed);
             BatchPresetStore.Apply(WorkflowFields(), values);
@@ -258,9 +295,7 @@ namespace Excel_Iterate
             if (summaryPreset == null) throw new InvalidOperationException("请先选择合并批量链接的区域预设。");
             return new ReportWorkflowSettings
             {
-                Summary = summaryPreset, ConfirmedNotes = confirmedNotes.Checked,
-                ReplaceTemplateFiles = templateLinks.Text.Split(';', '；').Where(value => !string.IsNullOrWhiteSpace(value))
-                    .Select(value => CompanyWorkbookRules.FileName(value.Trim())).ToArray(),
+                Summary = summaryPreset,
                 Notes = new NotesLinkConfig
                 {
                     SourceSheet = notesFrom.Text.Trim(),
@@ -293,10 +328,20 @@ namespace Excel_Iterate
         private string Key()
         {
             return string.Join("\n", Fields().Select(f=>f.Text)) + (oneClick
-                ? "\n" + confirmedNotes.Checked + "\n" + notesSpacing.Value +
+                ? "\n" + notesSpacing.Value +
                     "\n" + (summaryPreset == null ? "" : BatchPresetStore.Encode(summaryPreset)) : "");
         }
-        private void Append(string message){log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+message+Environment.NewLine);}
+        private void Append(string message)
+        {
+            pendingLog.Append(DateTime.Now.ToString("HH:mm:ss")).Append("  ").AppendLine(message);
+            if (!running) FlushLog();
+        }
+        private void FlushLog()
+        {
+            if (pendingLog.Length == 0 || log.IsDisposed) return;
+            log.AppendText(pendingLog.ToString());
+            pendingLog.Clear();
+        }
         private void Attempt(Action action){try{if(running||CanRun!=null&&!CanRun())throw new InvalidOperationException("请等待当前任务结束。");action();}catch(Exception e){start.Enabled=false;Append("失败："+e.Message);}}
         private void Release(){if(singleHost!=null)singleHost.Dispose();if(groupHost!=null)groupHost.Dispose();singleHost=groupHost=null;}
         internal static string SequenceKey(string text){string value=(text??"").Trim().TrimStart('！','!');if(!Regex.IsMatch(value,@"^\d+(?:-\d+)*-?$"))throw new InvalidOperationException("序号须为数字分段，可带前导！："+text);return string.Join("-",value.TrimEnd('-').Split('-').Select(v=>int.Parse(v).ToString()));}
@@ -313,6 +358,7 @@ namespace Excel_Iterate
         private static bool NotesOverlap(MigrationArea a,MigrationArea b){return a.Column==b.Column&&a.Row<b.Row+b.Rows&&b.Row<a.Row+a.Rows;}
         private void Preview()
         {
+            progressCard.Visible = false;
             start.Enabled=false;Release();jobs.Clear();grid.Rows.Clear();if(OpenTemplate==null)throw new InvalidOperationException("宿主未连接。");if(!Directory.Exists(output.Text))throw new InvalidOperationException("请选择已存在的输出文件夹。");
             var cols=columns.Text.Split(',','，').Select(c=>MigrationArea.Parse(c.Trim()+"1").Column).ToArray();if(cols.Length!=4||cols.Distinct().Count()!=4)throw new InvalidOperationException("架构表四个字段列必须不同。");
             RefreshStructureSheets();
@@ -344,6 +390,7 @@ namespace Excel_Iterate
                 if (!outputPaths.Add(path)) duplicates.Add(path);
             }
             var plannedOutputs = new Dictionary<string, Job>(StringComparer.OrdinalIgnoreCase);
+            HashSet<string> templateFiles = null;
             var childrenByParent = companies.Where(company => company.Key != "0").ToLookup(company =>
                 company.Key.Contains("-") ? company.Key.Substring(0, company.Key.LastIndexOf('-')) : "0", StringComparer.Ordinal);
             // Generate all standalone workbooks first. Consolidated descendants may be sources for their ancestors.
@@ -376,7 +423,12 @@ namespace Excel_Iterate
                         if (workflow != null)
                         {
                             job.TemplateSheets = host.Sheets;
-                            if (job.Group) job.Workflow = new ReportWorkflow(job, workflow, host.Snapshot, plannedOutputs);
+                            if (job.Group)
+                            {
+                                if (templateFiles == null)
+                                    templateFiles = ReportWorkflow.ReadTemplateLeadFiles(host.Snapshot, job.Sheet, job.Cleanup[3]);
+                                job.Workflow = new ReportWorkflow(job, workflow, host.Snapshot, plannedOutputs, templateFiles);
+                            }
                             plannedOutputs.Add(path, job);
                         }
                     }
@@ -411,8 +463,11 @@ namespace Excel_Iterate
             if (UiDialog.Show(this, "将处理 " + count + " 个工作簿。" + action + "是否继续？", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             position=0;cancelled=false;running=true;settings.Enabled=preview.Enabled=start.Enabled=false;
-            stop.Enabled=true;progress.Maximum=jobs.Count;progress.Value=0;
+            stop.Enabled=true;progress.Value=0;
             if (oneClick) SetStep(2);
+            progressCard.Visible = true;
+            progressDetail.Text = "准备生成";
+            UpdateProgress();
             if(BusyChanged!=null)BusyChanged(true);
             timer.Start();
         }
@@ -443,6 +498,23 @@ namespace Excel_Iterate
         private void Tick()
         {
             timer.Stop();
+            try { AdvanceJob(); }
+            finally
+            {
+                FlushLog();
+                if (running) timer.Start();
+            }
+        }
+        private void UpdateProgress(double currentJob = 0)
+        {
+            if (jobs.Count == 0) return;
+            int value = (int)((position + currentJob) / jobs.Count * progress.Maximum);
+            if (progress.Value != value) progress.Value = value;
+            string count = "已处理 " + position + " / " + jobs.Count + " 家";
+            if (progressCount.Text != count) progressCount.Text = count;
+        }
+        private void AdvanceJob()
+        {
             if (cancelled || position >= jobs.Count) { Finish(); return; }
             var job = jobs[position];
             var row = grid.Rows[position];
@@ -454,6 +526,7 @@ namespace Excel_Iterate
                     if (job.Workflow == null)
                     {
                         workflowStage = 0;
+                        progressDetail.Text = job.Owner.Short + " · 生成模板";
                         Generate(host, job, job.Path, Append);
                         job.Delivered = true;
                         row.Cells[4].Value = "已生成";
@@ -466,12 +539,12 @@ namespace Excel_Iterate
                             workflowStage = 0;
                             activeWorkflow = job.Workflow.Run(ApplicationHost, path => Generate(host, job, path, Append),
                                 (stage, status) => { workflowStage = stage; row.Cells[4+stage].Value = status; },
-                                Append, () => cancelled).GetEnumerator();
+                                Append, () => cancelled, UpdateProgress).GetEnumerator();
                         }
                         if (activeWorkflow.MoveNext())
                         {
                             row.Cells[4+workflowStage].ToolTipText = activeWorkflow.Current;
-                            timer.Start();
+                            progressDetail.Text = job.Owner.Short + " · " + activeWorkflow.Current;
                             return;
                         }
                         ReleaseWorkflow();
@@ -488,8 +561,7 @@ namespace Excel_Iterate
                 Append("未交付：" + job.Path + "；" + error.Message);
             }
             position++;
-            progress.Value = position;
-            timer.Start();
+            UpdateProgress();
         }
         private void Finish()
         {
@@ -499,6 +571,7 @@ namespace Excel_Iterate
                 grid.Rows[position].Cells[4+workflowStage].Value = "已停止，未交付";
             }
             running=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
+            progressDetail.Text = cancelled ? "已停止" : "任务结束";
             if(BusyChanged!=null)BusyChanged(false);
             Append(cancelled?"已停止，已经交付的文件保留。":"任务结束，请检查逐项状态；如需重试，请重新预检。");
             if(closePending)Close();

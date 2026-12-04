@@ -197,8 +197,16 @@ namespace Excel_Iterate
         }
         internal static bool ExactOrAlias(string name,string requested)
         {string n=(name??"").Trim(),r=(requested??"").Trim();return n.Equals(r,StringComparison.OrdinalIgnoreCase)||((n.Equals("Note",StringComparison.OrdinalIgnoreCase)||n.Equals("Notes",StringComparison.OrdinalIgnoreCase))&&(r.Equals("Note",StringComparison.OrdinalIgnoreCase)||r.Equals("Notes",StringComparison.OrdinalIgnoreCase)));}
-        internal static string Resolve(IEnumerable<string> names,string requested)
-        {var list=Candidates(names,requested);if(list.Count!=1)throw new InvalidOperationException(list.Count==0?"找不到工作表“"+requested+"”，请手动选择。":"存在多个候选表，请明确选择："+string.Join("、",list));return list[0];}
+        internal static string Resolve(IEnumerable<string> names, string requested, bool allowFuzzy = true)
+        {
+            var list = Candidates(names, requested);
+            if (!allowFuzzy) list.RemoveAll(name => !ExactOrAlias(name, requested));
+            if (list.Count == 0)
+                throw new InvalidOperationException("找不到工作表“" + requested + "”，" +
+                    (allowFuzzy ? "请手动选择。" : "请填写实际工作表名称。"));
+            if (list.Count > 1) throw new InvalidOperationException("存在多个候选表，请明确选择：" + string.Join("、", list));
+            return list[0];
+        }
         internal static bool IsDirect(string parent,string child)
         {string p=CompanyStructureTasks.Key(parent),c=CompanyStructureTasks.Key(child);if(p==c)return false;int dash=c.LastIndexOf('-');return p=="0"?dash<0:dash>=0&&c.Substring(0,dash)==p;}
         internal static string LeadCodeKey(string value,string sheet,string address,bool parent)

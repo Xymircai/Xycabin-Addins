@@ -89,6 +89,7 @@ namespace Excel_Iterate
                     case "migration.preset.relocate":form=new MigrationRelocateDialog(new MigrationPreset(),new List<string>());break;
                     case "elimination.receivable":form=new EliminationForm(EliminationKind.Receivable);break;
                     case "elimination.revenuecost":form=new EliminationForm(EliminationKind.RevenueCost);break;
+                    case "extension.updateCheck":form=new UpdateCheckForm(typeof(Connect).Assembly.GetName().Version,null);break;
 #endif
                     case "file.pdf.current":form=new PdfToolsForm("current");break;
                     case "file.pdf.convert":form=new PdfToolsForm("convert");break;

@@ -1,6 +1,7 @@
 """Build a self-contained, offline website from C3-XycabinSite_Configure.py."""
 from pathlib import Path
 import copy
+import argparse
 import base64
 import html
 import json
@@ -351,6 +352,7 @@ def render(config, root):
 
 
 ASSET_PATTERN = r'(<script id="installer-assets" type="application/json">)(.*?)(</script>)'
+INSTALLER_FILENAMES = {"word": "WordUpdater_Setup.exe", "excel": "Excel_Iterate_Setup.exe"}
 
 def installer_assets(text):
     matches=list(re.finditer(ASSET_PATTERN,text,re.S))
@@ -358,6 +360,30 @@ def installer_assets(text):
     data=json.loads(matches[0].group(2))
     if not isinstance(data,dict) or set(data)!={"packages"} or not isinstance(data["packages"],dict): raise ValueError("安装包数据格式不正确")
     return data
+
+def addin_update_manifest(text, identity, packages=None):
+    """Public version metadata for the installer contained in the deployed page."""
+    filename = INSTALLER_FILENAMES.get(identity)
+    if filename is None:
+        return None
+    if packages is None:
+        packages = installer_assets(text)["packages"]
+    asset = packages.get(identity)
+    if not isinstance(asset, dict) or asset.get("filename") != filename or not asset.get("base64"):
+        return None
+    version = asset.get("version")
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,5}){3}", version):
+        return None
+    if any(int(part) > 65534 for part in version.split(".")):
+        return None
+    data = re.search(r'<script id="site-data" type="application/json">(.*?)</script>', text, re.S)
+    if data is None:
+        return None
+    product = next((p for p in json.loads(data.group(1))["products"] if p["id"] == identity), None)
+    if product is None or product["version"] != version:
+        return None
+    notes = next((v["summary"] for v in product["versions"] if v["version"] == version), "")
+    return {"product": identity, "version": version, "downloadPage": f"/#guide/{identity}/downloads", "notes": notes}
 
 def embedded_snapshot(text):
     installer_assets(text)
@@ -369,7 +395,7 @@ def attach_installers(text, packages):
     products={p["id"]:p for p in data["products"]}
     assets={}
     for identity,path in packages.items():
-        filename={"word":"WordUpdater_Setup.exe","excel":"Excel_Iterate_Setup.exe"}.get(identity)
+        filename=INSTALLER_FILENAMES.get(identity)
         if filename is None: raise ValueError("未知安装包项目")
         content=Path(path).read_bytes()
         if not content.startswith(b'MZ'): raise ValueError("安装包不是 Windows EXE")
@@ -383,7 +409,7 @@ def verify_installers(text, packages):
     if set(assets)!=set(packages): raise ValueError('网页安装包项目与本轮交付不一致')
     for identity,(path,expected_version) in packages.items():
         asset=assets[identity];content=Path(path).read_bytes()
-        expected_name={'word':'WordUpdater_Setup.exe','excel':'Excel_Iterate_Setup.exe'}[identity]
+        expected_name=INSTALLER_FILENAMES[identity]
         if (asset.get('filename')!=expected_name or asset.get('version')!=expected_version
                 or asset.get('bytes')!=len(content) or asset.get('sha256')!=hashlib.sha256(content).hexdigest()
                 or base64.b64decode(asset.get('base64',''),validate=True)!=content):
@@ -452,5 +478,17 @@ def validate_snapshot(path, project=None, require_embedded=False):
 
 
 if __name__ == "__main__":
-    site_root = Path(__file__).resolve().parents[1]
-    generate(vars(load(site_root / "AA-Program/C3-XycabinSite_Configure.py")), site_root)
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--update-manifest", type=Path, metavar="PUBLISHED_HTML",
+                        help="read the published webpage and write an add-in update manifest to stdout")
+    parser.add_argument("--product", choices=tuple(INSTALLER_FILENAMES), default="excel",
+                        help="add-in to export with --update-manifest")
+    args = parser.parse_args()
+    if args.update_manifest:
+        manifest = addin_update_manifest(args.update_manifest.read_text(encoding="utf-8"), args.product)
+        if manifest is None:
+            parser.error("网页尚未包含版本一致的安装包：" + args.product)
+        print(json.dumps(manifest))
+    else:
+        site_root = Path(__file__).resolve().parents[1]
+        generate(vars(load(site_root / "AA-Program/C3-XycabinSite_Configure.py")), site_root)

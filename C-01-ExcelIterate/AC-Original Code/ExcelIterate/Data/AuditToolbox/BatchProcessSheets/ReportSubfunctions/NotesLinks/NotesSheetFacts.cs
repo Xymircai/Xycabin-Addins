@@ -118,7 +118,8 @@ namespace Excel_Iterate
     }
     internal static class NotesLinkPlanner
     {
-        internal static NotesLinkPlan Build(NotesLinkConfig input,IList<NotesLinkTask> rows,Action<string> log,Func<bool> cancelled)
+        internal static NotesLinkPlan Build(NotesLinkConfig input,IList<NotesLinkTask> rows,Action<string> log,Func<bool> cancelled,
+            bool requireSourceConfirmation = true)
         {
             var cfg=input.Copy();var source=cfg.Validate();string hash=DataMigrationHost.Digest(cfg.Parent);
             string target=NotesLinkRules.Resolve(DataMigrationHost.PackageSheets(cfg.Parent),cfg.TargetSheet);
@@ -141,10 +142,17 @@ namespace Excel_Iterate
                     if(!seen.Add(task.File)||string.Equals(task.File,Path.GetFullPath(cfg.Parent),StringComparison.OrdinalIgnoreCase))throw new InvalidOperationException("来源文件重复或指向父公司自身。");
                     task.Hash=DataMigrationHost.Digest(task.File);task.SheetNames=DataMigrationHost.PackageSheets(task.File);
                     string requested=string.IsNullOrWhiteSpace(task.Sheet)?cfg.SourceSheet:task.Sheet;
-                    task.Sheet=NotesLinkRules.Resolve(task.SheetNames,requested);bool fuzzy=task.NameNeedsConfirmation||!NotesLinkRules.ExactOrAlias(task.Sheet,requested);task.NameNeedsConfirmation=fuzzy;
-                    var sourceFacts=NotesSheetFacts.Load(task.File,task.Sheet);var profile=sourceFacts.Snapshot;task.SourceMerges=profile.Merges;
-                    bool feature=profile.Merges.Any(m=>m.Column==source.Column&&m.Columns==source.Columns);
-                    if((fuzzy||!feature)&&!task.Confirmed)throw new InvalidOperationException((fuzzy?"表名为模糊匹配；":"")+(!feature?"未找到横跨来源列的大型合并区域；":"")+"请检查后勾选“已核对特殊表格”。");
+                    task.Sheet = NotesLinkRules.Resolve(task.SheetNames, requested, allowFuzzy: requireSourceConfirmation);
+                    task.NameNeedsConfirmation |= !NotesLinkRules.ExactOrAlias(task.Sheet, requested);
+                    var sourceFacts = NotesSheetFacts.Load(task.File, task.Sheet);
+                    task.SourceMerges = sourceFacts.Snapshot.Merges;
+                    if (requireSourceConfirmation && !task.Confirmed)
+                    {
+                        bool hasWideMerge = task.SourceMerges.Any(m => m.Column == source.Column && m.Columns == source.Columns);
+                        if (task.NameNeedsConfirmation || !hasWideMerge)
+                            throw new InvalidOperationException((task.NameNeedsConfirmation ? "表名为模糊匹配；" : "") +
+                                (!hasWideMerge ? "未找到横跨来源列的大型合并区域；" : "") + "请检查后勾选“已核对特殊表格”。");
+                    }
                     task.Target=NotesLinkRules.Target(source,cfg.FirstStart,cfg.ColumnSpacing,task.Slot);
                     if(facts.Arrays.Any(a=>NotesLinkRules.Intersects(a,task.Target)))throw new InvalidOperationException("目标含数组／溢出公式，不能安全覆盖。");
                     NotesLinkRules.MapMerges(task,source,facts,sourceFacts);

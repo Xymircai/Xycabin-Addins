@@ -71,6 +71,7 @@ namespace Excel_Iterate
             new DialogDefinition("migration.preset.relocate", "定位缺失的工作簿", "数据 / 审计工具箱 / 批量复制数据 / 预设",860,460,620,360),
             new DialogDefinition("elimination.receivable", "往来抵消", "数据 / 合并抵消 / 往来抵消",1180,700,900,580),
             new DialogDefinition("elimination.revenuecost", "收入成本抵消", "数据 / 合并抵消 / 收入成本抵消",1180,700,900,580),
+            new DialogDefinition("extension.updateCheck", "检查更新", "扩展 / 检查更新",470,250,400,230),
 #endif
             new DialogDefinition("file.pdf.current", "当前文档转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("file.pdf.convert", "批量文件转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),

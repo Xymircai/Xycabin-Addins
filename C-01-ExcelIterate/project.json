@@ -75,6 +75,9 @@
     "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
     "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
+    "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
+    "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs",
+    "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/Connect.AgentApi.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/Connect.AgentCloud.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu/Connect.AgentBaidu.Entry.cs",
@@ -608,6 +611,11 @@
       ]
     },
     {
+      "name": "UpdateCheckProbe",
+      "source": "src/testharness/UpdateCheckProbe.cs",
+      "references": ["@addin", "System.Windows.Forms.dll", "System.Drawing.dll"]
+    },
+    {
       "name": "NotesLinksProbe",
       "source": "src/testharness/NotesLinksProbe.cs",
       "references": [
@@ -1083,6 +1091,15 @@
         "@shared/src/testharness/Feature099Probe.cs",
         "@shared/src/testharness/HostDialogProbe.cs"
       ]
+    },
+    "btnUpdateCheck": {
+      "directory": "AC-Original Code/ExcelIterate/Extensions/UpdateCheck",
+      "entry": "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
+      "implementation": [
+        "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs",
+        "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs"
+      ],
+      "tests": ["src/testharness/UpdateCheckProbe.cs"]
     },
     "btnAgentBaidu": {
       "directory": "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu",
@@ -1849,6 +1866,7 @@
     "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
+    "btnUpdateCheck": "UpdateCheck",
     "tabAgentEvo": "AgentEvo",
     "grpAgentResources": "Details",
     "menuAgentApi": "AgentApi",

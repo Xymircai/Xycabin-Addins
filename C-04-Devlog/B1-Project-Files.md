@@ -123,13 +123,55 @@ Excel 工程位于 `C-01-ExcelIterate`，配置器维护 Excel-Iterate 选项卡
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 12 月 3 日 · 批量复制后台启动、进度与路径清单**
+**第 1 轮 · 12 月 4 日 · PR #28 同步上游与更新检查验证**
+
+同步上游 main 的批量复制和交付记录，保留更新检查的官网接口、TLS 1.2 和报错提示。更新专项 29 项、批量复制托管探针 398 项、功能区自检和网站静态探针通过。报错电脑的 Excel 握手、真实 WPS 后台会话和 Django 部署仍待现场验证。见[更新探针](../C-01-ExcelIterate/build/pr28-merge-update-check.log)及[批量复制探针](../C-01-ExcelIterate/build/pr28-merge-data-migration.log)。
+
+完整 BAT 于北京时间 22:16:25 至 22:17:40 运行，标识 d73e0c9630a944f2b308b3f8e8718deb。源码编译通过，DLL 为 6430720 字节，SHA-256 为 9bcdd44663716f0eac2d5480a71b06ba1e23d434992a2da2a119f6dcdf6acc96。G-11 因缺少发布证书及 PFX 在签名阶段退出 1，G-12 未运行。见[BAT 日志](../C-01-ExcelIterate/build/pr28-upstream-merge-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 2 轮 · 12 月 4 日 · 更新请求使用 TLS 1.2**
+
+Excel 检查更新的专用 HTTP 客户端显式使用 TLS 1.2，并保留正常证书验证。更新专项 29 项和功能区自检通过，覆盖处理器配置及宿主默认 TLS 设置。构建环境的 Windows 安全组件对默认配置和 TLS 1.2 的本机回环请求均返回凭据不可用，尚待报错电脑验证实际握手。见[插件验证](../C-01-ExcelIterate/build/update-tls12-probe.log)及[回环对照](../C-01-ExcelIterate/build/update-tls12-loopback-control.log)。
+
+完整 BAT 于北京时间 21:18:13 至 21:19:25 运行，标识 f8f1e14caf9643508c8cfcd39856502d。源码编译通过，DLL 为 6414848 字节，SHA-256 为 ad8cd38e59c6e26df00eb8d7a2af6359b70b1f2d230c319fcffc5ed61c1f476a。G-11 因缺少本机发布证书及 PFX 在签名阶段退出 1，G-12 未运行。见[BAT 日志](../C-01-ExcelIterate/build/update-tls12-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 3 轮 · 12 月 4 日 · 检查更新兼容官网跳转与错误提示**
+
+Excel 加载项支持官网两个域名之间的 HTTPS 版本接口跳转。失败提示显示 HTTP 状态或连接、内容格式问题，日志记录接口和异常详情。更新专项 27 项和功能区自检通过，覆盖官网跳转、登录页和 HTTP 错误。本机未能连通线上接口，用户电脑出现提示的具体原因仍待日志确认。见[插件验证](../C-01-ExcelIterate/build/update-diagnostics-probe.log)。
+
+完整 BAT 于北京时间 19:52:43 至 19:53:55 运行，标识 9f262426fab844c287275b82f2b99df6。源码编译通过，DLL 为 6414848 字节，SHA-256 为 9075d2c93ec1a6b8e36a035f63c0c2cea811dea74680b7ccc7bec43ba4db4d0e。G-11 因缺少本机发布证书及 PFX 在签名阶段退出 1，G-12 未运行。见[BAT 日志](../C-01-ExcelIterate/build/update-diagnostics-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 4 轮 · 12 月 4 日 · 检查更新接入官网统一清单**
+
+加载项读取官网 /update/manifest.json，按 schema 1 解析 products.excel 的版本和下载页。使用实际响应样本验证 0.9.9.8 及官网 Excel 下载页。更新专项 19 项与功能区自检通过。见[插件验证](../C-01-ExcelIterate/build/unified-update-probe.log)。
+
+完整 BAT 于北京时间 17:07:07 至 17:08:27 运行，标识 c7e250051b8f4227b7908cb8188a6400。源码编译通过，DLL 为 6413312 字节，SHA-256 为 182fd573d2a5da15d0f5c4635debde8467a7da9c83daefdec424f165fa72ad5f。G-11 因缺少本机发布证书及 PFX 在签名阶段退出 1。见[BAT 日志](../C-01-ExcelIterate/build/unified-update-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 5 轮 · 12 月 3 日 · 批量复制后台启动、进度与路径清单**
 
 XyCabin 联合 BAT 选择「2. 完整验证」，北京时间 16:48:38 至 16:53:47，退出码 0。G-11 和 G-12 通过，联合重建标识 `dd89fa13d8944d4e9d8cc1548e733006`，G-23 标识 `deac732c3c10439bb3ef4a83e6d0e2ff`。版本 0.9.9.8，`Excel_Iterate_Setup.exe` 为 7084544 字节，SHA-256 为 `87e029ee70a88ce65d1cdd19220e04bd282cec1ad24e757c7b8257338122faf4`。 部署和应用清单双签名、五载荷与内嵌资源经 G-23 核对。[联合 BAT 日志](../C-03-Website·Xycabin/build/20261203-migration-startup-release/joint-bat.log) · [重建摘要](../C-03-Website·Xycabin/build/20261203-migration-startup-release/last-run-summary.json) · [G-23 摘要](../C-03-Website·Xycabin/build/20261203-migration-startup-release/validate-run-summary.json)
 
 WPS 12.1 使用自建工作簿验证 32 位调用跨视图、COM 启动项缺失和注册程序启动失败。每组通过生产窗口的预检和复制，核对 5 个目标的数值、备份字节与源文件摘要。探针使用当前已安装的后台回连模块与本轮调用代码。安装效果单列。[32 位跨视图](../C-01-ExcelIterate/build/20261203-migration-background-startup/CrossView.log) · [COM 启动项缺失](../C-01-ExcelIterate/build/20261203-migration-background-startup/MissingRegistration.log) · [注册程序启动失败](../C-01-ExcelIterate/build/20261203-migration-background-startup/BrokenRegistration.log)
 
-**第 2 轮 · 12 月 2 日 · 审计工具箱清单导入与报表窗口**
+**第 6 轮 · 12 月 3 日 · Excel 使用专用更新清单**
+
+加载项读取官网 /updates/excel.json 并核对产品标识。更新专项 17 项通过，覆盖同站其他插件响应被拒绝。见[插件验证](../C-01-ExcelIterate/build/product-update-probe.log)。
+
+完整 BAT 于北京时间 13:11:19 至 13:12:32 运行，标识 b37c473bb09345ce9b4cf0facb9afb77。源码编译通过，DLL 为 6412800 字节，SHA-256 为 0eab416c2d98f9cd72491fe939cc05a1055b1ad18746ab85fe8490a8b6f1b96b。G-11 因缺少本机发布证书及 PFX 在签名阶段退出 1。见[BAT 日志](../C-01-ExcelIterate/build/product-update-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 7 轮 · 12 月 3 日 · 检查更新改用官网清单**
+
+加载项读取官网 /update.json，通过同站 HTTPS 打开下载页。网站生成的清单用于更新专项验证，16 项通过。见[插件验证](../C-01-ExcelIterate/build/website-only-update-probe.log)。
+
+完整 BAT 于北京时间 12:31:17 至 12:32:35 运行，标识 6e589b6457a6472d8dfb616a04197e53。源码编译通过，DLL 为 6412800 字节，SHA-256 为 ba1eaf42b6c5e99929b49e299a396e63e4269f9482e0014b641683ed7be6b8b8。G-11 因缺少项目发布证书及 PFX 在签名阶段退出 1。见[BAT 日志](../C-01-ExcelIterate/build/website-only-update-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 8 轮 · 12 月 3 日 · 检查更新接入 XyCabin 下载页**
+
+「检查更新」位于 Agent扩展 右侧。版本从上游正式 Release 读取，发布中须有已上传的 Excel 安装包。真实发布数据解析为 0.9.9.8。「前往下载」使用 XyCabin 的 Excel-Iterate 下载页。更新专项 17 项、窗口目录 164 项、功能区及站点构建快照自检通过。本环境无法直连官网，公网跳转尚未实测。见[更新专项](../C-01-ExcelIterate/build/website-update-release.log)及[站点自检](../C-01-ExcelIterate/build/website-update-site.log)。
+
+完整 BAT 于北京时间 11:50:32 至 11:51:45 运行，标识 ccef58ded50240d3b30d71f53ac2c7f5。源码编译通过，DLL 为 6413824 字节，SHA-256 为 92898e2e83493c02600792fe2dcd48f32269bea07ac3159d0d7f60db68e7dd52。G-11 因缺少本机发布证书及 PFX 在签名阶段退出 1。见[BAT 日志](../C-01-ExcelIterate/build/website-update-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+
+**第 9 轮 · 12 月 2 日 · 审计工具箱清单导入与报表窗口**
 
 Excel 单项目从 `AA-Program/一键重建并打包.bat` 以完整后台模式运行，北京时间 12:54:09 至 12:58:19，退出码 0。G-11 通过，运行标识 `672a2475aac24a9880bcd9d8613510e1`，耗时 57.4 秒。G-12 通过，运行标识 `d7c87de63e374d59ac928532120bb081`，耗时 192.4 秒。版本 0.9.9.8，安装包 7035904 字节，SHA-256 为 `3ac558ae5fe0c69f8ce88771ee0dac375af08ea49516d4e26e6c16ccf13bad77`。部署清单和应用清单通过 SHA-256 双签验证。G-12 按后台模式登记的四项前台通用探针见摘要。同日北京时间 13:31 至 13:38 按联合完整模式重建两产品与站点，G-01～G-22 通过（运行标识 `ba398e8407ef49808303dd70f88e3f65`），收尾 G-23 通过（`00f25212bea64e62bebf5b2c91a4ed24`），交付包更新为 Excel 7,035,904 字节、SHA-256 `7cf66ae5f29b54d84add95960d5c198353120843e754ba03420a11b32c5ddfa8`；上文 12:54 的单项目构建为同源代码的前一轮产物。[BAT 日志](../C-01-ExcelIterate/build/audit-toolbox-build.log) · [G-11 摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json) · [G-12 摘要](../C-01-ExcelIterate/build/validate-run-summary.json)
 
@@ -137,101 +179,14 @@ Excel 单项目从 `AA-Program/一键重建并打包.bat` 以完整后台模式�
 
 五个功能区回调均打开对应窗口。用自建架构、模板和公司明细核对单体模板 16 项、合并模板 17 项、综合报表 20 项及合并批量链接 31 项。Notes 原生链接 104 项和 WPS 综合实测 145 项通过。27 项窗口检查覆盖返回修改、重新预检、Notes 中间公司预留、最小宽度和模拟 150% 缩放。旧报表预设成功载入。R-30 源码归属及 B4 通过，自检 53 项通过。[五个窗口](../C-01-ExcelIterate/build/audit-five-windows.log) · [布局与预留位置](../C-01-ExcelIterate/build/audit-report-layout.log) · [综合报表](../C-01-ExcelIterate/build/audit-workflow.log) · [Notes 实测](../C-01-ExcelIterate/build/audit-notes.log)
 
-**第 3 轮 · 12 月 1 日 · PR #26 同步上游与一键报表回归**
+**第 10 轮 · 12 月 2 日 · 报表外链自动识别与进度界面**
 
-PR #26 合并上游 `da818806`，整理交付记录并重新生成 B4。隔离副本用已有的内嵌网站快照及 PDF 工作程序做诊断编译，Excel DLL 为 5596672 字节，SHA-256 为 `053ec0cf442b009cc3c9c88e70eb72870e167b112f06712b2d013e82771fe22e`。功能区通过自检，WPS 通过一键报表 20 项、界面布局 14 项、合并模板 17 项、多文件 31 项、Notes 原生链接 104 项，WorkbookTools 452 项通过。见 [诊断编译](../C-01-ExcelIterate/build/pr26-source-diagnostic.log)、[一键报表](../C-01-ExcelIterate/build/pr26-refresh-report-workflow.log)和 [Notes 实测](../C-01-ExcelIterate/build/pr26-refresh-notes-native.log)。
+移除模板外链文件名输入，按模板及结果的 Lead 文件名匹配已编排区域的公司外链。进度条随合并区域及 Notes 粘贴格数更新，成品发布后计入完成。结果窗口使用蓝色进度条及白底日志。WPS 一键报表 25 项、合并多文件 31 项、窗口布局 30 项和窗口目录 161 项通过。见[一键流程](../C-01-ExcelIterate/build/report-progress-workflow.log)、[合并多文件](../C-01-ExcelIterate/build/report-progress-file-batch.log)、[窗口布局](../C-01-ExcelIterate/build/report-progress-layout-final.log)及[执行页预览](../C-01-ExcelIterate/build/report-progress-previews/report-execution-966.png)。
 
-Excel BAT 完整模式于北京时间 14:48:38 至 14:49:02 运行，标识 `d8d3a83ffc5e48408a31046190b65c9e`。本地缺少上游网站图片，G-11 在生成网站快照的编译预检阶段退出 1，G-12 未运行。本轮未生成安装包。见 [BAT 日志](../C-01-ExcelIterate/build/pr26-upstream-refresh-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
+Excel BAT 完整模式于北京时间 18:29:27 至 18:30:38 运行，标识 3e94ebb0fc82498ab7207026f614be56。源码编译通过，DLL 为 6372352 字节，SHA-256 为 68af643fe1946924d21aa7d14db6b083eadb0357736dc26b372a6f59dcd46088。G-11 因本机缺少固定发布证书及 PFX 在签名阶段退出 1，G-12 未运行。见[BAT 日志](../C-01-ExcelIterate/build/report-progress-full.log)及[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
 
-**合入前的验证记录**
+合入上游 7c70b4a 后，Excel BAT 完整模式于北京时间 20:34:37 至 20:35:50 运行，标识 9d7cd8513ace4d3ab91e5631bb3a808d。源码编译通过，DLL 为 6405632 字节，SHA-256 为 b6997ee1e18db95730bc270311d95058363420040dcda851bd56adb16f95f733。G-11 因本机缺少发布证书及 PFX 在签名阶段退出 1。WPS 一键报表 25 项、窗口布局 30 项、工作簿工具 505 项复测通过。见[合并构建](../C-01-ExcelIterate/build/report-pr-full.log)、[一键流程](../C-01-ExcelIterate/build/report-pr-workflow.log)、[窗口布局](../C-01-ExcelIterate/build/report-pr-layout.log)及[工作簿工具](../C-01-ExcelIterate/build/report-pr-tools.log)。
 
-12 月 1 日对报表模板生成和报表一键生成并链接统一行距与字段对齐，架构字段默认 `A,B,D,E`。默认和最小窗口宽度下通过 14 项布局检查。合并链接改在打开后台副本后设置计算模式，计算设置失败的日志带合并或 Notes 阶段。WPS 12.0 一键流程通过 20 项，报表模板通过 17 项，Notes 原生链接通过 104 项。用户现场原工作簿未参与复现。见 [窗口布局检查](../C-01-ExcelIterate/build/report-layout-report-layout.log)、[一键流程实测](../C-01-ExcelIterate/build/report-layout-report-workflow.log)和 [Notes 实测](../C-01-ExcelIterate/build/report-layout-native-notes.log)。
-
-[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 13:51:47 至 13:52:56 运行，标识 `8cc68d4a1cc84360b72c8574072f84de`。编译通过，测试 DLL 为 5572096 字节，SHA-256 为 `ab6dc09ceb68c0dceb71beb43ac763cd0cb2e8852e12d55a3a684be688dcfb0f`。G-11 因缺少项目发布证书及配套 PFX 在签名阶段退出 1。G-12 未运行，未生成正式安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-layout-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
-
-12 月 1 日在 `integration/summary-on-main` 验证报表一键流程使用统一输出文件夹。WPS 12.0 通过 20 项，覆盖 16 家公司、单体先生成、两级合并引用真实输出、原模板数据保留、旧预设兼容、已填写明细在重跑时保持一致，以及下级尚未交付时拦截上级。见 [WPS 实测](../C-01-ExcelIterate/build/report-workflow-generated-report-workflow.log)。
-
-[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 13:03:15 至 13:04:24 运行，标识 `c5ae47c5b39d49ed918b9cb2d1d5517a`。编译通过，测试 DLL 为 5571584 字节，SHA-256 为 `d9148cdfd6a1813df2301269193bff241465c3d9896db5e6d6ab1595a21c1c27`。G-11 因缺少项目发布证书及配套 PFX 在签名阶段退出 1。G-12 未运行，未生成正式安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-workflow-generated-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
-
-11 月 30 日在 `integration/summary-on-main` 验证报表一键生成并链接与合并多文件自动读行。WPS 12.0 一键流程通过 14 项，包含实际写入第 16 家的汇总、重复变量和 Notes 公式，缺公司文件、取数表缺失、区域冲突、输入输出同名及已有成品均有回归。见 [WPS 实测日志](../C-01-ExcelIterate/build/report-workflow-report-workflow-only.log)。
-
-独立功能回归通过，合并多文件执行 31 项、窗口布局 11 项、重复变量 40 项、报表模板 17 项、Notes 原生链接 104 项。见 [合并多文件实测](../C-01-ExcelIterate/build/report-workflow-file-batch-only.log)与 [Notes 原生链接实测](../C-01-ExcelIterate/build/report-workflow-native-notes.log)。
-
-[Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式于北京时间 20:29:42 至 20:30:53 运行，标识 `e90c768e46e9478e8a6e538f78f82d11`。编译通过，本地测试 DLL 为 5571584 字节，SHA-256 为 `3ff87930f253db47ecc71053379316849d9371580241d77b533e604cfffa6fbf`。G-11 在签名阶段退出 1，本机缺少项目发布证书及配套 PFX。G-12 未运行，未生成安装包。见 [BAT 日志](../C-01-ExcelIterate/build/report-workflow-full.log)与[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
-
-11 月 30 日将上游 `5a81408` 整合到 PR #26，保留 Notes 布局及上游的独立工作表选取弹窗。合并版通过 Excel 编译、功能区自检、独立弹窗 17 项、工作簿工具 419 项、Notes 单文件与多文件各 100 项、WPS 原生链接 104 项和模板生成 16 项回归。完整 BAT 于北京时间 17:05:21 至 17:06:42 运行，重建标识 `0c48ddb2f0fd449988ee12918b4e6f08`。G-11 因本机缺少证书及项目 PFX 在签名阶段退出 1，G-12 未运行。见 [BAT 日志](../C-01-ExcelIterate/build/pr26-merge-full.log)和 [Notes 实测](../C-01-ExcelIterate/build/pr26-merge-native.log)。
-
-11 月 30 日将 Notes 高级设置放到右上角，放置预览和规则使用同一组标签列和正文列。单文件和多文件各 100 项检查通过，在默认及最小窗口宽度验证说明完整换行和高级设置展开、收起。WPS 原生链接 104 项通过。完整 BAT 于北京时间 11:51:40 至 11:52:47 运行，重建标识 `e1d2e21de65545f4984ed877fa209bc5`。编译通过，G-11 因缺少证书和项目 PFX 在签名阶段退出 1，G-12 未运行，本轮未生成安装包。见 [窗口检查](../C-01-ExcelIterate/build/notes-settings-batch.log)和 [重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
-
-11 月 30 日整合批量窗口配色、Notes 放置同行、数据分组大图标及两个 PDF 入口。Notes 单文件和多文件各 93 项，WPS 原生链接 104 项，多文件窗口 11 项。配置器 110 项和功能区自检通过。PDF 五种模式预览、页签切换、内嵌工作进程和 9 个处理流程通过。完整 BAT 于北京时间 00:23:26 至 00:25:14 运行，重建标识 `8c8a36a9ed18473db75f1f6768ca0d3c`。编译通过，G-11 因缺少证书和项目 PFX 在签名阶段退出 1，G-12 未运行，本轮未生成安装包。见 [验证日志](../C-01-ExcelIterate/build/notes-pdf-ribbon-pdf.log)。
-
-**第 4 轮 · 11 月 30 日 · 链接助手临时文件即时清理与输出表列宽精确贴合**
-
-11 月 30 日针对「链接助手临时文件即时清理」与「输出表列宽精确贴合」完成本轮修改，版本保持 **0.9.9.8**，未升版。新增 `LinkTempFileCleanup.cs` 统一承接物理清理（送入回收站、失败保留并告警、Journal 最后删除）；`ClearTemporaryProtection` 改为只释放 checkpoint 状态；`WorkbookUi.FitOutput` 在宿主 AutoFit 基线上按实测渲染文字宽度逐列收紧，覆盖五类输出表。R-28、A-UserGuide、B2、B4 与 `project.json` 功能映射已同步。`feature_index.py --write/--self-test/--project-root`、`verify_devlog.py`、`verify_shared.py` 均退出码 0；`build.py --mode full` 编译 0 个 error CS。
-
-产品级 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 等效的完整模式：`rebuild.py --background --mode full` 与 `validate.py --background --site-html build/site-embedded.snapshot.html --mode full` 退出码均为 0，G-11、G-12 通过（G-12 含前台验收未执行项）。重建标识 `c80142bb67b24108abb3de5fa52c45a6`，验证标识 `6ec98f74518f486e8ce01e41da85ee6b`，北京时间 16:30:09 至 16:33:51。见 [重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)、[验证摘要](../C-01-ExcelIterate/build/validate-run-summary.json)、[重建日志](../C-01-ExcelIterate/build/m6-excel-rebuild.log)与[后台验证日志](../C-01-ExcelIterate/build/runs/6ec98f74518f486e8ce01e41da85ee6b/validation/background-validation.log)。
-
-`Excel_Iterate_Setup.exe` 为 6192128 字节，SHA-256 为 `b33e7f360313bb463a0249980b4c92ff6c8b03d12507dd0b31f36e7fd71d9cb4`。后台验证执行 32 项探针；WorkbookToolsProbe 由 419 项增至 **449 PASS, 0 FAIL**（本轮新增精确贴合与清理断言 30 项），Feature099Probe 全量 11988 PASS、R-28 输出格式 75 PASS，FeatureIndex self-test 53 PASS。精确贴合按单元格真实字号量宽，大字号表头不会被收紧到截断。清理负向矩阵覆盖回收失败保留、Active/Scanned/UndoFailed、checkpoint、跨目录、跨报告簿 Journal、近期原子/暂存文件、诊断竞态与「不可执行批次保留 Journal」。
-
-网站联合重建（BAT 选「2. 完整验证」）在本次执行环境被 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]` 中断：单轮删除数量上限 50，而联合完整模式需清理约 50 个编译缓存、Word 验证缓存及 96～150 个 `stage-*` 暂存文件。四次尝试的最远进度为 G-11／G-12／G-13／G-14 通过、G-15 中断。因此 G-23 未通过（`正式产物与交付记录不一致：Excel_Iterate_Setup.exe`）：产品级重建已更新 Excel 安装包，网页内嵌包与 `current-delivery.json` 尚未同步。按 README「常见阻塞与处置」保留失败日志，未绕过审批、未按 `stage-*` 名称手工删除。见 [联合重建日志](../C-03-Website·Xycabin/build/joint-20261130-rebuild-final.log)与 [G-23 日志](../C-03-Website·Xycabin/build/m6-g23.log)。需在本机运行网站 BAT 选「2. 完整验证」，确认 18 个关口与 G-23 通过后再发布。COM 双宿主列宽留白量化脚本 [measure-columnwidth.ps1](../C-01-ExcelIterate/build/20261130-link-columnwidth-precision/measure-columnwidth.ps1) 已备好，真机数据回填前使用保守默认值。
-
-**第 5 轮 · 11 月 30 日 · 报告行收缩、筛选与后台执行回归**
-
-11 月 30 日在同盘隔离副本运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式。北京时间 13:26:07 至 13:31:00，退出码 0，G-11／G-12 通过。重建标识 `3f8139169cc742e4ab1046fb62dc6a41`，验证标识 `a5dfadd25e0f463496b18dd53e061fb8`。见 [BAT 日志](../C-01-ExcelIterate/build/20261130-link-report-rows/Excel-BAT-window.log)、[重建摘要](../C-01-ExcelIterate/build/20261130-link-report-rows/rebuild-run-summary.json)与[验证摘要](../C-01-ExcelIterate/build/20261130-link-report-rows/validate-run-summary.json)。
-
-`Excel_Iterate_Setup.exe` 为 6180352 字节，SHA-256 为 `ae142323db88b28b3249a95a0302aa303ac7b74b011e7781a76032a24836216c`。验证五载荷与清单双签名，后台验证执行 32 项，WorkbookToolsProbe 通过 419 项断言。首次隔离构建的回归夹具触及 .NET 路径长度上限，缩短临时构建目录后完整通过。见 [后台验证日志](../C-01-ExcelIterate/build/20261130-link-report-rows/background-validation.log)与[首次日志](../C-01-ExcelIterate/build/20261130-link-report-rows/Excel-BAT-window-longpath.log)。
-
-WPS 12.0 在用户工作簿副本上复现旧版误拦截。重新扫描生成 3 行，宿主仍返回 13 行使用范围。删除旧报告再扫描，使用范围恢复为 3 行。新版在宿主报告 142 行的工作表上识别有效的 2 行清单，成功换链并保存状态；清单下方结果为空的公式仍触发拦截。实机清单回归 9 项，缺失路径断链回归 18 项通过。见 [问题复现](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-row-repro.log)、[清单验证](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-result-report-rows.log)与[断链验证](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-result-missing-break.log)。
-
-当前窗口实机检查通过 9 项。同窗收录 3 个已保存工作簿，含一个只读工作簿。跳过新建未保存、隐藏及其他窗口工作簿。筛选范围随重扫从 A1:D4 更新为 A1:D2，保存重开后保持范围和选项。筛选隐藏的指令行仍执行，状态回写保留筛选条件与行可见性。后台执行回归 13 项。见 [当前窗口及筛选验证](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-result-window-scope.log)、[筛选下执行](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-active-filter.log)与[后台执行验证](../C-01-ExcelIterate/build/20261130-link-report-rows/WPS-result-background.log)。
-
-**第 6 轮 · 11 月 30 日 · 隐藏实例断链、名称归一与前台并发回归**
-
-11 月 30 日在同盘隔离副本中运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式。北京时间 11:47:21 至 11:51:09，退出码 0，G-11／G-12 通过。重建标识 `991199eb3fdb414b95888aa6161e3f45`，验证标识 `c1fb43b9255944448d7a4659bd4974f5`。见 [BAT 日志](../C-01-ExcelIterate/build/20261130-link-background/Excel-BAT-verified.log)、[重建摘要](../C-01-ExcelIterate/build/20261130-link-background/rebuild-run-summary.json)与[验证摘要](../C-01-ExcelIterate/build/20261130-link-background/validate-run-summary.json)。
-
-`Excel_Iterate_Setup.exe` 为 6173184 字节，SHA-256 为 `fcb4ac9f3df2ae23386eef8de79c5bdad709ece11cbbc1b4fbeb76917811a951`。验证内嵌五载荷及清单双签名，后台验证执行 32 项，WorkbookToolsProbe 通过 415 项断言。见 [后台验证日志](../C-01-ExcelIterate/build/20261130-link-background/background-validation.log)。
-
-WPS 12.0 实测使用工作簿副本。保存会移除法院项目中 14 项本簿引用的可选单引号，还会把合并簿中一条缺失路径关系改写为同路径普通关系。按引用和路径核对后，文件夹内两份关闭的工作簿共断开 45 条外链，保留其他定义名称的引用，清理本批暂存和保护副本。待核对路径断链回归通过 18 项。见 [名称差异记录](../C-01-ExcelIterate/build/20261130-link-background/name-normalization-receipt.json)、[文件夹批量验证](../C-01-ExcelIterate/build/20261130-link-background/WPS-folder-verified.log)与[缺失路径断链验证](../C-01-ExcelIterate/build/20261130-link-background/WPS-missing-verified.log)。
-
-后台断链和换链共用同一独立隐藏的表格进程。实测通过 13 项校验，批处理期间另一份前台工作簿完成 177 次编辑，窗口与未保存修改保留。运行结束后后台实例自动退出。见 [前台交互验证](../C-01-ExcelIterate/build/20261130-link-background/WPS-foreground-verified.log)。
-
-**第 7 轮 · 11 月 30 日 · 换链性能对照与字节级回退**
-
-11 月 30 日在同盘隔离副本中运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat) 完整模式。北京时间 00:10:36 至 00:13:47，退出码 0，G-11／G-12 通过。重建标识 `fe3ba4cb82e342fea72eca117520a7c7`，验证标识 `5584f90cbc844db3a23b93db6e0a2feb`。见 [BAT 日志](../C-01-ExcelIterate/build/20261129-link-performance/Excel-BAT-final.log)、[重建摘要](../C-01-ExcelIterate/build/20261129-link-performance/rebuild-run-summary.json) 与 [验证摘要](../C-01-ExcelIterate/build/20261129-link-performance/validate-run-summary.json)。
-
-`Excel_Iterate_Setup.exe` 为 6161408 字节，SHA-256 为 `c756169d52887f9c51d92d2f0eea87d6339476f079239ef9d3432d9340c21a52`。后台验证实际执行 32 项，WorkbookToolsProbe 通过 408 项断言。关闭簿提交前仅处理暂存簿，提交同时保留原件。文件占用重试、并发编辑和字节级回退已覆盖。首次验证的文档缓存用例遇短时占用，改用独立临时目录执行完整复验后通过。见 [后台验证日志](../C-01-ExcelIterate/build/20261129-link-performance/background-validation.log) 与 [首次日志](../C-01-ExcelIterate/build/20261129-link-performance/Excel-BAT-cache-lock.log)。
-
-同机 WPS 12.0 以工作簿副本进行性能对照，每个场景各三次，两版均通过 98 项校验。单条断链中位数从 6.34 秒降至 4.16 秒，同簿五条从 24.44 秒降至 13.35 秒。耗时计入 C 列自动保存、核验和清单回写。打开簿换链、关闭簿换链和缺失目标换链的中位数分别为 0.27 至 0.24 秒、0.27 至 0.19 秒和 0.35 至 0.30 秒。原工作簿摘要一致。见 [对照数据](../C-01-ExcelIterate/build/20261129-link-performance/performance-comparison.json)、[优化前](../C-01-ExcelIterate/build/20261129-link-performance/WPS-baseline.log) 与 [优化后](../C-01-ExcelIterate/build/20261129-link-performance/WPS-optimized.log)。
-
-**第 8 轮 · 11 月 29 日 · 缺失来源断链与名称作用域验收**
-
-11 月 29 日运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat)，在当前工作树的同盘隔离副本中选择完整模式。北京时间 22:56:31 至 23:01:23，退出码 0，G-11／G-12 通过。重建标识 `57fe72973bf74631b6bb9d886d9c75f9`，验证标识 `db3ef769a77f40318797408be2985995`。见 [BAT 日志](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/Excel-BAT-final.log)、[重建摘要](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/rebuild-run-summary.json) 与 [验证摘要](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/validate-run-summary.json)。
-
-`Excel_Iterate_Setup.exe` 为 6155776 字节，SHA-256 为 `48bbfbb6ac8911ce41618cf72e0f7012811a4047b0be7f42e37619fa20f85125`。后台验证执行 32 项，WorkbookToolsProbe 通过 403 项断言，包含缺失来源断链、名称作用域、未选链接保留和回退。见 [后台验证日志](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/background-validation.log)。
-
-独立 WPS COM 验收通过 18 项。真实工作簿副本上，单独断开 `审核2.XLS` 后保留 27 条外链，删除两个仅引用该来源的 `Y` 定义名称。另一份副本断开 5 条 `xlPathMissing` 外链并保留 23 条其他外链。保存重开后核对链接、名称、数据工作表公式、值和格式，原工作簿摘要一致。见 [WPS 实测日志](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/wps-com-final.log)。
-
-第三份副本在清单所有行填入「断开链接」，28 条外链全部断开。保存重开后核对数据工作表与 431 项来源名称定义。见 [整表断链实测日志](../C-01-ExcelIterate/build/20261129-xlpathmissing-break/wps-com-all-rows.log)。
-
-**第 9 轮 · 11 月 27 日 · 上游整合回归与模板、Notes 检查**
-
-11 月 27 日在上游 `main` 的 `0bea8b4` 基础上整合回归。Excel 增量及完整重建的编译阶段通过。合并汇总、模板和数据迁移离线检查分别通过 288、194、353 项，Notes 离线检查通过 91 项。WPS 实测通过独立窗口 3 项、多文件窗口 11 项、多文件处理 31 项、变量和年度 40 项、架构生成 16 项、报表模板 17 项，以及 Notes 原生粘贴、保存兼容及兼容入口三组。WPS 拒绝设置隐藏列样本，变量表头的隐藏列保留用例跳过。详见 Excel 产品 `build` 目录的 `pr-ready-*` 日志。
-
-批量模板生成复用支持共享读取的磁盘快照，并校验源文件在复制期间是否稳定。当前宿主已打开的模板通过 SaveCopyAs 获取含未保存修改的快照。WPS 检查确认生成结果包含修改，原模板保持打开且磁盘字节不变。Excel 完整 BAT 于北京时间 23:19:38 至 23:20:46 执行，重建标识 `aef7de170496472583f21cbc940bfe9e`，G-11 的签名阶段因缺少发布者证书及项目 PFX 退出 1，G-12 未运行，本轮未生成安装包。见 [重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json)。
-
-报表模板生成在选择架构工作簿或离开路径输入框时读取工作表目录，单表自动选中，多表从下拉列表选择。更换工作簿清空旧表选项，预检重新确认工作表存在。增量编译、193 项离线检查及 17 项合并模板宿主检查通过。重签因缺少原签名材料失败，未更新安装包。日志见 Excel 产品 build 目录中的 structure-sheet-default 日志。
-
-Notes 工作表行统一对齐两组标签、等宽下拉框及选择按钮。单体模板、报表模板按钮分别打开各自的窗口。Excel 增量编译通过，91 项 Notes 检查覆盖布局和既有逻辑，3 项宿主窗口检查通过。证书与项目 PFX 缺失导致重签未通过，安装包未更新。日志见 Excel 产品 build 目录中的 template-notes-ui 日志。
-
-本地整合以 Xymircai/Xycabin-Addins 的 main 提交 0bea8b4 和版本 0.9.9.8 为基准。合并批量链接、报表模板生成及 Notes 链接接入上游 Excel 项目和功能区，采用上游文件提交与校验接口。Excel 源码编译通过。验证包括多文件窗口 11 项、批处理 31 项、变量表头 40 项、报表模板 17 项、Notes 原生宿主 104 项及相关离线检查。原发布者证书与项目 PFX 当前不可用，重签未通过，未生成本轮安装包。具体测试输出位于 Excel 产品 build 目录的 reconcile 日志。
-
-**第 10 轮 · 11 月 25 日 · 链接助手隔离窗体与五载荷完整重建**
-
-11 月 25 日运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat)，选择完整模式。北京时间 10:44:59 至 10:48:16，退出码 0，G-11／G-12 通过。重建标识 `bd954fb64c324649afd2f2706a35adbf`，验证标识 `a1aa4286036e40edacec90e77d2db744`。见 [BAT 日志](../C-01-ExcelIterate/build/20261125-link-assistant-bat.log)、[重建摘要](../C-01-ExcelIterate/build/rebuild-run-summary.json) 与 [验证摘要](../C-01-ExcelIterate/build/validate-run-summary.json)。
-
-`Excel_Iterate_Setup.exe` 为 5773312 字节，SHA-256 为 `a929c43381465f12020fdacd3a7e7d5b4901d61e29d71e61faec3edfbe448db9`。后台验证实际执行 32 项，校验五载荷与清单签名。
-
-WorkbookToolsProbe 通过 392 项断言，包含现存与暂缺目标换链、断链、自动回退、并发编辑保护及重扫。链接助手隔离窗体在 100%、125%、150%、200% 缩放下通过 11508 项断言，覆盖默认、最小和窄窗以及标题栏关闭。见 [窗体验证日志](../C-01-ExcelIterate/build/20261125-link-assistant-ui/layout.log) 和 [125% 截图](../C-01-ExcelIterate/build/20261125-link-assistant-ui/link-assistant-default-125.png)。安装及 WPS 功能区现场验收单列。
 
 # 三. WordUpdater 项目档案
 
@@ -317,7 +272,13 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 XyCabin 联合 BAT 完整验证，北京时间 16:48:38 至 16:53:47，退出码 0。G-14 与 G-15 通过，联合重建标识 `dd89fa13d8944d4e9d8cc1548e733006`，G-23 标识 `deac732c3c10439bb3ef4a83e6d0e2ff`。版本 0.9.9.8，`WordUpdater_Setup.exe` 为 5022208 字节，SHA-256 为 `91bb35fb8b900d7d16e2f307975088e53b9a83837d1f420c0cf2f29c077e3a46`。 两份清单、五载荷和内嵌资源通过 G-23。[联合 BAT 日志](../C-03-Website·Xycabin/build/20261203-migration-startup-release/joint-bat.log) · [重建摘要](../C-03-Website·Xycabin/build/20261203-migration-startup-release/last-run-summary.json) · [G-23 摘要](../C-03-Website·Xycabin/build/20261203-migration-startup-release/validate-run-summary.json)
 
-**第 2 轮 · 12 月 1 日 · PR #26 同步上游与 PDF 回归**
+**第 2 轮 · 12 月 3 日 · 检查更新共享窗口回归**
+
+Word 功能区自检及 85 项窗口目录检查通过。见[窗口检查](../C-02-WordUpdater/build/website-update-dialog.log)。
+
+完整 BAT 于北京时间 11:52:24 至 11:53:04 运行，标识 92d963e1249842208ef9a3d1bfe9f618。源码编译通过，DLL 为 4355584 字节，SHA-256 为 948352b23d204747d8ebf09d1a395907afdcae3a748d585f5353f1a8ce98fa2a。G-14 因缺少本机发布证书及 PFX 在签名阶段退出 1。见[BAT 日志](../C-02-WordUpdater/build/website-update-full.log)及[重建摘要](../C-02-WordUpdater/build/rebuild-run-summary.json)。
+
+**第 3 轮 · 12 月 1 日 · PR #26 同步上游与 PDF 回归**
 
 隔离副本用已有的内嵌网站快照及 PDF 工作程序完成诊断编译，Word DLL 为 3611648 字节，SHA-256 为 `18405c277d7d8f292b8662679a6f4169923c69fe4335c41fd726b8828fa0397e`。功能区自检、84 项窗口检查、18 项 PDF 文件选择检查、6 项后台宿主隔离检查和五种 PDF 窗口预览通过。见 [诊断编译](../C-02-WordUpdater/build/pr26-source-diagnostic.log)与 [PDF 回归](../C-02-WordUpdater/build/pr26-refresh-PdfToolsProbe.log)。
 
@@ -329,17 +290,18 @@ Word BAT 完整模式于北京时间 14:48:37 至 14:48:43 运行，标识 `3e8b
 
 11 月 30 日完成 Word PDF 两入口回归，配置器 99 项和功能区自检通过。PDF 五种模式预览、页签切换、内嵌工作进程和 9 个处理流程通过。完整 BAT 于北京时间 00:25:14 至 00:26:14 运行，重建标识 `6432d9e6a4bd4d5eac4c547e6f578748`。编译通过，G-14 因缺少证书和项目 PFX 在签名阶段退出 1，G-15 未运行，本轮未生成安装包。见 [验证日志](../C-02-WordUpdater/build/notes-pdf-ribbon-pdf.log)及 [重建摘要](../C-02-WordUpdater/build/rebuild-run-summary.json)。
 
-**第 3 轮 · 11 月 27 日 · 公共窗口调整验证**
+**第 4 轮 · 11 月 27 日 · 公共窗口调整验证**
 
 11 月 27 日为验证公共窗口调整执行 Word 完整 BAT，编译通过，窗口目录 82 项检查通过。北京时间 23:20:46 至 23:21:24，重建标识 `5661a883c7864154a7b57a31bdb6327d`，G-14 的签名阶段因缺少发布者证书及项目 PFX 退出 1，G-15 未运行，本轮未生成安装包。见 [重建摘要](../C-02-WordUpdater/build/rebuild-run-summary.json)。
 
-**第 4 轮 · 11 月 25 日 · Word 完整 BAT 与独立打包验证**
+**第 5 轮 · 11 月 25 日 · Word 完整 BAT 与独立打包验证**
 
 11 月 25 日的完整 BAT 于北京时间 10:49:09 至 10:50:03 执行，退出码 0，G-14／G-15 通过。重建标识 `dcaa8bc8862143908d3187c355a3cd6d`，验证标识 `6840736caa854ca7aea769abacf46d48`。见 [BAT 日志](../C-02-WordUpdater/build/20261125-link-assistant-bat.log)与 [验证摘要](../C-02-WordUpdater/build/validate-run-summary.json)。
 
 `WordUpdater_Setup.exe` 为 4247040 字节，SHA-256 为 `d7c5974153811bfc59ec0371ae27e794d97098216f0aefabfb116b51350a0096`。后台验证实际执行 25 项，校验五载荷与清单签名。
 
 在保留仓库源码与编译依赖的隔离副本中，Word BAT 在缺少网站正式 HTML 和 Excel 安装器的环境完成完整重建与验证。见 [独立打包验证](../C-02-WordUpdater/build/20261125-standalone-fixture.log)。安装及 WPS 功能区现场验收单列。
+
 
 # 四. XyCabin 项目档案
 
@@ -396,7 +358,15 @@ XyCabin 联合 BAT 完整验证，北京时间 16:48:38 至 16:53:47，退出码
 
 GitHub Release `v0.9.9.8` 的标签指向联合构建提交 `2b78158092a44ad8eb4393b0b969179a2aac9fbd`。三个附件重新下载后的大小与 SHA-256 均与本地正式产物一致，发布说明同步记录了构建提交和附件摘要。旧附件、说明和标签对象已备份。[发布页](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) · [发布前记录](../C-03-Website·Xycabin/build/release-audit/release-20261203-165501/release-before.json) · [发布后记录](../C-03-Website·Xycabin/build/release-audit/release-20261203-165501/release-after.json)
 
-**第 2 轮 · 11 月 25 日 · 网站联合完整验证与 G-23**
+**第 2 轮 · 12 月 3 日 · 网站更新清单按插件发布**
+
+网站分别提供 Excel-Iterate 与 WordUpdater 的更新清单，清单包含产品标识、版本及同站下载入口。双清单生成、产品隔离及站点自检通过。本环境缺少 Django 依赖，动态接口测试未执行。见[站点自检](../C-01-ExcelIterate/build/product-update-site.log)及[Django 测试日志](../C-03-Website·Xycabin/build/product-update-django.log)。
+
+**第 3 轮 · 12 月 3 日 · 官网公开 Excel 版本信息**
+
+新增官网 /update.json。动态站点只公布可下载的 Excel 版本，静态站点从同一份发布网页导出清单。静态清单导出及站点自检通过。当前环境缺少 Django 依赖，服务端测试未运行，官网上线状态待核对。见[站点自检](../C-01-ExcelIterate/build/website-only-update-site.log)及[Django 测试日志](../C-03-Website·Xycabin/build/website-only-update-django.log)。
+
+**第 4 轮 · 11 月 25 日 · 网站联合完整验证与 G-23**
 
 最近一次网站联合打包在 11 月 25 日运行 [网站联合 BAT](../C-03-Website·Xycabin/AA-Program/一键重建并打包.bat)，选择「2. 完整验证」。北京时间 01:54:32 至 01:59:09，退出码 0。18 个重建关口及 G-23 通过。重建标识 `f2e51caeaacc47e5b34aa7425c3874bd`，收尾标识 `3fda4f22f75040399379c10be3944f0d`。见 [BAT 日志](../C-03-Website·Xycabin/build/v0998-bat-20261125-015432.log)、[本轮交付数据](../C-03-Website·Xycabin/build/v0998-delivery-f2e51caeaacc.json)。
 

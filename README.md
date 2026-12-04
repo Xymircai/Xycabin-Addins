@@ -81,6 +81,8 @@ python src/run_server.py serve
 
 只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 
+Excel-Iterate 的「检查更新」读取官网统一接口 `https://gyrsmsj.com/update/manifest.json`，使用 `products.excel` 的 `version` 和 `download_page`。线上 Django 服务根据已启用的安装包提供版本。检查版本无需登录，下载沿用官网现有的账号规则。
+
 ## 构建
 
 ### 环境要求

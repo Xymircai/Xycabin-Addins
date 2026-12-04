@@ -14,7 +14,7 @@ ROOT = Path(__file__).resolve().parents[2]
 sys.path.insert(0, str(ROOT.parent / "C-00-Shared"))
 from process_support import run_process
 sys.path.insert(0, str(ROOT / "src"))
-from site_core import load, render, payload, embedded_snapshot, installer_assets
+from site_core import addin_update_manifest, attach_installers, load, render, payload, embedded_snapshot, installer_assets
 
 
 class Structure(HTMLParser):
@@ -62,6 +62,33 @@ def main():
         except ValueError:
             pass
     assert {"word", "excel"}.issubset({p["id"] for p in embedded["products"]})
+    assert addin_update_manifest(source, 'excel') is None, "An embedded preview must not advertise an installer"
+    with tempfile.TemporaryDirectory() as folder:
+        installer = Path(folder) / 'Excel_Iterate_Setup.exe'
+        installer.write_bytes(b'MZ test installer')
+        page = attach_installers(source, {'excel': installer})
+        excel = next(p for p in embedded['products'] if p['id'] == 'excel')
+        manifest = addin_update_manifest(page, 'excel')
+        assert manifest == {
+            'product': 'excel',
+            'version': excel['version'],
+            'downloadPage': '/#guide/excel/downloads',
+            'notes': next((v['summary'] for v in excel['versions'] if v['version'] == excel['version']), ''),
+        }
+        assert addin_update_manifest(page, 'word') is None, "An Excel-only publication must not advertise WordUpdater"
+        word_installer = Path(folder) / 'WordUpdater_Setup.exe'
+        word_installer.write_bytes(b'MZ Word updater test installer')
+        combined = attach_installers(source, {'excel': installer, 'word': word_installer})
+        assert addin_update_manifest(combined, 'excel') == manifest
+        word = next(p for p in embedded['products'] if p['id'] == 'word')
+        word_manifest = addin_update_manifest(combined, 'word')
+        assert word_manifest['product'] == 'word' and word_manifest['version'] == word['version']
+        assert word_manifest['downloadPage'] == '/#guide/word/downloads'
+        assert addin_update_manifest(combined, 'unknown') is None
+        assets = installer_assets(page)['packages']
+        assets['excel']['version'] = '65535.0.0.0'
+        assert addin_update_manifest(source, 'excel', assets) is None, "An invalid version must not be published"
+    print('Add-in update manifests: version, product isolation, download route and missing-package checks PASS', flush=True)
     assert len(embedded["workflow"]) >= 1
     assert not re.search(r'<(?:script|link)[^>]*(?:src|href)=["\']https?://', source)
     api_source = (ROOT / 'src/site_api.js').read_text(encoding='utf-8')

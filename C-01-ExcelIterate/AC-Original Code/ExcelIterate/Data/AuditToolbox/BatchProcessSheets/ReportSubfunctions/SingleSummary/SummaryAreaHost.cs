@@ -100,9 +100,9 @@ namespace Excel_Iterate
             ApplyPreset(preset);structureChildren=requiredChildren==null?null:new List<CompanyStructureTask>(requiredChildren);Preview();
         }
         internal void PrepareWorkflowFile(BatchPreset preset, IList<CompanyStructureTask> requiredChildren,
-            IEnumerable<string> approvedTemplateFiles)
+            IEnumerable<string> templateLeadFiles)
         {
-            workflowTemplateFiles = new HashSet<string>(approvedTemplateFiles, StringComparer.OrdinalIgnoreCase);
+            workflowTemplateFiles = new HashSet<string>(templateLeadFiles, StringComparer.OrdinalIgnoreCase);
             PrepareBatchFile(preset, requiredChildren);
             var names = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var cell in cells.Where(c => !c.Literal))
@@ -140,6 +140,7 @@ namespace Excel_Iterate
         internal void StartBatchFile() { Start(); timer.Stop(); }
         internal int BatchValueErrorCount {get;private set;}
         internal string BatchProgressText { get { return step+"/"+targets.Count+" 个区域"; } }
+        internal double BatchWriteProgress { get { return step / (double)(targets.Count + 1); } }
         internal bool StepBatchFile()
         {
             if (running) Tick(this, EventArgs.Empty);
@@ -782,7 +783,7 @@ namespace Excel_Iterate
                 {
                     errors.Add("引用来源待确认："+source.Key+(workflowTemplateFiles==null
                         ? "；请在来源清单指定处理方式，再重新预检。"
-                        : "；请核对这是要替换的模板文件，再把完整文件名加入一键设置。"));
+                        : "；请核对模板 Lead 的文件名称列，或在已编排区域使用“工作表名!单元格地址”。"));
                     continue;
                 }
                 if(decision=="参与公司替换"&&source.File.Length==0){errors.Add("本工作簿跨表来源只能选择保留原引用："+source.Key);continue;}

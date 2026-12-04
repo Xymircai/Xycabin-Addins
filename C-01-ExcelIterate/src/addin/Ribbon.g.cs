@@ -127,6 +127,7 @@ namespace Excel_Iterate
         </group>
         <group id=""grpExtension"" label=""扩展"">
           <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" screentip=""显示或隐藏 Agent-Evo"" supertip=""包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
+          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 Excel-Iterate 是否有新版本"" onAction=""OnCheckForUpdates"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">
@@ -311,6 +312,7 @@ namespace Excel_Iterate
             d["btnGenerateDirectory"] = 32;
             d["btnFeedback"] = 32;
             d["btnAgentExtension"] = 32;
+            d["btnUpdateCheck"] = 32;
             d["menuAgentApi"] = 32;
             d["menuAgentCloud"] = 16;
             d["btnAgentBaidu"] = 16;
@@ -394,6 +396,7 @@ namespace Excel_Iterate
             d["btnGenerateDirectory"] = BuiltinDirectory;
             d["btnFeedback"] = BuiltinMail;
             d["btnAgentExtension"] = BuiltinAgent;
+            d["btnUpdateCheck"] = BuiltinUpdate;
             d["menuAgentApi"] = BuiltinWeb;
             d["menuAgentCloud"] = BuiltinWeb;
             d["btnAgentBaidu"] = BuiltinWeb;

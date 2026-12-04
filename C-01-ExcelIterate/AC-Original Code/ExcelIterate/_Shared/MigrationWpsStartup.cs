@@ -25,12 +25,41 @@ namespace Excel_Iterate
             Source = source;
         }
 
-        internal static IEnumerable<MigrationWpsStartup> Discover(string hostExecutable)
+        internal static IEnumerable<MigrationWpsStartup> Discover(string hostExecutable, Action<string> log, bool matchForeground = false)
         {
             RegistryView current = Environment.Is64BitProcess ? RegistryView.Registry64 : RegistryView.Registry32;
+            if (matchForeground) return DiscoverForForeground(current, ReadRegistry, hostExecutable, IsSignedWps, log);
             RegistryView alternate = Environment.Is64BitProcess ? RegistryView.Registry32 : RegistryView.Registry64;
             var views = Environment.Is64BitOperatingSystem ? new[] { current, alternate } : new[] { current };
-            return Discover(views, ReadRegistry, hostExecutable, IsSignedWps, Connect.Log);
+            return Discover(views, ReadRegistry, hostExecutable, IsSignedWps, log);
+        }
+
+        internal static IEnumerable<MigrationWpsStartup> DiscoverForForeground(RegistryView view, RegistryReader read,
+            string hostExecutable, Func<string, bool> verifySignature, Action<string> log)
+        {
+            string spreadsheet = SpreadsheetBeside(hostExecutable);
+            if (spreadsheet == null || !File.Exists(spreadsheet))
+            {
+                log("后台 WPS 查找：无法识别当前表格程序的安装目录。");
+                yield break;
+            }
+
+            var registered = FindRegistered(new[] { view }, read, log);
+            if (registered != null)
+            {
+                if (string.Equals(SpreadsheetBeside(registered.Executable), spreadsheet, StringComparison.OrdinalIgnoreCase) &&
+                    verifySignature(registered.Executable)) yield return registered;
+                else
+                {
+                    log("后台 WPS 查找：" + registered.Source + " 的启动程序与当前 WPS 安装不符或签名校验未通过。");
+                    registered = null;
+                }
+            }
+
+            var direct = new MigrationWpsStartup(spreadsheet, "", "当前 WPS 进程目录");
+            if (registered != null && string.Equals(registered.Command, direct.Command, StringComparison.OrdinalIgnoreCase)) yield break;
+            if (verifySignature(spreadsheet)) yield return direct;
+            else log("后台 WPS 查找：当前 WPS 安装的 et.exe 签名校验未通过。");
         }
 
         internal static IEnumerable<MigrationWpsStartup> Discover(RegistryView[] views, RegistryReader read,
@@ -48,7 +77,7 @@ namespace Excel_Iterate
                     yield return candidate;
                     yield break;
                 }
-                log("复制后台 WPS 查找：" + candidate.Source + " 的 et.exe 不存在或发布者签名校验未通过。");
+                log("后台 WPS 查找：" + candidate.Source + " 的 et.exe 不存在或发布者签名校验未通过。");
             }
         }
 
@@ -69,20 +98,20 @@ namespace Excel_Iterate
                     }
                     if (!Guid.TryParse(classId, out clsid))
                     {
-                        log("复制后台 WPS 查找：" + source + " 没有有效的 CLSID。");
+                        log("后台 WPS 查找：" + source + " 没有有效的 CLSID。");
                         continue;
                     }
                     string key = @"CLSID\" + clsid.ToString("B") + @"\LocalServer32";
                     string command = read(RegistryHive.ClassesRoot, view, key, null);
                     if (string.IsNullOrWhiteSpace(command))
                     {
-                        log("复制后台 WPS 查找：" + source + " 没有 LocalServer32 启动命令。");
+                        log("后台 WPS 查找：" + source + " 没有 LocalServer32 启动命令。");
                         continue;
                     }
                     string namedExecutable = read(RegistryHive.ClassesRoot, view, key, "ServerExecutable");
                     var candidate = FromCommand(command.Trim(), namedExecutable, source);
                     if (candidate != null) return candidate;
-                    log("复制后台 WPS 查找：" + source + " 的 LocalServer32 命令未指向可用的程序路径。");
+                    log("后台 WPS 查找：" + source + " 的 LocalServer32 命令未指向可用的程序路径。");
                 }
             }
             return null;

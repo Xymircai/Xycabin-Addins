@@ -257,7 +257,7 @@ namespace Excel_Iterate
                 _migrationCancellation = null;
                 cancellation.Dispose();
                 if (error != null && !cancelled) Log("批量复制数据：" + error);
-                if (!cancelled && error is MigrationBackgroundUnavailableException)
+                if (!cancelled && error is WpsBackgroundUnavailableException)
                 {
                     form.OfferForegroundRun(execute, delegate { MigrationAction(form, delegate { TryForeground(form, execute); }); });
                     form.Message(error.Message.TrimEnd('。', '.') + "。可在本窗口选择改用前台运行。");
@@ -432,7 +432,7 @@ namespace Excel_Iterate
             int passed = execute ? results.Count(t => t.Status == "成功") : results.Count(t => t.Ready && t.Status == "可执行");
             int failures = results.Count(t => t.Status == "失败" || t.Status == "冲突");
             string state = cancelled ? "已取消" : error != null ? "失败" : "完成";
-            string note = error is MigrationBackgroundUnavailableException
+            string note = error is WpsBackgroundUnavailableException
                 ? "后台会话启动失败。请返回批量复制数据窗口查看详情。"
                 : (execute ? "成功 " : "可执行 ") + passed + " 处，失败或冲突 " + failures + " 处。";
             try

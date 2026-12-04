@@ -107,6 +107,8 @@ partial class WorkbookToolsProbe
         foreach (string progress in session.Steps(() => false))
         {
             if (!progress.StartsWith("已处理暂存副本", StringComparison.Ordinal)) continue;
+            Check(session.Operations.Text.Contains("暂存副本：已断开 " + a + "（待提交）"),
+                "the staged break reaches the log before the original is committed");
             Check(foreground.Workbooks.Count == 1 && worker.Workbooks.Count == 1,
                 "staging uses only the injected independent workbook collection");
             openedDuringStage = new LinkFakeBook { FullName = target, Owner = foreground.Workbooks, Saved = false };

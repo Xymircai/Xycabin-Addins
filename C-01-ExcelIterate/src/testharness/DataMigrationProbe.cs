@@ -733,13 +733,35 @@ namespace Excel_Iterate.TestHarness
             Check(candidates.Length == 1 && candidates[0].Executable == et && candidates[0].Source.Contains("当前 WPS"),
                 "the current WPS executable supplies an independent launch path without registry entries");
             Check(discover().Length == 0, "an Excel host alone does not become a WPS background candidate");
+
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[0], progId, (string)null)] = clsid;
+            registry[command32] = wps + arguments;
+            candidates = MigrationWpsStartup.DiscoverForForeground(views[1], read, et, path => path == et, log.Add).ToArray();
+            Check(candidates.Length == 1 && candidates[0].Executable == et && candidates[0].Source == "当前 WPS 进程目录",
+                "the foreground 64-bit path falls back to its own signed executable when only the 32-bit view has a command");
+
+            registry[Tuple.Create(RegistryHive.ClassesRoot, views[1], progId, (string)null)] = clsid;
+            registry[command64] = wps + arguments;
+            candidates = MigrationWpsStartup.DiscoverForForeground(views[1], read, et, path => path == wps || path == et, log.Add).ToArray();
+            Check(candidates.Length == 2 && candidates[0].Executable == wps && candidates[0].Source.StartsWith("Registry64") && candidates[1].Executable == et,
+                "the native registry view can start the same WPS installation and retains its direct fallback");
+
+            string otherInstall = Path.Combine(root, "other-wps", "et.exe");
+            Directory.CreateDirectory(Path.GetDirectoryName(otherInstall));
+            File.WriteAllText(otherInstall, "different installation");
+            registry[command64] = otherInstall + " /Automation";
+            candidates = MigrationWpsStartup.DiscoverForForeground(views[1], read, et, path => true, log.Add).ToArray();
+            Check(candidates.Length == 1 && candidates[0].Executable == et,
+                "a registered executable from another installation cannot replace the foreground WPS executable");
+            Check(!MigrationWpsStartup.DiscoverForForeground(views[1], read, et, path => path == otherInstall, log.Add).Any(),
+                "the foreground fallback still requires a trusted WPS signature");
         }
 
         private static void BackgroundLaunchErrorChecks(string root)
         {
             string missing = Path.Combine(root, "missing-worker.exe");
-            var launch = typeof(MigrationBackgroundSession).GetMethod("StartProcess", BindingFlags.Instance | BindingFlags.NonPublic);
-            try { launch.Invoke(new MigrationBackgroundSession(), new object[] { missing, "\"" + missing + "\"" }); }
+            var launch = typeof(WpsBackgroundSession).GetMethod("StartProcess", BindingFlags.Instance | BindingFlags.NonPublic);
+            try { launch.Invoke(new WpsBackgroundSession(null), new object[] { missing, "\"" + missing + "\"" }); }
             catch (TargetInvocationException failure)
             {
                 var error = failure.InnerException as System.ComponentModel.Win32Exception;

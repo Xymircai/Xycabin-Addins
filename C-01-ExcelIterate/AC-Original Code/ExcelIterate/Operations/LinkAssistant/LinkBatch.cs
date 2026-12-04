@@ -33,8 +33,8 @@ namespace Excel_Iterate
     public sealed class LinkWorkbookCheckpoint
     {
         public string Owner, Backup, BeforeHash, LastHash, PreparedHash;
-        public bool Applied, Uncertain, CommitIntent, Restored;
-        [XmlIgnore] internal bool NeedsRestore { get { return !Restored && (Applied || Uncertain || CommitIntent); } }
+        public bool Applied, Uncertain, CommitIntent, Restored, ReopenPending;
+        [XmlIgnore] internal bool NeedsRestore { get { return ReopenPending || (!Restored && (Applied || Uncertain || CommitIntent)); } }
     }
     public sealed class LinkBatch
     {

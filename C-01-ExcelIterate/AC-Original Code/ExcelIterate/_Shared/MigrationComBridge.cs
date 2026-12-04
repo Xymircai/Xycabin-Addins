@@ -15,6 +15,7 @@ namespace Excel_Iterate
 {
     internal static class MigrationComBridge
     {
+        // Existing installed VSTO hosts recognize this desktop and pipe protocol.
         internal const string DesktopPrefix = "ExcelIterate-Migration-";
         internal const int StartupMilliseconds = 20000;
         private const int ProtocolVersion = 1, MaxPacket = 65536;

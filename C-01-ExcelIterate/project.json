@@ -176,8 +176,6 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationForm.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationHost.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationBackgroundSession.cs",
-    "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationWpsStartup.cs",
-    "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationComBridge.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationPackageCompatibility.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationPackagePreservation.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationPathList.cs",
@@ -249,7 +247,10 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinkModel.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinksForm.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesSheetFacts.cs",
-    "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs"
+    "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
+    "AC-Original Code/ExcelIterate/_Shared/WpsBackgroundSession.cs",
+    "AC-Original Code/ExcelIterate/_Shared/MigrationWpsStartup.cs",
+    "AC-Original Code/ExcelIterate/_Shared/MigrationComBridge.cs"
   ],
   "tools": [
     {
@@ -1039,6 +1040,9 @@
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistant.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistantBackground.cs",
         "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
+        "AC-Original Code/ExcelIterate/_Shared/WpsBackgroundSession.cs",
+        "AC-Original Code/ExcelIterate/_Shared/MigrationWpsStartup.cs",
+        "AC-Original Code/ExcelIterate/_Shared/MigrationComBridge.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkOperationLog.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBatch.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkTempFileCleanup.cs",
@@ -1326,8 +1330,9 @@
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationForm.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationHost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationBackgroundSession.cs",
-        "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationWpsStartup.cs",
-        "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationComBridge.cs",
+        "AC-Original Code/ExcelIterate/_Shared/WpsBackgroundSession.cs",
+        "AC-Original Code/ExcelIterate/_Shared/MigrationWpsStartup.cs",
+        "AC-Original Code/ExcelIterate/_Shared/MigrationComBridge.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationPackageCompatibility.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationPackagePreservation.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationTargetPicker.cs",

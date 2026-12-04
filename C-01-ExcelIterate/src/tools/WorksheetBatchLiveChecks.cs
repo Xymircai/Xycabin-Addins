@@ -42,7 +42,7 @@ internal static class WorksheetBatchLiveChecks
                     Thread.Sleep(25);
                 return result;
             }
-            catch (MigrationBackgroundUnavailableException error) { Console.WriteLine("Private WPS unavailable: " + error.Message); return 2; }
+            catch (WpsBackgroundUnavailableException error) { Console.WriteLine("Private WPS unavailable: " + error.Message); return 2; }
             catch (Exception error) { Console.WriteLine(error); return 1; }
         }
     }

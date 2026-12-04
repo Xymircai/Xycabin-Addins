@@ -17,6 +17,15 @@ namespace Excel_Iterate
         internal string HostName { get { return Sheet == null ? Name : "'" + Sheet.Replace("'", "''") + "'!" + Name; } }
     }
 
+    internal sealed class LinkDataValidation
+    {
+        internal string Sheet, Formula, Signature;
+        internal string[] Areas;
+        internal bool BrokenList;
+        internal HashSet<string> Sources;
+        internal string Location { get { return Sheet + "!" + string.Join(" ", Areas); } }
+    }
+
     // Read-only package analysis. Numeric [n] references are resolved through
     // workbook/externalReferences order, never through externalLink filenames.
     internal sealed class LinkNameAnalysis
@@ -35,6 +44,7 @@ namespace Excel_Iterate
         private static readonly Regex DynamicName = new Regex(@"(?<![\p{L}\p{N}_\.])(?:_xlfn\.)?(?:INDIRECT|EVALUATE|GET\.CELL|GET\.WORKBOOK|GET\.WINDOW|CALL|REGISTER)\s*\(", RegexOptions.IgnoreCase | RegexOptions.Compiled);
         private readonly Dictionary<int, string> sources = new Dictionary<int, string>();
         private readonly List<FormulaUse> formulas = new List<FormulaUse>();
+        private readonly List<LinkDataValidation> validations = new List<LinkDataValidation>();
         private readonly HashSet<string> referencedBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         internal readonly List<LinkDefinedName> Names = new List<LinkDefinedName>();
@@ -203,6 +213,7 @@ namespace Excel_Iterate
                     foreach (XmlElement element in doc.SelectNodes("//*").OfType<XmlElement>())
                     {
                         string tag = element.LocalName.ToLowerInvariant();
+                        if (scope != null && tag == "datavalidation") result.AddValidation(element, scope);
                         if (tag == "f" || tag.Contains("formula") || tag.StartsWith("fmla", StringComparison.Ordinal))
                         {
                             bool cell = tag == "f" && element.ParentNode is XmlElement && ((XmlElement)element.ParentNode).LocalName == "c" && scope != null;
@@ -218,6 +229,105 @@ namespace Excel_Iterate
             }
             return result;
         }
+
+        private void AddValidation(XmlElement rule, string sheet)
+        {
+            var children = rule.ChildNodes.OfType<XmlElement>().ToList();
+            var expressions = children.Where(e => e.LocalName == "formula1" || e.LocalName == "formula2").ToList();
+            string address = rule.HasAttribute("sqref") ? rule.GetAttribute("sqref") :
+                string.Join(" ", children.Where(e => e.LocalName == "sqref").Select(e => e.InnerText));
+            string formula = expressions.Count == 1 && expressions[0].LocalName == "formula1" ? expressions[0].InnerText : "";
+            string text = formula.Trim();
+            if (text.StartsWith("=", StringComparison.Ordinal)) text = text.Substring(1).TrimStart();
+            Match prefix = Prefix.Match(text);
+            var validation = new LinkDataValidation
+            {
+                Sheet = sheet,
+                Formula = formula,
+                Areas = address.Split((char[])null, StringSplitOptions.RemoveEmptyEntries),
+                Sources = new HashSet<string>(expressions.SelectMany(e => FormulaSources(e.InnerText)), StringComparer.OrdinalIgnoreCase),
+                BrokenList = rule.GetAttribute("type") == "list" && rule.ParentNode.LocalName == "dataValidations"
+                    && rule.ParentNode.ParentNode == rule.OwnerDocument.DocumentElement
+                    && rule.NamespaceURI == rule.OwnerDocument.DocumentElement.NamespaceURI
+                    && prefix.Success && prefix.Index == 0 && text.Substring(prefix.Length).Equals("#REF!", StringComparison.OrdinalIgnoreCase)
+            };
+            var settings = rule.Attributes.Cast<XmlAttribute>().Where(a => a.LocalName != "sqref" && a.NamespaceURI != "http://www.w3.org/2000/xmlns/")
+                .OrderBy(a => a.Name, StringComparer.Ordinal).Select(a => a.Name + "=" + a.Value);
+            var content = children.Where(e => e.LocalName != "sqref")
+                .Select(e => e.LocalName + "=" + (expressions.Contains(e) ? Semantic(e.InnerText) : e.InnerText));
+            validation.Signature = string.Join("\u001f", new[] { sheet, rule.NamespaceURI,
+                string.Join(" ", validation.Areas.OrderBy(a => a, StringComparer.Ordinal)) }.Concat(settings).Concat(content));
+            validations.Add(validation);
+        }
+
+        private static List<int[]> ValidationBounds(LinkDataValidation validation)
+        {
+            if (validation.Areas.Length == 0) throw new IOException("数据验证区域缺失：" + validation.Location);
+            try
+            {
+                return validation.Areas.Select(area =>
+                {
+                    string[] endpoints = area.Split(':');
+                    if (endpoints.Length > 2) throw new FormatException();
+                    int[] a = CellAddress.Coordinates(endpoints[0]), b = CellAddress.Coordinates(endpoints[endpoints.Length - 1]);
+                    return new[] { Math.Min(a[0], b[0]), Math.Min(a[1], b[1]), Math.Max(a[0], b[0]), Math.Max(a[1], b[1]) };
+                }).ToList();
+            }
+            catch (FormatException) { throw new IOException("数据验证区域无法核对：" + validation.Location); }
+        }
+
+        private static bool Intersects(int[] a, int[] b)
+        { return a[0] <= b[2] && b[0] <= a[2] && a[1] <= b[3] && b[1] <= a[3]; }
+
+        internal List<LinkDataValidation> PlanValidations(string source)
+        {
+            var selected = validations.Where(rule => rule.Sources.Contains(source)).ToList();
+            foreach (var rule in selected)
+            {
+                if (!rule.BrokenList || rule.Sources.Count != 1 || rule.Areas.Length == 0)
+                    throw new IOException("所选来源仍被数据验证规则使用，无法安全断开链接：" + rule.Location);
+                var bounds = ValidationBounds(rule);
+                if (bounds.Where((area, i) => bounds.Take(i).Any(other => Intersects(area, other))).Any() ||
+                    validations.Where(other => other != rule && other.Sheet == rule.Sheet)
+                        .SelectMany(ValidationBounds).Any(other => bounds.Any(area => Intersects(area, other))))
+                    throw new IOException("数据验证区域重叠，无法只清理所选来源的规则：" + rule.Location);
+            }
+            return selected;
+        }
+
+        internal List<object> NativeValidations(object book, List<LinkDataValidation> plan, ComBag references,
+            string nativeSource, string savedSource)
+        {
+            var result = new List<object>();
+            if (plan.Count == 0) return result;
+            const int listValidation = 3;
+            dynamic sheets = references.Own(((dynamic)book).Worksheets);
+            foreach (var rule in plan)
+            {
+                dynamic sheet = references.Own(sheets.Item(rule.Sheet));
+                string expected = Semantic(rule.Formula);
+                foreach (string area in rule.Areas)
+                {
+                    dynamic range = references.Own(sheet.Range[area]);
+                    dynamic validation = references.Own(range.Validation);
+                    if (Convert.ToInt32((object)validation.Type) != listValidation ||
+                        NormalizeFormula(Convert.ToString((object)validation.Formula1), nativeSource, savedSource) != expected)
+                        throw new IOException("待清理的下拉验证已变化：" + rule.Sheet + "!" + area);
+                    result.Add((object)validation);
+                }
+            }
+            return result;
+        }
+
+        internal void VerifyValidations(LinkNameAnalysis after, List<LinkDataValidation> removed)
+        {
+            if (removed.Count == 0) return;
+            var expected = validations.Except(removed).Select(rule => rule.Signature).OrderBy(t => t, StringComparer.Ordinal);
+            var actual = after.validations.Select(rule => rule.Signature).OrderBy(t => t, StringComparer.Ordinal);
+            if (!expected.SequenceEqual(actual, StringComparer.Ordinal))
+                throw new IOException("保存后未能确认所选失效下拉已清理且其他数据验证保持原样。");
+        }
+
         private void AddFormula(string key, string text, string sheet, bool cell)
         {
             if (string.IsNullOrEmpty(text)) return;
@@ -292,6 +402,12 @@ namespace Excel_Iterate
                 var analysis = Read(file);
                 foreach (var link in links.Where(l => l.SourcePath != null))
                 {
+                    int broken = analysis.validations.Count(rule => rule.BrokenList && rule.Sources.Contains(link.SourcePath));
+                    if (broken > 0)
+                    {
+                        link.Status = "包含失效的下拉验证引用（" + broken + " 条规则）";
+                        continue;
+                    }
                     int count = analysis.Names.Count(n => n.Sources.Contains(link.SourcePath));
                     if (count == 0) continue;
                     bool other = analysis.formulas.Any(f => !f.Key.StartsWith("name:", StringComparison.Ordinal) && f.Sources.Contains(link.SourcePath));

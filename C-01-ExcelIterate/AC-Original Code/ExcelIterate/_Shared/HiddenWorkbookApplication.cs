@@ -17,6 +17,7 @@ namespace Excel_Iterate
         {
             internal readonly string ProgId;
             internal readonly uint ProcessId;
+            internal bool IsWps { get { return string.Equals(ProgId, "ket.Application", StringComparison.OrdinalIgnoreCase); } }
             internal HostIdentity(string progId, uint processId) { ProgId = progId; ProcessId = processId; }
         }
         private bool owns;

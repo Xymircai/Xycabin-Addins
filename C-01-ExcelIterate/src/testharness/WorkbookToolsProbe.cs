@@ -182,6 +182,22 @@ partial class WorkbookToolsProbe {
         Check(session.Scan(new[]{t1})==1&&session.ReportName=="外部链接","fixed report reuse");sheet.Values[1,2]=c;Check(session.Scan(new[]{t1})==1&&app.Workbooks.Items[0].Worksheets.Count==1&&sheet.Values[1,2].ToString()=="","repeat scan overwrites same sheet");sheet.Values[1,2]=c;
         var reopened=new LinkAssistantSession(app);Check(reopened.CanExecute&&reopened.Links.Count==1,"reopen loads report and original scope");result=reopened.Execute(null);Check(XlsxLinkPackage.Scan(t1)[0].SourcePath==c,"reopen direct execute rescans and validates");
         session=JournalSession(b,new[]{t1},a,c,true);session.Scan(new[]{t1});((LinkFakeBook)((LinkFakeApp)session.App).ActiveWorkbook).Sheet.Values[1,2]=c;Package(t1,a,c);Reject(()=>session.Execute(null),"new link invalidates persisted report");Check(XlsxLinkPackage.Scan(t1).Count==2,"mismatch leaves original unchanged");
+        foreach (bool keepOtherSource in new[] { true, false })
+        {
+            Package(t1, a, c);
+            var cleaned = JournalSession(b, new[] { t1 }, a, "", true);
+            cleaned.Scan(new[] { t1 });
+            var logSheet = ((LinkFakeBook)((LinkFakeApp)cleaned.App).ActiveWorkbook).Sheet;
+            logSheet.Values[cleaned.Links.FindIndex(row => row.SourcePath == a) + 1, 2] = LinkAssistantSession.BreakCommand;
+            Package(t1, keepOtherSource ? new[] { c } : new string[0]);
+            if (keepOtherSource)
+                Check(cleaned.Execute(null).Contains("成功1条，跳过1条，失败0条") &&
+                    cleaned.Batch.Changes.Count == 0 && cleaned.Operations.Text.Contains("执行前复核已断开") &&
+                    XlsxLinkPackage.Scan(t1).Single().SourcePath == c,
+                    "a selected link already removed by saving is credited without a mutation or rollback step");
+            else
+                Reject(() => cleaned.Execute(null), "a missing unselected source still invalidates the report");
+        }
         var changes=new[]{new LinkChange{Old=a,New=b},new LinkChange{Old=b,New=c}};
         Check(LinkBatch.Order(changes,new[]{a,b},false)[0].Old==b,"acyclic chain runs tail first");Check(LinkBatch.Order(changes,new[]{b,c},true)[0].Old==a,"inverse chain runs head first");
         Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=c},new LinkChange{Old=b,New=c}},new[]{a,b},false),"many to one refused");Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=b}},new[]{a,b},false),"unchanged target source refused");Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=b},new LinkChange{Old=b,New=a}},new[]{a,b},false),"cycle refused");
@@ -947,13 +963,47 @@ public class LinkFakeWorksheetFunction
 }
 public class LinkFakeWindow {public LinkFakeSelectedSheets SelectedSheets{get{return new LinkFakeSelectedSheets();}}}
 public class LinkFakeSelectedSheets {public int Count{get{return 1;}}}
-public class LinkFakeBooks {public LinkFakeBook[] Items;public bool SupportReopen,ForeignOpen;public LinkFakeSheet ClosedSheet;public int Count{get{return Items.Length;}}public object Item(int index){return Items[index-1];}public object Open(string file,int update,bool readOnly){if(ForeignOpen)return Items[0];if(!SupportReopen)throw new IOException("fake reopen failure");var book=new LinkFakeBook{FullName=file,Sheet=ClosedSheet,Owner=this};Items=Items.Concat(new[]{book}).ToArray();return book;}}
+public class LinkFakeBooks
+{
+    public LinkFakeBook[] Items;
+    public bool SupportReopen, ForeignOpen;
+    public LinkFakeSheet ClosedSheet;
+    public Func<string, LinkFakeBook> OpenFixture;
+    public LinkFakeBook Added;
+    public int Count { get { return Items.Length; } }
+    public object Item(int index) { return Items[index - 1]; }
+    public object Add() { return Added = Append(new LinkFakeBook { FullName = "Book1" }); }
+    public object Open(string file, int update, bool readOnly)
+    {
+        if (ForeignOpen) return Items[0];
+        if (!SupportReopen) throw new IOException("fake reopen failure");
+        return Append(OpenFixture == null ? new LinkFakeBook { FullName = file, Sheet = ClosedSheet } : OpenFixture(file));
+    }
+    private LinkFakeBook Append(LinkFakeBook book)
+    {
+        book.Owner = this;
+        Items = Items.Concat(new[] { book }).ToArray();
+        return book;
+    }
+}
 public partial class LinkFakeBook {
     public bool RefuseChange,RetainHistorical,FailSaveAfterChange,NoChange;public string SourceStyle;public int CloseCount,FailOnChange,ChangeCount;private bool failSave;
     private readonly List<string> history=new List<string>();
     public object LinkSources(int type){var paths=XlsxLinkPackage.Scan(FullName).Where(l=>l.SourcePath!=null).Select(l=>l.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();if(RetainHistorical){foreach(string p in paths)if(!history.Contains(p))history.Add(p);paths=history.ToList();}var names=paths.Select(p=>SourceStyle=="uri"?new Uri(p).AbsoluteUri:p).Concat(MissingHostLinks().Select(NativeMissingName)).ToList();Array raw=Array.CreateInstance(typeof(object),new[]{names.Count},new[]{1});for(int i=0;i<names.Count;i++)raw.SetValue(names[i],i+1);return raw;}
     public void ChangeLink(string oldPath,string newPath,int type){if(RefuseChange||++ChangeCount==FailOnChange)throw new IOException("宿主不支持本次链接修改");if(SourceStyle=="uri")oldPath=new Uri(oldPath).LocalPath;if(!NoChange&&!ChangeMissingHostLink(oldPath,newPath)){string stage=XlsxLinkPackage.Prepare(FullName,new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{oldPath,newPath}});File.Replace(stage,FullName,null);}Saved=false;failSave=FailSaveAfterChange;FailSaveAfterChange=false;}
     public string FullName;public bool Saved=true,ReadOnly,ProtectStructure;public int SaveCount;private LinkFakeSheet sheet;
+    public bool FailWriteAccessOnce;
+    public readonly List<int> AccessModes = new List<int>();
+    public void ChangeFileAccess(int mode, object password, bool notify)
+    {
+        AccessModes.Add(mode);
+        if (mode == 2 && FailWriteAccessOnce)
+        {
+            FailWriteAccessOnce = false;
+            throw new IOException("injected write-access failure");
+        }
+        ReadOnly = mode == 3;
+    }
     public readonly List<LinkFakeSheet> SheetItems=new List<LinkFakeSheet>();public readonly Dictionary<string,LinkFakeName> NamedRanges=new Dictionary<string,LinkFakeName>();
     public readonly List<string> SavedReports=new List<string>();public readonly List<string> SavedHashes=new List<string>();
     public LinkFakeSheet Sheet{get{return sheet;}set{sheet=value??new LinkFakeSheet();sheet.Parent=this;if(!SheetItems.Contains(sheet))SheetItems.Add(sheet);}}
@@ -994,6 +1044,7 @@ public class LinkFakeSheet {
 }
 public class LinkFakeRange {
     public LinkFakeSheet Worksheet;public string Address;public bool MergeCells;
+    public object Validation { get { return new NameAwareValidation { Book = (NameAwareBook)Worksheet.Parent, Area = Address }; } }
     public LinkFakeRange CurrentRegion{get{return Worksheet.Range[Worksheet.RegionAddress];}}public LinkFakeAreas Areas{get{return new LinkFakeAreas{Range=this};}}public void Select(){}
     public void AutoFilter()
     {

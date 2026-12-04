@@ -13,7 +13,7 @@ using Excel_Iterate;
 
 internal static class UpdateCheckProbe
 {
-    private const string WebsiteDownloadPage = "https://www.gyrsmsj.com/#guide/excel/downloads";
+    private const string WebsiteDownloadPage = "https://gyrsmsj.com/#guide/excel/downloads";
     private static int checks;
 
     private static void Check(bool condition, string detail)
@@ -28,9 +28,12 @@ internal static class UpdateCheckProbe
             return UpdateCheckClient.ReadManifest(content);
     }
 
-    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", string product = "excel")
+    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", int schema = 1)
     {
-        return @"{""product"":""" + product + @""",""version"":""" + version + @""",""downloadPage"":""" + downloadPage + @""",""notes"":""更新说明""}";
+        return @"{""schema"":" + schema + @",""products"":{
+            ""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""},
+            ""excel"":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""更新说明""}},
+            ""files"":{""resource:excel"":{""version"":""8.0.0.0"",""available"":true}}}";
     }
 
     private sealed class WebsiteHandler : HttpMessageHandler
@@ -38,7 +41,7 @@ internal static class UpdateCheckProbe
         protected override Task<HttpResponseMessage> SendAsync(HttpRequestMessage request, CancellationToken cancellation)
         {
             Check(request.Method == HttpMethod.Get &&
-                request.RequestUri.AbsoluteUri == "https://www.gyrsmsj.com/updates/excel.json" &&
+                request.RequestUri.AbsoluteUri == "https://gyrsmsj.com/update/manifest.json" &&
                 request.Headers.UserAgent.Count != 0 &&
                 request.Headers.Accept.Any(value => value.MediaType == "application/json"),
                 "The update check must request the website manifest.");
@@ -92,16 +95,19 @@ internal static class UpdateCheckProbe
             using (var client = new HttpClient(new WebsiteHandler()))
                 release = UpdateCheckClient.ReadAsync(CancellationToken.None, client).GetAwaiter().GetResult();
             Check(release.Version > new Version(0, 9, 9, 8), "Versions must compare numerically.");
+            Check(release.Version == new Version(0, 9, 9, 10), "Use products.excel and ignore other products and resource listings.");
             Check(release.Version <= new Version(0, 9, 9, 10) && release.Version <= new Version(1, 0, 0, 0),
                 "An equal or older release must not offer an update.");
             Check(release.Notes == "更新说明" && release.DownloadPage.AbsoluteUri == WebsiteDownloadPage,
                 "The notice must preserve release notes and open the download page on the website.");
             Reject(ManifestJson("0.9.9"), "Reject incomplete versions.");
             Reject(ManifestJson("0.9.9.10", "https://other.example.test/"), "Reject a different download host.");
-            Reject(ManifestJson("0.9.9.10", "http://www.gyrsmsj.com/"), "Reject insecure downloads.");
-            Reject(ManifestJson("0.9.9.10", "https://www.gyrsmsj.com:9443/"), "Reject a different download port.");
-            Reject(@"{""product"":""excel"",""version"":""0.9.9.10""}", "Reject a missing download page.");
-            Reject(ManifestJson("0.9.9.10", "/#guide/word/downloads", "word"), "Reject another add-in's version on the same site.");
+            Reject(ManifestJson("0.9.9.10", "http://gyrsmsj.com/"), "Reject insecure downloads.");
+            Reject(ManifestJson("0.9.9.10", "https://gyrsmsj.com:9443/"), "Reject a different download port.");
+            Reject(@"{""schema"":1,""products"":{""excel"":{""version"":""0.9.9.10""}}}", "Reject a missing download page.");
+            Reject(@"{""schema"":1,""products"":{""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""}}}",
+                "Reject a manifest that lists only another add-in.");
+            Reject(ManifestJson("0.9.9.10", schema: 2), "Reject an unsupported manifest schema.");
             CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本 0.9.9.10", true);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);
             CheckDialog(release.Version, token => { throw new IOException("模拟连接失败"); }, "暂时无法检查更新", false);

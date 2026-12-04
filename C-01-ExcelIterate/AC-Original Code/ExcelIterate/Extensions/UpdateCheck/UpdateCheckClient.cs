@@ -25,19 +25,31 @@ namespace Excel_Iterate
 
     internal static class UpdateCheckClient
     {
-        private static readonly Uri ManifestAddress = new Uri("https://www.gyrsmsj.com/updates/excel.json");
+        private static readonly Uri ManifestAddress = new Uri("https://gyrsmsj.com/update/manifest.json");
 
         private static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
         {
-            Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 65536
+            Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024
         };
 
         [DataContract]
         private sealed class Manifest
         {
-            [DataMember(Name = "product", IsRequired = true)] internal string Product;
+            [DataMember(Name = "schema", IsRequired = true)] internal int Schema;
+            [DataMember(Name = "products", IsRequired = true)] internal Products Products;
+        }
+
+        [DataContract]
+        private sealed class Products
+        {
+            [DataMember(Name = "excel")] internal Product Excel;
+        }
+
+        [DataContract]
+        private sealed class Product
+        {
             [DataMember(Name = "version", IsRequired = true)] internal string Version;
-            [DataMember(Name = "downloadPage", IsRequired = true)] internal string DownloadPage;
+            [DataMember(Name = "download_page", IsRequired = true)] internal string DownloadPage;
             [DataMember(Name = "notes")] internal string Notes;
         }
 
@@ -59,8 +71,11 @@ namespace Excel_Iterate
 
         internal static UpdateRelease ReadManifest(Stream stream)
         {
-            var data = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
-            if (data == null || data.Product != "excel")
+            var manifest = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
+            if (manifest == null || manifest.Schema != 1)
+                throw new InvalidDataException("未识别官网的更新清单格式。");
+            var data = manifest.Products == null ? null : manifest.Products.Excel;
+            if (data == null)
                 throw new InvalidDataException("未读到 Excel-Iterate 的版本信息。");
             Version version;
             if (!Version.TryParse(data.Version, out version) || version.Revision < 0 ||

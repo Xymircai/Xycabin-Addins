@@ -792,17 +792,37 @@ def site_delivery():
     except FileNotFoundError:
         return '', {}
 
+def published_addin_update(page, packages, product):
+    resource = published_resources().filter(slug=product, builtin=True).first()
+    if resource is None or resource_data(resource, public=True).get('download_url', '') is None:
+        return None
+    return addin_update_manifest(page, product, packages)
+
+
 @never_cache
 @endpoint(['GET', 'HEAD'])
 def addin_update(request, product):
-    resource = published_resources().filter(slug=product, builtin=True).first()
-    if resource is None or resource_data(resource, public=True).get('download_url', '') is None:
-        return JsonResponse({'message': '该插件尚未发布可下载的版本'}, status=404)
     page, packages = site_delivery()
-    manifest = addin_update_manifest(page, product, packages)
+    manifest = published_addin_update(page, packages, product)
     if manifest is None:
         return JsonResponse({'message': '该插件尚未发布可下载的版本'}, status=404)
     return JsonResponse(manifest)
+
+
+@never_cache
+@endpoint(['GET', 'HEAD'])
+def addin_updates(request):
+    page, packages = site_delivery()
+    products = {}
+    for product in ('excel', 'word'):
+        manifest = published_addin_update(page, packages, product)
+        if manifest is not None:
+            products[product] = {
+                'version': manifest['version'],
+                'download_page': manifest['downloadPage'],
+                'notes': manifest['notes'],
+            }
+    return JsonResponse({'schema': 1, 'products': products})
 
 
 @never_cache

@@ -100,6 +100,7 @@ class WebsiteAccounts(TestCase):
         guest = Client()
         excel_url = '/updates/excel.json'
         word_url = '/updates/word.json'
+        manifest_url = '/update/manifest.json'
         packages = {'excel': package, 'word': {'filename': 'WordUpdater_Setup.exe', 'version': '0.9.9.7', 'base64': 'TVo='}}
         with patch('xyserver.views.site_delivery', return_value=(page, packages)):
             response = guest.get(excel_url)
@@ -109,17 +110,27 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(guest.get('/update.json').json(), response.json())
             self.assertEqual(guest.get(word_url).json(), {'product': 'word', 'version': '0.9.9.7',
                              'downloadPage': '/#guide/word/downloads', 'notes': '文字更新'})
+            manifest = guest.get(manifest_url)
+            self.assertEqual(manifest.json(), {'schema': 1, 'products': {
+                'excel': {'version': '0.9.9.8', 'download_page': '/#guide/excel/downloads', 'notes': '表格更新'},
+                'word': {'version': '0.9.9.7', 'download_page': '/#guide/word/downloads', 'notes': '文字更新'},
+            }})
+            self.assertIn('no-store', manifest['Cache-Control'])
+            self.assertEqual(guest.head(manifest_url).status_code, 200)
             self.assertEqual(guest.get('/updates/missing.json').status_code, 404)
             self.assertIn('no-store', response['Cache-Control'])
             self.assertEqual(guest.get('/downloads/addins/excel/default').status_code, 401)
             Resource.objects.filter(slug='excel').update(visible=False)
             self.assertEqual(guest.get(excel_url).status_code, 404)
             self.assertEqual(guest.get(word_url).status_code, 200)
+            self.assertEqual(set(guest.get(manifest_url).json()['products']), {'word'})
         Resource.objects.filter(slug='excel').update(visible=True)
         with patch('xyserver.views.site_delivery', return_value=(page, {})):
             self.assertEqual(guest.get(excel_url).status_code, 404)
+            self.assertEqual(guest.get(manifest_url).json(), {'schema': 1, 'products': {}})
         with patch('xyserver.views.site_delivery', return_value=(page, {'excel': {**package, 'version': '0.9.9.7'}})):
             self.assertEqual(guest.get(excel_url).status_code, 404)
+            self.assertEqual(guest.get(manifest_url).json(), {'schema': 1, 'products': {}})
 
     def test_configured_copy_updates_untouched_rows_and_preserves_admin_edits(self):
         from .services import defaults

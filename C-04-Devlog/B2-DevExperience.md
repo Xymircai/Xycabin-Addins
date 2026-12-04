@@ -175,12 +175,13 @@
 1. 用户确认源工作簿、源区域和入选目标。`MigrationConfiguration` 生成独立配置快照，`MigrationPlanner` 据此规划，`MigrationNameIndex` 对有序目标建名称索引。预检结果按原行身份回填。单批源区域至多 100000 格。空白源需要显式允许及确认。预检记录范围、目标数、源非空格数和公式格数。
 2. 用统一下拉保存六种方式「只写数值」「数值+格式」「只写公式」「公式+格式」「只写格式」「粘贴链接」。逐行重算仅限两种数值方式。用对象身份绑定下拉与目标筛选草稿，确定后批量应用并令预检失效。Esc、外部点击和执行锁定关闭编辑器。
 3. 普通公式按行列差平移，保留美元符和第三方引用地址，映射源表显式限定并核对同名目标表。递归核对定义名称的作用域和依赖。对无法解释、循环、数组、溢出及结构化引用给出预检地址。粘贴链接用原始 `SourcePath`、源表及双轴锁定地址，转义单引号，合并区仅链接主格。保存重开核实际外链与计划。预设 v2 保存 `pasteLinks`，读取 v1 时沿用原 `keepFormat` 及默认值。
-4. 默认由 `MigrationBackgroundSession` 启动已登记 WPS 进程，进程加入本次 Windows 作业并在私有桌面运行。加载项核对桌面与作业后，经本地管道传递本实例自动化入口。记录启动阶段和 Win32 错误。用户确认改用前台时，先检查占用及原文件摘要。窗体收尾发送一次通知。
+4. `MigrationWpsStartup` 按当前进程视图、另一视图的顺序查找 `KET.Application` 和 `et.Application` 的 `LocalServer32`。注册项缺失或注册启动在就绪前失败时，从当前 WPS 进程目录、WPS 安装目录或 `App Paths` 查找并校验金山办公签名的 `et.exe`。`MigrationBackgroundSession` 为每次启动创建独立私有桌面和 Windows 作业，加载项核对归属后经本地管道传递本实例自动化入口。记录调用方位数、候选来源、启动阶段和 Win32 错误。用户确认改用前台时，先检查占用及原文件摘要。窗体收尾发送一次通知。
 5. `MigrationRequest.ReplaceTargets` 控制原文件替换或另存副本。替换目标要求原文件关闭、可写且摘要匹配。暂存件保存、重开及包级核验通过后，`File.Replace` 在同目录切换并留下「迁移备份/批次/原文件名」。另存使用独立名称并防覆盖。后续发生并发修改时按提交摘要保护用户版本。恢复只覆盖仍匹配本次提交的字节。
 6. 按宿主 STA 管理网关和计时器。Tick 入口检查 `ticking` 并暂停计时器，退出时按会话状态重启。用 `SourceChangeWatch` 按对象识别 `SheetChange`、关闭和增删表，迁移以公式文本和常量作快照。自建读簿按完整路径映射确认归属，原文件继续执行保存要求。日志写事件、线程、匹配状态及失败阶段。只读包按 1900/1904 基准把 `t=d` 日期规范到测试副本，保留数字格式、合并各格样式、行高列宽与 VBA 载荷。
 7. 运行 `DataMigrationProbe` 与 `DataMigrationLiveProbe --background-buttons`，用正式窗体消息泵处理多个目标，核对写入结果、包级保真、原件摘要和恢复。日期样本同时对比日历值和数值序列，公式对比统一逆序矩形坐标并保留美元符。
 
 8. 路径清单在宿主 STA 读取单元格计算值，先核对原地址、工作簿完整路径与表名，再一次性应用。工作簿元数据按路径复用，配对按原单元格位置展开。已确认跳过的位置随配置快照及版本 3 预设保存。逐行重算只将有效文件加入匹配池。
+9. 执行复制的进度条内嵌在 `DataMigrationForm` 状态行下方（`TableLayoutPanel` + `UiProgressBar`），不新增 `Form` 子类，因此无需登记 DialogCatalog。`MigrationPlan.Mappings` 与 `pass.Request.Targets` 共用 `MigrationTarget` 对象，这是唯一可信的进度源：后台会话的 `MigrationBackgroundSession` 只转发 `Message`/`Pause`，不能靠步骤对象携带计数。批量执行先 `Keep()` 读完所有源、再 `ExecuteKept()` 统一写入，若只按终态统计，进度条会在整个读取阶段停在 0%；故 `RunFraction()` 把「已预检」记为 25% 权重、「写入中」记半权、终态记满权，保证单调不回退。`ExecutionPlan()` 新建的目标 `Ready=false`，不能对它再调 `EstimateMilliseconds()`（会算出 0），估算值须由 `ExecutePlan()` 基于预览计划算好后写入 `MigrationPlan.EstimatedMilliseconds`。`Finish()` 不隐藏已完成的进度条，避免结果摘要覆盖唯一状态行造成「直接跳转到结果」；下一次 `Run()` 复位。`Tick()` 每 200 ms 刷新一次、阻塞步骤前强制刷新并重绘，避免长 COM 调用期间窗口看起来无响应。`DataMigrationProbe.RunProgressChecks()` 离线覆盖状态分类、加权单调性、ETA 文案、长消息截断及 0%→100%→执行结束的控件链路。
 
 ## 7. 批量生成过程表与单体汇总表
 

@@ -169,6 +169,10 @@ namespace Excel_Iterate
         // How long the precheck took (the base of 预计耗时); when the last
         // precheck or run ended and how long it took.
         internal long PrecheckMilliseconds, RunMilliseconds;
+        // Estimated duration of this execution, computed from the previewed
+        // plan before its fresh targets are created. The progress bar uses it
+        // until the first writes give a real pace.
+        internal double EstimatedMilliseconds;
         internal DateTime Finished;
         internal bool Executed;
     }

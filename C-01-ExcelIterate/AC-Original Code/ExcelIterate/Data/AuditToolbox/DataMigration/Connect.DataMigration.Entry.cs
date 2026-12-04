@@ -236,6 +236,9 @@ namespace Excel_Iterate
             }
             Action apply;
             var plan = form.ExecutionPlan(previewed, out apply);
+            // The execution plan holds fresh targets (Ready = false), so the
+            // estimate must be taken from the previewed plan and carried over.
+            plan.EstimatedMilliseconds = estimate;
             if (!ReleaseBusyWorkbooks(form, plan, true)) return;
             StartMigration(form, plan, true, background, apply);
         }
@@ -274,7 +277,9 @@ namespace Excel_Iterate
                 }
                 NotifyMigration(plan, execute, cancelled, error);
             };
-            try { form.Run(steps, delegate { finish(null); }, finish); }
+            // Only a real copy run gets the progress bar; a precheck has no
+            // writes to count and keeps the single status line.
+            try { form.Run(steps, delegate { finish(null); }, finish, execute ? plan : null); }
             catch { _migrationCancellation = null; cancellation.Dispose(); throw; }
         }
 

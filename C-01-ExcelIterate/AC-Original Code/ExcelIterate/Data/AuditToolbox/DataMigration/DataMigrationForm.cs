@@ -866,6 +866,19 @@ namespace Excel_Iterate
         // cell repainted and re-measured the dialog dozens of times a second.
         private readonly Stopwatch statusClock = new Stopwatch();
         private const int StatusIntervalMilliseconds = 200;
+        // Execution progress: the plan and its mappings share the very same
+        // MigrationTarget objects with the host, so their terminal status is
+        // an exact count of finished writes. Embedded (no new Form subclass).
+        private readonly Stopwatch runClock = new Stopwatch();
+        private readonly Stopwatch progressClock = new Stopwatch();
+        private MigrationPlan runPlan;
+        private double runEstimate;
+        private readonly TableLayoutPanel progressCard = new TableLayoutPanel
+        { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty, Visible = false, Name = "migrationRunProgressCard" };
+        private readonly Label progressCaption = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Ui.Ink, Name = "migrationRunProgressCaption" };
+        private readonly Label progressTiming = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Ui.InkDim, Name = "migrationRunProgressTiming" };
+        private readonly UiProgressBar progressBar = new UiProgressBar
+        { Dock = DockStyle.Fill, Minimum = 0, Maximum = 1000, ForeColor = Ui.Blue, Margin = new Padding(0, 3, 0, 3), Name = "migrationRunProgress" };
         private IEnumerator<MigrationProgress> steps;
         private Action finished;
         private Action<Exception> failed;
@@ -876,6 +889,7 @@ namespace Excel_Iterate
         internal event Action<bool, string[]> BooksPicked;
         internal Func<DataMigrationHost> PathListHost;
         private MigrationPathListView pathListView;
+        private List<Control> pathListContent;
         private MigrationPair defaultSourceRow;
         private string defaultSourcePath, defaultSourceSheet;
         // Pick a range in the real workbook (opened read-only by the host):
@@ -920,8 +934,26 @@ namespace Excel_Iterate
             details.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowTriggerChoices(e.Location); };
             details.MouseMove += delegate(object sender, MouseEventArgs e) { int at = DetailLineAt(e.Location); var cursor = detailLinks.ContainsKey(at) || unusedLinks.ContainsKey(at) ? Cursors.Hand : Cursors.IBeam; if (details.Cursor != cursor) details.Cursor = cursor; };
             status.ForeColor = Ui.Blue; status.AutoSize = true; status.AutoEllipsis = false;
-            root.Controls.Add(status, 0, 2);
-            root.SizeChanged += delegate { status.MaximumSize = new Size(Math.Max(100, root.ClientSize.Width - root.Padding.Horizontal), 0); };
+            progressCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressCard.Controls.Add(progressCaption, 0, 0); progressCard.Controls.Add(progressBar, 0, 1); progressCard.Controls.Add(progressTiming, 0, 2);
+            var statusRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize)); statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            statusRow.Controls.Add(status, 0, 0); statusRow.Controls.Add(progressCard, 0, 1);
+            statusRow.BackColor = progressCard.BackColor = Ui.Canvas;
+            progressCaption.BackColor = progressTiming.BackColor = Ui.Canvas;
+            progressCaption.Font = new Font(progressCaption.Font, FontStyle.Bold);
+            root.Controls.Add(statusRow, 0, 2);
+            root.SizeChanged += delegate
+            {
+                int width = Math.Max(100, root.ClientSize.Width - root.Padding.Horizontal);
+                status.MaximumSize = new Size(width, 0);
+                progressCaption.MaximumSize = new Size(width, 0);
+                progressTiming.MaximumSize = new Size(width, 0);
+            };
             var actions = Ui.ActionBar(); var close = Ui.Button("关闭", 90);
             preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); };
@@ -943,7 +975,13 @@ namespace Excel_Iterate
             allowEmpty.CheckedChanged += delegate { Changed(); };
             replaceTargets.CheckedChanged += delegate { Changed(); Message(replaceTargets.Checked ? "校验通过后更新目标原文件；原版本保存在目标目录的“复制备份”子文件夹。请先保存并关闭目标。" : "另存“复制结果”副本，目标原文件不修改；请重新预检。"); };
             pump.Tick += delegate { Tick(); }; execute.Enabled = false; restore.Enabled = false; clearBackups.Enabled = false; open.Enabled = false;
-            FormClosing += delegate(object sender, FormClosingEventArgs e) { if (Running && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; closeWhenDone = true; if (CancelRequested != null) CancelRequested(); } };
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                // 「从单元格导入」面板占满窗口时，右上角 × 返回主界面并保留已配置内容；
+                // 面板不再显示「取消」按钮，也不另设关闭整个窗口的按钮。
+                if (pathListView != null) { e.Cancel = true; ClosePathList(); return; }
+                if (Running && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; closeWhenDone = true; if (CancelRequested != null) CancelRequested(); }
+            };
             Disposed += delegate { ClosePopups(); restoreTip.Dispose(); pump.Stop(); if (steps != null) { steps.Dispose(); steps = null; } pump.Dispose(); };
             split.Panel2Collapsed = true; edge.Open = false; ShowPage(0); UpdateTabTitles();
         }
@@ -1856,17 +1894,21 @@ namespace Excel_Iterate
             var content = Controls.Cast<Control>().Where(control => control.Visible).ToList();
             var view = new MigrationPathListView(PathListHost, target ? "目标" : "源");
             pathListView = view;
-            Action close = delegate
-            {
-                Controls.Remove(view); pathListView = null;
-                foreach (var control in content) control.Show();
-                view.Dispose();
-            };
-            view.Cancelled += close;
+            pathListContent = content;
             view.Accepted += delegate(string workbook, List<MigrationPathCell> cells)
-            { ApplyPathList(target, group, matchPool, workbook, cells); close(); };
+            { ApplyPathList(target, group, matchPool, workbook, cells); ClosePathList(); };
             foreach (var control in content) control.Hide();
             Controls.Add(view); view.BringToFront(); view.Initialize(); view.Focus();
+        }
+        // 右上角 × 的返回动作：移除清单面板、还原主界面控件，已配置的源/目标/映射全部保留。
+        internal void ClosePathList()
+        {
+            if (pathListView == null) return;
+            var view = pathListView;
+            Controls.Remove(view);
+            pathListView = null;
+            if (pathListContent != null) { foreach (var control in pathListContent) control.Show(); pathListContent = null; }
+            view.Dispose();
         }
 
         internal void ApplyPathList(bool target, MigrationPair group, bool matchPool, string manifest, IList<MigrationPathCell> cells)
@@ -2893,7 +2935,94 @@ namespace Excel_Iterate
                 + "；方式：" + MigrationPair.ModeText(request.ValuesOnly, request.KeepFormat, request.FormatOnly, request.PasteLinks)
                 + "；目标 " + request.Targets.Count + "：成功 " + succeeded + "，失败 " + failed + "，可执行 " + ready + "。" + (request.ReplaceTargets ? "保存方式：校验后更新原文件并备份。" : "保存方式：另存结果副本。");
         }
+        // Execution progress comes from the plan's live targets. The plan and
+        // the host share the very same MigrationTarget objects, so their status
+        // is an exact count of finished writes even in a background session,
+        // where only Message/Pause cross the IPC channel. Kept as pure static
+        // helpers so the arithmetic and captions can be checked offline.
+        internal sealed class RunSnapshot
+        {
+            internal int Total, Done, Active, Prepared, Succeeded, Failed;
+            internal double Fraction { get { return RunFraction(Done, Active, Prepared, Total); } }
+        }
+        internal static RunSnapshot MeasureRun(MigrationPlan plan)
+        {
+            var snapshot = new RunSnapshot();
+            if (plan == null) return snapshot;
+            snapshot.Total = plan.Mappings.Count;
+            foreach (var mapping in plan.Mappings)
+            {
+                var target = mapping.Result;
+                if (target == null) continue;
+                string status = target.Status ?? "";
+                if (status == "成功") { snapshot.Done++; snapshot.Prepared++; snapshot.Succeeded++; }
+                else if (status == "失败" || status == "已取消") { snapshot.Done++; snapshot.Prepared++; snapshot.Failed++; }
+                else if (status == "等待写入" || status == "复核源文件") { snapshot.Active++; snapshot.Prepared++; }
+                else if (status.Length > 0 && status != "待执行" && status != "待预检") snapshot.Prepared++;
+            }
+            return snapshot;
+        }
+        // A batched run first reads and prechecks every source (all targets
+        // become 可执行), and only then writes them. Give that read phase a
+        // quarter of the bar so it keeps moving through the long "no output
+        // yet" part instead of sitting at 0%.
+        internal static double RunFraction(int done, int active, int prepared, int total)
+        {
+            if (total <= 0) return 0;
+            double ready = Math.Min(total, prepared) / (double)total;
+            double written = (done + active * 0.5) / total;
+            return Math.Max(0, Math.Min(1, 0.25 * ready + 0.75 * written));
+        }
+        internal static string RunCaption(bool finished, RunSnapshot snapshot, double fraction)
+        {
+            string head = finished ? "执行结束" : "执行复制";
+            if (snapshot.Total <= 0) return head + " · 任务数未确定";
+            int percent = (int)Math.Round(fraction * 100, MidpointRounding.AwayFromZero);
+            if (finished || snapshot.Done > 0 || snapshot.Active > 0)
+                return head + " · 已完成 " + snapshot.Done + " / " + snapshot.Total + " 处写入（" + percent + "%）";
+            return head + " · 正在准备源文件（已核对 " + snapshot.Prepared + " / " + snapshot.Total + " 处，" + percent + "%）";
+        }
+        internal static string RunTiming(double fraction, double elapsedMilliseconds, double estimateMilliseconds)
+        {
+            string used = "已用 " + TimeSpan.FromMilliseconds(Math.Max(0, elapsedMilliseconds)).ToString(@"hh\:mm\:ss");
+            if (fraction >= 1) return used + " · 已全部处理";
+            if (fraction <= 0 || elapsedMilliseconds <= 0)
+                return used + " · 预计耗时约 " + DataMigrationHost.DurationText(estimateMilliseconds) + "（按预检估算，仅供参考）";
+            double remaining = elapsedMilliseconds / fraction * (1 - fraction);
+            return used + " · 预计剩余约 " + DataMigrationHost.DurationText(remaining) + "（按当前进度与已用时间估算）";
+        }
+        internal static string RunFinishTiming(double elapsedMilliseconds, int succeeded, int failed)
+        {
+            return "已用 " + TimeSpan.FromMilliseconds(Math.Max(0, elapsedMilliseconds)).ToString(@"hh\:mm\:ss")
+                + " · 成功 " + succeeded + " 处，未成功 " + failed + " 处";
+        }
+        private static string ShortStep(string message)
+        {
+            string text = (message ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            return text.Length <= 52 ? text : text.Substring(0, 52) + "…";
+        }
+        private void RenderRunProgress(string message, bool finished)
+        {
+            if (runPlan == null) return;
+            // A Visible assignment made while an ancestor is hidden can be
+            // lost; re-assert it on every refresh so the bar is up once the
+            // window (or a background session) is shown.
+            if (!progressCard.Visible) progressCard.Visible = true;
+            var snapshot = MeasureRun(runPlan);
+            double fraction = snapshot.Fraction;
+            int value = Math.Max(0, Math.Min(1000, (int)Math.Round(fraction * 1000, MidpointRounding.AwayFromZero)));
+            if (progressBar.Value != value) progressBar.Value = value;
+            string caption = RunCaption(finished, snapshot, fraction);
+            if (progressCaption.Text != caption) progressCaption.Text = caption;
+            string timing = finished
+                ? RunFinishTiming(runClock.ElapsedMilliseconds, snapshot.Succeeded, snapshot.Failed)
+                : RunTiming(fraction, runClock.ElapsedMilliseconds, runEstimate)
+                    + (string.IsNullOrEmpty(message) ? "" : " · 当前：" + ShortStep(message));
+            if (progressTiming.Text != timing) progressTiming.Text = timing;
+        }
         internal void Run(IEnumerable<MigrationProgress> sequence, Action complete, Action<Exception> error)
+        { Run(sequence, complete, error, null); }
+        internal void Run(IEnumerable<MigrationProgress> sequence, Action complete, Action<Exception> error, MigrationPlan plan)
         {
             if (Running) throw new InvalidOperationException("当前任务尚未结束。");
             ClosePopups();
@@ -2903,6 +3032,15 @@ namespace Excel_Iterate
             // Freeze the status line's size while running so changing progress
             // text never re-lays out the grid and details above it.
             status.AutoSize = false; status.AutoEllipsis = true; statusClock.Reset();
+            runPlan = plan != null && plan.Mappings.Count > 0 ? plan : null;
+            if (runPlan == null) { progressCard.Visible = false; runClock.Stop(); progressClock.Stop(); }
+            else
+            {
+                runEstimate = Math.Max(0, runPlan.EstimatedMilliseconds);
+                runClock.Restart(); progressClock.Restart(); progressBar.Value = 0;
+                progressCard.Visible = true;
+                RenderRunProgress(null, false);
+            }
             pump.Start();
         }
         private void Tick()
@@ -2922,6 +3060,11 @@ namespace Excel_Iterate
                 // next step blocks this thread, so the window does not look hung.
                 if (message != null && (pause || !statusClock.IsRunning || statusClock.ElapsedMilliseconds >= StatusIntervalMilliseconds) && status.Text != message)
                 { status.Text = message; statusClock.Restart(); if (pause) status.Refresh(); }
+                // The bar reads the plan's live targets, not the progress
+                // message: refresh it on a slow cadence, and always before a
+                // blocking COM call so the user sees where the run stopped.
+                if (runPlan != null && (pause || !progressClock.IsRunning || progressClock.ElapsedMilliseconds >= StatusIntervalMilliseconds))
+                { RenderRunProgress(message, false); progressClock.Restart(); if (pause) progressCard.Refresh(); }
             }
             catch (Exception error) { if (steps != null) Finish(error); else UiDiagnostics.Record("migration-finish", error); }
             finally { ticking = false; if (!IsDisposed && !Disposing && steps != null) pump.Start(); }
@@ -2932,6 +3075,11 @@ namespace Excel_Iterate
             var onFinished = finished; finished = null;
             var onFailed = failed; failed = null;
             status.AutoEllipsis = false; status.AutoSize = true;
+            // Keep the completed bar visible: previously the result summary
+            // replaced the only status line and the run appeared to jump
+            // straight to its result. The next Run resets it.
+            if (runPlan != null)
+            { runClock.Stop(); progressClock.Stop(); RenderRunProgress(null, true); progressCard.Visible = true; }
             try { if (current != null) current.Dispose(); } catch (Exception cleanup) { error = error ?? cleanup; }
             foreach (Control input in inputs) input.Enabled = true; SetGridsReadOnly(false); preview.Enabled = true;
             try

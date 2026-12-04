@@ -81,7 +81,7 @@ python src/run_server.py serve
 
 只预览页面时，可运行 `python src/site_core.py`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
 
-Excel-Iterate 的「检查更新」读取官网统一接口 `https://gyrsmsj.com/update/manifest.json`，使用 `products.excel` 的 `version` 和 `download_page`。线上 Django 服务根据已启用的安装包提供版本。检查版本无需登录，下载沿用官网现有的账号规则。
+Excel-Iterate 的「检查更新」读取官网统一接口 `https://gyrsmsj.com/update/manifest.json`，使用 `products.excel` 的 `version` 和 `download_page`。仓库的 Django 服务从已发布且版本一致的安装包生成统一清单，并保留 `/updates/excel.json` 和 `/updates/word.json`。检查版本无需登录，下载沿用官网现有的账号规则。
 
 ## 构建
 
@@ -151,7 +151,12 @@ B1 三个项目档案的「(2). 最近十轮交付证据」采用滚动窗口：
 
 ### 当前发布
 
-[Release `v0.9.9.8`](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) 于 2026-12-03 更新。批量复制数据默认在独立 WPS 会话中预检和复制。加载项会查询 32 位和 64 位注册表视图，并在常规启动入口不可用时尝试运行安装目录中经过签名校验的 WPS 表格。执行复制时显示写入进度与预计剩余时间，路径清单支持再次读取、跳过异常和返回映射。
+[Release `v0.9.9.8`](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) 本轮包含以下更新。
+
+- **链接助手**逐条报告断链结果，按完整来源区分同名外链。普通断链保存后保留工作簿，失效的外部下拉引用需要重新载入时，处理后在同一 WPS 会话重新打开已保存的工作簿。
+- **报表生成并链接**从模板自动匹配公司外链，支持 Note 和 Notes 表名别名，按处理区域更新进度并提供详细日志。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
+- **检查更新**从 Excel-Iterate 功能区读取官网的 Excel 产品清单，支持官网 HTTPS 跳转并显示连接和接口错误。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
+- **批量复制数据**继续在独立 WPS 会话中预检和复制，显示写入进度与预计剩余时间。路径清单支持再次读取、跳过异常和返回映射。
 
 `Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe` 与 `XyCabin.html` 由同一轮联合完整重建生成。构建提交、验证范围和 SHA-256 见发布说明。此前的 `v0.9.9.3` 发布与标签已退役，旧附件和发布元数据保留在对应轮次的本机发布备份。
 

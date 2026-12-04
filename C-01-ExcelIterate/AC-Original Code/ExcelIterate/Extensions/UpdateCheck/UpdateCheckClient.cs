@@ -4,6 +4,7 @@ using System.Net.Http;
 using System.Net.Http.Headers;
 using System.Runtime.Serialization;
 using System.Runtime.Serialization.Json;
+using System.Security.Authentication;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -27,10 +28,21 @@ namespace Excel_Iterate
     {
         internal static readonly Uri ManifestAddress = new Uri("https://gyrsmsj.com/update/manifest.json");
 
-        private static readonly HttpClient Client = new HttpClient(new HttpClientHandler { AllowAutoRedirect = false, UseCookies = false })
+        private static readonly HttpClient Client = new HttpClient(CreateHandler())
         {
             Timeout = TimeSpan.FromSeconds(8), MaxResponseContentBufferSize = 1024 * 1024
         };
+
+        internal static HttpClientHandler CreateHandler()
+        {
+            return new HttpClientHandler
+            {
+                AllowAutoRedirect = false,
+                UseCookies = false,
+                // Select a protocol accepted by the update site even in Office hosts with legacy TLS defaults.
+                SslProtocols = SslProtocols.Tls12
+            };
+        }
 
         [DataContract]
         private sealed class Manifest

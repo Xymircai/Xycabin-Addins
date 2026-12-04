@@ -4,6 +4,7 @@ using System.Linq;
 using System.Net;
 using System.Net.Http;
 using System.Runtime.Serialization;
+using System.Security.Authentication;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -123,6 +124,13 @@ internal static class UpdateCheckProbe
             var button = (XmlElement)group.LastChild;
             Check(button.GetAttribute("label") == "检查更新" && button.GetAttribute("onAction") == "OnCheckForUpdates",
                 "Update button must invoke the check callback.");
+
+            var defaultProtocols = ServicePointManager.SecurityProtocol;
+            using (var handler = UpdateCheckClient.CreateHandler())
+                Check(handler.SslProtocols == SslProtocols.Tls12 && handler.ServerCertificateCustomValidationCallback == null &&
+                    !handler.AllowAutoRedirect && !handler.UseCookies,
+                    "The update handler must use TLS 1.2, standard certificate validation, and explicit redirects.");
+            Check(ServicePointManager.SecurityProtocol == defaultProtocols, "The update handler must not modify the host's TLS defaults.");
 
             UpdateRelease release = Fetch();
             int requests = 0;

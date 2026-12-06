@@ -155,6 +155,7 @@
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkNameAnalysis.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPackageBreak.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs",
+    "AC-Original Code/ExcelIterate/Operations/LinkAssistant/WorksheetHyperlinkPackage.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathList.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathListView.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/Connect.FileNames.cs",
@@ -302,7 +303,8 @@
       "offline": true,
       "additional_sources": [
         "src/testharness/BreakLinksProbe.cs",
-        "src/testharness/NameLinksProbe.cs"
+        "src/testharness/NameLinksProbe.cs",
+        "src/testharness/WorksheetHyperlinksProbe.cs"
       ],
       "background": []
     },
@@ -1062,6 +1064,7 @@
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkNameAnalysis.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPackageBreak.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs",
+        "AC-Original Code/ExcelIterate/Operations/LinkAssistant/WorksheetHyperlinkPackage.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathList.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathListView.cs",
         "AC-Original Code/ExcelIterate/_Shared/WorkbookSaving.cs",

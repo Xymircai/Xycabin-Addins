@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-07 01:54:57
+// 生成时间：2026-12-07 02:20:12
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -119,7 +119,7 @@ namespace Excel_Iterate
               <button id=""btnWatermarkPdf"" label=""编辑 PDF"" getImage=""GetImage_btnWatermarkPdf"" supertip=""在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。"" onAction=""OnWatermarkPdf"" />
             </menu>
           </menu>
-          <button id=""btnLinkAssistant"" label=""链接助手"" size=""large"" getImage=""GetImage_btnLinkAssistant"" screentip=""扫描 xlsx 的外部引用和工作表文件超链接。在 C 列填写新路径或「断开链接」，结果自动保存"" onAction=""OnLinkAssistant"" />
+          <button id=""btnLinkAssistant"" label=""链接助手"" size=""large"" getImage=""GetImage_btnLinkAssistant"" screentip=""扫描 xlsx 的外部引用和工作表超链接。在 C 列填写目标或「断开链接」，结果自动保存"" onAction=""OnLinkAssistant"" />
           <button id=""btnGenerateDirectory"" label=""生成目录"" size=""large"" getImage=""GetImage_btnGenerateDirectory"" screentip=""链接全部工作表，隐藏表点击后显示并跳转"" onAction=""OnGenerateDirectory"" />
         </group>
         <group id=""grpFeedback"" label=""反馈"">

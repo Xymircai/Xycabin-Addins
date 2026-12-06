@@ -11,12 +11,13 @@ namespace Excel_Iterate
     {
         private const string Relationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
         private const string StrictRelationships = "http://purl.oclc.org/ooxml/officeDocument/relationships";
+        private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
         private static readonly Uri WorkbookPart = new Uri("http://package/xl/workbook.xml");
         private static readonly char[] InvalidPathCharacters = { '<', '>', '"', '|', '?', '*', '\r', '\n', '\t' };
 
         private sealed class SheetLinks
         {
-            internal string Part, RelationshipsPart;
+            internal string Part, RelationshipsPart, RelationshipNamespace;
             internal XmlDocument Sheet, Relationships;
             internal List<CellLink> Links;
         }
@@ -25,6 +26,11 @@ namespace Excel_Iterate
         {
             internal string Cell, Target, Path;
             internal XmlElement Hyperlink, Relationship;
+
+            internal string FileTarget(string replacement)
+            {
+                return Relationship == null ? replacement : replacement + Fragment(Target);
+            }
 
             internal string Signature(string target, string location = null)
             {
@@ -175,7 +181,7 @@ namespace Excel_Iterate
             return WorkbookUi.Quote(sheet.GetAttribute("name")) + "!" + CellAddress.Name(cell[0], cell[1]);
         }
 
-        private static IEnumerable<SheetLinks> ReadSheets(ZipArchive package, string directory, bool includeWorkbookLocations = false)
+        private static IEnumerable<SheetLinks> ReadSheets(ZipArchive package, string directory)
         {
             var parts = WorksheetParts(package);
             if (parts.Count == 0) yield break;
@@ -194,7 +200,6 @@ namespace Excel_Iterate
                     relationships.DocumentElement.ChildNodes.OfType<XmlElement>()
                         .Where(rel => IsType(rel, "hyperlink") && rel.GetAttribute("TargetMode") == "External")
                         .ToDictionary(rel => rel.GetAttribute("Id"), rel => rel, StringComparer.Ordinal);
-                if (!includeWorkbookLocations && targets.Count == 0) continue;
                 var worksheet = Part(package, part);
                 if (worksheet == null) throw new IOException("超链接所在的工作表部件缺失：" + part);
                 var hyperlinks = worksheet.DocumentElement["hyperlinks", worksheet.DocumentElement.NamespaceURI];
@@ -209,8 +214,10 @@ namespace Excel_Iterate
                     var relationId = RelationshipId(hyperlink);
                     if (relationId == null)
                     {
-                        if (includeWorkbookLocations && hyperlink.HasAttribute("location"))
-                            links.Add(new CellLink { Cell = name + reference, Hyperlink = hyperlink });
+                        string location = hyperlink.GetAttribute("location");
+                        if (!string.IsNullOrWhiteSpace(location))
+                            links.Add(new CellLink { Cell = name + reference, Target = "#" + location.TrimStart('#'),
+                                Hyperlink = hyperlink });
                         continue;
                     }
                     XmlElement relation;
@@ -222,7 +229,7 @@ namespace Excel_Iterate
                             Hyperlink = hyperlink, Relationship = relation });
                 }
                 if (links.Count != 0)
-                    yield return new SheetLinks { Part = part, RelationshipsPart = relPart,
+                    yield return new SheetLinks { Part = part, RelationshipsPart = relPart, RelationshipNamespace = id.NamespaceURI,
                         Sheet = worksheet, Relationships = relationships, Links = links };
             }
         }
@@ -245,75 +252,108 @@ namespace Excel_Iterate
 
         private static void Store(ZipArchive package, string part, XmlDocument document)
         {
-            package.GetEntry(part).Delete();
+            var entry = package.GetEntry(part);
+            if (entry != null) entry.Delete();
             using (var stream = package.CreateEntry(part, CompressionLevel.Optimal).Open()) document.Save(stream);
+        }
+
+        private static XmlElement AddRelationship(SheetLinks sheet, HashSet<string> ids, XmlElement original)
+        {
+            if (sheet.Relationships == null)
+            {
+                sheet.Relationships = new XmlDocument { XmlResolver = null };
+                sheet.Relationships.AppendChild(sheet.Relationships.CreateElement("Relationships", PackageRelationships));
+            }
+            var root = sheet.Relationships.DocumentElement;
+            var relation = original == null ? sheet.Relationships.CreateElement(root.Prefix, "Relationship", root.NamespaceURI)
+                : (XmlElement)original.CloneNode(true);
+            int index = 1;
+            while (!ids.Add("rId" + index)) index++;
+            relation.SetAttribute("Id", "rId" + index);
+            relation.SetAttribute("Type", sheet.RelationshipNamespace + "/hyperlink");
+            relation.SetAttribute("TargetMode", "External");
+            root.AppendChild(relation);
+            return relation;
         }
 
         private static void RewriteSheet(ZipArchive package, SheetLinks sheet, Dictionary<string, LinkChange> changes)
         {
-            var selected = sheet.Links.Where(link => link.Target != null && changes.ContainsKey(link.Target))
-                .GroupBy(link => link.Relationship).ToList();
+            var selected = sheet.Links.Where(link => changes.ContainsKey(link.Target))
+                .GroupBy(link => new { link.Relationship, link.Target }).ToList();
             if (selected.Count == 0) return;
             var references = sheet.Sheet.SelectNodes("//@*").OfType<XmlAttribute>()
                 .Where(attr => IsRelationshipNamespace(attr.NamespaceURI)).ToLookup(attr => attr.Value);
-            var ids = new HashSet<string>(sheet.Relationships.DocumentElement.ChildNodes.OfType<XmlElement>()
-                .Select(rel => rel.GetAttribute("Id")), StringComparer.Ordinal);
-            bool sheetChanged = false;
+            var ids = new HashSet<string>(StringComparer.Ordinal);
+            if (sheet.Relationships != null)
+                ids.UnionWith(sheet.Relationships.DocumentElement.ChildNodes.OfType<XmlElement>()
+                    .Select(rel => rel.GetAttribute("Id")));
+            var hyperlinks = selected[0].First().Hyperlink.ParentNode;
+            bool sheetChanged = false, relationshipsChanged = false;
             foreach (var group in selected)
             {
-                var relation = group.Key;
-                var change = changes[group.First().Target];
-                bool shared = references[relation.GetAttribute("Id")].Count() != group.Count();
+                var relation = group.Key.Relationship;
+                var change = changes[group.Key.Target];
+                bool shared = relation != null && references[relation.GetAttribute("Id")].Count() != group.Count();
+                if ((change.Action == LinkAction.Break || change.TargetsWorkbookLocation) && relation != null && !shared)
+                {
+                    relation.ParentNode.RemoveChild(relation);
+                    relationshipsChanged = true;
+                }
                 if (change.Action == LinkAction.Break)
                 {
-                    var hyperlinks = group.First().Hyperlink.ParentNode;
                     foreach (var link in group) hyperlinks.RemoveChild(link.Hyperlink);
-                    if (!hyperlinks.ChildNodes.OfType<XmlElement>().Any()) hyperlinks.ParentNode.RemoveChild(hyperlinks);
-                    if (!shared) relation.ParentNode.RemoveChild(relation);
                     sheetChanged = true;
                 }
                 else if (change.TargetsWorkbookLocation)
                 {
                     foreach (var link in group)
                     {
-                        link.Hyperlink.RemoveAttributeNode(RelationshipId(link.Hyperlink));
+                        var id = RelationshipId(link.Hyperlink);
+                        if (id != null) link.Hyperlink.RemoveAttributeNode(id);
                         link.Hyperlink.SetAttribute("location", change.NewHyperlinkTarget.Substring(1));
                     }
-                    if (!shared) relation.ParentNode.RemoveChild(relation);
                     sheetChanged = true;
                 }
                 else
                 {
-                    if (shared)
+                    if (relation == null || shared)
                     {
-                        int next = 1;
-                        while (!ids.Add("rId" + next)) next++;
-                        string id = "rId" + next;
-                        var copy = (XmlElement)relation.CloneNode(true);
-                        copy.SetAttribute("Id", id);
-                        relation.ParentNode.AppendChild(copy);
-                        relation = copy;
-                        foreach (var link in group) RelationshipId(link.Hyperlink).Value = id;
+                        relation = AddRelationship(sheet, ids, relation);
+                        foreach (var link in group)
+                        {
+                            var id = RelationshipId(link.Hyperlink);
+                            if (id == null)
+                            {
+                                id = sheet.Sheet.CreateAttribute("r", "id", sheet.RelationshipNamespace);
+                                link.Hyperlink.Attributes.Append(id);
+                                link.Hyperlink.RemoveAttribute("location");
+                            }
+                            id.Value = relation.GetAttribute("Id");
+                        }
                         sheetChanged = true;
                     }
-                    relation.SetAttribute("Target", change.NewHyperlinkTarget + Fragment(group.First().Target));
+                    relation.SetAttribute("Target", group.First().FileTarget(change.NewHyperlinkTarget));
+                    relationshipsChanged = true;
                 }
             }
-            if (sheetChanged) Store(package, sheet.Part, sheet.Sheet);
-            Store(package, sheet.RelationshipsPart, sheet.Relationships);
+            if (sheetChanged)
+            {
+                if (!hyperlinks.ChildNodes.OfType<XmlElement>().Any()) hyperlinks.ParentNode.RemoveChild(hyperlinks);
+                Store(package, sheet.Part, sheet.Sheet);
+            }
+            if (relationshipsChanged) Store(package, sheet.RelationshipsPart, sheet.Relationships);
         }
 
         internal static void Rewrite(string stage, string owner, IEnumerable<LinkChange> instructions)
         {
             var changes = instructions.ToDictionary(change => change.Old, StringComparer.OrdinalIgnoreCase);
             if (changes.Count == 0) return;
-            bool includeWorkbookLocations = changes.Values.Any(change => change.TargetsWorkbookLocation);
             List<string> expected = new List<string>();
             using (var stream = new FileStream(stage, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
             using (var package = new ZipArchive(stream, ZipArchiveMode.Update))
             {
                 string directory = DirectoryFor(package, owner);
-                var sheets = ReadSheets(package, directory, includeWorkbookLocations).ToList();
+                var sheets = ReadSheets(package, directory).ToList();
                 var links = sheets.SelectMany(sheet => sheet.Links).ToLookup(link => link.Target, StringComparer.OrdinalIgnoreCase);
                 foreach (var change in changes.Values)
                 {
@@ -332,18 +372,18 @@ namespace Excel_Iterate
                 foreach (var link in links.SelectMany(group => group))
                 {
                     LinkChange change;
-                    if (link.Target == null || !changes.TryGetValue(link.Target, out change)) expected.Add(link.Signature(link.Target));
+                    if (!changes.TryGetValue(link.Target, out change)) expected.Add(link.Signature(link.Target));
                     else if (change.TargetsWorkbookLocation)
-                        expected.Add(link.Signature(null, change.NewHyperlinkTarget.Substring(1)));
+                        expected.Add(link.Signature(change.NewHyperlinkTarget, change.NewHyperlinkTarget.Substring(1)));
                     else if (change.Action == LinkAction.Replace)
-                        expected.Add(link.Signature(change.NewHyperlinkTarget + Fragment(link.Target)));
+                        expected.Add(link.Signature(link.FileTarget(change.NewHyperlinkTarget), link.Relationship == null ? "" : null));
                 }
                 foreach (var sheet in sheets) RewriteSheet(package, sheet, changes);
             }
             using (var stream = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var package = new ZipArchive(stream, ZipArchiveMode.Read))
             {
-                var actual = ReadSheets(package, DirectoryFor(package, owner), includeWorkbookLocations).SelectMany(sheet => sheet.Links)
+                var actual = ReadSheets(package, DirectoryFor(package, owner)).SelectMany(sheet => sheet.Links)
                     .Select(link => link.Signature(link.Target)).OrderBy(value => value, StringComparer.Ordinal);
                 if (!expected.OrderBy(value => value, StringComparer.Ordinal).SequenceEqual(actual, StringComparer.Ordinal))
                     throw new IOException("保存后的单元格超链接与预期不一致，暂存文件未提交。");

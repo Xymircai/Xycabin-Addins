@@ -18,7 +18,7 @@ namespace Excel_Iterate
     // STA owns its separate application and books. Report identity survives via a hidden name.
     internal sealed partial class LinkAssistantSession
     {
-        internal static readonly string[] Headers = { "文档路径", "外部链接", "新链接（待填）", "处理状态" };
+        internal static readonly string[] Headers = { "文档路径", "链接总览", "新链接（待填）", "处理状态" };
         internal readonly object App;
         internal readonly LinkOperationLog Operations = new LinkOperationLog();
         internal Action<string, IEnumerable<string>> StageValidation; // Offline probe seam; null always uses the real host.
@@ -217,7 +217,7 @@ namespace Excel_Iterate
                         anchor = bag.Own(names.Add(token, "=" + WorkbookUi.Quote((string)((dynamic)sheet).Name) + "!$A$1", false));
                         object[,] data = new object[collected.Count + 1, 4];
                         for (int c = 0; c < 4; c++) data[0, c] = Headers[c];
-                        for (int r = 0; r < collected.Count; r++) { data[r + 1, 0] = collected[r].OwnerPath; data[r + 1, 1] = collected[r].ReportTarget; data[r + 1, 2] = ""; data[r + 1, 3] = collected[r].Status; }
+                        for (int r = 0; r < collected.Count; r++) { data[r + 1, 0] = collected[r].OwnerPath; data[r + 1, 1] = collected[r].ReportTarget; data[r + 1, 2] = ""; data[r + 1, 3] = collected[r].ReportStatus; }
                         dynamic range = bag.Own(((dynamic)sheet).Range["A1:D" + (collected.Count + 1)]); range.NumberFormat = "@"; range.Value2 = data;
                         WorkbookUi.StyleTable(sheet, 4, collected.Count + 1);
                         dynamic edits = bag.Own(((dynamic)sheet).Range["C2:C" + Math.Max(2, collected.Count + 1)]), fill = bag.Own(edits.Interior); fill.Color = 0xDCF4FF;
@@ -293,8 +293,11 @@ namespace Excel_Iterate
                 throw new InvalidOperationException("无法可靠读取链接清单。");
             int r0 = values.GetLowerBound(0), c0 = values.GetLowerBound(1);
             for (int c = 0; c < Headers.Length; c++)
-                if (Convert.ToString(values.GetValue(r0, c0 + c)) != Headers[c])
+            {
+                string caption = Convert.ToString(values.GetValue(r0, c0 + c));
+                if (caption != Headers[c] && !(c == 1 && caption == "外部链接"))
                     throw new InvalidOperationException("清单表头已变化，请重新扫描。");
+            }
 
             // WPS can retain the old UsedRange after clearing and rewriting a sheet.
             if (last < FormulaRefRewriter.MaxRow)
@@ -383,6 +386,12 @@ namespace Excel_Iterate
                     if (link.IsWorksheetHyperlink &&
                         WorksheetHyperlinkPackage.TryWorkbookLocation(link.OwnerPath, input, out hyperlinkTarget))
                     {
+                        if (string.Equals(hyperlinkTarget, source.RawTarget, StringComparison.OrdinalIgnoreCase))
+                        {
+                            link.Status = "链接相同，无需替换";
+                            trace("路径已核对", link.Key + "；" + link.Status);
+                            continue;
+                        }
                         link.NewHyperlinkTarget = hyperlinkTarget;
                         link.Status = "待替换为本簿跳转";
                         result.Add(entry.Key, hyperlinkTarget);
@@ -1027,7 +1036,7 @@ namespace Excel_Iterate
                     ExternalLinkInfo link;
                     if (!seen.Add(key) || !known.TryGetValue(key, out link))
                         throw new InvalidOperationException("处理期间清单行身份变化，实际结果见日志。");
-                    statuses[i - 1, 0] = link.Status;
+                    statuses[i - 1, 0] = link.ReportStatus;
                 }
                 if (checkpoint != null && !checkpoint.Restored) { checkpoint.Uncertain = true; Batch.Persist(); }
                 if (Links.Count > 0)

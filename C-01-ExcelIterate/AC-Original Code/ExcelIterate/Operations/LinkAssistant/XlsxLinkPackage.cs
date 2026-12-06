@@ -24,12 +24,21 @@ namespace Excel_Iterate
         internal bool IsWorksheetHyperlink { get { return HyperlinkCells != null; } }
         internal string SourceId { get { return IsWorksheetHyperlink ? RawTarget : SourcePath ?? RawTarget; } }
         internal string ReportTarget { get { return IsWorksheetHyperlink ? "工作表超链接 | " + RawTarget : SourceId; } }
+        internal string ReportStatus
+        {
+            get
+            {
+                return IsWorksheetHyperlink
+                    ? Status + "。C 列填文件路径，跳转本簿填 #'工作表名'!A1，断开填「断开链接」"
+                    : Status;
+            }
+        }
         internal string Key { get { return OwnerPath + "\n" + ReportTarget; } }
         internal string UnavailableReason
         {
             get
             {
-                return SourcePath == null && !IsMissingPath ? "不支持的网页或非文件链接" : null;
+                return SourcePath == null && !IsMissingPath && !IsWorksheetHyperlink ? "不支持的网页或非文件链接" : null;
             }
         }
     }

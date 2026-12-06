@@ -156,6 +156,7 @@ namespace Excel_Iterate
             var previousBatch = Batch;
             if (previousBatch != null) previousBatch.PreserveUnresolvedRecord();
             List<ExternalLinkInfo> collected = new List<ExternalLinkInfo>();
+            var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             string[] targets = files.Select(Path.GetFullPath).Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
             Operations.ClearDisplay();LogFailure=null;displayedOwner=null;reportedError=null;
             Operations.Record("开始扫描", (ScanWindow ? "当前窗口中的 " : "") + targets.Length + " 个工作簿。");
@@ -176,10 +177,10 @@ namespace Excel_Iterate
                     }
                 }
                 var found = XlsxLinkPackage.ScanReport(item);
-                LinkNameAnalysis.Describe(item, found);
+                if (found.Count != 0) LinkNameAnalysis.Describe(item, found);
                 int previous = collected.Count;
                 foreach (ExternalLinkInfo link in found)
-                    if (!collected.Any(l => string.Equals(l.Key, link.Key, StringComparison.OrdinalIgnoreCase))) collected.Add(link);
+                    if (seen.Add(link.Key)) collected.Add(link);
                 int added = collected.Count - previous;
                 Operations.Record("",added==0?"未发现可替换链接。":"发现"+added+"条链接：\r\n"+string.Join("\r\n",collected.Skip(previous).Select((l,i)=>(i+1)+". "+(l.SourcePath??l.RawTarget))));
             }
@@ -428,7 +429,7 @@ namespace Excel_Iterate
             var missingNames = new HashSet<string>(parts.Select(MissingFileName).Where(name => name != null), StringComparer.OrdinalIgnoreCase);
             var hostNames = HostLinkNames(raw).ToList();
             var qualified = new HashSet<string>(hostNames.Select(XlsxLinkPackage.AbsoluteFileTarget).Where(p => p != null), StringComparer.OrdinalIgnoreCase);
-            var knownPaths = known.Select(l => l.SourcePath).ToLookup(Path.GetFileName, StringComparer.OrdinalIgnoreCase);
+            var knownPaths = known.Select(l => l.SourcePath).ToLookup(XlsxLinkPackage.SourceLeaf, StringComparer.OrdinalIgnoreCase);
             foreach(string name in hostNames)
             {
                 string resolved=null;
@@ -442,11 +443,16 @@ namespace Excel_Iterate
                 }
                 // Host names are Windows filenames, not OOXML URI references.
                 // Preserve literal %20/%23 in filenames and the exact call token.
-                if(System.Text.RegularExpressions.Regex.IsMatch(name,@"^(?:[A-Za-z]:[\\/]|\\\\)"))resolved=System.IO.Path.GetFullPath(name.Replace('/', '\\'));
-                else if(name.StartsWith("file:",StringComparison.OrdinalIgnoreCase))resolved=XlsxLinkPackage.Resolve(owner,name);
-                else if(!name.Contains("://"))
+                resolved = XlsxLinkPackage.HostSource(owner, name);
+                if (resolved != null && !known.Any(link => string.Equals(link.SourcePath, resolved, StringComparison.OrdinalIgnoreCase)))
                 {
-                    resolved=name.StartsWith("\\",StringComparison.Ordinal)?System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetPathRoot(owner),name.TrimStart('\\'))):System.IO.Path.GetFullPath(System.IO.Path.Combine(System.IO.Path.GetDirectoryName(owner),name));
+                    var alternatives = known.Where(link => link.AlternatePaths.Contains(resolved, StringComparer.OrdinalIgnoreCase))
+                        .Select(link => link.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+                    if (alternatives.Count > 1) throw new IOException("宿主备用路径对应多个来源：" + name);
+                    if (alternatives.Count == 1) resolved = alternatives[0];
+                }
+                if (resolved != null && XlsxLinkPackage.AbsoluteFileTarget(name) == null)
+                {
                     if(!known.Any(l=>string.Equals(l.SourcePath,resolved,StringComparison.OrdinalIgnoreCase)))
                     {
                         var exact=known.Where(l=>string.Equals(l.RawTarget,name,StringComparison.Ordinal)).Select(l=>l.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
@@ -792,7 +798,8 @@ namespace Excel_Iterate
                         }
                     }
                 }
-                if (Checkpoint(owner) != null || ownerChanges.Any(c => c.Action == LinkAction.Break || c.IsMissingPath || c.ReportSource != null || c.DestinationMissing))
+                if (Batch.ScopeFolder != null || Checkpoint(owner) != null || ownerChanges.Any(c => c.Action == LinkAction.Break || c.IsMissingPath ||
+                    c.ReportSource != null || c.DestinationMissing || XlsxLinkPackage.HasSheetRange(c.Old)))
                 {
                     var checkpointResult = new CheckpointOutcome();
                     foreach (string step in CheckpointSteps(owner, undo, cancelled, checkpointResult)) yield return step;

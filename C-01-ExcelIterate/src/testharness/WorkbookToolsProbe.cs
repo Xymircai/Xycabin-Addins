@@ -936,6 +936,7 @@ partial class WorkbookToolsProbe {
             MissingDestinations(folder);
             ClosedCheckpointSharingViolation(folder);
             BreakLinkChecks(folder,a,b,c);
+            FolderSheetRangeChecks(folder,b,c);
             NameLinkChecks(folder,a,b,c);
             CleanupChecks(folder,a,b,c);
             Console.WriteLine("WorkbookToolsProbe "+checks+" PASS, 0 FAIL");return 0;

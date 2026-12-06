@@ -39,14 +39,14 @@ namespace Excel_Iterate
             return value;
         }
 
-        // 接受 A3:A79、$A$3:$A$79、A3，以及框选回填的「工作表名!A3:A79」。
+        // 接受 A3:A79、$A$3:$A$79、A3、A1：B2，以及框选回填的「工作表名!A3:A79」。
         internal static LinkPathArea Parse(string text)
         {
-            string input = (text ?? "").Trim();
+            string input = (text ?? "").Trim().Replace('：', ':');
             int bang = input.LastIndexOf('!');
             if (bang >= 0) input = input.Substring(bang + 1).Trim();
             Match m = Regex.Match(input, @"^\$?([A-Za-z]{1,3})\$?([1-9][0-9]*)(?::\$?([A-Za-z]{1,3})\$?([1-9][0-9]*))?$");
-            if (!m.Success) throw new InvalidOperationException("请输入单个矩形区域，例如 A3:A79，或起始单元格 A3。");
+            if (!m.Success) throw new InvalidOperationException("请输入单个矩形区域，例如 A1:B2，或起始单元格 A1。");
             int row, lastRow;
             int column = ColumnNumber(m.Groups[1].Value);
             if (!int.TryParse(m.Groups[2].Value, NumberStyles.None, CultureInfo.InvariantCulture, out row))
@@ -55,7 +55,9 @@ namespace Excel_Iterate
             if (!m.Groups[4].Success) lastRow = row;
             else if (!int.TryParse(m.Groups[4].Value, NumberStyles.None, CultureInfo.InvariantCulture, out lastRow))
                 throw new InvalidOperationException("行号超出范围。");
-            var area = new LinkPathArea { Row = row, Column = column, Rows = lastRow - row + 1, Columns = lastColumn - column + 1 };
+            int startRow = Math.Min(row, lastRow), endRow = Math.Max(row, lastRow);
+            int startCol = Math.Min(column, lastColumn), endCol = Math.Max(column, lastColumn);
+            var area = new LinkPathArea { Row = startRow, Column = startCol, Rows = endRow - startRow + 1, Columns = endCol - startCol + 1 };
             area.Check(1048576, 16384);
             return area;
         }
@@ -71,7 +73,7 @@ namespace Excel_Iterate
     internal sealed class LinkPathCell
     {
         internal string Address, Text, Error, Path;
-        internal bool Skipped;
+        internal bool Skipped, IsError;
         internal bool Ready { get { return Path != null && Error.Length == 0; } }
     }
 
@@ -102,11 +104,12 @@ namespace Excel_Iterate
                     else if (matrix != null && matrix.Rank == 1)
                         value = matrix.GetValue(matrix.GetLowerBound(0) + row * area.Columns + col);
                     else if (total == 1) value = values;
-                    string text = value is ErrorWrapper ? "（单元格错误值）" : Convert.ToString(value, CultureInfo.InvariantCulture);
+                    bool isError = value is ErrorWrapper;
+                    string text = isError ? "（单元格错误值）" : Convert.ToString(value, CultureInfo.InvariantCulture);
                     result.Add(new LinkPathCell
                     {
                         Address = sheet + "!" + LinkPathArea.Name(area.Row + row, area.Column + col),
-                        Text = text ?? "", Error = ""
+                        Text = text ?? "", Error = "", IsError = isError
                     });
                 }
             return result;
@@ -170,11 +173,11 @@ namespace Excel_Iterate
         {
             if (application == null) throw new InvalidOperationException("离线预览不能读取工作簿，请在 WPS 表格中使用。");
             app = application;
-            string full;
-            try { full = Path.GetFullPath((path ?? "").Trim().Trim('"')); }
+            string raw = (path ?? "").Trim().Trim('"');
+            if (raw.Length == 0) throw new InvalidOperationException("请选择或输入工作簿路径。");
+            string full = null;
+            try { if (Path.IsPathRooted(raw)) full = Path.GetFullPath(raw); }
             catch { throw new InvalidOperationException("清单工作簿路径无效：" + path); }
-            if (!File.Exists(full)) throw new InvalidOperationException("找不到清单工作簿：" + full);
-            FullPath = full;
             using (var bag = new ComBag())
             {
                 dynamic books = bag.Own(((dynamic)app).Workbooks);
@@ -182,13 +185,25 @@ namespace Excel_Iterate
                 for (int i = 1; i <= count; i++)
                 {
                     object candidate = bag.Own(books.Item(i));
-                    string name;
-                    try { name = Convert.ToString(((dynamic)candidate).FullName); }
-                    catch { continue; }
-                    if (string.Equals(name, full, StringComparison.OrdinalIgnoreCase)) { book = bag.Detach(candidate); break; }
+                    string fullName = "", shortName = "";
+                    try { fullName = Convert.ToString(((dynamic)candidate).FullName) ?? ""; }
+                    catch { }
+                    try { shortName = Convert.ToString(((dynamic)candidate).Name) ?? ""; }
+                    catch { }
+                    if ((full != null && string.Equals(fullName, full, StringComparison.OrdinalIgnoreCase)) ||
+                        string.Equals(fullName, raw, StringComparison.OrdinalIgnoreCase) ||
+                        (full == null && string.Equals(shortName, raw, StringComparison.OrdinalIgnoreCase)))
+                    {
+                        FullPath = fullName.Length > 0 ? fullName : shortName;
+                        book = bag.Detach(candidate);
+                        break;
+                    }
                 }
                 if (book == null)
                 {
+                    if (full == null) throw new InvalidOperationException("清单工作簿路径无效：" + path);
+                    if (!File.Exists(full)) throw new InvalidOperationException("找不到清单工作簿：" + full);
+                    FullPath = full;
                     dynamic a = (dynamic)app;
                     bool alerts = ComFormulaHost.Boolean(a.DisplayAlerts, "DisplayAlerts");
                     bool ask = ComFormulaHost.Boolean(a.AskToUpdateLinks, "AskToUpdateLinks");
@@ -206,23 +221,41 @@ namespace Excel_Iterate
             }
         }
 
+        private static void AddDistinctWorkbook(List<string> paths, object workbookObj)
+        {
+            if (workbookObj == null) return;
+            string name = "";
+            try { name = Convert.ToString(((dynamic)workbookObj).FullName) ?? ""; }
+            catch { }
+            if (string.IsNullOrWhiteSpace(name))
+            {
+                try { name = Convert.ToString(((dynamic)workbookObj).Name) ?? ""; }
+                catch { }
+            }
+            if (string.IsNullOrWhiteSpace(name)) return;
+            foreach (string existing in paths)
+                if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase)) return;
+            paths.Add(name);
+        }
+
         internal static List<string> OpenWorkbooks(object application)
         {
             var paths = new List<string>();
             if (application == null) return paths;
             using (var bag = new ComBag())
             {
+                try
+                {
+                    object active = bag.Own(((dynamic)application).ActiveWorkbook);
+                    AddDistinctWorkbook(paths, active);
+                }
+                catch { }
                 dynamic books = bag.Own(((dynamic)application).Workbooks);
                 for (int i = 1; i <= Convert.ToInt32(books.Count); i++)
                 using (var one = new ComBag())
                 {
-                    dynamic book = one.Own(books.Item(i));
-                    string name = Convert.ToString(book.FullName);
-                    if (string.IsNullOrWhiteSpace(name)) continue;
-                    bool known = false;
-                    foreach (string existing in paths)
-                        if (string.Equals(existing, name, StringComparison.OrdinalIgnoreCase)) { known = true; break; }
-                    if (!known) paths.Add(name);
+                    object item = one.Own(books.Item(i));
+                    AddDistinctWorkbook(paths, item);
                 }
             }
             return paths;
@@ -258,9 +291,9 @@ namespace Excel_Iterate
             throw new InvalidOperationException("找不到工作表「" + sheetName + "」。");
         }
 
-        internal List<LinkPathCell> Read(string sheetName, string address)
+        internal List<LinkPathCell> ReadCells(string sheetName, string address)
         {
-            if (string.IsNullOrWhiteSpace(sheetName)) throw new InvalidOperationException("请选择清单工作表。");
+            if (string.IsNullOrWhiteSpace(sheetName)) throw new InvalidOperationException("请选择工作表。");
             LinkPathArea area = LinkPathArea.Parse(address);
             if ((long)area.Rows * area.Columns > LinkPathList.MaxCells)
                 throw new InvalidOperationException("单批最多读取 " + LinkPathList.MaxCells + " 个单元格，请缩小区域。");
@@ -269,15 +302,26 @@ namespace Excel_Iterate
                 object sheet = FindSheet(bag, sheetName);
                 dynamic range = bag.Own(((dynamic)sheet).Range[area.Address]);
                 object values = range.Value2;
-                List<LinkPathCell> cells = LinkPathList.Cells(values, area, sheetName);
-                LinkPathList.Validate(cells);
-                return cells;
+                return LinkPathList.Cells(values, area, sheetName);
             }
+        }
+
+        internal List<LinkPathCell> Read(string sheetName, string address)
+        {
+            if (string.IsNullOrWhiteSpace(sheetName)) throw new InvalidOperationException("请选择清单工作表。");
+            List<LinkPathCell> cells = ReadCells(sheetName, address);
+            LinkPathList.Validate(cells);
+            return cells;
         }
 
         // 「在表中框选」：借宿主 InputBox(type=8) 让用户用鼠标选区域；只回填纯地址。
         // 调用方负责隐藏/恢复本功能窗体，避免抢焦点。
         internal string PickRange(string sheetName, string address)
+        {
+            return PickRange(sheetName, address, "选择路径单元格区域");
+        }
+
+        internal string PickRange(string sheetName, string address, string dialogTitlePrefix)
         {
             using (var bag = new ComBag())
             {
@@ -291,13 +335,13 @@ namespace Excel_Iterate
                 catch { }
                 object chosen = ((dynamic)app).InputBox(
                     "请用鼠标框选“" + sheetName + "”中的连续单元格区域，确定后回填地址；取消保留原地址。",
-                    "选择路径单元格区域 · " + Path.GetFileName(FullPath),
+                    (dialogTitlePrefix ?? "选择单元格区域") + " · " + Path.GetFileName(FullPath),
                     initial, Type.Missing, Type.Missing, Type.Missing, Type.Missing, 8);
                 if (chosen == null || chosen is bool) return null;
                 dynamic range = bag.Own(chosen);
                 dynamic owner = bag.Own(range.Parent);
                 if (!string.Equals(Convert.ToString(owner.Name), sheetName, StringComparison.OrdinalIgnoreCase))
-                    throw new InvalidOperationException("请选择清单工作表「" + sheetName + "」中的单元格区域。");
+                    throw new InvalidOperationException("请选择工作表「" + sheetName + "」中的单元格区域。");
                 dynamic areas = bag.Own(range.Areas);
                 if (Convert.ToInt32(areas.Count) != 1)
                     throw new InvalidOperationException("只支持一个连续矩形区域，请不要按 Ctrl 选择多个区域。");
@@ -308,14 +352,36 @@ namespace Excel_Iterate
         // 「使用当前选区」：读出宿主当前 Range 所属工作簿、工作表与区域地址。
         internal LinkPathSelection CurrentSelection()
         {
+            return CurrentSelection(app);
+        }
+
+        internal static LinkPathSelection CurrentSelection(object application)
+        {
+            if (application == null) throw new InvalidOperationException("离线预览不能读取工作簿，请在 WPS 表格中使用。");
             using (var bag = new ComBag())
             {
-                dynamic selection = bag.Own(((dynamic)app).Selection);
-                if (selection == null || selection is bool) throw new InvalidOperationException("请先在清单工作表中框选路径单元格。");
+                dynamic selection = bag.Own(((dynamic)application).Selection);
+                if (selection == null || selection is bool) throw new InvalidOperationException("请先在工作表中框选目标单元格区域。");
+                try
+                {
+                    dynamic areas = bag.Own(selection.Areas);
+                    if (Convert.ToInt32(areas.Count) != 1)
+                        throw new InvalidOperationException("只支持一个连续矩形区域，请不要按 Ctrl 选择多个区域。");
+                }
+                catch (InvalidOperationException) { throw; }
+                catch { }
                 dynamic sheet = bag.Own(selection.Parent), parent = bag.Own(sheet.Parent);
+                string workbookName = "";
+                try { workbookName = Convert.ToString(parent.FullName) ?? ""; }
+                catch { }
+                if (string.IsNullOrWhiteSpace(workbookName))
+                {
+                    try { workbookName = Convert.ToString(parent.Name) ?? ""; }
+                    catch { }
+                }
                 return new LinkPathSelection
                 {
-                    Workbook = Convert.ToString(parent.FullName),
+                    Workbook = workbookName,
                     Sheet = Convert.ToString(sheet.Name),
                     Address = CleanAddress(Convert.ToString(selection.Address))
                 };

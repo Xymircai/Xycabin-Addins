@@ -4,13 +4,17 @@ using System.IO;
 using System.IO.Compression;
 using System.Linq;
 using System.Security.Cryptography;
+using System.Text.RegularExpressions;
 using System.Xml;
 
 namespace Excel_Iterate
 {
     internal sealed class ExternalLinkInfo
     {
+        // SourcePath is the canonical link identity: a file path with the
+        // original WPS sheet range suffix, if the relationship carries one.
         internal string OwnerPath, SourcePath, RawTarget, Part, Relationship;
+        internal string[] AlternatePaths = new string[0];
         internal string NewPath, Status = "待填写新链接";
         internal bool BreakRequested, IsMissingPath;
         internal bool DestinationMissing;
@@ -27,12 +31,21 @@ namespace Excel_Iterate
     }
     internal static class XlsxLinkPackage
     {
-        private const string Relationships = "http://schemas.openxmlformats.org/package/2006/relationships";
+        private const string DocumentRelationships = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+        private const string AlternateUrls = "http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021";
         internal const string MissingPathSuffix = "/xlExternalLinkPath/xlPathMissing";
         private const string MissingPathStatus = "来源路径待核对（xlPathMissing），可断开或填写新链接";
+        private static readonly Regex SheetRangeSuffix = new Regex(
+            @"\.xls(?:[xmb])?(?<range>!!![^:\\/]+:!!![^:\\/]+)\z", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        internal static bool HasSheetRange(string source)
+        {
+            return source != null && SheetRangeSuffix.IsMatch(source);
+        }
+
         internal static bool IsFullWindowsPath(string path)
         {
-            return System.Text.RegularExpressions.Regex.IsMatch(path, @"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)");
+            return Regex.IsMatch(path, @"^(?:[A-Za-z]:[\\/]|\\\\[^\\/]+[\\/][^\\/]+)");
         }
         internal static string AbsoluteFileTarget(string target)
         {
@@ -43,7 +56,42 @@ namespace Excel_Iterate
                 if (!Uri.TryCreate(target, UriKind.Absolute, out uri) || !uri.IsFile) return null;
                 target = uri.LocalPath;
             }
-            return IsFullWindowsPath(target) ? Path.GetFullPath(target) : null;
+            return IsFullWindowsPath(target) ? NormalizeFileTarget(null, target) : null;
+        }
+
+        private static string NormalizeFileTarget(string owner, string target)
+        {
+            // Some saved externalLinkPath values carry a WPS 3-D sheet range
+            // after the filename. Only normalize the file portion. The
+            // suffix distinguishes it from a second link to the same file.
+            Group range = SheetRangeSuffix.Match(target).Groups["range"];
+            string path = (range.Success ? target.Substring(0, range.Index) : target).Replace('/', '\\');
+            try
+            {
+                if (!IsFullWindowsPath(path))
+                {
+                    if (owner == null) return null;
+                    path = path.StartsWith("\\", StringComparison.Ordinal)
+                        ? Path.Combine(Path.GetPathRoot(owner), path.TrimStart('\\'))
+                        : Path.Combine(Path.GetDirectoryName(owner), path);
+                }
+                return Path.GetFullPath(path) + range.Value;
+            }
+            catch (ArgumentException) { return null; }
+            catch (NotSupportedException) { return null; }
+            catch (PathTooLongException) { return null; }
+        }
+
+        internal static string HostSource(string owner, string name)
+        {
+            if (name.StartsWith("file:", StringComparison.OrdinalIgnoreCase)) return AbsoluteFileTarget(name);
+            // Native LinkSources uses Windows names, including literal percent escapes.
+            return name.Contains("://") ? null : NormalizeFileTarget(owner, name);
+        }
+
+        internal static string SourceLeaf(string source)
+        {
+            return source.Substring(Math.Max(source.LastIndexOf('\\'), source.LastIndexOf('/')) + 1);
         }
         internal static string WpsFileUri(string file)
         {
@@ -71,14 +119,11 @@ namespace Excel_Iterate
             if (Uri.TryCreate(target, UriKind.Absolute, out uri))
             {
                 if (!uri.IsFile) return null;
-                return Path.GetFullPath(uri.LocalPath);
+                return NormalizeFileTarget(null, uri.LocalPath);
             }
             // Package relationship targets are URI references; decode here,
             // not on arbitrary user-entered Windows filenames containing '%'.
-            string decoded = Uri.UnescapeDataString(target).Replace('/', Path.DirectorySeparatorChar);
-            if (decoded.StartsWith("\\", StringComparison.Ordinal) && !decoded.StartsWith("\\\\", StringComparison.Ordinal))
-                return Path.GetFullPath(Path.Combine(Path.GetPathRoot(owner), decoded.TrimStart('\\')));
-            return Path.GetFullPath(Path.Combine(Path.GetDirectoryName(owner), decoded));
+            return NormalizeFileTarget(owner, Uri.UnescapeDataString(target));
         }
         internal static XmlDocument Load(Stream stream)
         {
@@ -101,6 +146,50 @@ namespace Excel_Iterate
         {
             return ScanRelationships(file, true);
         }
+
+        private sealed class LinkRelationships
+        {
+            internal XmlElement Primary;
+            internal XmlElement[] Alternates;
+        }
+
+        private static bool IsLinkPath(XmlElement relationship)
+        {
+            string type = relationship.GetAttribute("Type");
+            return type.EndsWith("/externalLinkPath", StringComparison.Ordinal) ||
+                type.EndsWith(MissingPathSuffix, StringComparison.Ordinal);
+        }
+
+        private static IEnumerable<LinkRelationships> LinkGroups(ZipArchive zip, ZipArchiveEntry entry, XmlDocument xml)
+        {
+            var paths = xml.DocumentElement.ChildNodes.OfType<XmlElement>().Where(IsLinkPath).ToArray();
+            if (paths.Length <= 1)
+            {
+                if (paths.Length == 1) yield return new LinkRelationships { Primary = paths[0], Alternates = new XmlElement[0] };
+                yield break;
+            }
+
+            // Office can save a preferred relative path and an absolute fallback
+            // for the same externalBook. There is still only one formula source.
+            string bookPath = "xl/externalLinks/" + entry.Name.Substring(0, entry.Name.Length - ".rels".Length);
+            var bookEntry = zip.GetEntry(bookPath);
+            if (bookEntry == null) throw new InvalidDataException("外部工作簿关系缺少对应部件：" + bookPath);
+            XmlDocument externalLink;
+            using (var stream = bookEntry.Open()) externalLink = Load(stream);
+            var book = externalLink.DocumentElement.ChildNodes.OfType<XmlElement>().SingleOrDefault(node => node.LocalName == "externalBook");
+            if (book == null) throw new InvalidDataException("无法识别外部工作簿的主来源：" + bookPath);
+            string primaryId = book.GetAttribute("id", DocumentRelationships);
+            var alternateIds = book.GetElementsByTagName("alternateUrls", AlternateUrls).OfType<XmlElement>()
+                .SelectMany(node => node.ChildNodes.OfType<XmlElement>())
+                .Where(node => node.NamespaceURI == AlternateUrls && (node.LocalName == "absoluteUrl" || node.LocalName == "relativeUrl"))
+                .Select(node => node.GetAttribute("id", DocumentRelationships)).ToArray();
+            var primary = paths.SingleOrDefault(path => path.GetAttribute("Id") == primaryId);
+            var alternates = paths.Where(path => path != primary && alternateIds.Contains(path.GetAttribute("Id"))).ToArray();
+            if (primary == null || alternates.Length != paths.Length - 1 || alternates.Length != alternateIds.Length)
+                throw new InvalidDataException("外部工作簿的主路径与备用路径无法可靠对应：" + bookPath);
+            yield return new LinkRelationships { Primary = primary, Alternates = alternates };
+        }
+
         private static List<ExternalLinkInfo> ScanRelationships(string file, bool includeMissingPaths)
         {
             string owner = Path.GetFullPath(file);
@@ -115,11 +204,11 @@ namespace Excel_Iterate
                 {
                     if (!entry.FullName.StartsWith("xl/externalLinks/_rels/", StringComparison.Ordinal) || !entry.FullName.EndsWith(".rels", StringComparison.Ordinal)) continue;
                     XmlDocument xml; using (Stream input = entry.Open()) xml = Load(input);
-                    foreach (XmlElement rel in xml.DocumentElement.ChildNodes.OfType<XmlElement>())
+                    foreach (var group in LinkGroups(zip, entry, xml))
                     {
-                        string type = rel.GetAttribute("Type");
-                        bool missingPath = includeMissingPaths && type.EndsWith(MissingPathSuffix, StringComparison.Ordinal);
-                        if (!missingPath && !type.EndsWith("/externalLinkPath", StringComparison.Ordinal)) continue;
+                        XmlElement rel = group.Primary;
+                        bool missingPath = rel.GetAttribute("Type").EndsWith(MissingPathSuffix, StringComparison.Ordinal);
+                        if (missingPath && !includeMissingPaths) continue;
                         string target = rel.GetAttribute("Target");
                         // xlPathMissing supplies no base path. Preserve the recorded target for display.
                         var link = new ExternalLinkInfo
@@ -129,9 +218,11 @@ namespace Excel_Iterate
                             RawTarget = target,
                             Part = entry.FullName,
                             Relationship = rel.GetAttribute("Id"),
-                            IsMissingPath = missingPath
+                            IsMissingPath = missingPath,
+                            AlternatePaths = group.Alternates.Select(alternate => Resolve(owner, alternate.GetAttribute("Target"))).ToArray()
                         };
-                        link.Status = missingPath ? MissingPathStatus : link.UnavailableReason ?? link.Status;
+                        link.Status = missingPath ? MissingPathStatus :
+                            HasSheetRange(link.SourcePath) ? "包含旧式工作表区间的外链" : link.UnavailableReason ?? link.Status;
                         result.Add(link);
                     }
                 }
@@ -148,7 +239,7 @@ namespace Excel_Iterate
                     using (SHA256 hash = SHA256.Create()) using (Stream data = entry.Open()) hashes.Add(entry.FullName, BitConverter.ToString(hash.ComputeHash(data)));
             return hashes;
         }
-        internal static void Rewrite(string stage, string owner, IDictionary<string, string> replacements)
+        internal static void Rewrite(string stage, string owner, IDictionary<string, string> replacements, bool includeMissing = false)
         {
             HashSet<string> changed = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             using (FileStream file = new FileStream(stage, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
@@ -158,10 +249,13 @@ namespace Excel_Iterate
                 {
                     if (!entry.FullName.StartsWith("xl/externalLinks/_rels/", StringComparison.Ordinal) || !entry.FullName.EndsWith(".rels", StringComparison.Ordinal)) continue;
                     XmlDocument xml; using (Stream input = entry.Open()) xml = Load(input); bool edited = false;
-                    foreach (XmlElement rel in xml.DocumentElement.ChildNodes.OfType<XmlElement>())
+                    foreach (var group in LinkGroups(zip, entry, xml))
                     {
-                        if (!rel.GetAttribute("Type").EndsWith("/externalLinkPath", StringComparison.Ordinal)) continue;
-                        string key = Resolve(owner, rel.GetAttribute("Target")), replacement;
+                        XmlElement rel = group.Primary;
+                        bool missing = rel.GetAttribute("Type").EndsWith(MissingPathSuffix, StringComparison.Ordinal);
+                        if (missing && !includeMissing) continue;
+                        string raw = rel.GetAttribute("Target");
+                        string key = missing ? raw : Resolve(owner, raw), replacement;
                         if (key != null && replacements.TryGetValue(key, out replacement))
                         {
                             // All relationships are mapped against the ORIGINAL
@@ -169,8 +263,15 @@ namespace Excel_Iterate
                             // WPS decodes percent-encoded non-ASCII file URI bytes
                             // as Latin-1. Match its own OOXML convention: preserve
                             // Unicode while retaining escapes for reserved chars.
-                            rel.SetAttribute("Target", WpsFileUri(replacement));
-                            rel.SetAttribute("TargetMode", "External"); edited = true; changed.Add(key);
+                            string target = WpsFileUri(replacement);
+                            foreach (XmlElement relationship in new[] { rel }.Concat(group.Alternates))
+                            {
+                                if (relationship.GetAttribute("Type").EndsWith(MissingPathSuffix, StringComparison.Ordinal))
+                                    relationship.SetAttribute("Type", DocumentRelationships + "/externalLinkPath");
+                                relationship.SetAttribute("Target", target);
+                                relationship.SetAttribute("TargetMode", "External");
+                            }
+                            edited = true; changed.Add(key);
                         }
                     }
                     if (edited)
@@ -182,21 +283,27 @@ namespace Excel_Iterate
             }
             if (changed.Count != replacements.Count) throw new InvalidOperationException("外部链接已变化，请重新扫描后填写映射。");
         }
-        internal static void VerifyRewrite(string original, string stage, IDictionary<string, string> replacements)
+        internal static void VerifyRewrite(string original, string stage, IDictionary<string, string> replacements, bool includeMissing = false)
         {
             Dictionary<string, string> before = EntryHashes(original), after = EntryHashes(stage);
             if (before.Count != after.Count || before.Keys.Any(k => !after.ContainsKey(k))) throw new InvalidOperationException("副本的文件结构核对失败。");
-            HashSet<string> changedParts = new HashSet<string>(Scan(original).Where(l => l.SourcePath != null && replacements.ContainsKey(l.SourcePath)).Select(l => l.Part), StringComparer.Ordinal);
+            List<ExternalLinkInfo> expected = ScanRelationships(original, includeMissing), actual = ScanRelationships(stage, includeMissing);
+            HashSet<string> changedParts = new HashSet<string>(expected.Where(l => l.UnavailableReason == null && replacements.ContainsKey(l.SourceId)).Select(l => l.Part), StringComparer.Ordinal);
             foreach (string part in before.Keys) if (!changedParts.Contains(part) && before[part] != after[part]) throw new InvalidOperationException("非链接内容发生变化：" + part);
-            List<ExternalLinkInfo> expected = Scan(original), actual = Scan(stage);
             if (expected.Count != actual.Count) throw new InvalidOperationException("副本链接数量不一致。");
             foreach (ExternalLinkInfo old in expected)
             {
                 ExternalLinkInfo now = actual.Single(l => l.Part == old.Part && l.Relationship == old.Relationship);
                 string replacement;
-                if (old.SourcePath != null && replacements.TryGetValue(old.SourcePath, out replacement))
-                { if (!string.Equals(now.SourcePath, replacement, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("新链接核对失败。"); }
-                else if (now.RawTarget != old.RawTarget) throw new InvalidOperationException("未勾选链接发生变化。");
+                if (old.UnavailableReason == null && replacements.TryGetValue(old.SourceId, out replacement))
+                {
+                    if (!string.Equals(now.SourcePath, replacement, StringComparison.OrdinalIgnoreCase) ||
+                        now.AlternatePaths.Length != old.AlternatePaths.Length ||
+                        now.AlternatePaths.Any(path => !string.Equals(path, replacement, StringComparison.OrdinalIgnoreCase)))
+                        throw new InvalidOperationException("新链接或备用路径核对失败。");
+                }
+                else if (now.RawTarget != old.RawTarget || now.IsMissingPath != old.IsMissingPath)
+                    throw new InvalidOperationException("未勾选链接发生变化。");
             }
         }
         internal static string Prepare(string original, IDictionary<string, string> replacements)

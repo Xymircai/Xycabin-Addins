@@ -10,6 +10,90 @@ using Excel_Iterate;
 
 partial class WorkbookToolsProbe
 {
+    static void FolderSheetRangeChecks(string folder, string replacement, string report)
+    {
+        string scope = Path.Combine(folder, "fl");
+        Directory.CreateDirectory(scope);
+        string closed = Path.Combine(scope, "closed.xlsx");
+        string opened = Path.Combine(scope, "opened.xlsx");
+        string unselected = Path.Combine(scope, "unselected.xlsx");
+        const string source = @"\\archive\period\old.xlsx";
+        const string suffix = "!!!附注首:!!!附注尾";
+        string qualified = source + suffix;
+        Package(unselected);
+
+        foreach (string command in new[] { LinkAssistantSession.BreakCommand, replacement })
+        {
+            NamePackage(closed, "file:///" + qualified, source, "'[1]!!!附注尾'!A1", secondFormula: "[2]Data!A1");
+            using (var file = File.Open(closed, FileMode.Open, FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Update))
+                Part(zip, "[Content_Types].xml", "<Types><Override PartName='/xl/externalLinks/externalLink9.xml'/></Types>");
+            Package(opened, "preferred.xlsx");
+            using (var file = File.Open(opened, FileMode.Open, FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Update))
+            {
+                zip.GetEntry("xl/externalLinks/_rels/externalLink1.xml.rels").Delete();
+                Part(zip, "xl/externalLinks/_rels/externalLink1.xml.rels",
+                    "<Relationships><Relationship Id='rId2' Type='urn/test/externalLinkPath' Target='" + source +
+                    "'/><Relationship Id='rId1' Type='urn/test/externalLinkPath' Target='preferred.xlsx'/></Relationships>");
+                Part(zip, "xl/externalLinks/externalLink1.xml",
+                    "<externalLink xmlns:r='http://schemas.openxmlformats.org/officeDocument/2006/relationships' " +
+                    "xmlns:e='http://schemas.microsoft.com/office/spreadsheetml/2021/extlinks2021'>" +
+                    "<externalBook r:id='rId1'><e:alternateUrls><e:absoluteUrl r:id='rId2'/></e:alternateUrls></externalBook></externalLink>");
+            }
+            var session = JournalSession(report, new[] { opened, closed }, source, "", true);
+            var app = (LinkFakeApp)session.App;
+            var receiver = (LinkFakeBook)app.ActiveWorkbook;
+            LinkFakeBook original = app.Workbooks.Items[1];
+            var foregroundOpens = new List<string>();
+            app.Workbooks.SupportReopen = true;
+            app.Workbooks.OpenFixture = path =>
+            {
+                foregroundOpens.Add(path);
+                return new LinkFakeBook { FullName = path };
+            };
+            session.StageApplicationForProbe = () =>
+                new LinkFakeApp { Workbooks = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true } };
+            session.ScanFolder = scope;
+            Check(session.Scan(new[] { closed, opened, unselected }) == 3, "folder scan includes the qualified and plain link separately");
+            var links = XlsxLinkPackage.ScanReportParts(closed);
+            var tokens = LinkAssistantSession.ParseHostSources(new[] { qualified, source }, closed, links);
+            Check(tokens.Any(token => token.Path == qualified && token.Name == qualified) &&
+                tokens.Any(token => token.Path == source && token.Name == source), "native calls retain the exact qualified and plain tokens");
+            var alternate = XlsxLinkPackage.ScanReportParts(opened).Single();
+            var alias = LinkAssistantSession.ParseHostSources(new[] { source }, opened, new[] { alternate }).Single();
+            Check(alternate.SourceId == Path.Combine(scope, "preferred.xlsx") && alternate.AlternatePaths.SequenceEqual(new[] { source }) &&
+                alias.Path == alternate.SourceId && alias.Name == source, "a fallback is an alias of the one preferred source");
+            Check(XlsxLinkPackage.Resolve(closed, "old.xlsx:invalid") == null, "an unrelated invalid filename is not treated as a sheet range");
+            var sheet = receiver.Sheet;
+            sheet.Values[session.Links.FindIndex(link => link.OwnerPath == closed && link.SourceId == qualified) + 1, 2] = command;
+            sheet.Values[session.Links.FindIndex(link => link.OwnerPath == opened) + 1, 2] = replacement;
+            string result = session.Execute(null);
+            Check(result.Contains("成功2条，跳过1条，失败0条") && result.Contains("结果已自动保存"),
+                "folder operations save both targets: " + session.Operations.Text);
+            var remaining = new HashSet<string>(XlsxLinkPackage.Scan(closed).Select(link => link.SourceId));
+            Check(remaining.SetEquals(command == replacement ? new[] { source, replacement } : new[] { source }),
+                "breaking or replacing the qualified link retains the other link to the same file");
+            var rebound = XlsxLinkPackage.Scan(opened).Single();
+            Check(rebound.SourceId == replacement && rebound.AlternatePaths.SequenceEqual(new[] { replacement }),
+                "replacing a link updates its fallback at the same time");
+            Check(foregroundOpens.SequenceEqual(new[] { opened }) && original.CloseCount == 1 &&
+                app.Workbooks.Items.Count(book => book.FullName == opened && book.CloseCount == 0) == 1 &&
+                app.Workbooks.Count == 2 && app.Workbooks.Items.Contains(receiver) &&
+                ReferenceEquals(app.ActiveWorkbook, receiver) && receiver.CloseCount == 0 && receiver.Saved,
+                "closed targets stay closed; the saved report and the originally open target stay open");
+            if (command == LinkAssistantSession.BreakCommand)
+            {
+                var value = SheetXml(closed).SelectSingleNode("//*[local-name()='v']");
+                Check(value.InnerText == "17" && value.ParentNode.SelectSingleNode("*[local-name()='f']") == null,
+                    "folder break retains the saved value of the selected formula");
+                Check(LinkNameAnalysis.Read(closed).Names.Any(name => name.Sheet == "S2" &&
+                    name.Name == "Same" && name.Formula == "[1]Data!$B$1"),
+                    "the unselected sheet-scoped name keeps its source when link indices change");
+            }
+        }
+    }
+
     static void BreakLinkChecks(string folder,string a,string b,string c)
     {
         string target=Path.Combine(folder,"断链 #100% .xlsx");

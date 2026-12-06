@@ -28,7 +28,7 @@ namespace Excel_Iterate
 
     // Read-only package analysis. Numeric [n] references are resolved through
     // workbook/externalReferences order, never through externalLink filenames.
-    internal sealed class LinkNameAnalysis
+    internal sealed partial class LinkNameAnalysis
     {
         private sealed class FormulaUse
         {
@@ -47,6 +47,7 @@ namespace Excel_Iterate
         private readonly List<LinkDataValidation> validations = new List<LinkDataValidation>();
         private readonly HashSet<string> referencedBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly HashSet<string> sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly Dictionary<string, string> sheetParts = new Dictionary<string, string>(StringComparer.Ordinal);
         internal readonly List<LinkDefinedName> Names = new List<LinkDefinedName>();
         private string owner, uncertain;
 
@@ -62,7 +63,6 @@ namespace Excel_Iterate
         { return node.ChildNodes.OfType<XmlElement>().Where(e => e.LocalName == name); }
         private static string RelId(XmlElement node)
         { return node.Attributes.Cast<XmlAttribute>().Where(a => a.LocalName == "id").Select(a => a.Value).SingleOrDefault(); }
-        private static string NormalPath(string path) { return Path.GetFullPath(path).ToUpperInvariant(); }
         private static string MaskStrings(string text)
         {
             var result = new StringBuilder(text); bool quoted = false;
@@ -97,8 +97,8 @@ namespace Excel_Iterate
             {
                 string path = text.Substring(0, left) + book;
                 // Native RefersTo contains Windows paths, not package URIs.
-                source = path.StartsWith("file:", StringComparison.OrdinalIgnoreCase) ? XlsxLinkPackage.Resolve(owner, path)
-                    : Path.GetFullPath(Path.IsPathRooted(path) ? path : Path.Combine(Path.GetDirectoryName(owner), path));
+                source = XlsxLinkPackage.HostSource(owner, path);
+                if (source == null) throw new IOException("无法可靠解析名称中的外部工作簿来源：" + path);
             }
             sheet = text.Substring(right + 1);
             return !string.Equals(source, owner, StringComparison.OrdinalIgnoreCase);
@@ -145,7 +145,7 @@ namespace Excel_Iterate
                 {
                     if (string.Equals(path, previous, StringComparison.OrdinalIgnoreCase)) path = replacement;
                     result.Remove(match.Index, match.Length);
-                    result.Insert(match.Index, "'[" + NormalPath(path) + "]" + sheet.ToUpperInvariant().Replace("'", "''") + "'!");
+                    result.Insert(match.Index, "'[" + path.ToUpperInvariant() + "]" + sheet.ToUpperInvariant().Replace("'", "''") + "'!");
                 }
             }
             return result.ToString();
@@ -153,7 +153,11 @@ namespace Excel_Iterate
 
         internal static LinkNameAnalysis Read(string file)
         {
-            var result = new LinkNameAnalysis { owner = Path.GetFullPath(file) };
+            return ReadAt(file, file);
+        }
+        private static LinkNameAnalysis ReadAt(string file, string ownerPath)
+        {
+            var result = new LinkNameAnalysis { owner = Path.GetFullPath(ownerPath) };
             using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
             {
@@ -182,13 +186,12 @@ namespace Excel_Iterate
                             .SingleOrDefault(r => r.GetAttribute("Id") == linkId && (r.GetAttribute("Type").EndsWith("/externalLinkPath", StringComparison.Ordinal)
                                 || r.GetAttribute("Type").EndsWith(XlsxLinkPackage.MissingPathSuffix, StringComparison.Ordinal)));
                         if (target == null) throw new IOException("名称的外部工作簿路径无法读取。");
-                        path = XlsxLinkPackage.Resolve(file, target.GetAttribute("Target"));
+                        path = XlsxLinkPackage.Resolve(ownerPath, target.GetAttribute("Target"));
                     }
                     result.sources.Add(i + 1, path);
                 }
-                var sheetParts = new Dictionary<string, string>(StringComparer.Ordinal);
                 foreach (XmlElement sheet in sheetNodes)
-                { string target; if (rels.TryGetValue(RelId(sheet) ?? "", out target)) sheetParts[PartPath(target)] = sheet.GetAttribute("name"); }
+                { string target; if (rels.TryGetValue(RelId(sheet) ?? "", out target)) result.sheetParts[PartPath(target)] = sheet.GetAttribute("name"); }
                 foreach (XmlElement element in Children(root, "definedNames").SelectMany(n => Children(n, "definedName")))
                 {
                     string scope = null; int index;
@@ -209,25 +212,34 @@ namespace Excel_Iterate
                         || part.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase)) result.uncertain = "存在无法可靠分析名称依赖的嵌入或宏对象";
                     if (!part.StartsWith("xl/", StringComparison.Ordinal) || !(part.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || part.EndsWith(".vml", StringComparison.OrdinalIgnoreCase))) continue;
                     XmlDocument doc; using (Stream input = entry.Open()) doc = XlsxLinkPackage.Load(input);
-                    string scope; sheetParts.TryGetValue(part, out scope); int ordinal = 0;
+                    string scope; result.sheetParts.TryGetValue(part, out scope); int ordinal = 0;
                     foreach (XmlElement element in doc.SelectNodes("//*").OfType<XmlElement>())
                     {
                         string tag = element.LocalName.ToLowerInvariant();
                         if (scope != null && tag == "datavalidation") result.AddValidation(element, scope);
-                        if (tag == "f" || tag.Contains("formula") || tag.StartsWith("fmla", StringComparison.Ordinal))
+                        if (IsFormulaElement(tag))
                         {
                             bool cell = tag == "f" && element.ParentNode is XmlElement && ((XmlElement)element.ParentNode).LocalName == "c" && scope != null;
                             string key = cell ? part + ":" + ((XmlElement)element.ParentNode).GetAttribute("r") : part + ":object:" + (++ordinal);
                             result.AddFormula(key, element.InnerText, scope, cell);
                         }
                         foreach (XmlAttribute attr in element.Attributes)
-                            if (attr.LocalName.ToLowerInvariant().Contains("fmla") || attr.LocalName.ToLowerInvariant().Contains("formula")
-                                || (tag == "worksheetsource" && attr.LocalName == "name"))
+                            if (IsFormulaAttribute(attr, tag))
                                 result.AddFormula(part + ":attribute:" + (++ordinal), attr.Value, scope, false);
                     }
                 }
             }
             return result;
+        }
+
+        private static bool IsFormulaElement(string tag)
+        {
+            return tag == "f" || tag.Contains("formula") || tag.StartsWith("fmla", StringComparison.Ordinal);
+        }
+        private static bool IsFormulaAttribute(XmlAttribute attribute, string tag)
+        {
+            string name = attribute.LocalName.ToLowerInvariant();
+            return name.Contains("fmla") || name.Contains("formula") || (tag == "worksheetsource" && name == "name");
         }
 
         private void AddValidation(XmlElement rule, string sheet)
@@ -437,8 +449,12 @@ namespace Excel_Iterate
         }
         internal void Verify(LinkNameAnalysis after, string source, List<LinkDefinedName> removed)
         {
+            VerifyBreaks(after, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { source }, removed);
+        }
+        private void VerifyBreaks(LinkNameAnalysis after, HashSet<string> selected, IEnumerable<LinkDefinedName> removed)
+        {
             var keys = new HashSet<string>(removed.Select(n => n.Key), StringComparer.OrdinalIgnoreCase);
-            if (after.Names.Any(n => keys.Contains(n.Key) || n.Sources.Contains(source))) throw new IOException("保存后所选来源的名称引用仍存在。");
+            if (after.Names.Any(n => keys.Contains(n.Key) || n.Sources.Overlaps(selected))) throw new IOException("保存后所选来源的名称引用仍存在。");
             Func<LinkNameAnalysis, IEnumerable<LinkDefinedName>, Dictionary<string, string>> signatures = (a, items) => items.GroupBy(n => n.Key, StringComparer.OrdinalIgnoreCase)
                 .ToDictionary(g => g.Key, g => string.Join("\n", g.Select(n => a.Semantic(n.Formula)).OrderBy(t => t, StringComparer.Ordinal)), StringComparer.OrdinalIgnoreCase);
             var beforeNames = signatures(this, Names.Where(n => !keys.Contains(n.Key)));
@@ -453,7 +469,7 @@ namespace Excel_Iterate
             var cells = after.formulas.Where(f => f.Cell).ToDictionary(f => f.Key, StringComparer.Ordinal);
             foreach (var before in formulas.Where(f => f.Cell))
             {
-                if (before.Sources.Contains(source))
+                if (before.Sources.Overlaps(selected))
                 {
                     if (cells.ContainsKey(before.Key)) throw new IOException("保存后所选来源的单元格公式尚未转为值：" + before.Key);
                     continue;

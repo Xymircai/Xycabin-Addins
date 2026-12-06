@@ -82,13 +82,19 @@ namespace Excel_Iterate
             string absolute = followSave ? XlsxLinkPackage.AbsoluteFileTarget(raw) : null;
             var matches = links.Where(link => absolute != null
                 ? string.Equals(SavedSourceIdentity(link), absolute, StringComparison.OrdinalIgnoreCase)
-                : link.IsMissingPath && string.Equals(link.RawTarget, raw, StringComparison.OrdinalIgnoreCase)).ToList();
+                : link.IsMissingPath && string.Equals(SavedSourceIdentity(link), MissingSourceIdentity(raw), StringComparison.OrdinalIgnoreCase)).ToList();
             if (matches.Count != 1) throw new IOException("已保存的来源无法唯一识别，请重新扫描或在 WPS 编辑链接中核对：" + raw);
             return matches[0];
         }
         private static string SavedSourceIdentity(ExternalLinkInfo link)
         {
-            return link.SourcePath ?? (link.IsMissingPath ? XlsxLinkPackage.AbsoluteFileTarget(link.RawTarget) : null) ?? link.RawTarget;
+            return link.SourcePath ?? (link.IsMissingPath ? MissingSourceIdentity(link.RawTarget) : link.RawTarget);
+        }
+        private static string MissingSourceIdentity(string raw)
+        {
+            // WPS may write a bare name using URI escapes, then write the
+            // same name with literal spaces the next time it saves the book.
+            return XlsxLinkPackage.AbsoluteFileTarget(raw) ?? Uri.UnescapeDataString(raw);
         }
         private static string MissingFileName(ExternalLinkInfo link)
         {
@@ -105,7 +111,7 @@ namespace Excel_Iterate
                 throw new IOException("来源缺少可核对的完整路径或文件名：" + source.RawTarget);
             if (absolute != null && links.Count(link => string.Equals(SavedSourceIdentity(link), absolute, StringComparison.OrdinalIgnoreCase)) != 1)
                 throw new IOException("已保存工作簿含多个同路径来源，无法唯一匹配：" + source.RawTarget);
-            string leaf = Path.GetFileName(absolute ?? recorded);
+            string leaf = XlsxLinkPackage.SourceLeaf(absolute ?? recorded);
             var sameName = links.Where(link => string.Equals(LinkLeaf(link), leaf, StringComparison.OrdinalIgnoreCase)).ToList();
             bool uniqueLeaf = sameName.Count == 1;
             var hostNames = HostLinkNames(rawNames).ToList();
@@ -124,7 +130,7 @@ namespace Excel_Iterate
             {
                 string nativePath = XlsxLinkPackage.AbsoluteFileTarget(name);
                 if (absolute != null && nativePath != null) return string.Equals(absolute, nativePath, StringComparison.OrdinalIgnoreCase);
-                return uniqueLeaf && string.Equals(leaf, nativePath == null ? name : Path.GetFileName(nativePath), StringComparison.OrdinalIgnoreCase);
+                return uniqueLeaf && string.Equals(leaf, nativePath == null ? name : XlsxLinkPackage.SourceLeaf(nativePath), StringComparison.OrdinalIgnoreCase);
             }).ToList();
             if (allowAbsent && matches.Count == 0) return null;
             if (matches.Count != 1) throw new IOException("WPS 没有提供唯一的来源，请在「编辑链接」中核对：" + source.RawTarget);
@@ -149,7 +155,7 @@ namespace Excel_Iterate
         {
             string decoded = (link.SourcePath ?? XlsxLinkPackage.AbsoluteFileTarget(link.RawTarget)
                 ?? Uri.UnescapeDataString(link.RawTarget)).Replace('/', '\\');
-            return decoded.Substring(decoded.LastIndexOf('\\') + 1);
+            return XlsxLinkPackage.SourceLeaf(decoded);
         }
         private static string FormulaSource(ExternalLinkInfo link)
         {
@@ -382,7 +388,7 @@ namespace Excel_Iterate
                         breakPlan = PlanBreak(before, formulaSource);
                     if (breakPlan.Validations.Count != 0 && reopenStage == null)
                         throw new IOException("发现需要重载的失效下拉，暂未改动本步骤；请重新扫描。");
-                    string nativePath = missingSource == null ? null : XlsxLinkPackage.AbsoluteFileTarget(sourceName);
+                    string nativePath = XlsxLinkPackage.AbsoluteFileTarget(sourceName);
                     using (Measure("核对宿主依赖"))
                     {
                         nativeNames = before.NativeNames(work, breakPlan.Names, dependencyReferences, nativePath, formulaSource);
@@ -707,6 +713,49 @@ namespace Excel_Iterate
             Operations.Record("暂存副本", detail + "（待提交）");
         }
 
+        private void PrepareFolderPackage(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot, StagedWorkbook stage,
+            Action<string, string> trace)
+        {
+            if (plan.FirstPlans != null && plan.FirstPlans.Values.Any(step => step.Validations.Count != 0)) return;
+            string owner = snapshot.Owner;
+            GuardCheckpoint(snapshot, null);
+            stage.Path = Path.Combine(Path.GetDirectoryName(owner), ".EI_LinkStage_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            File.Copy(owner, stage.Path, false);
+            try
+            {
+                if (XlsxLinkPackage.Hash(stage.Path) != snapshot.BeforeHash)
+                    throw new IOException("工作簿在暂存期间发生变化，未处理：" + owner);
+                var replacements = plan.Ordered.Where(change => change.Action == LinkAction.Replace)
+                    .ToDictionary(change => change.Old, change => change.New, StringComparer.OrdinalIgnoreCase);
+                if (replacements.Count != 0)
+                {
+                    XlsxLinkPackage.Rewrite(stage.Path, owner, replacements, includeMissing: true);
+                    XlsxLinkPackage.VerifyRewrite(owner, stage.Path, replacements, includeMissing: true);
+                }
+                var breaks = new HashSet<string>(plan.Ordered.Where(change => change.Action == LinkAction.Break)
+                    .Select(change => change.Old), StringComparer.OrdinalIgnoreCase);
+                if (breaks.Count != 0)
+                {
+                    var sources = new HashSet<string>(plan.Saved.Where(link => breaks.Contains(link.SourceId))
+                        .Select(FormulaSource), StringComparer.OrdinalIgnoreCase);
+                    LinkNameAnalysis.BreakPackage(stage.Path, owner, sources, plan.FirstPlans.Values.SelectMany(step => step.Names));
+                }
+                var expected = new HashSet<string>(plan.Saved.Where(link =>
+                    !breaks.Contains(link.SourceId) && !replacements.ContainsKey(link.SourceId))
+                    .Select(SavedSourceIdentity), StringComparer.OrdinalIgnoreCase);
+                expected.UnionWith(replacements.Values);
+                if (!expected.SetEquals(XlsxLinkPackage.ScanReportParts(stage.Path).Select(SavedSourceIdentity)))
+                    throw new IOException("暂存文件的外链清单与所选操作不一致。");
+                stage.Hash = XlsxLinkPackage.Hash(stage.Path);
+                stage.Ready = true;
+            }
+            catch (LinkPackageNeedsHostException error)
+            {
+                trace("改由宿主处理", owner + "；" + error.Message);
+                DiscardStage(stage, trace);
+            }
+        }
+
         private IEnumerable<string> StagedCheckpointSteps(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot,
             Func<bool> cancelled, CheckpointOutcome outcome, object original)
         {
@@ -716,7 +765,27 @@ namespace Excel_Iterate
             LinkAssistantBackground worker = null;
             try
             {
-                if (StageApplicationForProbe != null)
+                if (Batch.ScopeFolder != null)
+                {
+                    var messages = new List<string>();
+                    pending = BackgroundTask(() => PrepareFolderPackage(plan, snapshot, stage, (kind, detail) => messages.Add(kind + "：" + detail)));
+                    while (!pending.IsCompleted)
+                        yield return "正在核对暂存文件：" + Path.GetFileName(snapshot.Owner);
+                    if (messages.Count != 0) Operations.Trace("文件夹暂存核对", string.Join("\r\n", messages));
+                    if (pending.IsFaulted) outcome.Error = pending.Exception.GetBaseException();
+                    if (cancelled()) { outcome.Cancelled = true; yield break; }
+                }
+                if (outcome.Error != null) { Operations.Trace("文件夹暂存异常", outcome.Error.ToString()); yield break; }
+                if (stage.Ready)
+                {
+                    foreach (var change in plan.Ordered)
+                    {
+                        if (cancelled()) { outcome.Cancelled = true; yield break; }
+                        RecordStagedChange(change);
+                        yield return progress;
+                    }
+                }
+                else if (StageApplicationForProbe != null)
                 {
                     using (var steps = PrepareStage(plan, snapshot, StageApplicationForProbe(), stage, cancelled, Operations.Trace).GetEnumerator())
                     {
@@ -858,7 +927,7 @@ namespace Excel_Iterate
                 if (cancelled()) { outcome.Cancelled = true; yield break; }
 
                 bool needsReload = plan.FirstPlans != null && plan.FirstPlans.Values.Any(step => step.Validations.Count > 0);
-                if (original == null || needsReload)
+                if (Batch.ScopeFolder != null || original == null || needsReload)
                 {
                     foreach (string step in StagedCheckpointSteps(plan, snapshot, cancelled, outcome, original))
                         yield return step;

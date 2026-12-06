@@ -13,11 +13,14 @@ namespace Excel_Iterate
     {
         public string Owner, Source, Raw, Status;
         public bool IsMissingPath;
+        public string[] HyperlinkCells;
         internal static LinkRowRecord FromLink(ExternalLinkInfo link)
         {
-            return new LinkRowRecord { Owner=link.OwnerPath, Source=link.SourcePath, Raw=link.RawTarget, Status=link.Status, IsMissingPath=link.IsMissingPath };
+            return new LinkRowRecord { Owner=link.OwnerPath, Source=link.SourcePath, Raw=link.RawTarget,
+                Status=link.Status, IsMissingPath=link.IsMissingPath, HyperlinkCells=link.HyperlinkCells };
         }
-        internal ExternalLinkInfo Link(){return new ExternalLinkInfo {OwnerPath=Owner,SourcePath=Source,RawTarget=Raw,Status=Status??"待填写新链接",IsMissingPath=IsMissingPath};}
+        internal ExternalLinkInfo Link(){return new ExternalLinkInfo {OwnerPath=Owner,SourcePath=Source,RawTarget=Raw,
+            Status=Status??"待填写新链接",IsMissingPath=IsMissingPath,HyperlinkCells=HyperlinkCells};}
     }
     public enum LinkAction { Replace = 0, Break = 1 }
     public sealed class LinkChange
@@ -25,8 +28,13 @@ namespace Excel_Iterate
         public string Owner, Old, New;
         public string ReportSource;
         public string FailureReason;
+        public string[] HyperlinkCells;
+        public string NewHyperlinkTarget;
         public bool Applied, Intent, IntentReverse, EverApplied;
         public bool IsMissingPath, DestinationMissing;
+        internal bool IsWorksheetHyperlink { get { return HyperlinkCells != null; } }
+        internal bool TargetsWorkbookLocation
+        { get { return NewHyperlinkTarget != null && NewHyperlinkTarget.StartsWith("#", StringComparison.Ordinal); } }
         internal string ReportSourceId { get { return ReportSource ?? Old; } }
         public LinkAction Action;
     }

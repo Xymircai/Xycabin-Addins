@@ -73,7 +73,8 @@ namespace Excel_Iterate
         {
             Owner(c.Owner);
             if(c.Action==LinkAction.Break){Operations.Record("",(success?(reverse?"断链已还原：":"已断开："):(reverse?"断链还原失败：":"断链失败："))+c.Old+(error==null?"":"\r\n原因："+Reason(error)));return;}
-            Operations.Record("",(success?(reverse?"已还原：":"成功："):(reverse?"还原失败：":"失败："))+(reverse?c.New:c.Old)+"\r\n→ "+(reverse?c.Old:c.New)+(error==null?"":"\r\n原因："+Reason(error)));
+            string destination = c.NewHyperlinkTarget ?? c.New;
+            Operations.Record("",(success?(reverse?"已还原：":"成功："):(reverse?"还原失败：":"失败："))+(reverse?destination:c.Old)+"\r\n→ "+(reverse?c.Old:destination)+(error==null?"":"\r\n原因："+Reason(error)));
         }
         internal void ReportStopped(Exception error)
         {
@@ -176,13 +177,14 @@ namespace Excel_Iterate
                         else RequireSaved((object)open);
                     }
                 }
-                var found = XlsxLinkPackage.ScanReport(item);
-                if (found.Count != 0) LinkNameAnalysis.Describe(item, found);
+                var found = ScanReportLinks(item, describe: true);
                 int previous = collected.Count;
                 foreach (ExternalLinkInfo link in found)
                     if (seen.Add(link.Key)) collected.Add(link);
                 int added = collected.Count - previous;
-                Operations.Record("",added==0?"未发现可替换链接。":"发现"+added+"条链接：\r\n"+string.Join("\r\n",collected.Skip(previous).Select((l,i)=>(i+1)+". "+(l.SourcePath??l.RawTarget))));
+                Operations.Record("",added==0?"未发现可替换链接。":"发现"+added+"条链接：\r\n"+string.Join("\r\n",collected.Skip(previous)
+                    .Select((link, index) => (index + 1) + ". " + link.ReportTarget + (link.IsWorksheetHyperlink
+                        ? "\r\n    " + string.Join("、", link.HyperlinkCells) : ""))));
             }
             using (ComBag bag = new ComBag())
             {
@@ -215,7 +217,7 @@ namespace Excel_Iterate
                         anchor = bag.Own(names.Add(token, "=" + WorkbookUi.Quote((string)((dynamic)sheet).Name) + "!$A$1", false));
                         object[,] data = new object[collected.Count + 1, 4];
                         for (int c = 0; c < 4; c++) data[0, c] = Headers[c];
-                        for (int r = 0; r < collected.Count; r++) { data[r + 1, 0] = collected[r].OwnerPath; data[r + 1, 1] = collected[r].SourcePath ?? collected[r].RawTarget; data[r + 1, 2] = ""; data[r + 1, 3] = collected[r].Status; }
+                        for (int r = 0; r < collected.Count; r++) { data[r + 1, 0] = collected[r].OwnerPath; data[r + 1, 1] = collected[r].ReportTarget; data[r + 1, 2] = ""; data[r + 1, 3] = collected[r].Status; }
                         dynamic range = bag.Own(((dynamic)sheet).Range["A1:D" + (collected.Count + 1)]); range.NumberFormat = "@"; range.Value2 = data;
                         WorkbookUi.StyleTable(sheet, 4, collected.Count + 1);
                         dynamic edits = bag.Own(((dynamic)sheet).Range["C2:C" + Math.Max(2, collected.Count + 1)]), fill = bag.Own(edits.Interior); fill.Color = 0xDCF4FF;
@@ -242,7 +244,7 @@ namespace Excel_Iterate
             deferDiagnostics = false;
             FlushDiagnostics();
             Operations.Trace("导出清单", ReportBookPath + "；工作表「" + ReportName + "」");
-            LastResult=Links.Any(l=>l.UnavailableReason==null)?"扫描完成。在「外部链接」第三列填完整新路径，或填写「断开链接」，再点击「执行替换」。":"扫描完成，未发现可处理链接。";
+            LastResult=Links.Any(l=>l.UnavailableReason==null)?"扫描完成。在「外部链接」第三列填新路径或「断开链接」，再点击「执行替换」。工作表超链接也可填文件名、相对路径或 #'工作表名'!A1。":"扫描完成，未发现可处理链接。";
             SaveSummary();
             return Links.Count;
         }
@@ -255,7 +257,7 @@ namespace Excel_Iterate
         internal const string MissingStatus="链接已替换，目标文件当前缺失";
         internal const string BreakCommand="断开链接";
         internal static bool MissingTarget(string path) {
-            try { if((File.GetAttributes(path)&FileAttributes.Directory)!=0)throw new IOException("新链接指向文件夹，请填写 xlsx 文件路径。");return false; }
+            try { if((File.GetAttributes(path)&FileAttributes.Directory)!=0)throw new IOException("新链接指向文件夹，请填写文件路径。");return false; }
             catch(FileNotFoundException){return true;}catch(DirectoryNotFoundException){return true;}
         }
         private static bool ValidateReplacementTarget(string path)
@@ -352,6 +354,7 @@ namespace Excel_Iterate
                 var link = known[entry.Key];
                 var source = link.ValidatedSource ?? link;
                 link.NewPath = null;
+                link.NewHyperlinkTarget = null;
                 link.DestinationMissing = false;
                 link.BreakRequested = false;
                 if (confirmedBreaks != null && confirmedBreaks.Contains(entry.Key))
@@ -371,17 +374,31 @@ namespace Excel_Iterate
                     if (input == BreakCommand)
                     {
                         link.BreakRequested = true;
-                        link.Status = "待断开，将处理相关公式及未使用的名称引用";
+                        link.Status = link.IsWorksheetHyperlink ? "待断开，保留单元格内容和格式" : "待断开，将处理相关公式及未使用的名称引用";
                         trace("待断开链接", link.Key);
                         continue;
                     }
                     if (input == "请断开该链接") throw new InvalidOperationException("断链指令已改为「断开链接」，请修改清单后重试。");
-                    string path = ReplacementPath(input);
+                    string hyperlinkTarget = null;
+                    if (link.IsWorksheetHyperlink &&
+                        WorksheetHyperlinkPackage.TryWorkbookLocation(link.OwnerPath, input, out hyperlinkTarget))
+                    {
+                        link.NewHyperlinkTarget = hyperlinkTarget;
+                        link.Status = "待替换为本簿跳转";
+                        result.Add(entry.Key, hyperlinkTarget);
+                        trace("待替换链接", link.Key + "；新链接：" + hyperlinkTarget);
+                        continue;
+                    }
+                    string path = link.IsWorksheetHyperlink
+                        ? WorksheetHyperlinkPackage.ReplacementPath(source.HyperlinkDirectory, input, out hyperlinkTarget)
+                        : ReplacementPath(input);
                     if (string.Equals(path, link.OwnerPath, StringComparison.OrdinalIgnoreCase))
                         throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
-                    link.DestinationMissing = ValidateReplacementTarget(path);
+                    link.DestinationMissing = link.IsWorksheetHyperlink ? MissingTarget(path) : ValidateReplacementTarget(path);
                     string currentPath = source.SourcePath ?? (link.DestinationMissing ? XlsxLinkPackage.AbsoluteFileTarget(source.RawTarget) : null);
-                    if (string.Equals(path, currentPath, StringComparison.OrdinalIgnoreCase))
+                    if (link.IsWorksheetHyperlink
+                        ? string.Equals(hyperlinkTarget, source.RawTarget.Split('#')[0], StringComparison.Ordinal)
+                        : string.Equals(path, currentPath, StringComparison.OrdinalIgnoreCase))
                     {
                         link.Status = link.DestinationMissing ? "链接路径已一致，目标文件当前缺失" : "链接相同，无需替换";
                         trace("路径已核对", link.Key + "；" + link.Status);
@@ -389,6 +406,7 @@ namespace Excel_Iterate
                     }
                     if (link.DestinationMissing) link.Status = "待替换，目标文件当前缺失";
                     link.NewPath = path;
+                    link.NewHyperlinkTarget = hyperlinkTarget;
                     result.Add(entry.Key, path);
                     trace("待替换链接", link.Key + "；新链接：" + path);
                 }
@@ -509,6 +527,11 @@ namespace Excel_Iterate
         private static bool SameReportSource(ExternalLinkInfo previous, ExternalLinkInfo current)
         {
             if (!string.Equals(previous.OwnerPath, current.OwnerPath, StringComparison.OrdinalIgnoreCase)) return false;
+            if (previous.IsWorksheetHyperlink != current.IsWorksheetHyperlink) return false;
+            if (previous.IsWorksheetHyperlink)
+                return string.Equals(previous.RawTarget, current.RawTarget, StringComparison.OrdinalIgnoreCase) &&
+                    string.Equals(previous.SourcePath, current.SourcePath, StringComparison.OrdinalIgnoreCase) &&
+                    previous.HyperlinkCells.SequenceEqual(current.HyperlinkCells, StringComparer.Ordinal);
             if (previous.IsMissingPath == current.IsMissingPath && string.Equals(previous.SourceId, current.SourceId, StringComparison.OrdinalIgnoreCase)) return true;
             if (!previous.IsMissingPath && !current.IsMissingPath) return false;
             string previousPath = previous.SourcePath ?? XlsxLinkPackage.AbsoluteFileTarget(previous.RawTarget);
@@ -520,12 +543,20 @@ namespace Excel_Iterate
             return filename.Length > 0 && filename.IndexOfAny(Path.GetInvalidFileNameChars()) < 0
                 && string.Equals(filename, Uri.UnescapeDataString(current.RawTarget ?? string.Empty), StringComparison.OrdinalIgnoreCase);
         }
+        private static List<ExternalLinkInfo> ScanReportLinks(string path, bool describe = false)
+        {
+            var links = XlsxLinkPackage.ScanReport(path);
+            if (describe && links.Count != 0) LinkNameAnalysis.Describe(path, links);
+            links.AddRange(WorksheetHyperlinkPackage.Scan(path));
+            return links;
+        }
+
         private List<ExternalLinkInfo> Rescan(Dictionary<string, string> inputs)
         {
             var alreadyAbsent = new List<ExternalLinkInfo>();
             if (Batch == null) return alreadyAbsent;
             var fresh = Batch.Candidates().Distinct(StringComparer.OrdinalIgnoreCase)
-                .SelectMany(XlsxLinkPackage.ScanReport).ToList();
+                .SelectMany(path => ScanReportLinks(path)).ToList();
             const string changed = "当前链接与原扫描清单不一致，暂停执行；请重新扫描。第三列输入未被覆盖。";
             var used = new HashSet<ExternalLinkInfo>();
             foreach (var link in Links)
@@ -557,6 +588,8 @@ namespace Excel_Iterate
                 New = link.NewPath,
                 DestinationMissing = link.DestinationMissing,
                 IsMissingPath = source.IsMissingPath,
+                HyperlinkCells = source.HyperlinkCells,
+                NewHyperlinkTarget = link.NewHyperlinkTarget,
                 Action = link.BreakRequested ? LinkAction.Break : LinkAction.Replace
             };
         }
@@ -583,7 +616,7 @@ namespace Excel_Iterate
             var pending=Batch.Changes.Where(c=>c.Owner==owner&&c.Intent).ToList();if(pending.Count==0)return;
             List<string> sources;
             using(var bag=new ComBag()){object book=bag.Own(FindBook(App,owner));if(book!=null)RequireSaved(book);sources=book==null?XlsxLinkPackage.Scan(owner).Where(l=>l.SourcePath!=null).Select(l=>l.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList():Sources(book,owner);}
-            Func<bool,HashSet<string>> expected=completed=>new HashSet<string>(Batch.Rows.Where(r=>r.Owner==owner&&r.Source!=null).Select(r=>{
+            Func<bool,HashSet<string>> expected=completed=>new HashSet<string>(Batch.Rows.Where(r=>r.Owner==owner&&r.Source!=null&&r.HyperlinkCells==null).Select(r=>{
                 var c=Batch.Changes.FirstOrDefault(x=>x.Owner==owner&&string.Equals(x.Old,r.Source,StringComparison.OrdinalIgnoreCase));
                 bool applied=c!=null&&(c.Intent?(completed?!c.IntentReverse:c.IntentReverse):c.Applied);return applied?c.New:r.Source;
             }),StringComparer.OrdinalIgnoreCase);
@@ -674,12 +707,13 @@ namespace Excel_Iterate
                 Batch = new LinkBatch { ReportBook = ReportBookPath, Anchor = ReportAnchor, ReportName = ReportName,
                     Owners = Links.Select(l => l.OwnerPath).Distinct(StringComparer.OrdinalIgnoreCase).ToList(),
                     Rows = Links.Select(LinkRowRecord.FromLink).ToList(), LogDirectories = new List<string> { Path.GetDirectoryName(ReportBookPath) } };
+            var scannedLinks = Links.ToDictionary(link => link.Key, StringComparer.OrdinalIgnoreCase);
             foreach (var row in Batch.Rows)
             {
-                var link = Links.FirstOrDefault(l => l.Key == row.Owner + "\n" + (row.Source ?? row.Raw));
-                if (link != null) row.Status = link.Status;
+                ExternalLinkInfo link;
+                if (scannedLinks.TryGetValue(row.Link().Key, out link)) row.Status = link.Status;
             }
-            Batch.Changes = Links.Where(l => l.NewPath != null || l.BreakRequested).Select(ToChange).ToList();
+            Batch.Changes = Links.Where(l => l.NewPath != null || l.NewHyperlinkTarget != null || l.BreakRequested).Select(ToChange).ToList();
             Batch.Skipped = Links.Count - Batch.Changes.Count - alreadyAbsent.Count;
             Batch.State = "Active";
             try { Batch.Persist(); }
@@ -776,7 +810,7 @@ namespace Excel_Iterate
                 var ownerChanges = Batch.Changes.Where(c => c.Owner == owner).ToList();
                 if (!undo)
                 {
-                    var replacements = ownerChanges.Where(c => c.Action == LinkAction.Replace).ToArray();
+                    var replacements = ownerChanges.Where(c => c.Action == LinkAction.Replace && !c.TargetsWorkbookLocation).ToArray();
                     if (replacements.Length != 0)
                     {
                         Task check = BackgroundTask(() =>
@@ -799,7 +833,7 @@ namespace Excel_Iterate
                     }
                 }
                 if (Batch.ScopeFolder != null || Checkpoint(owner) != null || ownerChanges.Any(c => c.Action == LinkAction.Break || c.IsMissingPath ||
-                    c.ReportSource != null || c.DestinationMissing || XlsxLinkPackage.HasSheetRange(c.Old)))
+                    c.IsWorksheetHyperlink || c.ReportSource != null || c.DestinationMissing || XlsxLinkPackage.HasSheetRange(c.Old)))
                 {
                     var checkpointResult = new CheckpointOutcome();
                     foreach (string step in CheckpointSteps(owner, undo, cancelled, checkpointResult)) yield return step;
@@ -936,6 +970,7 @@ namespace Excel_Iterate
             foreach (var link in Links)
             {
                 var change = Batch.Changes.FirstOrDefault(c => string.Equals(c.Owner, link.OwnerPath, StringComparison.OrdinalIgnoreCase) &&
+                    c.IsWorksheetHyperlink == link.IsWorksheetHyperlink &&
                     string.Equals(c.ReportSourceId, link.SourceId, StringComparison.OrdinalIgnoreCase));
                 if (change == null) continue;
 
@@ -943,14 +978,14 @@ namespace Excel_Iterate
                 else if (change.Applied)
                 {
                     link.Status = change.Action == LinkAction.Break ? "链接已断开，结果已保存" :
+                        change.TargetsWorkbookLocation ? "已改为本簿跳转，结果已保存" :
                         change.DestinationMissing ? MissingStatus : "链接已替换，结果已保存";
                     if (rollback) link.Status += "；自动回退未完成";
                 }
                 else if (rollback && change.EverApplied) link.Status = "本批处理已回退";
                 else link.Status = change.FailureReason == null ? "未执行" : "未执行；失败：" + change.FailureReason;
 
-                var row = Batch.Rows.FirstOrDefault(r => string.Equals(r.Owner, link.OwnerPath, StringComparison.OrdinalIgnoreCase) &&
-                    string.Equals(r.Source ?? r.Raw, link.SourceId, StringComparison.OrdinalIgnoreCase));
+                var row = Batch.Rows.FirstOrDefault(r => string.Equals(r.Link().Key, link.Key, StringComparison.OrdinalIgnoreCase));
                 if (row != null) row.Status = link.Status;
             }
         }

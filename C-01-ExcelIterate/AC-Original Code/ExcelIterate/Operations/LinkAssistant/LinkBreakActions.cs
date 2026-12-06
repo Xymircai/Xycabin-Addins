@@ -280,6 +280,7 @@ namespace Excel_Iterate
             internal List<ExternalLinkInfo> Saved;
             internal LinkNameAnalysis Analysis;
             internal Dictionary<LinkChange, BreakPlan> FirstPlans;
+            internal bool HasWorksheetHyperlinks { get { return Ordered.Any(change => change.IsWorksheetHyperlink); } }
         }
 
         private sealed class StagedWorkbook
@@ -295,7 +296,8 @@ namespace Excel_Iterate
             var plan = new CheckpointPlan { Hash = XlsxLinkPackage.Hash(owner), Saved = XlsxLinkPackage.ScanReportParts(owner) };
             var actual = new HashSet<string>(plan.Saved.Where(link => link.UnavailableReason == null)
                 .Select(link => link.SourceId), StringComparer.OrdinalIgnoreCase);
-            var changes = Batch.Changes.Where(change => change.Owner == owner).ToList();
+            var ownerChanges = Batch.Changes.Where(change => change.Owner == owner).ToList();
+            var changes = ownerChanges.Where(change => !change.IsWorksheetHyperlink).ToList();
             foreach (var change in changes.Where(change => change.Action == LinkAction.Replace))
                 change.DestinationMissing = ValidateReplacementTarget(change.New);
             foreach (var change in changes.Where(change => change.IsMissingPath))
@@ -305,6 +307,7 @@ namespace Excel_Iterate
             plan.Ordered = LinkBatch.Order(changes.Where(change => change.Action == LinkAction.Replace), actual, false);
             var breaks = changes.Where(change => change.Action == LinkAction.Break).ToList();
             plan.Ordered.AddRange(breaks);
+            plan.Ordered.AddRange(ownerChanges.Where(change => change.IsWorksheetHyperlink));
             if (breaks.Count == 0) return plan;
             plan.Analysis = AnalyzeNames(owner);
             plan.FirstPlans = new Dictionary<LinkChange, BreakPlan>();
@@ -527,7 +530,7 @@ namespace Excel_Iterate
                         trace("重开暂存簿以刷新外链来源", Path.GetFileName(owner));
                         return open();
                     };
-                    foreach (var change in plan.Ordered)
+                    foreach (var change in plan.Ordered.Where(item => !item.IsWorksheetHyperlink))
                     {
                         if (cancelled()) yield break;
                         stage.CurrentChange = change;
@@ -539,6 +542,13 @@ namespace Excel_Iterate
                     GuardStage(stage, work);
                     ((dynamic)work).Close(false);
                     owned = false;
+                    if (plan.HasWorksheetHyperlinks)
+                    {
+                        WorksheetHyperlinkPackage.Rewrite(stage.Path, owner, plan.Ordered.Where(change => change.IsWorksheetHyperlink));
+                        stage.Hash = XlsxLinkPackage.Hash(stage.Path);
+                        foreach (var change in plan.Ordered.Where(item => item.IsWorksheetHyperlink))
+                            yield return change;
+                    }
                     stage.Ready = true;
                 }
                 finally
@@ -595,11 +605,12 @@ namespace Excel_Iterate
                 if (ComFormulaHost.Boolean(((dynamic)current).ReadOnly, "ReadOnly"))
                     throw new IOException("目标工作簿为只读，无法保存：" + snapshot.Owner);
                 Batch.ValidateBackup(snapshot);
-                CommitOpenStage(plan, snapshot, stage, current, bag);
+                ReloadOpenStage(plan, snapshot, stage, current, bag);
             }
         }
 
-        private void CommitOpenStage(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot, StagedWorkbook stage, object current, ComBag bag)
+        private void ReloadOpenStage(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot, StagedWorkbook stage,
+            object current, ComBag bag, bool restore = false)
         {
             uint process = Marshal.IsComObject(App) ? HiddenWorkbookApplication.Identify(App).ProcessId : 0;
             object books = bag.Own(((dynamic)App).Workbooks);
@@ -617,7 +628,12 @@ namespace Excel_Iterate
                     GuardCheckpoint(snapshot, current);
                     if (!ReferenceEquals(bag.Own(FindBook(App, snapshot.Owner)), current))
                         throw new IOException("目标工作簿已重开，暂未提交：" + snapshot.Owner);
-                    BeginStageCommit(plan, snapshot, stage, true);
+                    if (restore)
+                    {
+                        snapshot.ReopenPending = true;
+                        Batch.Persist();
+                    }
+                    else BeginStageCommit(plan, snapshot, stage, true);
                     GuardCheckpoint(snapshot, current);
                     if (Convert.ToInt32(((dynamic)books).Count) < 2)
                         throw new IOException("临时空白工作簿已关闭，暂未重载：" + snapshot.Owner);
@@ -626,13 +642,15 @@ namespace Excel_Iterate
                     Operations.Trace("前台目标已关闭以重新载入", snapshot.Owner);
                     if (bag.Own(FindBook(App, snapshot.Owner)) != null)
                         throw new IOException("目标仍在宿主中打开，暂未提交：" + snapshot.Owner);
-                    WritePreparedStage(snapshot, stage);
+                    if (restore) RestoreCheckpoint(snapshot, recoveringReload: true);
+                    else WritePreparedStage(snapshot, stage);
                     reopened = OpenCheckpointBook(App, books, snapshot.Owner, bag);
                     if (!ReferenceEquals(bag.Own(FindBook(App, snapshot.Owner)), reopened))
                         throw new IOException("原宿主未载入已提交的目标工作簿：" + snapshot.Owner);
                     VerifyReloadedBook(snapshot, reopened, process);
                     snapshot.ReopenPending = false;
-                    RecordAppliedChanges(plan.Ordered);
+                    if (restore) Batch.Persist();
+                    else RecordAppliedChanges(plan.Ordered);
                     Operations.Trace("目标已在原宿主重新打开", snapshot.Owner);
                 }
             }
@@ -709,11 +727,11 @@ namespace Excel_Iterate
         private void RecordStagedChange(LinkChange change)
         {
             string detail = change.Action == LinkAction.Break ? "已断开 " + change.Old :
-                "已替换 " + change.Old + " → " + change.New;
+                "已替换 " + change.Old + " → " + (change.NewHyperlinkTarget ?? change.New);
             Operations.Record("暂存副本", detail + "（待提交）");
         }
 
-        private void PrepareFolderPackage(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot, StagedWorkbook stage,
+        private void PrepareStagedPackage(CheckpointPlan plan, LinkWorkbookCheckpoint snapshot, StagedWorkbook stage,
             Action<string, string> trace)
         {
             if (plan.FirstPlans != null && plan.FirstPlans.Values.Any(step => step.Validations.Count != 0)) return;
@@ -725,14 +743,15 @@ namespace Excel_Iterate
             {
                 if (XlsxLinkPackage.Hash(stage.Path) != snapshot.BeforeHash)
                     throw new IOException("工作簿在暂存期间发生变化，未处理：" + owner);
-                var replacements = plan.Ordered.Where(change => change.Action == LinkAction.Replace)
+                var fileLinks = plan.Ordered.Where(change => !change.IsWorksheetHyperlink).ToList();
+                var replacements = fileLinks.Where(change => change.Action == LinkAction.Replace)
                     .ToDictionary(change => change.Old, change => change.New, StringComparer.OrdinalIgnoreCase);
                 if (replacements.Count != 0)
                 {
                     XlsxLinkPackage.Rewrite(stage.Path, owner, replacements, includeMissing: true);
                     XlsxLinkPackage.VerifyRewrite(owner, stage.Path, replacements, includeMissing: true);
                 }
-                var breaks = new HashSet<string>(plan.Ordered.Where(change => change.Action == LinkAction.Break)
+                var breaks = new HashSet<string>(fileLinks.Where(change => change.Action == LinkAction.Break)
                     .Select(change => change.Old), StringComparer.OrdinalIgnoreCase);
                 if (breaks.Count != 0)
                 {
@@ -746,6 +765,7 @@ namespace Excel_Iterate
                 expected.UnionWith(replacements.Values);
                 if (!expected.SetEquals(XlsxLinkPackage.ScanReportParts(stage.Path).Select(SavedSourceIdentity)))
                     throw new IOException("暂存文件的外链清单与所选操作不一致。");
+                WorksheetHyperlinkPackage.Rewrite(stage.Path, owner, plan.Ordered.Where(change => change.IsWorksheetHyperlink));
                 stage.Hash = XlsxLinkPackage.Hash(stage.Path);
                 stage.Ready = true;
             }
@@ -765,17 +785,17 @@ namespace Excel_Iterate
             LinkAssistantBackground worker = null;
             try
             {
-                if (Batch.ScopeFolder != null)
+                if (Batch.ScopeFolder != null || plan.Ordered.All(change => change.IsWorksheetHyperlink))
                 {
                     var messages = new List<string>();
-                    pending = BackgroundTask(() => PrepareFolderPackage(plan, snapshot, stage, (kind, detail) => messages.Add(kind + "：" + detail)));
+                    pending = BackgroundTask(() => PrepareStagedPackage(plan, snapshot, stage, (kind, detail) => messages.Add(kind + "：" + detail)));
                     while (!pending.IsCompleted)
                         yield return "正在核对暂存文件：" + Path.GetFileName(snapshot.Owner);
-                    if (messages.Count != 0) Operations.Trace("文件夹暂存核对", string.Join("\r\n", messages));
+                    if (messages.Count != 0) Operations.Trace("暂存文件核对", string.Join("\r\n", messages));
                     if (pending.IsFaulted) outcome.Error = pending.Exception.GetBaseException();
                     if (cancelled()) { outcome.Cancelled = true; yield break; }
                 }
-                if (outcome.Error != null) { Operations.Trace("文件夹暂存异常", outcome.Error.ToString()); yield break; }
+                if (outcome.Error != null) { Operations.Trace("工作簿暂存异常", outcome.Error.ToString()); yield break; }
                 if (stage.Ready)
                 {
                     foreach (var change in plan.Ordered)
@@ -888,7 +908,18 @@ namespace Excel_Iterate
                     var checkpoint = Checkpoint(owner);
                     if (checkpoint == null && Batch.Changes.Any(c => c.Owner == owner && (c.Applied || c.Intent))) throw new IOException("缺少整簿临时保护副本，无法安全回退。");
                     var restored = Batch.Changes.Where(c => c.Owner == owner && (c.Applied || c.Intent || c.EverApplied)).ToList();
-                    RestoreCheckpoint(checkpoint);
+                    using (var references = new ComBag())
+                    {
+                        object book = checkpoint != null && checkpoint.Applied && !checkpoint.ReopenPending &&
+                            restored.Any(change => change.IsWorksheetHyperlink) ? references.Own(FindBook(App, owner)) : null;
+                        if (book == null) RestoreCheckpoint(checkpoint);
+                        else
+                        {
+                            GuardCheckpoint(checkpoint, book);
+                            Batch.ValidateBackup(checkpoint);
+                            ReloadOpenStage(null, checkpoint, null, book, references, restore: true);
+                        }
+                    }
                     foreach (var c in restored) Pair(c, true, true, null);
                     outcome.Success = restored.Count;
                 }
@@ -927,7 +958,7 @@ namespace Excel_Iterate
                 if (cancelled()) { outcome.Cancelled = true; yield break; }
 
                 bool needsReload = plan.FirstPlans != null && plan.FirstPlans.Values.Any(step => step.Validations.Count > 0);
-                if (Batch.ScopeFolder != null || original == null || needsReload)
+                if (Batch.ScopeFolder != null || original == null || needsReload || plan.HasWorksheetHyperlinks)
                 {
                     foreach (string step in StagedCheckpointSteps(plan, snapshot, cancelled, outcome, original))
                         yield return step;

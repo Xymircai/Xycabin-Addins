@@ -16,11 +16,15 @@ namespace Excel_Iterate
         internal string OwnerPath, SourcePath, RawTarget, Part, Relationship;
         internal string[] AlternatePaths = new string[0];
         internal string NewPath, Status = "待填写新链接";
+        internal string[] HyperlinkCells;
+        internal string HyperlinkDirectory, NewHyperlinkTarget;
         internal bool BreakRequested, IsMissingPath;
         internal bool DestinationMissing;
         internal ExternalLinkInfo ValidatedSource;
-        internal string SourceId { get { return SourcePath ?? RawTarget; } }
-        internal string Key { get { return OwnerPath + "\n" + SourceId; } }
+        internal bool IsWorksheetHyperlink { get { return HyperlinkCells != null; } }
+        internal string SourceId { get { return IsWorksheetHyperlink ? RawTarget : SourcePath ?? RawTarget; } }
+        internal string ReportTarget { get { return IsWorksheetHyperlink ? "工作表超链接 | " + RawTarget : SourceId; } }
+        internal string Key { get { return OwnerPath + "\n" + ReportTarget; } }
         internal string UnavailableReason
         {
             get
@@ -95,7 +99,11 @@ namespace Excel_Iterate
         }
         internal static string WpsFileUri(string file)
         {
-            string escaped = new Uri(Path.GetFullPath(file)).AbsoluteUri;
+            return UriWithUnicode(new Uri(Path.GetFullPath(file)).AbsoluteUri);
+        }
+
+        internal static string UriWithUnicode(string escaped)
+        {
             // Decode only UTF-8 non-ASCII byte sequences. Keep ASCII escapes
             // such as %23, %25 and %20: SafeUnescaped would expose # as a URI
             // fragment and lose literal percent sequences in a real filename.

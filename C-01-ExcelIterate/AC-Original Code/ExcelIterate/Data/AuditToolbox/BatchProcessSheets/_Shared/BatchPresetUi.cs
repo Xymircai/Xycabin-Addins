@@ -11,65 +11,226 @@ namespace Excel_Iterate
 {
     internal static class BatchFormStyle
     {
+        internal static void ApplyCanvas(Form form)
+        {
+            if (form != null) form.BackColor = ApplePalette.Canvas;
+        }
+
         internal static Label Section(string text)
         {
-            var title = Ui.Label(text, 10, true);
-            title.AutoSize = true; title.ForeColor = Ui.BlueHover; title.Margin = new Padding(2, 8, 0, 2);
+            var title = Ui.Label("▎ " + text, 9.8f, true);
+            title.AutoSize = true;
+            title.ForeColor = ApplePalette.Accent;
+            title.Margin = new Padding(2, 9, 0, 3);
             return title;
         }
+
+        internal static AppleToggle Toggle(string text, bool isChecked = false, string name = null, bool successAccent = false)
+        {
+            var toggle = new AppleToggle
+            {
+                Text = text,
+                Checked = isChecked,
+                AutoSize = true,
+                UseSuccessAccent = successAccent
+            };
+            if (!string.IsNullOrEmpty(name)) toggle.Name = name;
+            return toggle;
+        }
+
+        internal static RoundedButton ActionButton(string text, int width)
+        {
+            float s = ApplePalette.DeviceScale(null);
+            Font f = Ui.MakeFont(9.5f, FontStyle.Regular, null);
+            int needW;
+            int needH;
+            try
+            {
+                Size measured = TextRenderer.MeasureText(text ?? "", f, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                needW = Math.Max(width, measured.Width + (int)Math.Round(22 * s));
+                needH = Math.Max(36, measured.Height + (int)Math.Round(12 * s));
+            }
+            finally { f.Dispose(); }
+            var button = new AppleButton { Text = text, Size = new Size(needW, needH) };
+            Secondary(button);
+            return button;
+        }
+
+        internal static void Primary(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.Accent;
+            button.HoverColor = ApplePalette.AccentHover;
+            button.DownColor = ApplePalette.AccentDown;
+            button.ForeColor = Color.White;
+            button.BorderColor = Color.Empty;
+            button.Font = Ui.MakeFont(9.5f, FontStyle.Bold, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
+        internal static void Secondary(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.SecondaryBack;
+            button.HoverColor = ApplePalette.SecondaryHover;
+            button.DownColor = ApplePalette.SecondaryDown;
+            button.ForeColor = ApplePalette.Ink;
+            button.BorderColor = ApplePalette.SecondaryBorder;
+            button.Font = Ui.MakeFont(9.5f, FontStyle.Regular, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
+        internal static void DangerSoft(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.DangerBack;
+            button.HoverColor = Color.FromArgb(254, 224, 222);
+            button.DownColor = Color.FromArgb(250, 206, 203);
+            button.ForeColor = ApplePalette.DangerInk;
+            button.BorderColor = ApplePalette.DangerBorder;
+            button.Font = Ui.MakeFont(9.5f, FontStyle.Bold, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
         internal static void Highlight(RoundedButton preview, RoundedButton execute, bool ready)
         {
-            var primary = ready ? execute : preview; var secondary = ready ? preview : execute;
-            if (primary.BaseColor != Ui.Blue) Ui.StylePrimary(primary);
-            if (secondary.BaseColor != Ui.Btn2Back) Ui.StyleSecondary(secondary);
+            var primary = ready ? execute : preview;
+            var secondary = ready ? preview : execute;
+            if (primary.BaseColor != ApplePalette.Accent) Primary(primary);
+            if (secondary.BaseColor != ApplePalette.SecondaryBack) Secondary(secondary);
         }
+
         internal static Action<bool> LogToggle(TableLayoutPanel layout, int row, Control log, FlowLayoutPanel actions)
         {
-            var button = Ui.Button("展开日志", 104);
+            var button = ActionButton("展开日志", 104);
             bool expanded = false;
-            Action<bool> show = delegate(bool open)
+            Timer drawerTimer = new Timer { Interval = 16 };
+            float currentPx = 0f;
+            float targetPx = 0f;
+            bool opening = false;
+
+            Action<bool> applyImmediate = delegate(bool open)
             {
-                expanded = open; layout.SuspendLayout();
+                drawerTimer.Stop();
+                expanded = open;
+                layout.SuspendLayout();
                 layout.RowStyles[row].SizeType = open ? SizeType.Percent : SizeType.Absolute;
                 layout.RowStyles[row].Height = open ? 32 : 0;
-                log.Visible = open; button.Text = open ? "收起日志" : "展开日志";
+                log.Visible = open;
+                button.Text = open ? "收起日志" : "展开日志";
+                if (open) Accent(button); else Secondary(button);
                 layout.ResumeLayout(true);
             };
-            button.Click += delegate { show(!expanded); };
-            actions.Controls.Add(button); show(false); return show;
+
+            drawerTimer.Tick += delegate
+            {
+                if (layout.IsDisposed || !ApplePalette.CanAnimate(layout))
+                {
+                    applyImmediate(opening);
+                    return;
+                }
+                currentPx += (targetPx - currentPx) * 0.34f;
+                if (Math.Abs(targetPx - currentPx) < 2.5f)
+                {
+                    applyImmediate(opening);
+                    return;
+                }
+                layout.RowStyles[row].SizeType = SizeType.Absolute;
+                layout.RowStyles[row].Height = Math.Max(0f, currentPx);
+            };
+
+            layout.Disposed += delegate { drawerTimer.Stop(); drawerTimer.Dispose(); };
+
+            button.Click += delegate
+            {
+                bool next = !expanded;
+                if (!ApplePalette.CanAnimate(layout))
+                {
+                    applyImmediate(next);
+                    return;
+                }
+                int fullH = Math.Max(90, (int)Math.Round(layout.ClientSize.Height * 0.26f));
+                opening = next;
+                expanded = next;
+                button.Text = next ? "收起日志" : "展开日志";
+                if (next) Accent(button); else Secondary(button);
+                if (next)
+                {
+                    currentPx = Math.Max(4f, log.Visible ? log.Height : 0f);
+                    targetPx = fullH;
+                    layout.RowStyles[row].SizeType = SizeType.Absolute;
+                    layout.RowStyles[row].Height = currentPx;
+                    log.Visible = true;
+                }
+                else
+                {
+                    currentPx = Math.Max(8f, log.Height);
+                    targetPx = 0f;
+                    layout.RowStyles[row].SizeType = SizeType.Absolute;
+                    layout.RowStyles[row].Height = currentPx;
+                }
+                if (!drawerTimer.Enabled) drawerTimer.Start();
+            };
+
+            actions.Controls.Add(button);
+            applyImmediate(false);
+            return applyImmediate;
         }
+
         internal static void Paths(Control owner, params TextBox[] fields)
         {
             var tips = new ToolTip();
             owner.Disposed += delegate { tips.Dispose(); };
             foreach (var field in fields)
             {
-                field.BackColor = SystemColors.Window;
-                field.ForeColor = Ui.BlueHover;
+                field.BackColor = Color.White;
+                field.ForeColor = ApplePalette.TintInk;
                 field.TextChanged += delegate { tips.SetToolTip(field, field.Text); };
                 tips.SetToolTip(field, field.Text);
             }
         }
 
+        internal static void StyleLog(RichTextBox log)
+        {
+            if (log == null) return;
+            log.BorderStyle = BorderStyle.None;
+            log.BackColor = Color.White;
+            log.ForeColor = ApplePalette.Ink;
+            log.Font = Ui.MakeFont(9.2f, FontStyle.Regular, log.Font);
+        }
+
         internal static void PathColumn(DataGridViewColumn column)
         {
-            column.DefaultCellStyle.ForeColor = Ui.BlueHover;
+            column.DefaultCellStyle.ForeColor = ApplePalette.TintInk;
         }
 
         internal static RoundedButton Button(string text, int width)
         {
-            var button = Ui.Button(text, width);
+            float s = ApplePalette.DeviceScale(null);
+            Font f = Ui.MakeFont(9.5f, FontStyle.Regular, null);
+            int needW;
+            int needH;
+            try
+            {
+                Size measured = TextRenderer.MeasureText(text ?? "", f, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                needW = Math.Max(width, measured.Width + (int)Math.Round(22 * s));
+                needH = Math.Max(36, measured.Height + (int)Math.Round(12 * s));
+            }
+            finally { f.Dispose(); }
+            var button = new AppleButton { Text = text, Size = new Size(needW, needH) };
             Accent(button);
             return button;
         }
 
         internal static void Accent(RoundedButton button)
         {
-            button.BaseColor = Color.FromArgb(234, 242, 255);
-            button.HoverColor = Color.FromArgb(219, 234, 254);
-            button.DownColor = Color.FromArgb(202, 222, 252);
-            button.ForeColor = Ui.BlueDown;
-            button.BorderColor = Color.FromArgb(195, 216, 248);
+            button.BaseColor = ApplePalette.TintBack;
+            button.HoverColor = ApplePalette.TintHover;
+            button.DownColor = ApplePalette.TintDown;
+            button.ForeColor = ApplePalette.TintInk;
+            button.BorderColor = ApplePalette.TintBorder;
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
         }
     }
 
@@ -77,7 +238,7 @@ namespace Excel_Iterate
     // strings/JSON and return strings/JSON, never a host Form or COM object.
     internal sealed class BatchPresetActions
     {
-        internal readonly RoundedButton Gear = Ui.Button("⚙", 44);
+        internal readonly RoundedButton Gear = new ApplePresetButton();
         private readonly Form owner;
         private readonly string feature;
         private readonly Func<BatchPreset> capture;
@@ -91,9 +252,10 @@ namespace Excel_Iterate
         {
             this.owner = owner; this.feature = feature; this.capture = capture; this.apply = apply; this.available = available; this.message = message;
             this.contextAvailable = contextAvailable;
+            BatchFormStyle.Secondary(Gear);
             Gear.Name = "batchPresetSettings"; Gear.AccessibleName = "预设设置"; Gear.AccessibleDescription = "保存为预设或打开预设管理";
-            var gearFont = Ui.MakeFont(15, FontStyle.Regular, Gear.Font); var menuFont = Ui.MakeFont(10, FontStyle.Regular, owner.Font);
-            Gear.Font = gearFont; Gear.Margin = new Padding(8, 0, 0, 0);
+            var menuFont = Ui.MakeFont(10, FontStyle.Regular, owner.Font);
+            Gear.Margin = new Padding(8, 0, 0, 0);
             var tooltip = new ToolTip(); tooltip.SetToolTip(Gear, "保存为预设 / 预设管理");
             Gear.Click += delegate {
                 if(!available()) return;
@@ -105,7 +267,7 @@ namespace Excel_Iterate
                 popup.Items.Add(new ToolStripControlHost(panel) { AutoSize=false,Size=panel.PreferredSize,Margin=Padding.Empty,Padding=Padding.Empty });
                 popup.Show(Gear.PointToScreen(new Point(Gear.Width,Gear.Height)),ToolStripDropDownDirection.BelowLeft);
             };
-            owner.Disposed += delegate { if(menu!=null) menu.Dispose(); tooltip.Dispose(); gearFont.Dispose(); menuFont.Dispose(); };
+            owner.Disposed += delegate { if(menu!=null) menu.Dispose(); tooltip.Dispose(); menuFont.Dispose(); };
         }
         internal Control Header(Control content)
         {
@@ -225,7 +387,7 @@ namespace Excel_Iterate
             DialogSizing.Prepare(this, "batch.preset.manager", "table", Ui.Blue);
             view = new PresetManagerView(this,list,detail,search,apply,rename,remove,export,
                 item => ((Entry)item).Value.Name,
-                item => { var p=((Entry)item).Value; DateTime saved; return (DateTime.TryParse(p.Saved,out saved) ? saved.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+"　·　" : "")+(p.Feature=="company" ? "单体模板生成" : "合并批量链接"); });
+                item => { var p=((Entry)item).Value; DateTime saved; return (DateTime.TryParse(p.Saved,out saved) ? saved.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+"　·　" : "")+(p.Feature=="company" ? "单体模板生成" : "单体汇总链接"); });
             var import=view.Import; var close=view.Close; status=view.Hint; status.Name="batchPresetStatus";
             detail.HandleCreated += delegate { BeginInvoke(new Action(ShowDetail)); };
             list.DoubleClick += delegate { apply.PerformClick(); };

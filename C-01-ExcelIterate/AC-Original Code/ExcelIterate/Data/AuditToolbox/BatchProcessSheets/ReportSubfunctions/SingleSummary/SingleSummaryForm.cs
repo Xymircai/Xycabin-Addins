@@ -9,7 +9,7 @@ using System.Windows.Forms;
 namespace Excel_Iterate
 {
     // =====================================================================
-    // 合并批量链接 —— 界面
+    // 单体汇总链接 —— 界面
     //
     // 只做参数收集与结果呈现；COM 一律经事件抛回 Connect，在 Ribbon 宿主线程执行。
     // 沿用「执行 → 取消操作 / 确认操作」二段式：执行后保留备份表，可整段还原。
@@ -34,12 +34,12 @@ namespace Excel_Iterate
         private readonly TextBox templateColumn = new TextBox { Width = 56, Text = "D", Name = "templateColumnBox" };
         private readonly TextBox placeholderBox = new TextBox { Width = 90, Text = SummaryHeaders.Placeholder, Name = "placeholderBox" };
         private readonly ComboBox sourceFile = new ComboBox { Width = 280, DropDownWidth = 600, DropDownStyle = ComboBoxStyle.DropDown, Name = "sourceFileBox" };
-        internal readonly CheckBox AnnualMode = new CheckBox { Text = "按年度展开公司列", AutoSize = true, Name = "summaryAnnualMode" };
+        internal readonly CheckBox AnnualMode = BatchFormStyle.Toggle("按年度展开公司列", false, "summaryAnnualMode");
         internal readonly NumericUpDown FirstYear = new NumericUpDown { Minimum = 1900, Maximum = 9999, Value = DateTime.Now.Year, Width = 80, Name = "summaryFirstYear" };
         internal readonly NumericUpDown LastYear = new NumericUpDown { Minimum = 1900, Maximum = 9999, Value = DateTime.Now.Year, Width = 80, Name = "summaryLastYear" };
         internal readonly NumericUpDown YearRow = new NumericUpDown { Minimum = 0, Maximum = 1048576, Value = 0, Width = 80, Name = "summaryYearRow" };
-        internal readonly CheckBox DescendingYears = new CheckBox { Text = "年度倒序", AutoSize = true, Checked = true, Name = "summaryYearDescending" };
-        internal readonly CheckBox CheckYearFiles = new CheckBox { Text = "检查年度来源文件是否存在", AutoSize = true, Checked = false, Name = "summaryCheckYearFiles" };
+        internal readonly CheckBox DescendingYears = BatchFormStyle.Toggle("年度倒序", true, "summaryYearDescending");
+        internal readonly CheckBox CheckYearFiles = BatchFormStyle.Toggle("检查年度来源文件是否存在", false, "summaryCheckYearFiles");
         internal readonly TextBox YearPathPattern = new TextBox { Width = 310, Name = "summaryYearPathPattern" };
         private readonly TableLayoutPanel annualOptions = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 2, Dock = DockStyle.Top, Visible = false };
         private readonly Label hostLabel = Ui.Label("", 9, false);
@@ -53,7 +53,7 @@ namespace Excel_Iterate
 
         internal BatchProgressSession ProgressSession;
         internal BatchProgressSession OpenProgress()
-        { if (ProgressSession != null) ProgressSession.Close(); ProgressSession = new BatchProgressSession("合并批量链接"); return ProgressSession; }
+        { if (ProgressSession != null) ProgressSession.Close(); ProgressSession = new BatchProgressSession("单体汇总链接"); return ProgressSession; }
         private bool busy;
         private BatchPresetActions presets;
         private bool canUndo;
@@ -75,9 +75,10 @@ namespace Excel_Iterate
 
         internal SingleSummaryForm()
         {
-            Text = "合并批量链接";
+            Text = "单体汇总链接";
             Disposed += delegate { if (ProgressSession != null) ProgressSession.Close(); };
             DialogSizing.Prepare(this, "summary.single", "table", Ui.Blue);
+            BatchFormStyle.ApplyCanvas(this);
             KeyPreview = true;
 
             root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(16) };
@@ -228,9 +229,10 @@ namespace Excel_Iterate
         // and Excel controller are independent of the legacy column workflow.
         internal SingleSummaryForm(bool areaMvp)
         {
-            Text = "合并批量链接";
+            Text = "单体汇总链接";
             KeyPreview = true;
             DialogSizing.Prepare(this, "summary.single", "table", Ui.Blue);
+            BatchFormStyle.ApplyCanvas(this);
             var areaView = new SummaryAreaView(); Controls.Add(areaView);
             if (DialogPreviewFactory.IsConstructing)
             {

@@ -30,28 +30,30 @@ namespace Excel_Iterate
         private readonly DataGridView grid=new ResultGrid{Dock=DockStyle.Fill,ReadOnly=true,AllowUserToAddRows=false,RowHeadersVisible=false};
         private readonly RichTextBox log = new RichTextBox
         {
-            Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, ForeColor = Ui.Ink,
+            Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, ForeColor = ApplePalette.Ink,
             BorderStyle = BorderStyle.None, ScrollBars = RichTextBoxScrollBars.Vertical
         };
         private readonly StringBuilder pendingLog = new StringBuilder();
         private readonly Timer timer=new Timer{Interval=40};
-        private readonly UiProgressBar progress = new UiProgressBar
+        private readonly AppleMotionBar progress = new AppleMotionBar
         {
             Dock = DockStyle.Fill, ForeColor = Ui.Blue, Maximum = 1000,
             Margin = Padding.Empty, AccessibleName = "报表处理进度"
         };
-        private readonly UiCard progressCard = new UiCard
+        private readonly AppleSurface progressCard = new AppleSurface
         {
-            Dock = DockStyle.Fill, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 8, 0, 3)
+            Dock = DockStyle.Fill, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 6, 0, 2)
         };
         private readonly Label progressDetail = Ui.Label("准备生成", 9.5f, false);
         private readonly Label progressCount = Ui.Label("", 9.5f, true);
-        private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",110),start=Ui.Button("开始生成",110),stop=Ui.Button("停止",90);
+        private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",112),start=BatchFormStyle.ActionButton("开始生成",114),stop=BatchFormStyle.ActionButton("停止",90);
         private readonly bool oneClick;
-        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, Padding = new Padding(12) };
-        private readonly Panel settingsPane = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, Padding = new Padding(12, 10, 12, 10) };
+        private readonly AppleInsetScrollPanel settingsPane = new AppleInsetScrollPanel { Dock = DockStyle.Fill };
+        private readonly AppleSurface gridCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6) };
+        private readonly AppleBanner banner;
         private readonly Label stepTitle = BatchFormStyle.Section("文件与预设");
-        private readonly RoundedButton back = Ui.Button("返回修改", 108);
+        private readonly RoundedButton back = BatchFormStyle.ActionButton("返回修改", 108);
         private int step;
         private Action<bool> showLog;
         private readonly TextBox summaryName=Box("",340), notesFrom=Box("Notes",96),
@@ -80,22 +82,25 @@ namespace Excel_Iterate
         {
             int row = settings.RowCount++;
             settings.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            int minRowH = Math.Max(38, (int)Math.Round(38 * ApplePalette.DeviceScale(settings)));
             settings.Controls.Add(new Label
             {
-                Text = title, AutoSize = true, MinimumSize = new Size(0, 38), Anchor = AnchorStyles.Left,
-                TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(0, 2, 12, 2)
+                Text = title, AutoSize = true, MinimumSize = new Size(0, minRowH), Anchor = AnchorStyles.Left,
+                ForeColor = ApplePalette.Ink, Font = Ui.MakeFont(9.5f, FontStyle.Regular, null),
+                TextAlign = ContentAlignment.MiddleLeft, Margin = new Padding(4, 2, 12, 2), BackColor = Color.White
             }, 0, row);
 
             var line = new FlowLayoutPanel
             {
                 AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true,
-                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty
+                Anchor = AnchorStyles.Left | AnchorStyles.Right, Margin = Padding.Empty, BackColor = Color.White
             };
             foreach (Control control in controls)
             {
                 control.Dock = DockStyle.None;
                 control.Anchor = AnchorStyles.Left;
                 control.Margin = new Padding(0, 0, 8, 0);
+                if (control is Label) control.ForeColor = ApplePalette.InkSecondary;
                 line.Controls.Add(control);
             }
             settings.Controls.Add(line, 1, row);
@@ -120,10 +125,30 @@ namespace Excel_Iterate
         {
             this.oneClick = oneClick;
             Text=oneClick ? "报表生成并链接" : "报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
+            BatchFormStyle.ApplyCanvas(this);
             BatchFormStyle.Paths(this, structure, single, group, output);
-            Ui.StylePrimary(start);
-            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 155));
+            BatchFormStyle.StyleLog(log);
+            BatchFormStyle.Primary(start);
+            BatchFormStyle.DangerSoft(stop);
+            banner = oneClick
+                ? new AppleBanner("报表生成并链接", "按架构由下而上生成单体与合并报表，自动串联单体汇总与 Notes 外链", "workflow", "文件与预设", "预检公司与输出", "执行结果")
+                : new AppleBanner("报表模板生成", "解析股权架构母子层级，批量克隆单体及合并模板并回填 Lead 名单", "consolidated", "架构与模板", "预检队列", "批量生成");
+            banner.Steps.CanClickStep = delegate(int idx) { return oneClick && !running && idx == 0 && step > 0; };
+            banner.Steps.StepClicked = delegate(int idx) { if (oneClick && !running && idx == 0 && step > 0) { frozen = null; start.Enabled = false; SetStep(0); } };
+            int leftColW = Math.Max(155, (int)Math.Round(152 * ApplePalette.DeviceScale(this)));
+            settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, leftColW));
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            settings.ClientSizeChanged += delegate
+            {
+                int col1W = Math.Max(180, settings.ClientSize.Width - (int)settings.ColumnStyles[0].Width - 16);
+                foreach (Control child in settings.Controls)
+                {
+                    var line = child as FlowLayoutPanel;
+                    if (line == null) continue;
+                    foreach (Control item in line.Controls)
+                        if (item is Label) item.MaximumSize = new Size(col1W, 0);
+                }
+            };
             Row("股权架构工作簿",structure,Browse(structure, RefreshStructureSheets));Row("架构工作表",sheet);
             Row("架构字段列",columns,new Label{AutoSize=true,Text="依次填写序号、简称、全称、文件名的列字母，用逗号隔开。"});
             Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="依次：序号、简称、全称、文件名（四个单元格）"});
@@ -135,28 +160,39 @@ namespace Excel_Iterate
             if (oneClick)
             {
                 grid.Columns["status"].HeaderText = "生成模板";
-                grid.Columns.Add("summary", "合并链接");
+                grid.Columns.Add("summary", "单体汇总链接");
                 grid.Columns.Add("notes", "Notes 链接");
                 AddWorkflowSettings();
             }
+            AppleGridEnhancer.Attach(grid, "kind", "status", "summary", "notes");
             BatchFormStyle.PathColumn(grid.Columns["path"]);
             grid.Columns["path"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             grid.Columns["company"].Width = 245;
             foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
             settingsPane.Controls.Add(settings);
+            settingsPane.TrackRows(settings);
+            gridCard.Controls.Add(grid);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,47));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent,53)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,48));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent,52)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var logCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12, 9, 12, 9), Margin = new Padding(0, 8, 0, 0) };
+            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 6, 0, 0), BackColor = Color.White };
             logCard.Controls.Add(log);
             log.AccessibleName = "运行日志";
-            layout.Controls.Add(stepTitle,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(grid,0,2); layout.Controls.Add(logCard,0,3);
+            layout.Controls.Add(banner,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(gridCard,0,2); layout.Controls.Add(logCard,0,3);
             AddProgressCard();
-            var actions=Ui.ActionBar(); actions.Controls.AddRange(new Control[]{back,preview,start,stop});
+            var actions=Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas; actions.Controls.AddRange(new Control[]{back,preview,start,stop});
             showLog=BatchFormStyle.LogToggle(layout,3,logCard,actions); layout.Controls.Add(actions,0,5);
             Controls.Add(layout); start.Enabled=stop.Enabled=false;
-            start.EnabledChanged += delegate { BatchFormStyle.Highlight(preview,start,start.Enabled); };
+            start.EnabledChanged += delegate
+            {
+                BatchFormStyle.Highlight(preview,start,start.Enabled);
+                if (!running && !oneClick)
+                {
+                    banner.Steps.ActiveIndex = start.Enabled ? 1 : 0;
+                    banner.Status.SetStatus(start.Enabled ? "预检就绪" : "待预检", start.Enabled ? AppleTone.Ready : AppleTone.Neutral);
+                }
+            };
             BatchFormStyle.Highlight(preview,start,false);
             back.Click += delegate { if (!running) { frozen=null; start.Enabled=false; SetStep(0); } };
             SetStep(0);
@@ -178,19 +214,19 @@ namespace Excel_Iterate
         }
         private void AddProgressCard()
         {
-            var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty };
+            var content = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 2, Margin = Padding.Empty, BackColor = Color.White };
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             content.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 176));
             content.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             content.RowStyles.Add(new RowStyle(SizeType.Absolute, 12));
-            progressCount.ForeColor = Ui.BlueDown;
+            progressCount.ForeColor = ApplePalette.TintInk;
             progressCount.TextAlign = ContentAlignment.MiddleRight;
-            progressDetail.ForeColor = Ui.InkDim;
+            progressDetail.ForeColor = ApplePalette.InkSecondary;
             content.Controls.Add(progressDetail, 0, 0);
             content.Controls.Add(progressCount, 1, 0);
             content.Controls.Add(progress, 0, 1);
             content.SetColumnSpan(progress, 2);
-            progressCard.Height = 53;
+            progressCard.Height = Math.Max(52, (int)Math.Round(52 * ApplePalette.DeviceScale(this)));
             progressCard.Controls.Add(content);
             layout.Controls.Add(progressCard, 0, 4);
             progressCard.Visible = false;
@@ -200,16 +236,24 @@ namespace Excel_Iterate
             step = next;
             if (!oneClick)
             {
-                stepTitle.Text = "模板与输出"; back.Visible = false; return;
+                stepTitle.Text = "模板与输出"; back.Visible = false;
+                banner.Steps.ActiveIndex = running ? 2 : (start.Enabled ? 1 : 0);
+                banner.Status.SetStatus(running ? "正在生成" : (start.Enabled ? "预检就绪" : "待预检"),
+                    running ? AppleTone.Active : (start.Enabled ? AppleTone.Ready : AppleTone.Neutral));
+                return;
             }
             bool edit = step == 0;
             layout.SuspendLayout();
             stepTitle.Text = new[] { "1 / 3　文件与预设", "2 / 3　预检公司与输出", "3 / 3　执行结果" }[step];
+            banner.Steps.ActiveIndex = step;
+            if (step == 0) banner.Status.SetStatus("配置参数", AppleTone.Neutral);
+            else if (step == 1) banner.Status.SetStatus(start.Enabled ? "预检通过" : "请核对阻断项", start.Enabled ? AppleTone.Ready : AppleTone.Warning);
+            else banner.Status.SetStatus(running ? "正在交付" : "执行结果", running ? AppleTone.Active : AppleTone.Ready);
             layout.RowStyles[1].SizeType = edit ? SizeType.Percent : SizeType.Absolute;
             layout.RowStyles[1].Height = edit ? 100 : 0;
             layout.RowStyles[2].SizeType = edit ? SizeType.Absolute : SizeType.Percent;
             layout.RowStyles[2].Height = edit ? 0 : 100;
-            settingsPane.Visible = edit; grid.Visible = !edit;
+            settingsPane.Visible = edit; gridCard.Visible = !edit; grid.Visible = !edit;
             back.Visible = !edit; back.Enabled = !running;
             preview.Visible = step != 2; preview.Text = edit ? "读取并预检" : "重新预检";
             start.Visible = step == 1; stop.Visible = step == 2;
@@ -236,7 +280,7 @@ namespace Excel_Iterate
         {
             start.Text = "生成并链接";
             summaryName.ReadOnly = true;
-            var choose = BatchFormStyle.Button("选择合并链接预设", 152);
+            var choose = BatchFormStyle.Button("选择单体汇总预设", 156);
             choose.Click += delegate { Attempt(delegate
             {
                 string encoded = HostDialogService.ShowIsolatedResult<string>(this,
@@ -248,10 +292,10 @@ namespace Excel_Iterate
             var import = BatchFormStyle.Button("导入预设", 100);
             import.Click += delegate { Attempt(delegate
             {
-                var paths = HostDialogService.OpenFiles(this, "合并链接预设 (*.xybatch.json)|*.xybatch.json");
+                var paths = HostDialogService.OpenFiles(this, "单体汇总预设 (*.xybatch.json)|*.xybatch.json");
                 if (paths.Length == 1) SetSummaryPreset(BatchPresetStore.Read(paths[0], "summary"));
             }); };
-            Row("合并链接预设", summaryName, choose, import);
+            Row("单体汇总预设", summaryName, choose, import);
             Row("Notes 表名", new Label { AutoSize = true, Text = "明细" }, notesFrom,
                 new Label { AutoSize = true, Text = "汇总" }, notesTo);
             Row("Notes 放置", new Label { AutoSize = true, Text = "取数范围" }, notesRange,
@@ -259,7 +303,7 @@ namespace Excel_Iterate
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
-            Row("一键预设", presets.Gear, new Label { AutoSize = true, Text = "保存模板、合并链接与 Notes 的设置，下次只选架构和输出文件夹。" });
+            Row("一键预设", presets.Gear, new Label { AutoSize = true, Text = "保存模板、单体汇总与 Notes 的设置，下次只选架构和输出文件夹。" });
         }
         private void SetSummaryPreset(BatchPreset value)
         {
@@ -270,7 +314,7 @@ namespace Excel_Iterate
         }
         private BatchPreset CaptureWorkflowPreset()
         {
-            if (summaryPreset == null) throw new InvalidOperationException("请先选择合并链接预设。");
+            if (summaryPreset == null) throw new InvalidOperationException("请先选择单体汇总链接预设。");
             var values = BatchPresetStore.Capture(WorkflowFields());
             values["summary"] = BatchPresetStore.Encode(summaryPreset);
             return new BatchPreset { Feature = "report-workflow", Name = "报表生成并链接", Values = values };
@@ -279,7 +323,7 @@ namespace Excel_Iterate
         {
             var values = new Dictionary<string, string>(preset.Values);
             string embedded;
-            if (!values.TryGetValue("summary", out embedded)) throw new InvalidOperationException("缺少合并链接预设。");
+            if (!values.TryGetValue("summary", out embedded)) throw new InvalidOperationException("缺少单体汇总链接预设。");
             values.Remove("summary");
             values.Remove("workbookPath"); // Legacy workflow presets used an independently configured location.
             values.Remove("confirmedNotes");
@@ -292,7 +336,7 @@ namespace Excel_Iterate
         private ReportWorkflowSettings ReadWorkflowSettings()
         {
             if (ApplicationHost == null) throw new InvalidOperationException("宿主未连接。");
-            if (summaryPreset == null) throw new InvalidOperationException("请先选择合并批量链接的区域预设。");
+            if (summaryPreset == null) throw new InvalidOperationException("请先选择单体汇总链接的区域预设。");
             return new ReportWorkflowSettings
             {
                 Summary = summaryPreset,
@@ -463,7 +507,9 @@ namespace Excel_Iterate
             if (UiDialog.Show(this, "将处理 " + count + " 个工作簿。" + action + "是否继续？", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
             position=0;cancelled=false;running=true;settings.Enabled=preview.Enabled=start.Enabled=false;
-            stop.Enabled=true;progress.Value=0;
+            stop.Enabled=true;progress.Value=0;progress.Active=true;
+            banner.Steps.ActiveIndex = 2;
+            banner.Status.SetStatus("正在处理", AppleTone.Active);
             if (oneClick) SetStep(2);
             progressCard.Visible = true;
             progressDetail.Text = "准备生成";
@@ -570,8 +616,9 @@ namespace Excel_Iterate
                 ReleaseWorkflow();
                 grid.Rows[position].Cells[4+workflowStage].Value = "已停止，未交付";
             }
-            running=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
+            running=false;progress.Active=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
             progressDetail.Text = cancelled ? "已停止" : "任务结束";
+            banner.Status.SetStatus(cancelled ? "已停止" : "已完成", cancelled ? AppleTone.Warning : AppleTone.Ready);
             if(BusyChanged!=null)BusyChanged(false);
             Append(cancelled?"已停止，已经交付的文件保留。":"任务结束，请检查逐项状态；如需重试，请重新预检。");
             if(closePending)Close();

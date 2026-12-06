@@ -264,7 +264,7 @@ BUTTONS = [
                 "label": "批量生成过程表",
                 "builtin_icon": "table",
                 "screentip": "按公司生成报表模板与链接",
-                "supertip": "展开子功能分别生成模板、处理合并或 Notes 链接，也可直接运行报表生成并链接。",
+                "supertip": "展开子功能分别生成模板、处理单体汇总或 Notes 链接，也可直接运行报表生成并链接。",
                 "children": [
                     {
                         "type": "menu",
@@ -293,7 +293,7 @@ BUTTONS = [
                             },
                             {
                                 "id": "btnSingleSummary",
-                                "label": "合并批量链接",
+                                "label": "单体汇总链接",
                                 "builtin_icon": "table",
                                 "screentip": "按已编排区域换链，支持一个或多个工作簿",
                                 "supertip": "从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。",
@@ -315,7 +315,7 @@ BUTTONS = [
                         "id": "btnReportWorkflow",
                         "label": "报表生成并链接",
                         "builtin_icon": "table",
-                        "screentip": "连续完成报表模板、合并链接和 Notes 链接",
+                        "screentip": "连续完成报表模板、单体汇总链接和 Notes 链接",
                         "supertip": "使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。",
                         "action": "feature",
                         "callback": "OnReportWorkflow",
@@ -378,7 +378,7 @@ BUTTONS = [
              ]},
         ],
     },
-    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名或按类型送入回收站。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
+    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名，或按文件类型、工作表单元格名称仅保留/仅删除。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
     {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant", "screentip": "扫描 xlsx 外部引用，在 C 列填写新路径或「断开链接」。支持替换至暂缺的文件，执行结果自动保存"},
     {"id": "btnGenerateDirectory", "group": ("grpAction", "操作"), "label": "生成目录", "size": "large", "builtin_icon": "directory", "action": "feature", "callback": "OnGenerateDirectory", "screentip": "链接全部工作表，隐藏表点击后显示并跳转"},
     {

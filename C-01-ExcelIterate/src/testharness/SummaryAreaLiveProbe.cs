@@ -455,7 +455,7 @@ internal static class SingleSummaryLiveProbe
             foreach (Form form in Application.OpenForms)
                 if (form is ConsolidatedWorkbookForm) report = form;
             Check(report is ConsolidatedWorkbookForm && report.Text == "报表模板生成", "report template callback opens a different form");
-            var otherEntries = new Dictionary<string,string> { { "OnSingleSummary", "合并批量链接" }, { "OnNotesLinks", "Notes 批量链接" }, { "OnReportWorkflow", "报表生成并链接" } };
+            var otherEntries = new Dictionary<string,string> { { "OnSingleSummary", "单体汇总链接" }, { "OnNotesLinks", "Notes 批量链接" }, { "OnReportWorkflow", "报表生成并链接" } };
             foreach (var entry in otherEntries)
             {
                 connectType.GetMethod(entry.Key).Invoke(connect, new object[] { null });
@@ -541,6 +541,59 @@ internal static class SingleSummaryLiveProbe
             ((TextBox)Get(notes, "firstStart")).Text = "XFC2";
             Check(Equals(rows[0].Cells["target"].Value, "XFC2:XFD4") && Convert.ToString(rows[3].Cells["target"].Value).Contains("超出"),
                 "a later out-of-bounds company leaves earlier valid target rectangles visible");
+            Check(!DialogFormatting.Walk(notes).OfType<Button>().Any(b => b.Text == "关闭"),
+                "Notes bottom bar omits redundant Close button");
+        }
+        using (var companyCheck = new CompanyWorkbookForm())
+        using (var summaryCheck = new SingleSummaryForm(true))
+        using (var notesDpiCheck = new NotesLinksForm())
+        {
+            Check(!DialogFormatting.Walk(companyCheck).OfType<Button>().Any(b => b.Text == "关闭"),
+                "CompanyWorkbookForm bottom bar omits redundant Close button");
+            var summaryView = (SummaryAreaView)summaryCheck.Controls[0];
+            var samplePresets = new BatchPresetActions(summaryCheck, "summary",
+                delegate { return new BatchPreset { Feature = "summary", Name = "示例", Context = "", Values = new Dictionary<string, string>() }; },
+                delegate { }, delegate { return true; }, summaryView.Message);
+            summaryView.AttachPresets(samplePresets);
+
+            foreach (var w in new Form[] { companyCheck, summaryCheck })
+            {
+                w.ShowInTaskbar = false; w.Opacity = 0; w.Show();
+                foreach (float fontPt in new[] { 10f, 13f })
+                {
+                    using (var testFont = Ui.MakeFont(fontPt, FontStyle.Regular, null))
+                    {
+                        w.Font = testFont;
+                        w.PerformLayout();
+                        Application.DoEvents();
+                        var gear = w.Controls.Find("batchPresetSettings", true).Single();
+                        var banner = DialogFormatting.Walk(w).OfType<AppleBanner>().Single();
+                        var statusRect = banner.Status.RectangleToScreen(banner.Status.ClientRectangle);
+                        var gearRect = gear.RectangleToScreen(gear.ClientRectangle);
+                        var bannerRect = banner.RectangleToScreen(banner.ClientRectangle);
+                        Check(gear.Visible && gear.Width >= 56 && statusRect.Right <= gearRect.Left && bannerRect.Contains(gearRect),
+                            w.Text + " keeps preset button unclipped and separated from status badge at font " + fontPt);
+                    }
+                }
+                w.Hide();
+            }
+
+            notesDpiCheck.ShowInTaskbar = false; notesDpiCheck.Opacity = 0; notesDpiCheck.Show();
+            var advBtn = (Button)notesDpiCheck.Controls.Find("notesAdvanced", true).Single();
+            advBtn.PerformClick();
+            using (var hiDpiFont = Ui.MakeFont(13f, FontStyle.Regular, null))
+            {
+                notesDpiCheck.Font = hiDpiFont;
+                notesDpiCheck.PerformLayout();
+                Application.DoEvents();
+                var headings = DialogFormatting.Walk(notesDpiCheck).OfType<Label>()
+                    .Where(lbl => lbl.Visible && Equals(lbl.Tag, "notesRowHeading")).ToList();
+                Check(headings.Count >= 10 && headings.All(lbl =>
+                    lbl.Width >= TextRenderer.MeasureText(lbl.Text, lbl.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width &&
+                    lbl.Height >= lbl.PreferredHeight - 1),
+                    "Notes row headings stay single-line and unclipped under 13pt high-DPI font");
+            }
+            notesDpiCheck.Hide();
         }
         using (var sample = new ProbeReportWindows())
         {
@@ -586,14 +639,14 @@ internal static class SingleSummaryLiveProbe
     private static void FileBatchWindow(object application)
     {
         using (var workbookWindow = new Form { Text = "自建工作簿窗口样本" })
-        using (var launcher = new Form { Text = "合并批量链接测试入口" })
+        using (var launcher = new Form { Text = "单体汇总链接测试入口" })
         {
             workbookWindow.Show();
             launcher.Show(workbookWindow);
             SummaryFileBatch.Show(application, launcher);
             Form batch = null;
             foreach (Form open in Application.OpenForms)
-                if (open.Text == "合并批量链接 · 多文件") batch = open;
+                if (open.Text == "单体汇总链接 · 多文件") batch = open;
             Check(batch != null, "batch opens modelessly from the launcher");
             try
             {

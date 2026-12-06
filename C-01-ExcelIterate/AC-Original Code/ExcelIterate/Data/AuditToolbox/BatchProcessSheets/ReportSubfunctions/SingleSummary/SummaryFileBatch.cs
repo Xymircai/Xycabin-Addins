@@ -20,21 +20,22 @@ namespace Excel_Iterate
         private readonly TextBox pathSheet = new TextBox { Text = "单体数据汇总", Dock = DockStyle.Fill }, pathCell = new TextBox { Text = "A1", Dock = DockStyle.Fill };
         private readonly DataGridView files = new ResultGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false, AllowUserToDeleteRows = false, RowHeadersVisible = false };
         private readonly RichTextBox log = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true };
-        private readonly ProgressBar progress = new ProgressBar { Dock = DockStyle.Top };
-        private readonly RoundedButton preview = BatchFormStyle.Button("批量预检", 120), execute = Ui.Button("执行并另存", 135), stop = Ui.Button("停止", 90);
+        private readonly AppleMotionBar progress = new AppleMotionBar { Dock = DockStyle.Top, Height = 10 };
+        private readonly AppleBanner banner = new AppleBanner("单体汇总链接 · 多文件", "按统一区域预设批量处理多个工作簿，独立后台进程安全另存", "summary", "选择文件", "批量预检", "另存交付");
+        private readonly RoundedButton preview = BatchFormStyle.Button("批量预检", 120), execute = BatchFormStyle.ActionButton("执行并另存", 136), stop = BatchFormStyle.ActionButton("停止", 90);
         private readonly Timer timer = new Timer { Interval = 40 };
         private readonly TextBox templateName=new TextBox{Text="单体数据汇总"},templateArea=new TextBox{Text="A3:E6;A8:E208"},leadName=new TextBox{Text="Lead"},leadArea=new TextBox{Text="L3:L17"},pasteStart=new TextBox{Text="L3"};
         private readonly TextBox linkFileColumn=new TextBox{Text="N",Width=65};
-        private readonly CheckBox strictFiles=new CheckBox{Text="严格检查目录及来源文件存在（虚拟路径暂不可用时请取消）",AutoSize=true};
-        private readonly CheckBox autoLeadRows = new CheckBox { Text = "按 Lead 实际名单末行读取", AutoSize = true, Checked = true };
+        private readonly CheckBox strictFiles=BatchFormStyle.Toggle("严格检查目录及来源文件存在（虚拟路径暂不可用时请取消）", false);
+        private readonly CheckBox autoLeadRows = BatchFormStyle.Toggle("按 Lead 实际名单末行读取", true);
         private readonly Dictionary<string,TextBox> variableFields=new Dictionary<string,TextBox>();
         private sealed class VariableGroup{internal string Kind;internal TextBox Source=new TextBox{Width=300},Target=new TextBox{Width=300};internal Control Row;}
         private readonly List<VariableGroup> groups=new List<VariableGroup>();
-        private static Control Inline(params Control[] controls){var panel=new FlowLayoutPanel{AutoSize=true,WrapContents=true};panel.Controls.AddRange(controls);return panel;}
+        private static Control Inline(params Control[] controls){var panel=new FlowLayoutPanel{AutoSize=true,WrapContents=true,BackColor=Color.White};panel.Controls.AddRange(controls);return panel;}
         private void AddVariable(string kind,string source="",string target="")
         {
             var item=new VariableGroup{Kind=kind};item.Source.Text=source;item.Target.Text=target;
-            var remove=Ui.Button("删除",70);var line=Inline(item.Source,new Label{Text="粘贴地址",AutoSize=true},item.Target,remove);
+            var remove=BatchFormStyle.ActionButton("删除",72);var line=Inline(item.Source,new Label{Text="粘贴地址",AutoSize=true,ForeColor=ApplePalette.InkSecondary,Margin=new Padding(6,8,6,0)},item.Target,remove);
             AddRow(kind=="repeat"?"重复变量（表名!地址）":"年度变量（表名!地址）",line);item.Row=line.Parent;groups.Add(item);
             remove.Click+=delegate{settings.Controls.Remove(item.Row);item.Row.Dispose();groups.Remove(item);};
         }
@@ -84,10 +85,14 @@ namespace Excel_Iterate
         }
         private SummaryFileBatch(object application)
         {
-            sourceApp = app = application; dialog.Text = "合并批量链接 · 多文件";
+            sourceApp = app = application; dialog.Text = "单体汇总链接 · 多文件";
             DialogSizing.Prepare(dialog, "summary.single", "table", Ui.Blue);
+            BatchFormStyle.ApplyCanvas(dialog);
             BatchFormStyle.Paths(dialog, input, output, presetPath);
-            Ui.StylePrimary(execute);
+            BatchFormStyle.StyleLog(log);
+            BatchFormStyle.Primary(execute);
+            BatchFormStyle.DangerSoft(stop);
+            settings.BackColor = Color.White;
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var chooseInput = BatchFormStyle.Button("选择文件夹", 155);
             chooseInput.Click += delegate { Attempt(delegate {
@@ -105,7 +110,7 @@ namespace Excel_Iterate
                 if (json != null) UsePreset(BatchPresetStore.Decode(json, "summary"), "已保存：");
             }); };
             var importPreset = BatchFormStyle.Button("导入预设", 115);
-            importPreset.Click += delegate { Attempt(delegate { string[] paths = HostDialogService.OpenFiles(dialog, "合并链接预设 (*.xybatch.json)|*.xybatch.json"); if (paths.Length != 1) return; UsePreset(BatchPresetStore.Read(paths[0], "summary"), "已导入："); }); };
+            importPreset.Click += delegate { Attempt(delegate { string[] paths = HostDialogService.OpenFiles(dialog, "单体汇总预设 (*.xybatch.json)|*.xybatch.json"); if (paths.Length != 1) return; UsePreset(BatchPresetStore.Read(paths[0], "summary"), "已导入："); }); };
             var chooseOutput = BatchFormStyle.Button("选择输出文件夹", 155);
             chooseOutput.Click += delegate { string path = HostDialogService.Folder(dialog, "选择结果输出文件夹", true); if (!string.IsNullOrEmpty(path)) output.Text = path; };
             AddRow("输入文件夹", input, chooseInput, loadInput); AddRow("使用预设", presetPath, choosePreset, importPreset); AddRow("输出文件夹", output, chooseOutput);
@@ -113,36 +118,60 @@ namespace Excel_Iterate
             AddParameterRow("模板工作表", templateName, "已编排区域", templateArea, "粘贴起点", pasteStart);
             AddParameterRow("Lead 工作表", leadName, "公司范围", leadArea);
             AddRow("名单行数", autoLeadRows);
-            AddRow("外链文件名称列",Inline(linkFileColumn,new Label{Text="读取同一Lead行的完整文件名（含.xlsx）；列名仍由重复变量取简称。",AutoSize=true}));
-            var addRepeat=Ui.Button("添加重复变量",140);addRepeat.Click+=delegate{AddVariable("repeat");};var addYear=Ui.Button("添加年度变量",140);addYear.Click+=delegate{AddVariable("year");};
-            AddRow("变量设置",Inline(addRepeat,addYear,new Label{Text="来源与粘贴地址均填写 表名!地址；可留空或删除不需要的组。",AutoSize=true}));
+            AddRow("外链文件名称列",Inline(linkFileColumn,new Label{Text="读取同一Lead行的完整文件名（含.xlsx）；列名仍由重复变量取简称。",AutoSize=true,ForeColor=ApplePalette.InkSecondary,Margin=new Padding(6,8,0,0)}));
+            var addRepeat=BatchFormStyle.Button("＋ 添加重复变量",145);addRepeat.Click+=delegate{AddVariable("repeat");};var addYear=BatchFormStyle.Button("＋ 添加年度变量",145);addYear.Click+=delegate{AddVariable("year");};
+            AddRow("变量设置",Inline(addRepeat,addYear,new Label{Text="来源与粘贴地址均填写 表名!地址；可留空或删除不需要的组。",AutoSize=true,ForeColor=ApplePalette.InkSecondary,Margin=new Padding(6,8,0,0)}));
             AddRow("路径校验",strictFiles);
             AddVariable("repeat","Lead!L3:L17","单体数据汇总!L2");AddVariable("year","Lead!J5:J6","单体数据汇总!L7");
             var presetActions=new BatchPresetActions(dialog,"summary",ManualPreset,value=>UsePreset(value,"已应用："),delegate{return queue==null;},Message);
-            AddRow("保存／管理预设",presetActions.Header(new Label{Text="可直接填写，也可载入预设后修改；多区域用分号分隔。",AutoSize=true}));
+            banner.AttachAccessory(presetActions.Gear);
 
             files.Columns.Add(new DataGridViewCheckBoxColumn { HeaderText = "处理", Width = 60 });
             files.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "文件", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
-            files.Columns.Add(new DataGridViewTextBoxColumn { HeaderText = "状态", ReadOnly = true, Width = 200 }); Ui.StyleGrid(files);
+            files.Columns.Add(new DataGridViewTextBoxColumn { Name = "status", HeaderText = "状态", ReadOnly = true, Width = 200 }); Ui.StyleGrid(files);
+            AppleGridEnhancer.Attach(files, "status");
             BatchFormStyle.PathColumn(files.Columns[1]);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(16) };
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(16, 10, 16, 10), BackColor = ApplePalette.Canvas };
+            banner.Margin = new Padding(0, 0, 0, 5);
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 58));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 24));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 55));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 27));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 18));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var actions = Ui.ActionBar(); actions.Controls.AddRange(new Control[] { preview, execute, stop });
-            var scroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true };
+            var actions = Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas; actions.Controls.AddRange(new Control[] { preview, execute, stop });
+            var scroll = new AppleInsetScrollPanel { Dock = DockStyle.Fill, Padding = Padding.Empty, Margin = new Padding(0, 0, 0, 6) };
             scroll.Controls.Add(settings);
-            var progressPanel = new Panel { Dock = DockStyle.Top, AutoSize = true };
-            progressPanel.Controls.Add(progress);
-            progressPanel.Controls.Add(progressText);
-            root.Controls.Add(scroll, 0, 0);
-            root.Controls.Add(files, 0, 1);
-            root.Controls.Add(progressPanel, 0, 2);
-            root.Controls.Add(log, 0, 3);
-            root.Controls.Add(actions, 0, 4);
+            scroll.TrackRows(settings);
+            settings.ClientSizeChanged += delegate
+            {
+                int maxBody = Math.Max(180, settings.ClientSize.Width - (int)Math.Round(170 * ApplePalette.DeviceScale(dialog)));
+                strictFiles.MaximumSize = autoLeadRows.MaximumSize = new Size(maxBody, 0);
+                foreach (Control c in DialogFormatting.Walk(settings))
+                    if (c is Label && c.Parent is FlowLayoutPanel) c.MaximumSize = new Size(maxBody, 0);
+            };
+            var filesCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(6), Margin = new Padding(0, 0, 0, 6) };
+            filesCard.Controls.Add(files);
+            progressText.ForeColor = ApplePalette.InkSecondary;
+            progressText.BackColor = Color.White;
+            var progressInner = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 2, BackColor = Color.White };
+            progressInner.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            progressInner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressInner.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressInner.Controls.Add(progressText, 0, 0);
+            progressInner.Controls.Add(progress, 0, 1);
+            progressInner.ClientSizeChanged += delegate { progressText.MaximumSize = new Size(Math.Max(140, progressInner.ClientSize.Width - 4), 0); };
+            var progressCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 0, 0, 6) };
+            progressCard.Controls.Add(progressInner);
+            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 0, 0, 6), BackColor = Color.White };
+            logCard.Controls.Add(log);
+            root.Controls.Add(banner, 0, 0);
+            root.Controls.Add(scroll, 0, 1);
+            root.Controls.Add(filesCard, 0, 2);
+            root.Controls.Add(progressCard, 0, 3);
+            root.Controls.Add(logCard, 0, 4);
+            root.Controls.Add(actions, 0, 5);
             dialog.Controls.Add(root);
             preview.Click += delegate { Attempt(delegate { Begin(false); }); }; execute.Click += delegate { Attempt(delegate { Begin(true); }); };
             stop.Enabled = false; stop.Click += delegate { stopping = true; Message("正在停止；当前临时副本将丢弃，已经输出的成功文件保留。"); };
@@ -305,7 +334,9 @@ namespace Excel_Iterate
             if (save && UiDialog.Show(dialog, "将逐文件重新预检，并覆盖各临时副本中预设指定的目标区域及表头；成功后自动保存到输出文件夹，原文件保持不变，同名输出不覆盖。失败文件跳过，其他文件继续。确认执行？", "批量输出确认", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning, MessageBoxDefaultButton.Button2) != DialogResult.OK) return;
             preset = selectedPreset; destination = directory; sourceSheet = pathSheet.Text.Trim(); sourceCell = pathCell.Text.Trim(); writing = save; stopping = false; position = 0; queue = selected;errorFiles.Clear();warningMessages.Clear();currentProgress="准备中";
             foreach (var row in queue) row.Cells[2].Value = "等待";
-            settings.Enabled = files.Enabled = preview.Enabled = execute.Enabled = false; stop.Enabled = true; progress.Maximum = queue.Count; progress.Value = 0;
+            settings.Enabled = files.Enabled = preview.Enabled = execute.Enabled = false; stop.Enabled = true; progress.Maximum = queue.Count; progress.Value = 0; progress.Active = true;
+            banner.Steps.ActiveIndex = save ? 2 : 1;
+            banner.Status.SetStatus(save ? "批量执行中" : "批量预检中", AppleTone.Active);
             Message((save ? "开始执行" : "开始只读预检") + "，共 " + queue.Count + " 个文件；每个文件重新读取自己的数据，预检不保存任何工作簿。"); timer.Start();
         }
         private void OpenCurrent()
@@ -456,7 +487,7 @@ namespace Excel_Iterate
             finally { inTick = false; if (queue != null) timer.Start(); }
         }
         private void End()
-        { timer.Stop();int total=queue==null?position:queue.Count;queue = null;currentProgress="本轮结束：已处理 "+position+" / "+total+"；错误文件 "+errorFiles.Count+" 个。"; ReleaseHiddenApplication(); settings.Enabled = files.Enabled = preview.Enabled = execute.Enabled = true; stop.Enabled = false; Message("本轮结束；成功输出保留，失败原因见文件列表及日志。原文件未修改。"); }
+        { timer.Stop();int total=queue==null?position:queue.Count;queue = null;progress.Active=false;currentProgress="本轮结束：已处理 "+position+" / "+total+"；错误文件 "+errorFiles.Count+" 个。"; banner.Status.SetStatus(errorFiles.Count > 0 ? "存在异常 " + errorFiles.Count : "已完成", errorFiles.Count > 0 ? AppleTone.Warning : AppleTone.Ready); ReleaseHiddenApplication(); settings.Enabled = files.Enabled = preview.Enabled = execute.Enabled = true; stop.Enabled = false; Message("本轮结束；成功输出保留，失败原因见文件列表及日志。原文件未修改。"); }
         private void VerifyNoTemporaryLinks()
         {
             object links = ((dynamic)workBook).LinkSources(1);

@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-05 01:29:40
+// 生成时间：2026-12-07 00:48:59
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -72,14 +72,14 @@ namespace Excel_Iterate
               <button id=""btnEliminationRevenueCost"" label=""收入成本抵消"" getImage=""GetImage_btnEliminationRevenueCost"" screentip=""内部交易收入成本抵消"" supertip=""按（核算主体,客商,年度）三维聚合生成矩阵式抵消底稿：借 营业收入、贷 营业成本、贷 成本还原、贷 存货；年度列按数据动态生成，金额写活公式，写入前备份、可一键还原。"" onAction=""OnEliminationRevenueCost"" />
             </menu>
             <button id=""btnDataMigration"" label=""批量复制数据"" getImage=""GetImage_btnDataMigration"" screentip=""把源区域复制到多个目标工作簿的指定位置"" supertip=""内部相对引用随目标位置平移，第三方外链来源及地址不变。&#13;&#10;复制公式、固定值、样式及完整合并区域；预检名称与覆盖内容。&#13;&#10;默认校验后更新目标原文件并自动备份，也可另存副本。"" onAction=""OnDataMigration"" />
-            <menu id=""menuBatchProcessSheets"" label=""批量生成过程表"" getImage=""GetImage_menuBatchProcessSheets"" screentip=""按公司生成报表模板与链接"" supertip=""展开子功能分别生成模板、处理合并或 Notes 链接，也可直接运行报表生成并链接。"" itemSize=""normal"">
+            <menu id=""menuBatchProcessSheets"" label=""批量生成过程表"" getImage=""GetImage_menuBatchProcessSheets"" screentip=""按公司生成报表模板与链接"" supertip=""展开子功能分别生成模板、处理单体汇总或 Notes 链接，也可直接运行报表生成并链接。"" itemSize=""normal"">
               <menu id=""menuReportSubfunctions"" label=""报表生成子功能"" getImage=""GetImage_menuReportSubfunctions"" screentip=""分别生成模板或批量链接"" itemSize=""normal"">
                 <button id=""btnCompanyWorkbooks"" label=""单体模板生成"" getImage=""GetImage_btnCompanyWorkbooks"" screentip=""完整复制模板，按来源行命名并填写 Lead"" supertip=""选择 xlsx/xls 模板，配置来源字段、数据行范围及 Lead 唯一写入行；预检后逐公司生成完整副本，保留原模板且不覆盖已有文件。可选只复制模式。"" onAction=""OnCompanyWorkbooks"" />
                 <button id=""btnConsolidatedWorkbooks"" label=""报表模板生成"" getImage=""GetImage_btnConsolidatedWorkbooks"" screentip=""按架构表为合并主体生成模板并填写Lead"" supertip=""选择合并模板和架构表，默认勾选有下属公司的主体；写入本部及全部直系子公司，保留公式，原文件不变，同名输出不覆盖。"" onAction=""OnConsolidatedWorkbooks"" />
-                <button id=""btnSingleSummary"" label=""合并批量链接"" getImage=""GetImage_btnSingleSummary"" screentip=""按已编排区域换链，支持一个或多个工作簿"" supertip=""从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。"" onAction=""OnSingleSummary"" />
+                <button id=""btnSingleSummary"" label=""单体汇总链接"" getImage=""GetImage_btnSingleSummary"" screentip=""按已编排区域换链，支持一个或多个工作簿"" supertip=""从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。"" onAction=""OnSingleSummary"" />
                 <button id=""btnNotesLinks"" label=""Notes 批量链接"" getImage=""GetImage_btnNotesLinks"" screentip=""按Lead直系公司名单链接Notes区域"" supertip=""统一来源区域，按第一家公司位置和列间距确定固定槽位；预检后在隐藏进程写入真实外链，保留合并及样式，备份后更新父公司，可还原。"" onAction=""OnNotesLinks"" />
               </menu>
-              <button id=""btnReportWorkflow"" label=""报表生成并链接"" getImage=""GetImage_btnReportWorkflow"" screentip=""连续完成报表模板、合并链接和 Notes 链接"" supertip=""使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。"" onAction=""OnReportWorkflow"" />
+              <button id=""btnReportWorkflow"" label=""报表生成并链接"" getImage=""GetImage_btnReportWorkflow"" screentip=""连续完成报表模板、单体汇总链接和 Notes 链接"" supertip=""使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。"" onAction=""OnReportWorkflow"" />
             </menu>
           </menu>
         </group>
@@ -110,7 +110,7 @@ namespace Excel_Iterate
           </menu>
           <menu id=""menuFileOperations"" label=""文件操作"" size=""large"" getImage=""GetImage_menuFileOperations"" screentip=""整理文件、批量重命名及 PDF 转换、水印、拆分与合并"" supertip=""批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。"" itemSize=""normal"">
             <menu id=""menuBatchProcessing"" label=""批量处理"" getImage=""GetImage_menuBatchProcessing"" itemSize=""normal"">
-              <button id=""btnOrganizeFiles"" label=""文件批量整理"" getImage=""GetImage_btnOrganizeFiles"" supertip=""把子目录文件移到第一层；可分类、处理同名或按类型送入回收站。"" onAction=""OnOrganizeFiles"" />
+              <button id=""btnOrganizeFiles"" label=""文件批量整理"" getImage=""GetImage_btnOrganizeFiles"" supertip=""把子目录文件移到第一层；可分类、处理同名，或按文件类型、工作表单元格名称仅保留/仅删除。"" onAction=""OnOrganizeFiles"" />
               <button id=""btnRenameFiles"" label=""文件批量命名"" getImage=""GetImage_btnRenameFiles"" supertip=""扫描文件夹第一层文件，填写清单第三列后执行替换。"" onAction=""OnRenameFiles"" />
               <button id=""btnFileNames"" label=""文件提取名称"" getImage=""GetImage_btnFileNames"" supertip=""扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。"" onAction=""OnFileNames"" />
             </menu>

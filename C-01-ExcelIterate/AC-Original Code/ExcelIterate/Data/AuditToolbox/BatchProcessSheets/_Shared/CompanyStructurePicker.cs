@@ -40,10 +40,10 @@ namespace Excel_Iterate
             return HostDialogService.ShowIsolatedResult<CompanyStructureSelection>(owner,
                 delegate
                 {
-                    var dialog=new Form{Text="选择架构任务"};DialogSizing.Prepare(dialog,"summary.single","table",Ui.Blue);
+                    var dialog=new Form{Text="选择架构任务"};DialogSizing.Prepare(dialog,"summary.single","table",Ui.Blue);BatchFormStyle.ApplyCanvas(dialog);
                     picker=new CompanyStructurePicker{Dock=DockStyle.Fill,OpenSource=open,UseLevel=useLevel,SimpleMode=true};
                     var root=new TableLayoutPanel{Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(16)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-                    var confirm=Ui.Button("使用选中任务",140);var cancel=Ui.Button("取消",90);var actions=Ui.ActionBar();actions.Controls.AddRange(new Control[]{confirm,cancel});root.Controls.Add(picker,0,0);root.Controls.Add(actions,0,1);dialog.Controls.Add(root);
+                    var confirm=BatchFormStyle.ActionButton("使用选中任务",140);BatchFormStyle.Primary(confirm);var cancel=BatchFormStyle.ActionButton("取消",90);var actions=Ui.ActionBar();actions.BackColor=ApplePalette.Canvas;actions.Controls.AddRange(new Control[]{confirm,cancel});root.Controls.Add(picker,0,0);root.Controls.Add(actions,0,1);dialog.Controls.Add(root);
                     picker.Log=delegate(string text){UiDialog.Show(dialog,text,"架构任务",MessageBoxButtons.OK,MessageBoxIcon.Information);};
                     confirm.Click+=delegate{if(picker.Selected().Count==0){picker.Log("请至少勾选一个任务。");return;}dialog.DialogResult=DialogResult.OK;};cancel.Click+=delegate{dialog.DialogResult=DialogResult.Cancel;};
                     return dialog;
@@ -71,8 +71,10 @@ namespace Excel_Iterate
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="file",HeaderText="过程表文件名称",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,ReadOnly=true});Ui.StyleGrid(Tasks);
             BatchFormStyle.PathColumn(Tasks.Columns["file"]);
             Tasks.Columns.Add(new DataGridViewTextBoxColumn{Name="status",HeaderText="预检状态",Width=180,ReadOnly=true});
+            AppleGridEnhancer.Attach(Tasks, "status");
+            count.ForeColor = ApplePalette.InkSecondary; count.Margin = new Padding(8, 9, 0, 0);
             var actions = new FlowLayoutPanel { Dock=DockStyle.Top,AutoSize=true,WrapContents=false };
-            var leaves=Ui.Button("选择末级公司",130);defaultSelection=leaves;var all=Ui.Button("全选",80);var clear=Ui.Button("清空",80);actions.Controls.AddRange(new Control[]{leaves,all,clear,count});root.Controls.Add(actions,0,3);Controls.Add(root);
+            var leaves=BatchFormStyle.Button("选择末级公司",130);defaultSelection=leaves;var all=BatchFormStyle.ActionButton("全选",80);var clear=BatchFormStyle.ActionButton("清空",80);actions.Controls.AddRange(new Control[]{leaves,all,clear,count});root.Controls.Add(actions,0,3);Controls.Add(root);
             browse.Click+=delegate{Attempt(delegate{string[] paths=HostDialogService.OpenFiles(FindForm(),"架构表 (*.xlsx;*.xls)|*.xlsx;*.xls");if(paths.Length==1)LoadSource(paths[0]);});};read.Click+=delegate{Attempt(delegate{if(string.IsNullOrEmpty(file.Text))throw new InvalidOperationException("请先选择架构表。");preferredSheet=sheet.Text;LoadSource(file.Text);});};
             leaves.Click+=delegate{SetSelection(0);};all.Click+=delegate{SetSelection(1);};clear.Click+=delegate{SetSelection(2);};
             foreach(var column in new[]{sequence,shortName,fullName,fileName,level})column.TextChanged+=delegate{InvalidateRows();};first.ValueChanged+=delegate{InvalidateRows();};sheet.SelectedIndexChanged+=delegate{InvalidateRows();};

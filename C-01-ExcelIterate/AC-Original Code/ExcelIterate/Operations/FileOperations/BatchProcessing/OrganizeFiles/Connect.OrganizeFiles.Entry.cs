@@ -17,7 +17,7 @@ namespace Excel_Iterate
         {
             if (_busy) return;
             if (_organizeForm != null && !_organizeForm.IsDisposed) { _organizeForm.Activate(); return; }
-            try { var form = new OrganizeFilesForm(); _organizeForm = form; form.FormClosed += delegate { _organizeForm = null; form.Dispose(); }; ShowFileForm(form); }
+            try { var form = new OrganizeFilesForm(delegate { return _app; }); _organizeForm = form; form.FormClosed += delegate { _organizeForm = null; form.Dispose(); }; ShowFileForm(form); }
             catch (Exception ex) { Log("文件批量整理："+ex); UiDialog.Show(ex.Message,"文件批量整理",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
         }
 

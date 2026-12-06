@@ -7,10 +7,55 @@ using System.Text;
 
 namespace Excel_Iterate
 {
+    internal enum OrganizeNameFilterMode
+    {
+        None = 0,
+        KeepOnly = 1,
+        DeleteOnly = 2
+    }
+
+    internal sealed class OrganizeCellReadResult
+    {
+        internal string WorkbookPath, SheetName, Address;
+        internal int TotalCells, BlankCells, ErrorCells;
+        internal List<string> OrderedNames = new List<string>();
+        internal HashSet<string> NameSet = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+
+        internal string SourceLabel
+        {
+            get
+            {
+                string bookName = string.IsNullOrEmpty(WorkbookPath) ? "工作簿" : Path.GetFileName(WorkbookPath);
+                if (string.IsNullOrEmpty(bookName)) bookName = WorkbookPath;
+                return bookName + "!" + SheetName + "!" + Address;
+            }
+        }
+
+        internal string SummaryText
+        {
+            get
+            {
+                if (OrderedNames.Count == 0)
+                    return "已读取 " + SheetName + "!" + Address + "（共 " + TotalCells + " 格）：未发现有效文件名称。";
+                int sampleCount = Math.Min(6, OrderedNames.Count);
+                string sample = string.Join("、", OrderedNames.Take(sampleCount).ToArray());
+                if (OrderedNames.Count > sampleCount) sample += " 等";
+                var extra = new List<string>();
+                if (BlankCells > 0) extra.Add("空白 " + BlankCells + " 格");
+                if (ErrorCells > 0) extra.Add("错误 " + ErrorCells + " 格");
+                string note = extra.Count == 0 ? "" : "；已忽略" + string.Join("、", extra.ToArray());
+                return "已读取 " + SheetName + "!" + Address + "：共 " + OrderedNames.Count + " 个名称（" + sample + "）" + note + "。";
+            }
+        }
+    }
+
     internal sealed class OrganizeOptions
     {
         internal bool Replace, Classify, Filter;
         internal HashSet<string> Types = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal OrganizeNameFilterMode NameFilterMode;
+        internal HashSet<string> CellNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal string CellSourceSummary, SourceWorkbookPath;
     }
 
     internal sealed class OrganizeGroup
@@ -21,7 +66,8 @@ namespace Excel_Iterate
 
     internal sealed class OrganizePlan
     {
-        internal string Root, BackupRoot;
+        internal string Root, BackupRoot, CellSourceSummary;
+        internal OrganizeNameFilterMode NameFilterMode;
         internal List<OrganizeGroup> Groups = new List<OrganizeGroup>();
         internal List<FileSnapshot> Recycle = new List<FileSnapshot>();
         internal List<string> Notes = new List<string>();
@@ -32,7 +78,14 @@ namespace Excel_Iterate
             get
             {
                 var lines=new StringBuilder();
-                lines.AppendLine("移动"+Groups.Count(g=>!string.Equals(g.Winner.Path,g.Target,StringComparison.OrdinalIgnoreCase))+"项；同名备份"+Groups.Sum(g=>g.Backups.Count)+"项；未选类型暂存"+Recycle.Count+"项。");
+                int moved = Groups.Count(g=>!string.Equals(g.Winner.Path,g.Target,StringComparison.OrdinalIgnoreCase));
+                int backups = Groups.Sum(g=>g.Backups.Count);
+                if (NameFilterMode == OrganizeNameFilterMode.KeepOnly)
+                    lines.AppendLine("保留"+Groups.Count+"项；移动"+moved+"项；同名备份"+backups+"项；非名单暂存移除"+Recycle.Count+"项。");
+                else if (NameFilterMode == OrganizeNameFilterMode.DeleteOnly)
+                    lines.AppendLine("保留"+Groups.Count+"项；移动"+moved+"项；同名备份"+backups+"项；命中名单暂存删除"+Recycle.Count+"项。");
+                else
+                    lines.AppendLine("移动"+moved+"项；同名备份"+backups+"项；未选类型暂存"+Recycle.Count+"项。");
                 lines.AppendLine("确认操作将回收以下原目录及剩余内容：");
                 if(OriginalDirectories.Count==0)lines.AppendLine("无原目录需要回收");
                 else foreach(var dir in OriginalDirectories)lines.AppendLine(dir.Path);
@@ -44,11 +97,22 @@ namespace Excel_Iterate
             get
             {
                 var lines = new StringBuilder();
-                lines.AppendLine("移动 " + Groups.Count(g => !string.Equals(g.Winner.Path, g.Target, StringComparison.OrdinalIgnoreCase)) + " 项；同名备份 " + Groups.Sum(g => g.Backups.Count) + " 项；未选类型暂存 " + Recycle.Count + " 项。");
+                int moved = Groups.Count(g => !string.Equals(g.Winner.Path, g.Target, StringComparison.OrdinalIgnoreCase));
+                int backups = Groups.Sum(g => g.Backups.Count);
+                if (NameFilterMode != OrganizeNameFilterMode.None)
+                {
+                    string modeText = NameFilterMode == OrganizeNameFilterMode.KeepOnly ? "仅保留匹配文件" : "仅删除匹配文件";
+                    lines.AppendLine("单元格名称筛选（" + modeText + "）：" + (string.IsNullOrEmpty(CellSourceSummary) ? "" : CellSourceSummary));
+                    lines.AppendLine("保留 " + Groups.Count + " 项；移动 " + moved + " 项；同名备份 " + backups + " 项；" + (NameFilterMode == OrganizeNameFilterMode.KeepOnly ? "非名单暂存移除 " : "命中名单暂存删除 ") + Recycle.Count + " 项。");
+                }
+                else
+                {
+                    lines.AppendLine("移动 " + moved + " 项；同名备份 " + backups + " 项；未选类型暂存 " + Recycle.Count + " 项。");
+                }
                 foreach (var group in Groups) { lines.AppendLine("保留/移动：" + group.Winner.Path + " → " + group.Target); foreach (var item in group.Backups) lines.AppendLine("同名备份：" + item.Path); }
-                foreach (var item in Recycle) lines.AppendLine("暂存到备份：" + item.Path);
+                foreach (var item in Recycle) lines.AppendLine((NameFilterMode == OrganizeNameFilterMode.DeleteOnly ? "暂存待删（确认后回收）：" : NameFilterMode == OrganizeNameFilterMode.KeepOnly ? "暂存移除（确认后回收）：" : "暂存到备份：") + item.Path);
                 foreach (string note in Notes) lines.AppendLine(note);
-                if (Groups.Any(g => g.Backups.Count > 0)) lines.AppendLine("备份目录：" + BackupRoot);
+                if (Groups.Any(g => g.Backups.Count > 0) || Recycle.Count > 0) lines.AppendLine("备份目录：" + BackupRoot);
                 lines.AppendLine("执行后原目录暂时保留；取消还原文件并移除新建分类目录。确认操作将回收以下原目录及剩余内容：");
                 foreach(var dir in OriginalDirectories)lines.AppendLine(dir.Path);
                 return lines.ToString();
@@ -58,12 +122,80 @@ namespace Excel_Iterate
 
     internal static class FileOrganizer
     {
+        internal static OrganizeCellReadResult ExtractCellNames(IEnumerable<LinkPathCell> cells, string workbookPath, string sheetName, string address)
+        {
+            string normalizedAddress = LinkPathArea.Parse(address).Address;
+            var result = new OrganizeCellReadResult
+            {
+                WorkbookPath = workbookPath ?? "",
+                SheetName = sheetName ?? "",
+                Address = normalizedAddress
+            };
+            if (cells == null) return result;
+            foreach (LinkPathCell cell in cells)
+            {
+                if (cell == null) continue;
+                result.TotalCells++;
+                if (cell.IsError) { result.ErrorCells++; continue; }
+                string value = LinkPathList.Normalize(cell.Text);
+                if (value.Length == 0) { result.BlankCells++; continue; }
+                if (result.NameSet.Add(value)) result.OrderedNames.Add(value);
+            }
+            return result;
+        }
+
+        internal static OrganizeCellReadResult ReadCellNames(object application, string workbookPath, string sheetName, string address)
+        {
+            using (var host = new LinkPathWorkbook(application, workbookPath))
+            {
+                List<LinkPathCell> cells = host.ReadCells(sheetName, address);
+                return ExtractCellNames(cells, host.FullPath, sheetName, address);
+            }
+        }
+
+        internal static bool MatchesCellNames(FileSnapshot file, ICollection<string> cellNames)
+        {
+            if (file == null || cellNames == null || cellNames.Count == 0) return false;
+            if (cellNames.Contains(file.Name)) return true;
+            string stem = Path.GetFileNameWithoutExtension(file.Name);
+            return !string.IsNullOrEmpty(stem) && cellNames.Contains(stem);
+        }
+
         internal static OrganizePlan Plan(string folder, OrganizeOptions options)
         {
-            var plan = new OrganizePlan { Root = FilePaths.Folder(folder) };
+            options = options ?? new OrganizeOptions();
+            var plan = new OrganizePlan
+            {
+                Root = FilePaths.Folder(folder),
+                NameFilterMode = options.NameFilterMode,
+                CellSourceSummary = options.CellSourceSummary
+            };
             if (options.Filter && options.Types.Count == 0) throw new InvalidOperationException("启用类型筛选后，请至少勾选一种文件类型。");
+            if (options.NameFilterMode != OrganizeNameFilterMode.None && (options.CellNames == null || options.CellNames.Count == 0))
+                throw new InvalidOperationException("启用单元格名称筛选后，请先读取包含有效文件名称的单元格区域。");
             var files = FilePaths.Scan(plan.Root, true, plan.Notes);
-            plan.Recycle = files.Where(f => options.Filter && !options.Types.Contains(FilePaths.Extension(f.Path))).ToList();
+            string protectedWorkbook = null;
+            if (!string.IsNullOrWhiteSpace(options.SourceWorkbookPath))
+            {
+                try { if (Path.IsPathRooted(options.SourceWorkbookPath)) protectedWorkbook = Path.GetFullPath(options.SourceWorkbookPath); }
+                catch { }
+            }
+            if (protectedWorkbook != null)
+            {
+                var sameBook = files.Where(f => string.Equals(f.Path, protectedWorkbook, StringComparison.OrdinalIgnoreCase)).ToList();
+                if (sameBook.Count > 0)
+                {
+                    foreach (var own in sameBook) plan.Notes.Add("跳过当前名单工作簿：" + own.Path);
+                    files = files.Except(sameBook).ToList();
+                }
+            }
+            plan.Recycle = files.Where(delegate(FileSnapshot f)
+            {
+                if (options.Filter && !options.Types.Contains(FilePaths.Extension(f.Path))) return true;
+                if (options.NameFilterMode == OrganizeNameFilterMode.KeepOnly) return !MatchesCellNames(f, options.CellNames);
+                if (options.NameFilterMode == OrganizeNameFilterMode.DeleteOnly) return MatchesCellNames(f, options.CellNames);
+                return false;
+            }).ToList();
             files = files.Except(plan.Recycle).ToList();
             Func<FileSnapshot, string> target = f => Path.Combine(options.Classify ? Path.Combine(plan.Root, FilePaths.Extension(f.Path).Length == 0 ? "无扩展名" : FilePaths.Extension(f.Path)) : plan.Root, f.Name);
             var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -107,7 +239,9 @@ namespace Excel_Iterate
             foreach (var item in plan.Recycle)
             {
                 if (cancelled()) { result.Cancelled = true; break; }
-                try { item.Verify();progress("暂存未选类型："+item.Name);string target=Path.Combine(plan.BackupRoot,item.Path.Substring(plan.Root.TrimEnd('\\').Length+1));batch.Move(batch.Track(item),target,move);result.Success++;result.Record(item.Path,"已暂存："+target); }
+                string stagePrefix = plan.NameFilterMode == OrganizeNameFilterMode.DeleteOnly ? "暂存待删文件：" :
+                    plan.NameFilterMode == OrganizeNameFilterMode.KeepOnly ? "暂存非名单文件：" : "暂存未选类型：";
+                try { item.Verify();progress(stagePrefix+item.Name);string target=Path.Combine(plan.BackupRoot,item.Path.Substring(plan.Root.TrimEnd('\\').Length+1));batch.Move(batch.Track(item),target,move);result.Success++;result.Record(item.Path,"已暂存："+target); }
                 catch (Exception ex) { result.Failed++; result.Record(item.Path, "暂存失败，原文件保留：" + ex.Message); }
             }
             foreach (var group in plan.Groups)

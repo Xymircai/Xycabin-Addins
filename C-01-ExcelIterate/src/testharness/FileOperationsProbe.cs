@@ -212,7 +212,7 @@ class FileOperationsProbe
         book.ReadOnly=true;Reject(()=>WorkbookSaving.Save(book,true),"readonly refused");
         book=new SavingFake{FullName="Book1",Saved=false};WorkbookSaving.ChooseNewPath=()=>null;Reject(()=>WorkbookSaving.Save(book,true),"new workbook save cancellation");
         WorkbookSaving.ChooseNewPath=()=>Path.Combine(root,"first.xlsx");WorkbookSaving.Save(book,true);Check(book.SaveAsCount==1&&WpsShared.SourcePaths.Exists(book.FullName),"new workbook native-choice seam SaveAs format51");WorkbookSaving.ChooseNewPath=null;
-        using(var form=new OrganizeFilesForm())Check(!form.Replace.Checked&&!form.Classify.Checked&&!form.Filter.Checked,"all organize options default off");
+        using(var form=new OrganizeFilesForm())Check(!form.Replace.Checked&&!form.Classify.Checked&&!form.Filter.Checked&&!form.NameFilter.Checked&&form.KeepMatched.Checked&&!form.DeleteMatched.Checked&&!form.NameFilterCard.Enabled,"all organize options default off");
         root=Root();string original=Put(root,"sub/a.txt","UI pending restore");var batchResult=Organize(FileOrganizer.Plan(root,new OrganizeOptions()),null,null,null);
         using(var form=new OrganizeFilesForm())
         {
@@ -226,6 +226,141 @@ class FileOperationsProbe
             Check(WpsShared.SourcePaths.Exists(original)&&!form.Stop.Enabled&&form.Confirm.Enabled,"actual cancel click restores completed batch and keeps confirmation available");
         }
         OperationBatch.Find(root).Confirm(RecycleFiles.Send);
+    }
+    static void CellNameFilterChecks()
+    {
+        object[,] matrix=new object[,] { { "A", "B" }, { "H", "J" } };
+        var parsedArea=LinkPathArea.Parse("A1：B2");
+        Check(parsedArea.Address=="A1:B2"&&parsedArea.Rows==2&&parsedArea.Columns==2,"fullwidth colon A1：B2 parses to A1:B2");
+        Check(LinkPathArea.Parse("B2:A1").Address=="A1:B2","reversed range corners normalize to A1:B2");
+        var extracted=FileOrganizer.ExtractCellNames(LinkPathList.Cells(matrix,parsedArea,"名单"),@"C:\Temp\名单.xlsx","名单","A1：B2");
+        Check(extracted.OrderedNames.SequenceEqual(new[]{"A","B","H","J"})&&extracted.NameSet.Count==4,"extracts 4 unique names A B H J");
+
+        // Exact user scenario 1: KeepOnly on ABCDEF with A1:B2 = ABHJ -> keeps A, B only
+        string keepRoot=Root();
+        foreach(string n in new[]{"A.xlsx","B.xlsx","C.xlsx","D.xlsx","E.xlsx","F.xlsx"})Put(keepRoot,n,"body-"+n);
+        var keepBefore=Contents(keepRoot);
+        var keepOpts=new OrganizeOptions
+        {
+            NameFilterMode=OrganizeNameFilterMode.KeepOnly,
+            CellNames=new HashSet<string>(extracted.NameSet,StringComparer.OrdinalIgnoreCase),
+            CellSourceSummary=extracted.SourceLabel
+        };
+        var keepPlan=FileOrganizer.Plan(keepRoot,keepOpts);
+        Check(keepPlan.Groups.Count==2&&keepPlan.Recycle.Count==4&&keepPlan.Preview.Contains("仅保留匹配文件"),"KeepOnly plans 2 kept (A,B) and 4 staged (C,D,E,F)");
+        var keepRes=Organize(keepPlan,null,null,null);
+        Check(keepRes.Failed==0,"KeepOnly executes cleanly");
+        var topAfterKeep=Directory.GetFiles(keepRoot).Select(Path.GetFileName).Where(n=>!n.StartsWith(".EI_Operation_",StringComparison.OrdinalIgnoreCase)).OrderBy(n=>n).ToArray();
+        Check(topAfterKeep.SequenceEqual(new[]{"A.xlsx","B.xlsx"}),"KeepOnly leaves only A and B in target folder");
+        var keepUndo=keepRes.Batch.Undo(null);
+        Check(!keepUndo.RecoveryIncomplete,"KeepOnly undo succeeds");
+        Same(keepRoot,keepBefore,"KeepOnly undo restores all 6 files ABCDEF");
+        keepRes.Batch.Confirm(RecycleFiles.Send);
+        keepRes=Organize(FileOrganizer.Plan(keepRoot,keepOpts),null,null,null);
+        keepRes.Batch.Confirm(RecycleFiles.Send);
+        Check(Directory.GetFiles(keepRoot).Select(Path.GetFileName).OrderBy(n=>n).SequenceEqual(new[]{"A.xlsx","B.xlsx"})&&Directory.GetDirectories(keepRoot).Length==0,"KeepOnly confirm recycles C D E F and cleans backup container");
+
+        // Exact user scenario 2: DeleteOnly on extensionless ABCDEF with A1:B2 = ABHJ -> retains C D E F
+        string delRoot=Root();
+        foreach(string n in new[]{"A","B","C","D","E","F"})Put(delRoot,n,"raw-"+n);
+        var delBefore=Contents(delRoot);
+        var delOpts=new OrganizeOptions
+        {
+            NameFilterMode=OrganizeNameFilterMode.DeleteOnly,
+            CellNames=new HashSet<string>(extracted.NameSet,StringComparer.OrdinalIgnoreCase),
+            CellSourceSummary=extracted.SourceLabel
+        };
+        var delPlan=FileOrganizer.Plan(delRoot,delOpts);
+        Check(delPlan.Groups.Count==4&&delPlan.Recycle.Count==2&&delPlan.Preview.Contains("仅删除匹配文件"),"DeleteOnly plans 4 kept (C,D,E,F) and 2 staged (A,B)");
+        var delRes=Organize(delPlan,null,null,null);
+        Check(delRes.Failed==0,"DeleteOnly executes cleanly");
+        var topAfterDel=Directory.GetFiles(delRoot).Select(Path.GetFileName).Where(n=>!n.StartsWith(".EI_Operation_",StringComparison.OrdinalIgnoreCase)).OrderBy(n=>n).ToArray();
+        Check(topAfterDel.SequenceEqual(new[]{"C","D","E","F"}),"DeleteOnly leaves C D E F in target folder");
+        var delUndo=delRes.Batch.Undo(null);
+        Check(!delUndo.RecoveryIncomplete,"DeleteOnly undo succeeds");
+        Same(delRoot,delBefore,"DeleteOnly undo restores all 6 files ABCDEF");
+        delRes.Batch.Confirm(RecycleFiles.Send);
+        delRes=Organize(FileOrganizer.Plan(delRoot,delOpts),null,null,null);
+        delRes.Batch.Confirm(RecycleFiles.Send);
+        Check(Directory.GetFiles(delRoot).Select(Path.GetFileName).OrderBy(n=>n).SequenceEqual(new[]{"C","D","E","F"})&&Directory.GetDirectories(delRoot).Length==0,"DeleteOnly confirm recycles A B and retains C D E F");
+
+        // Explicit extension precision, blank/error cells, and self-workbook protection
+        string mixRoot=Root();
+        string selfBook=Put(mixRoot,"名单工作簿.xlsx","manifest");
+        Put(mixRoot,"A.xlsx","xlsx");Put(mixRoot,"A.pdf","pdf");
+        object[,] dirtyCells=new object[,] { { " \"A.xlsx\" ", "" }, { new System.Runtime.InteropServices.ErrorWrapper(-2146826246), "   " } };
+        var dirtyRead=FileOrganizer.ExtractCellNames(LinkPathList.Cells(dirtyCells,LinkPathArea.Parse("A1:B2"),"S"),selfBook,"S","A1:B2");
+        Check(dirtyRead.NameSet.Count==1&&dirtyRead.BlankCells==2&&dirtyRead.ErrorCells==1,"quotes normalized and blank/error cells ignored");
+        var selfPlan=FileOrganizer.Plan(mixRoot,new OrganizeOptions
+        {
+            NameFilterMode=OrganizeNameFilterMode.KeepOnly,
+            CellNames=dirtyRead.NameSet,
+            SourceWorkbookPath=selfBook
+        });
+        var selfRes=Organize(selfPlan,null,null,null);
+        selfRes.Batch.Confirm(RecycleFiles.Send);
+        Check(File.Exists(selfBook)&&File.Exists(Path.Combine(mixRoot,"A.xlsx"))&&!File.Exists(Path.Combine(mixRoot,"A.pdf")),"explicit extension A.xlsx keeps A.xlsx, recycles A.pdf, and protects manifest workbook in same folder");
+        Reject(()=>FileOrganizer.Plan(mixRoot,new OrganizeOptions { NameFilterMode=OrganizeNameFilterMode.KeepOnly }),"empty cell name set refused");
+
+        // Full UI + Fake Host COM workflow: open workbook dropdown, file browser, direct path, sheet dropdown, range pick & current selection
+        string bookDir=Root();
+        string openPath=Put(bookDir,"当前活动簿.xlsx","open");
+        string closedPath=Put(bookDir,"外部磁盘簿.xlsx","closed");
+        var openBook=new FakeOrgWorkbook(openPath,"当前活动簿.xlsx");
+        openBook.AddSheet("概览",new object[,] { { "X" } });
+        openBook.AddSheet("筛选名单",new object[,] { { "A", "B" }, { "H", "J" } });
+        var unsavedBook=new FakeOrgWorkbook("","工作簿1");
+        unsavedBook.AddSheet("Sheet1",new object[,] { { "U1", "U2" } });
+        var closedBook=new FakeOrgWorkbook(closedPath,"外部磁盘簿.xlsx");
+        closedBook.AddSheet("外部表",new object[,] { { "C", "D" }, { "E", "F" } });
+        var fakeApp=new FakeOrgApp();
+        fakeApp.Workbooks.OpenList.Add(unsavedBook);
+        fakeApp.Workbooks.OpenList.Add(openBook);
+        fakeApp.Workbooks.DiskMap[closedPath]=closedBook;
+        fakeApp.ActiveWorkbook=openBook;
+        fakeApp.Selection=new FakeOrgRange(openBook.Sheet("筛选名单"),"$A$1:$B$2");
+        fakeApp.PickedRange=new FakeOrgRange(openBook.Sheet("筛选名单"),"$A$1:$B$2");
+
+        using(var form=new OrganizeFilesForm(delegate { return fakeApp; }))
+        {
+            IntPtr h=form.Handle;
+            form.NameFilter.Checked=true;
+            Check(form.NameFilterCard.Enabled&&form.KeepMatched.Enabled&&form.DeleteMatched.Enabled,"checking NameFilter enables controls");
+            Check(form.NameWorkbook.Items.Count==2&&Convert.ToString(form.NameWorkbook.Items[0])==openPath,"active workbook listed first in dropdown, followed by other open workbooks");
+            Check(form.NameSheet.Items.Count==2&&Convert.ToString(form.NameSheet.Items[1])=="筛选名单","sheets loaded from active workbook");
+
+            // Select sheet + direct range input with fullwidth colon
+            form.NameSheet.SelectedIndex=1;
+            form.NameRange.Text="A1：B2";
+            var uiRead=form.ReadWorkbookCells();
+            Check(uiRead.OrderedNames.SequenceEqual(new[]{"A","B","H","J"})&&openBook.CloseCount==0,"reading open workbook preserves open state");
+
+            // Unsaved open workbook selection from dropdown
+            form.NameWorkbook.Text="工作簿1";
+            form.LoadWorkbookSheets();
+            form.NameRange.Text="A1:B1";
+            Check(form.ReadWorkbookCells().OrderedNames.SequenceEqual(new[]{"U1","U2"}),"unsaved open workbook supported via dropdown");
+
+            // File Explorer browse of closed workbook -> opens read-only and closes after read
+            form.NameRange.Text="";
+            form.BrowseWorkbookOverride=delegate { return new[]{ closedPath }; };
+            form.BrowseForWorkbook();
+            form.NameRange.Text="A1:B2";
+            var diskRead=form.ReadWorkbookCells();
+            Check(diskRead.OrderedNames.SequenceEqual(new[]{"C","D","E","F"})&&fakeApp.Workbooks.OpenCalls==2&&closedBook.CloseCount==2,"closed workbook opened read-only and closed after sheet/cell reads");
+
+            // Direct path input + interactive range picker + current selection
+            form.NameWorkbook.Text="\""+openPath+"\"";
+            form.LoadWorkbookSheets();
+            form.NameSheet.SelectedIndex=1;
+            form.NameRange.Text="A1";
+            form.PickRangeInWorkbook();
+            Check(form.NameRange.Text=="A1:B2"&&form.NameSummary.Text.Contains("共 4 个名称"),"interactive PickRangeInWorkbook updates range and reads names");
+
+            form.NameWorkbook.Text="";
+            form.UseHostSelection();
+            Check(form.WorkbookInput==openPath&&form.NameSheet.Text=="筛选名单"&&form.NameRange.Text=="A1:B2","UseHostSelection populates workbook, sheet, and range");
+        }
     }
     static void DeleteOwnedTree(string path)
     {
@@ -244,7 +379,7 @@ class FileOperationsProbe
     {
         sandbox=Path.Combine(Path.GetTempPath(),"EI-FeatureProbe-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(sandbox);
         int exit=0;
-        try {JournalLockCheck();JournalPersistenceChecks();OrganizerChecks();DirectoryChecks();RenameChecks();SavingChecks();}
+        try {JournalLockCheck();JournalPersistenceChecks();OrganizerChecks();DirectoryChecks();RenameChecks();SavingChecks();CellNameFilterChecks();}
         catch(Exception ex){Console.WriteLine("FAIL "+ex);exit=1;}
         finally
         {
@@ -271,4 +406,94 @@ public class SavingFake
     public string FullName;public bool Saved,ReadOnly,Fail,StillDirty;public int SaveCount,SaveAsCount;
     public void Save(){SaveCount++;if(Fail)throw new IOException("fake save failure");Saved=!StillDirty;}
     public void SaveAs(string path,int format){if(format!=51)throw new Exception("format");SaveAsCount++;FullName=path;File.WriteAllText(path,"new book");Saved=true;}
+}
+public class FakeOrgApp
+{
+    public FakeOrgWorkbooks Workbooks=new FakeOrgWorkbooks();
+    public FakeOrgWorkbook ActiveWorkbook;
+    public FakeOrgRange Selection,PickedRange;
+    public bool DisplayAlerts=true,AskToUpdateLinks=true;
+    public object InputBox(string prompt,string title,object def,object x,object y,object helpFile,object helpId,object type)
+    {
+        if(Convert.ToInt32(type)!=8)throw new Exception("expected InputBox type 8");
+        return PickedRange!=null?(object)PickedRange:false;
+    }
+}
+public class FakeOrgWorkbooks
+{
+    public readonly List<FakeOrgWorkbook> OpenList=new List<FakeOrgWorkbook>();
+    public readonly Dictionary<string,FakeOrgWorkbook> DiskMap=new Dictionary<string,FakeOrgWorkbook>(StringComparer.OrdinalIgnoreCase);
+    public int OpenCalls;
+    public int Count{get{return OpenList.Count;}}
+    public FakeOrgWorkbook Item(int index){return OpenList[index-1];}
+    public FakeOrgWorkbook Open(string path,int updateLinks,bool readOnly)
+    {
+        if(!readOnly||updateLinks!=0)throw new Exception("must open read-only without link updates");
+        OpenCalls++;
+        return DiskMap[path];
+    }
+}
+public class FakeOrgWorkbook
+{
+    public string FullName,Name;
+    public int CloseCount;
+    public FakeOrgSheets Worksheets;
+    public FakeOrgWorkbook(string fullPath,string shortName){FullName=fullPath;Name=shortName;Worksheets=new FakeOrgSheets(this);}
+    public void AddSheet(string name,object[,] values){Worksheets.List.Add(new FakeOrgSheet(this,name,values));}
+    public FakeOrgSheet Sheet(string name){return Worksheets.List.Single(s=>s.Name==name);}
+    public void Activate(){}
+    public void Close(bool save){if(save)throw new Exception("must not save read-only manifest");CloseCount++;}
+}
+public class FakeOrgSheets
+{
+    public readonly FakeOrgWorkbook Owner;
+    public readonly List<FakeOrgSheet> List=new List<FakeOrgSheet>();
+    public FakeOrgSheets(FakeOrgWorkbook owner){Owner=owner;}
+    public int Count{get{return List.Count;}}
+    public FakeOrgSheet Item(int index){return List[index-1];}
+}
+public class FakeOrgSheet
+{
+    public readonly FakeOrgWorkbook Parent;
+    public readonly string Name;
+    public int Visible=-1;
+    private readonly object[,] data;
+    public readonly FakeOrgRangeIndexer Range;
+    public FakeOrgSheet(FakeOrgWorkbook parent,string name,object[,] values){Parent=parent;Name=name;data=values;Range=new FakeOrgRangeIndexer(this);}
+    public void Activate(){}
+    internal object Slice(string address)
+    {
+        var area=LinkPathArea.Parse(address);
+        if(area.Rows==1&&area.Columns==1)
+        {
+            int r0=area.Row-1,c0=area.Column-1;
+            return r0>=0&&r0<data.GetLength(0)&&c0>=0&&c0<data.GetLength(1)?data[r0,c0]:null;
+        }
+        var box=new object[area.Rows,area.Columns];
+        for(int r=0;r<area.Rows;r++)for(int c=0;c<area.Columns;c++)
+        {
+            int rr=area.Row-1+r,cc=area.Column-1+c;
+            box[r,c]=rr>=0&&rr<data.GetLength(0)&&cc>=0&&cc<data.GetLength(1)?data[rr,cc]:null;
+        }
+        return box;
+    }
+}
+public class FakeOrgRangeIndexer
+{
+    private readonly FakeOrgSheet sheet;
+    public FakeOrgRangeIndexer(FakeOrgSheet owner){sheet=owner;}
+    public FakeOrgRange this[string address]{get{return new FakeOrgRange(sheet,address);}}
+}
+public class FakeOrgRange
+{
+    public readonly FakeOrgSheet Parent;
+    public readonly string Address;
+    public FakeOrgAreas Areas=new FakeOrgAreas();
+    public FakeOrgRange(FakeOrgSheet sheet,string address){Parent=sheet;Address=address;}
+    public object Value2{get{return Parent.Slice(Address);}}
+    public void Select(){}
+}
+public class FakeOrgAreas
+{
+    public int Count{get{return 1;}}
 }

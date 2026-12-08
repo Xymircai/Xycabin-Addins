@@ -2,16 +2,21 @@
 function createCabinAPI(win) {
  "use strict";
  var csrf="",online=false,current=null;
+ var embedded=win.document?.getElementById("site-bootstrap");
  async function request(path,options){
-  if(!/^\/api\/[a-zA-Z0-9_/-]+(?:\?[^\s#\\]*)?$/.test(path))throw new Error("接口路径无效");
   options=options||{};
+  var recording=options.recording===true,method=options.method||"GET";
+  var pathPattern=recording?/^\/media\/site-assets\/[a-f0-9]{64}$/:/^\/api\/[a-zA-Z0-9_/-]+(?:\?[^\s#\\]*)?$/;
+  var readVersionManifest=!recording&&method==="GET"&&path==="/update/manifest.json";
+  if(!readVersionManifest&&!pathPattern.test(path))throw new Error("接口路径无效");
   var sendsEmail=['/api/auth/email-code/','/api/auth/reset-email-code/'].includes(path)||/^\/api\/admin\/users\/\d+\/registration\/$/.test(path);
-  var method=options.method||"GET",controller=new win.AbortController(),headers={"Accept":"application/json","X-CSRFToken":csrf},
-      timer=options.form?null:win.setTimeout(function(){controller.abort()},sendsEmail?25000:10000);
-  if(!options.form)headers["Content-Type"]="application/json";
+  var controller=new win.AbortController(),headers={"Accept":recording?"audio/mpeg":"application/json","X-CSRFToken":csrf},
+      timer=options.form?null:win.setTimeout(function(){controller.abort()},path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:sendsEmail?25000:10000);
+  if(!options.form&&!recording)headers["Content-Type"]="application/json";
   try{
    var response=await win.fetch(path,{method:method,credentials:"same-origin",signal:controller.signal,headers:headers,body:options.form||(options.data===undefined?undefined:JSON.stringify(options.data))});
    if(response.status===413)throw new Error("上传文件超过服务器允许的大小");
+   if(recording&&response.ok)return await response.arrayBuffer();
    var data;try{data=await response.json()}catch(e){throw new Error("账号服务暂不可用，请稍后重试")}
    if(data.csrf_token)csrf=data.csrf_token;
    if(!response.ok){if(response.status===401&&current){current=null;win.dispatchEvent(new win.Event("cabin-session"))}
@@ -21,8 +26,14 @@ function createCabinAPI(win) {
  }
  async function bootstrap(){
   if(!/^https?:$/.test(win.location.protocol))return null;
-  try{var data=await request("/api/bootstrap/");if(!data.public||!data.csrf_token)return null;online=true;current=data.user;return data}catch(e){return null}
+  try{
+   var data=embedded?JSON.parse(embedded.textContent):await request("/api/bootstrap/");
+   embedded=null;
+   if(!data.public||!data.csrf_token)return null;
+   csrf=data.csrf_token;online=true;current=data.user;return data;
+  }catch(e){return null}
  }
  async function refreshSession(){var data=await request("/api/auth/session/");current=data.user;win.dispatchEvent(new win.Event("cabin-session"));return data}
- return {request:request,bootstrap:bootstrap,refreshSession:refreshSession,isOnline:function(){return online},getUser:function(){return current},setUser:function(user){current=user}};
+ function readRecording(path){return request(path,{recording:true})}
+ return {request:request,bootstrap:bootstrap,refreshSession:refreshSession,readRecording:readRecording,isOnline:function(){return online},getUser:function(){return current},setUser:function(user){current=user}};
 }

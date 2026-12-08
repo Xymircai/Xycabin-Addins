@@ -56,7 +56,8 @@ def upload_categories():
 
 def submission_data(item, review=False):
     resource = item.resource
-    published = bool(resource and resource.visible and resource.category.visible)
+    active = bool(resource and resource.trashed_at is None)
+    published = active and resource.visible and resource.category.visible
     data = {
         'id': str(item.pk), 'title': item.title, 'version': item.version, 'description': item.description,
         'filename': item.filename, 'size': item.size, 'category': item.category_name, 'status': item.status,
@@ -64,7 +65,7 @@ def submission_data(item, review=False):
         'review_note': item.review_note, 'created_at': item.created_at.isoformat(),
         'reviewed_at': item.reviewed_at.isoformat() if item.reviewed_at else None,
         'published_slug': resource.slug if published else '',
-        'can_edit_guide': bool(item.status == UploadSubmission.Status.APPROVED and resource) if not review else False,
+        'can_edit_guide': not review and active and item.status == UploadSubmission.Status.APPROVED,
     }
     if review:
         data['uploader'] = item.uploader_name

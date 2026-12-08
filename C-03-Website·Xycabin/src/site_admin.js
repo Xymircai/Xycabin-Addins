@@ -2,7 +2,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
  "use strict";
  var T=D.text;
  var root=doc.getElementById("admin-content"),dialog=doc.getElementById("admin-editor"),form=doc.getElementById("admin-editor-form"),fields=doc.getElementById("admin-editor-fields"),controls={},submitAction=null,sequence=0;
- var tabs=[['users',T.admin_users,'◎'],['content',T.admin_content,'▤'],['welcome',T.admin_welcome,'↓'],['uploads',T.admin_uploads,'✓'],['settings',T.admin_settings,'⚙']];
+ var tabs=[['users',T.admin_users,'◎'],['content',T.admin_content,'▤'],['resources',T.admin_resources,'⇩'],['welcome',T.admin_welcome,'↓'],['uploads',T.admin_uploads,'✓'],['visits',T.admin_visits,'◷'],['recycle',T.admin_recycle,'♲'],['settings',T.admin_settings,'⚙']];
  var panel=null,tabLinks=new Map();
  function n(tag,cls,text){var node=doc.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
  function b(text,cls,action){var button=n('button',cls,text);button.type='button';if(action)button.addEventListener('click',action);return button}
@@ -11,7 +11,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
  function pill(text,good){return n('span','admin-pill'+(good?' positive':''),text)}
  function statusError(message){var p=n('p','admin-error',message);p.setAttribute('role','alert');return p}
  function date(value){return value?new Date(value).toLocaleString('zh-CN',{hour12:false}):'—'}
- function values(){var data={};Object.keys(controls).forEach(function(k){var input=controls[k];data[k]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.value});return data}
+ function values(){var data={};Object.keys(controls).forEach(function(k){var input=controls[k];data[k]=input.type==='checkbox'?input.checked:input.type==='number'?Number(input.value):input.type==='file'?input.files[0]:input.value});return data}
  function field(label,key,value,options,parent){
   options=options||{};var wrap=n('div','admin-field'),id='admin-edit-'+key,title=n('label','',label);title.htmlFor=id;
   var input=n(options.options?'select':options.type==='textarea'?'textarea':'input');input.id=id;
@@ -27,10 +27,22 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
  function editor(title,build,save){controls={};fields.replaceChildren();doc.getElementById('admin-editor-title').textContent=title;doc.getElementById('admin-editor-error').hidden=true;submitAction=save;build();dialog.showModal();dialog.scrollTop=0;var first=fields.querySelector('input:not([readonly]),select,textarea');if(first)first.focus({preventScroll:true})}
  function closeEditor(){if(dialog.open)dialog.close()}
  ['admin-editor-close','admin-editor-cancel'].forEach(function(id){doc.getElementById(id).addEventListener('click',closeEditor)});
- dialog.addEventListener('close',function(){form.reset();fields.replaceChildren();controls={};submitAction=null});
+ dialog.addEventListener('close',function(){if(dialog.open)return;form.reset();fields.replaceChildren();controls={};submitAction=null});
  form.addEventListener('input',function(){doc.getElementById('admin-editor-error').hidden=true});
- form.addEventListener('submit',async function(e){e.preventDefault();if(!form.reportValidity()||!submitAction)return;var button=doc.getElementById('admin-editor-save');button.disabled=true;try{await submitAction(values());closeEditor()}catch(error){var p=doc.getElementById('admin-editor-error');p.textContent=error.message;p.hidden=false;p.scrollIntoView({block:'nearest'})}finally{button.disabled=false}});
+ form.addEventListener('submit',async function(e){
+  e.preventDefault();
+  var save=submitAction,button=doc.getElementById('admin-editor-save');
+  if(button.disabled||!save||!form.reportValidity())return;
+  button.disabled=true;
+  try{await save(values());if(dialog.open&&submitAction===save)closeEditor()}
+  catch(error){if(dialog.open&&submitAction===save){var p=doc.getElementById('admin-editor-error');p.textContent=error.message;p.hidden=false;p.scrollIntoView({block:'nearest'})}}
+  finally{button.disabled=false}
+ });
  function reload(){win.location.reload()}
+ function reloadCategory(identity){
+  try{win.sessionStorage.setItem('auditcabin-open-admin-category',identity)}catch(error){}
+  reload();
+ }
  function userEditor(user,refresh){
   editor(user?'编辑用户':'新增用户',function(){
    field('用户名','username',user?user.username:'',{required:true});
@@ -153,20 +165,36 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
    field('排序（数字小的在前）','position',item?item.position:10,{type:'number'});
    field('公开显示','visible',item?item.visible:true,{type:'checkbox',hint:item&&item.protected?'内置加载项分类须保留公开。':''});
   },async function(data){
-   await api.request('/api/admin/categories/'+(item?item.id+'/':''),{method:item?'PATCH':'POST',data:data});
-   reload();
+   var result=await api.request('/api/admin/categories/'+(item?item.id+'/':''),{method:item?'PATCH':'POST',data:data});
+   reloadCategory(result.item.id);
   });
  }
- function resourceEditor(item,categories){
+ function resourceGroupEditor(category,group){
+  editor(group?'修改分组':'新增分组',function(){
+   field('分组名称','name',group?group.name:'',{required:true,maxLength:60});
+   field('排序（数字小的在前）','position',group?group.position:10,{type:'number'});
+  },async function(data){
+   var endpoint='/api/admin/categories/'+category.id+'/groups/';
+   await api.request(endpoint+(group?group.id+'/':''),{method:group?'PATCH':'POST',data:data});
+   reloadCategory(category.id);
+  });
+ }
+ function assignResourceGroup(category,item){
+  editor('设置分组 · '+item.name,function(){
+   var options=[['','未分组']].concat(category.groups.map(function(group){return [String(group.id),group.name]}));
+   field('所属分组','group',item.group?String(item.group):'',{options:options});
+  },async function(data){
+   await api.request('/api/admin/resources/'+item.id+'/group/',{method:'PATCH',data:{group:data.group?Number(data.group):null}});
+   reloadCategory(category.id);
+  });
+ }
+ function resourceEditor(item,categories,initialCategory){
   var guideEditor;
   editor(item?'修改资源与功能':'新增资源',function(){
    var basic=n('div','admin-editor-grid');fields.appendChild(basic);
-   field('资源标识','id',item?item.id:'',{required:true,readonly:!!item},basic);field('所属分类','category',item?item.category:categories[0].id,{options:categories.map(function(c){return[c.id,c.name]}),readonly:!!(item&&item.builtin)},basic);
+   field('资源标识','id',item?item.id:'',{required:true,readonly:!!item},basic);field('所属分类','category',item?item.category:initialCategory,{options:categories.map(function(c){return[c.id,c.name]}),readonly:!!(item&&item.builtin)},basic);
    field('资源名称','name',item?item.name:'',{required:true},basic);field('版本','version',item?item.version:'1.0.0',{required:true,readonly:!!(item&&item.builtin),hint:item&&item.builtin?'加载项版本由程序配置器管理。':''},basic);
    field('一句话介绍','summary',item?(item.summary||item.tagline):'',{required:true});field('详细介绍','purpose',item?item.purpose:'',{type:'textarea',required:true});
-   var uploaded=!!(item&&item.uploaded);
-   field('下载地址','download_url',item?(item.download_url||''):'',{readonly:uploaded,hint:uploaded?'此地址由审核通过的投稿生成。':'可填写 HTTPS 链接或站内附件地址（如 /downloads/tool.zip）。留空时下载暂未上线。'});
-   field('下载文件名','filename',item?item.filename:'',{readonly:uploaded,hint:uploaded?'文件名来自原始投稿。':'使用站内附件时，填写与地址一致的 ZIP 或 EXE 文件名。'});
    var meta=n('div','admin-editor-grid');fields.appendChild(meta);field('提供者','author',item?item.author:'',{},meta);field('许可说明','license',item?item.license:'',{},meta);field('排序','position',item?item.position:10,{type:'number'},meta);field('公开显示','visible',item?item.visible:true,{type:'checkbox',hint:item&&item.builtin?'内置加载项须保留公开。':''},meta);
    var guides=item?item.guides:[{title:'开始使用',summary:'简要说明操作方式。',steps:['下载资源并查看附带说明。'],note:''}];
    guideEditor=createCabinGuideEditor(doc,fields,guides,T,'admin-edit-guide',function(g,box){
@@ -176,13 +204,35 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
      box.append(directory);
     }else box.append(note(T.tutorial_directory_after_save));
    });
-  },async function(data){data.guides=guideEditor.read();await api.request('/api/admin/resources/'+(item?item.id+'/':''),{method:item?'PATCH':'POST',data:data});reload()});
+  },async function(data){data.guides=guideEditor.read();await api.request('/api/admin/resources/'+(item?item.id+'/':''),{method:item?'PATCH':'POST',data:data});reloadCategory(data.category||item.category)});
  }
- async function contentPage(container){
-  var results=await Promise.all([api.request('/api/admin/categories/'),api.request('/api/admin/resources/')]),categories=results[0].items,resources=results[1].items;
-  var categoryCard=n('section','admin-card'),heading=n('div','admin-toolbar');heading.append(n('h3','','分类管理'),b('新增分类','auth-button',function(){categoryEditor(null)}));categoryCard.appendChild(heading);var list=n('div','admin-category-list');categories.forEach(function(c){var row=n('div','admin-category-row'),info=n('div');info.append(n('strong','',c.name),n('small','',c.id+' · 排序 '+c.position+' · '+(c.visible?'公开':'隐藏')));row.append(info,b('修改','admin-link-button',function(){categoryEditor(c)}));if(!c.protected)row.appendChild(b('删除','admin-link-button danger',async function(){if(!win.confirm('确认删除分类“'+c.name+'”？须先移走分类中的资源。'))return;try{await api.request('/api/admin/categories/'+c.id+'/',{method:'DELETE'});reload()}catch(e){notify(e.message)}}));list.appendChild(row)});categoryCard.appendChild(list);container.appendChild(categoryCard);
-  var card=n('section','admin-card'),head=n('div','admin-toolbar'),filter=n('select');filter.setAttribute('aria-label','按分类筛选资源');var all=n('option','','全部分类');all.value='';filter.appendChild(all);categories.forEach(function(c){var o=n('option','',c.name);o.value=c.id;filter.appendChild(o)});head.append(n('h3','','资源与功能'),filter,b('新增资源','auth-button',function(){resourceEditor(null,categories)}));card.appendChild(head);var grid=n('div','admin-resource-list');card.appendChild(grid);
-  function render(){grid.replaceChildren();resources.filter(function(r){return !filter.value||r.category===filter.value}).forEach(function(r){var row=n('article','admin-resource-row'),copy=n('div');copy.append(n('h4','',r.name),n('p','',r.summary||r.tagline),n('small','',r.version+' · '+r.guides.length+' 个功能 · '+(r.visible?'公开':'草稿')));var actions=n('div','admin-row-actions');actions.appendChild(b('编辑内容','button',function(){resourceEditor(r,categories)}));if(!r.builtin)actions.appendChild(b('删除','admin-link-button danger',async function(){if(!win.confirm('确认删除资源“'+r.name+'”？'))return;try{await api.request('/api/admin/resources/'+r.id+'/',{method:'DELETE'});reload()}catch(e){notify(e.message)}}));row.append(copy,actions);grid.appendChild(row)})}filter.addEventListener('change',render);render();container.appendChild(card);
+ async function navigationSettings(container,categories){
+  var endpoint='/api/admin/navigation-pane/',result=await api.request(endpoint),hidden=new Set(result.hidden),
+      card=n('section','admin-card'),form=n('form'),fields=n('div','navigation-switches'),
+      status=n('p','admin-form-result'),save=b('保存导航窗格设置','auth-button');
+  var titles={addins:T.nav_addins,skills:T.nav_skills,tools:T.nav_tools};
+  function option(key,title){
+   var label=n('label','navigation-switch'),check=n('input');
+   check.type='checkbox';check.name='visible';check.value=key;check.checked=!hidden.has(key);
+   label.append(check,n('span','',title));fields.append(label);
+  }
+  option('welcome',T.nav_welcome);
+  categories.forEach(function(category){
+   var builtin=Object.hasOwn(titles,category.id);
+   option(builtin?category.id:'category/'+category.id,builtin?titles[category.id]:category.name);
+  });
+  [['learning',T.nav_learning],['upload',T.nav_upload],['team',T.nav_team],
+   ['feedback',T.nav_feedback],['admin',T.admin_page]].forEach(function(page){option(page[0],page[1])});
+  status.setAttribute('role','status');save.type='submit';
+  form.append(fields,save,status);
+  card.append(n('h3','','导航窗格显示'),note('勾选要在导航窗格显示的页面和资源分类。'),form);
+  container.append(card);
+  form.addEventListener('submit',async function(event){
+   event.preventDefault();save.disabled=true;
+   var selection=[...form.querySelectorAll('input:not(:checked)')].map(function(input){return input.value});
+   try{await api.request(endpoint,{method:'PATCH',data:{hidden:selection}});reload()}
+   catch(error){status.textContent=error.message;save.disabled=false}
+  });
  }
  async function welcomePage(container){
   var endpoint='/api/admin/welcome-downloads/',
@@ -198,18 +248,19 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
    if(motion)motion.enter(list);
   }
   function edit(item){
-   editor(item?'编辑欢迎页下载项':'新增欢迎页下载项',function(){
+   editor(item?'编辑首页下载项':'新增首页下载项',function(){
     field('关联资源','resource_slug',item?item.resource_slug:'',{options:sources,hint:'关联后，留空的名称、简介和下载地址会沿用该资源。'});
     field('分类','category',item?item.category:'tools',{options:groups});
     field('名称','name',item?item.name:'',{hint:'独立下载项必须填写名称。'});
     field('简介','summary',item?item.summary:'',{type:'textarea',hint:'独立下载项必须填写简介。'});
-    field('下载地址','download_url',item?item.download_url:'',{hint:'填写 HTTPS 地址可覆盖原链接。站内附件请关联已有资源。'});
+    field('直接下载地址','download_url',item?item.download_url:'',{hint:'可填写单独的 HTTPS 地址，留空时沿用关联资源。'});
+    field('百度网盘地址','baidu_download_url',item?item.baidu_download_url:'',{hint:'留空时沿用关联资源的百度网盘。'});
     field('排序','position',item?item.position:10,{type:'number'});
     field('公开显示','visible',item?item.visible:true,{type:'checkbox'});
    },async function(data){
     await api.request(endpoint+(item?item.id+'/':''),{method:item?'PATCH':'POST',data:data});
     await refresh();
-    notify('欢迎页下载项已保存');
+    notify('首页下载项已保存');
    });
   }
   function render(items){
@@ -225,13 +276,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
     if(item.resource_slug&&!source)info.appendChild(note('关联资源已删除，可重新选择。'));
     actions.append(b('编辑','button',function(){edit(item)}),b('删除','admin-link-button danger',async function(){
      if(!win.confirm('确认从欢迎页删除“'+name+'”？'))return;
-     try{await api.request(endpoint+item.id+'/',{method:'DELETE'});await refresh();notify('欢迎页下载项已删除')}catch(e){notify(e.message)}
+     try{await api.request(endpoint+item.id+'/',{method:'DELETE'});await refresh();notify('首页下载项已删除')}catch(e){notify(e.message)}
     }));
     row.append(info,actions);list.appendChild(row);
    });
   }
   head.append(n('h3','','下载资源'),b('新增下载项','auth-button',function(){edit(null)}));
-  card.append(head,note('这里管理欢迎页展示的条目。关联资源仍需在侧边栏内容中公开。'),list);
+  card.append(head,note('这里管理欢迎页展示的条目。关联资源需要在导航窗格中公开。'),list);
   render(results[0].items);
   container.appendChild(card);
  }
@@ -346,12 +397,6 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
   filter.addEventListener('change',load);
   await load();
  }
- function openContentPreview(){var dialog=doc.getElementById('content-preview-dialog'),frame=doc.getElementById('content-preview-frame'),url=new URL(win.location.href);url.searchParams.set('preview','sidebar');url.hash='guide';frame.src=url.href;dialog.showModal()}
- var previewDialog=doc.getElementById('content-preview-dialog'),previewFrame=doc.getElementById('content-preview-frame');
- doc.getElementById('content-preview-close').addEventListener('click',function(){previewDialog.close()});
- previewDialog.addEventListener('close',function(){previewFrame.removeAttribute('src')});
- previewDialog.addEventListener('click',function(e){if(e.target!==previewDialog)return;var r=previewDialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)previewDialog.close()});
- win.addEventListener('message',function(e){if(e.origin===win.location.origin&&e.source===previewFrame.contentWindow&&e.data&&e.data.type==='xycabin-preview-close')previewDialog.close()});
  function setupMailHelp(){
   var help=doc.getElementById('mail-help-dialog'),content=doc.getElementById('mail-help-content');
   content.appendChild(n('p','','授权码是供网站通过SMTP发信使用的专用凭据，不是邮箱网页登录密码。请在邮箱官网完成下面的操作，再把授权码填回本页。'));
@@ -370,6 +415,238 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
   add('网站名称','site_title',data.site_title);add('网站简介','site_intro',data.site_intro,'textarea');add('允许新用户注册','registration_enabled',data.registration_enabled,'checkbox');add('注册时验证邮箱','email_verification_enabled',data.email_verification_enabled,'checkbox');add('登录有效期（小时）','session_hours',data.session_hours,'number');f.appendChild(note('登录有效期在下次登录时生效。注册验证码使用下方发信邮箱；邮件找回暂未开放。'));
   var info=n('div','admin-system-status');info.append(pill('数据库：'+result.database,true),pill(data.email_verification_enabled?'邮箱验证：已启用':'邮箱验证：未启用',data.email_verification_enabled));f.append(info,saved);var submit=b('保存设置','auth-button');submit.type='submit';f.appendChild(submit);f.addEventListener('submit',async function(e){e.preventDefault();submit.disabled=true;try{await api.request('/api/admin/settings/',{method:'PATCH',data:{site_title:local.site_title.value,site_intro:local.site_intro.value,registration_enabled:local.registration_enabled.checked,email_verification_enabled:local.email_verification_enabled.checked,session_hours:Number(local.session_hours.value)}});reload()}catch(error){saved.textContent=error.message;saved.hidden=false}finally{submit.disabled=false}});card.appendChild(f);container.appendChild(card);
   await Promise.all([submissionFormatsPage(container),mailSettingsPage(container)]);
+ }
+ function buildNavigationPreview(){
+  var section=n('section','admin-card admin-navigation-preview'),tree=doc.getElementById('resource-tree').cloneNode(true);
+  section.id='navigation-inline-preview';section.hidden=true;
+  tree.removeAttribute('id');tree.classList.add('navigation-preview-tree');
+  tree.querySelectorAll('a').forEach(function(link){
+   link.target='_blank';link.rel='noopener';link.removeAttribute('aria-current');
+  });
+  section.append(n('h2','','导航窗格预览'),tree);
+  return section;
+ }
+ function editDownloads(item,category){
+  editor('下载设置 · '+item.name,function(){
+   field('直接下载地址','direct_download_url',item.direct_download_url||'',{hint:item.uploaded?'留空时使用通过审核的投稿文件。':'可填 HTTPS 链接或与文件名对应的站内地址。留空时使用已启用的附件。'});
+   field('百度网盘地址','baidu_download_url',item.baidu_download_url||'',{hint:'填写百度网盘 HTTPS 分享链接。'});
+   field('下载文件名','filename',item.filename||'',{readonly:item.uploaded});
+   if(item.builtin)field('直链安装包版本','direct_download_version',item.direct_download_version||'',{hint:'填写指定安装包的四段版本号。'});
+   else field('文件版本','version',item.version==='待补充'?'':item.version||'',{maxLength:40});
+  },async function(data){
+   await api.request('/api/admin/resources/'+item.id+'/download-settings/',{method:'PATCH',data:data});
+   reloadCategory(category);
+  });
+ }
+ function chooseAttachment(item,category){
+  var picker;
+  editor('更新附件 · '+item.name,function(){
+   picker=field('本地文件','file','',{type:'file',required:true});
+   field('文件版本','version','',{required:true,maxLength:40,
+    hint:item.id==='word'||item.id==='excel'?'填写四段版本号，例如 0.9.9.9。':'填写附件的实际版本。'});
+  },async function(data){
+   var payload=new win.FormData();
+   payload.append('file',data.file);payload.append('version',data.version.trim());
+   await api.request('/api/admin/release-downloads/'+item.id+'/',{method:'POST',form:payload});
+   reloadCategory(category);
+  });
+  picker.click();
+ }
+ async function resourcesPage(container){
+  var data=await Promise.all([
+   api.request('/api/admin/categories/'),api.request('/api/admin/resources/'),api.request('/update/manifest.json'),
+   api.request('/api/admin/release-downloads/')
+  ]);
+  var categories=data[0].items,resources=data[1].items,metadata=data[2].files,
+      attachments=new Map(data[3].items.map(function(item){return [item.id,item]})),
+      tabTitles={addins:T.nav_addins,skills:T.nav_skills,tools:T.nav_tools},
+      tabOrder=Object.keys(tabTitles), buttons=new Map(),lastCategory;
+  try{lastCategory=win.sessionStorage.getItem('auditcabin-open-admin-category');win.sessionStorage.removeItem('auditcabin-open-admin-category')}catch(error){}
+  var sections=categories.slice().sort(function(first,second){
+   function rank(item){return Object.hasOwn(tabTitles,item.id)?tabOrder.indexOf(item.id):tabOrder.length}
+   return rank(first)-rank(second);
+  }).map(function(category){return {
+   category:category,title:tabTitles[category.id]||category.name,
+   items:resources.filter(function(item){return item.category===category.id})
+  }});
+  var head=n('div','admin-toolbar'),card=n('section','admin-card admin-resource-overview'),
+      chooser=n('div','admin-resource-groups'),detail=n('section','admin-card admin-resource-detail');
+  chooser.setAttribute('role','group');chooser.setAttribute('aria-label','资源分组');
+  detail.id='admin-selected-group';
+  head.append(n('h3','','分类与资源'),b('新增分类','auth-button',function(){categoryEditor(null)}));
+  card.append(head,chooser);container.append(card,detail);
+  sections.forEach(function(section){
+   var category=section.category,choice=b('','admin-resource-group',function(){showGroup(section)}),
+       top=n('span','admin-group-card-heading'),names=n('span','admin-group-names');
+   choice.setAttribute('aria-controls',detail.id);
+   top.append(icon(category.icon,'•',true),n('strong','',section.title),n('small','num',section.items.length+' 项'));
+   if(section.items.length){
+    section.items.slice(0,3).forEach(function(item){names.append(n('span','',item.name))});
+    if(section.items.length>3)names.append(n('span','','等 '+section.items.length+' 项'));
+   }else names.append(n('span','','暂无资源'));
+   choice.append(top,names);buttons.set(category.id,choice);chooser.append(choice);
+  });
+  if(!sections.length){detail.hidden=true;chooser.append(note('暂无分类'));return}
+  showGroup(sections.find(function(section){return section.category.id===lastCategory})||sections[0]);
+  function showGroup(section){
+   var category=section.category,head=n('div','admin-toolbar'),heading=n('div'),
+       controls=n('div','admin-row-actions'),list=n('div','admin-resource-list');
+   buttons.forEach(function(choice,id){choice.setAttribute('aria-pressed',String(id===category.id))});
+   heading.append(n('h3','',section.title),n('small','admin-group-detail-meta',section.items.length+' 项 · '+(category.visible?'公开':'隐藏')));
+   controls.append(b('修改分类','admin-link-button',function(){categoryEditor(category)}),
+    b('新增资源','auth-button',function(){resourceEditor(null,categories,category.id)}));
+   if(category.groups)controls.append(b('新增分组','button',function(){resourceGroupEditor(category,null)}));
+   controls.append(b('删除分类','admin-link-button danger',async function(){
+     if(!win.confirm('确认删除分类“'+section.title+'”？删除前须清空分类，并等待关联的回收站资源清理。'))return;
+     try{await api.request('/api/admin/categories/'+category.id+'/',{method:'DELETE'});reload()}catch(error){notify(error.message)}
+    }));
+   head.append(heading,controls);detail.replaceChildren(head,list);
+   if(!category.groups?.length){
+    if(!section.items.length)list.append(note('此分类暂无资源。'));
+    section.items.forEach(function(item){list.append(resourceRow(item,category))});
+    return;
+   }
+   category.groups.concat([{id:null,name:'未分组'}]).forEach(function(group){
+    var items=section.items.filter(function(item){return (item.group||null)===group.id});
+    if(!group.id&&!items.length)return;
+    var block=n('section','admin-resource-subgroup'),header=n('div','admin-toolbar'),
+        title=n('h4','',group.name),actions=n('div','admin-row-actions');
+    title.append(n('small','resource-group-count',items.length+' 项'));
+    if(group.id)actions.append(b('修改分组','admin-link-button',function(){resourceGroupEditor(category,group)}),
+     b('删除分组','admin-link-button danger',async function(){
+      if(!win.confirm('删除分组“'+group.name+'”？组内资源将归入「未分组」。'))return;
+      try{await api.request('/api/admin/categories/'+category.id+'/groups/'+group.id+'/',{method:'DELETE'});reloadCategory(category.id)}catch(error){notify(error.message)}
+     }));
+    header.append(title,actions);block.append(header);
+    if(!items.length)block.append(note('此分组暂无资源。'));
+    items.forEach(function(item){block.append(resourceRow(item,category))});
+    list.append(block);
+   });
+  }
+  function resourceRow(item,category){
+   var info=n('div','admin-download-info'),row=n('article','admin-resource-row'),
+       actions=n('div','admin-row-actions'),file=metadata['resource:'+item.id],
+       attachment=attachments.get(item.id),version=file&&file.version||item.version;
+   info.append(n('h4','',item.name),n('p','',item.summary||item.tagline),
+    n('small','',[(file&&file.filename)||(attachment&&attachment.filename)||item.filename,
+      version&&version!=='待补充'?'版本 '+version:'',item.guides.length+' 个功能',item.visible?'公开':'草稿'].filter(Boolean).join(' · ')));
+   actions.append(b('编辑内容','button',function(){resourceEditor(item,categories,category.id)}),
+    b('下载设置','button',function(){editDownloads(item,category.id)}));
+   if(attachment)actions.append(b('上传更新','button',function(){chooseAttachment(item,category.id)}));
+   if(category.groups?.length)actions.append(b('设置分组','button',function(){assignResourceGroup(category,item)}));
+   actions.append(b('移入回收站','admin-link-button danger',async function(){
+    if(!win.confirm('将资源“'+item.name+'”移入回收站？'))return;
+    try{await api.request('/api/admin/resources/'+item.id+'/',{method:'DELETE'});reloadCategory(category.id)}catch(error){notify(error.message)}
+   }));
+   row.append(info,actions);return row;
+  }
+ }
+ function adminPagedTable(container,columns,request,renderRow,emptyText,onLoad){
+  var wrapper=n('div','admin-table-wrap'),table=n('table','admin-table'),head=n('thead'),
+      header=n('tr'),body=n('tbody'),status=n('div'),pager=n('div','submission-pages'),counter=n('span'),
+      page=1,ticket=0;
+  columns.forEach(function(label){var cell=n('th','',label);cell.scope='col';header.append(cell)});
+  head.append(header);table.append(head,body);wrapper.append(table);
+  var prev=b('上一页','button',function(){load(page-1)}),next=b('下一页','button',function(){load(page+1)});
+  pager.append(prev,counter,next);pager.hidden=true;container.append(status,wrapper,pager);
+  async function load(number=1){
+   var version=++ticket;
+   if(onLoad)onLoad();
+   prev.disabled=next.disabled=true;
+   try{
+    var data=await request(number);
+    if(version!==ticket)return;
+    body.replaceChildren();
+    data.items.forEach(function(item){body.append(renderRow(item,function(){return load(data.page)}))});
+    if(!data.items.length){
+     var row=n('tr'),cell=n('td','admin-empty',emptyText);
+     cell.colSpan=columns.length;row.append(cell);body.append(row);
+    }
+    page=data.page;
+    counter.textContent=page+' / '+data.page_count+' · '+data.total+' 条';
+    pager.hidden=data.page_count===1;
+    prev.disabled=page<=1;next.disabled=page>=data.page_count;
+    status.replaceChildren();
+   }catch(error){if(version===ticket){status.replaceChildren(statusError(error.message));pager.hidden=true;body.replaceChildren()}}
+  }
+  return load;
+ }
+ function siteDate(value){
+  return new Date(value).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Hong_Kong'});
+ }
+ async function visitsPage(container){
+  var card=n('section','admin-card'),filter=cabinVisitFilter(doc,T,'all',function(){load()},true);
+  var details=note('按访问时间从新到旧排列。同一登录会话每 30 分钟区间最多记录一次。设备信息来自浏览器报告。时间为 UTC+8。');
+  card.append(details,filter.element);container.append(card);
+  var load=adminPagedTable(card,['访问时间','账号','IP 地址','设备与浏览器','浏览器编号','会话编号'],function(page){
+   var query=filter.query();query.set('page',page);
+   return api.request('/api/admin/visits/?'+query);
+  },function(item){
+   var row=n('tr'),device=n('td');
+   if(item.user_agent){
+    var source=n('details','visit-agent'),summary=n('summary','',item.device);
+    source.append(summary,n('small','',item.user_agent));device.append(source);
+   }else device.textContent=item.device;
+   row.append(n('td','admin-date',siteDate(item.entered_at)),n('td','',item.username),
+              n('td','num',item.ip||'—'),device,n('td','num',item.browser),n('td','num',item.session));
+   return row;
+  },'没有符合条件的访问记录。');
+  await load();
+ }
+ async function recyclePage(container){
+  var endpoint='/api/admin/recycle/',card=n('section','admin-card'),settingsForm=n('form','visit-filter recycle-policy'),
+      label=n('label'),days=n('input'),status=n('p','admin-form-result'),save=b('保存期限','auth-button');
+  days.type='number';days.min='1';days.max='365';days.required=true;
+  label.append(n('span','','保留天数'),days);save.type='submit';status.setAttribute('role','status');
+  save.disabled=true;
+  settingsForm.append(label,save);
+  card.append(settingsForm,note('期限适用于之后移入的资源和启学指南项目。到期后网站会清理资源及独占的站内附件。'),status);
+  var activePage=1,bulkBusy=false,batchStatus=n('p','admin-batch-result'),selected=createCabinBatchSelection(doc,'批量恢复',async function(items){
+   if(!items.length||bulkBusy||!win.confirm('恢复选中的 '+items.length+' 项到原位置？'))return;
+   bulkBusy=true;selected.busy(true);batchStatus.textContent='';
+   try{
+    var result=await api.request(endpoint+'batch-restore/',{method:'POST',data:{items:items.map(function(item){
+     return {id:item.id,type:item.type};
+    })}});
+    var feedback=cabinBatchResult(items,result.items,'已恢复');
+    batchStatus.textContent=feedback.message;batchStatus.classList.toggle('admin-error',feedback.failed);
+    await load(activePage);
+   }catch(error){batchStatus.textContent=error.message;batchStatus.classList.add('admin-error')}
+   finally{bulkBusy=false;selected.busy(false)}
+  });
+  batchStatus.setAttribute('role','status');card.append(selected.element,batchStatus);
+  container.append(card);
+  settingsForm.addEventListener('submit',async function(event){
+   event.preventDefault();save.disabled=true;status.textContent='';
+   try{
+    var result=await api.request(endpoint,{method:'PATCH',data:{days:days.valueAsNumber}});
+    days.value=result.days;status.textContent='已保存。';status.classList.add('success');
+   }catch(error){status.textContent=error.message;status.classList.remove('success')}
+   finally{save.disabled=false}
+  });
+  var load=adminPagedTable(card,['选择','名称','类型','原位置','删除人','移入时间','到期时间','操作'],async function(page){
+   var data=await api.request(endpoint+'?page='+page);
+   activePage=data.page;
+   if(save.disabled&&!days.value){days.value=data.days;save.disabled=false}
+   return data;
+  },function(item,refresh){
+   var learning=item.type==='file'||item.type==='folder',location=learning&&item.category!=='启学指南'?'启学指南 / '+item.category:item.category,
+       kind=item.type==='folder'?'学习文件夹':item.type==='file'?'学习文件':'资源';
+   var row=n('tr'),choice=n('td'),actions=n('td'),restore=b(item.can_restore?'恢复':'待清理','button',async function(){
+    if(bulkBusy||!win.confirm('确认恢复“'+item.name+'”？将返回「'+location+'」。'))return;
+    restore.disabled=true;
+    try{
+     await api.request(endpoint+(learning?'learning/':'')+item.id+'/restore/',{method:'POST'});
+     notify('已恢复');await refresh();
+    }catch(error){notify(error.message);restore.disabled=false}
+   });
+   restore.disabled=!item.can_restore;actions.append(restore);
+   if(item.can_restore)choice.append(selected.add(item));
+   row.append(choice,n('td','',item.name),n('td','',kind),n('td','',location),n('td','',item.deleted_by||'—'),
+              n('td','admin-date',siteDate(item.trashed_at)),n('td','admin-date',siteDate(item.purge_at)),actions);
+   return row;
+  },'回收站为空。',selected.reset);
+  await load();
  }
  async function submissionFormatsPage(container){
   var endpoint='/api/admin/submission-formats/', card=n('section','admin-card admin-mail-card'),
@@ -447,17 +724,43 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
   });
   var header=n('div','admin-heading'),title=n('div'),headingActions=n('div','admin-heading-actions');
   title.append(n('div','eyebrow','ADMIN / '+tab.toUpperCase()),n('h1','',tabs.find(function(t){return t[0]===tab})[1]),n('p','',T.admin_intro));
-  headingActions.appendChild(pill('管理员',true));
+  headingActions.appendChild(pill(api.getUser().is_superuser?'超级管理员':'管理员',true));
+  var inlinePreview=null;
   if(tab==='content'){
-   var preview=b('预览','auth-button admin-preview',openContentPreview);
-   preview.title='在弹窗中查看已保存的侧边栏与使用指南';
-   preview.setAttribute('aria-haspopup','dialog');
+   inlinePreview=buildNavigationPreview();
+   var preview=b('预览','auth-button admin-preview',function(){
+    inlinePreview.hidden=!inlinePreview.hidden;
+    preview.textContent=inlinePreview.hidden?'预览':'收起预览';
+    preview.setAttribute('aria-expanded',String(!inlinePreview.hidden));
+   });
+   preview.setAttribute('aria-expanded','false');
+   preview.setAttribute('aria-controls',inlinePreview.id);
    headingActions.appendChild(preview);
   }
   header.append(title,headingActions);
   var loading=n('p','admin-hint','正在读取数据…');
   panel.replaceChildren(header,loading);
-  try{var content=n('div','admin-panel-content');if(tab==='users')await usersPage(content);else if(tab==='content')await contentPage(content);else if(tab==='welcome')await welcomePage(content);else if(tab==='uploads')await Promise.all([reviewPage(content,subview),reviewSharedFiles(content)]);else await settingsPage(content);if(ticket!==sequence)return;loading.replaceWith(content);if(motion)motion.enter(content)}catch(error){if(ticket!==sequence)return;loading.replaceWith(statusError(error.message));if(error.status===401||error.status===403){try{var session=await api.refreshSession();api.setUser(session.user);if(!session.user||!session.user.is_admin)win.location.hash='#welcome'}catch(e){}}}
+  if(inlinePreview)loading.before(inlinePreview);
+  try{
+   var content=n('div','admin-panel-content');
+   if(tab==='users')await usersPage(content);
+   else if(tab==='content'){
+    var categories=await api.request('/api/admin/categories/');
+    await navigationSettings(content,categories.items);
+   }
+   else if(tab==='resources')await resourcesPage(content);
+   else if(tab==='welcome')await welcomePage(content);
+   else if(tab==='uploads')await Promise.all([reviewPage(content,subview),reviewSharedFiles(content)]);
+   else if(tab==='visits')await visitsPage(content);
+   else if(tab==='recycle')await recyclePage(content);
+   else await settingsPage(content);
+   if(ticket!==sequence)return;
+   loading.replaceWith(content);if(motion)motion.enter(content);
+  }catch(error){
+   if(ticket!==sequence)return;
+   loading.replaceWith(statusError(error.message));
+   if(error.status===401||error.status===403){try{var session=await api.refreshSession();api.setUser(session.user);if(!session.user||!session.user.is_admin)win.location.hash='#welcome'}catch(e){}}
+  }
  }
  return {show:show};
 }

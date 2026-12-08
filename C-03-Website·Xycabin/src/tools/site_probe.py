@@ -98,7 +98,8 @@ def main():
     assert not re.search(r'(?:window|win)\.localStorage|\blocalStorage\.(?:get|set|remove)', api_source + auth_source)
     assert {'admin-nav', 'admin-content', 'admin-editor', 'logout-button', 'account-name'} <= structure.ids
     assert {'mail-help-dialog', 'mail-help-title', 'mail-help-content', 'mail-help-close', 'mail-help-done'} <= structure.ids
-    assert {'content-preview-dialog', 'content-preview-frame', 'content-preview-close'} <= structure.ids
+    assert 'navigation-inline-preview' in source and 'navigation-preview-tree' in source
+    assert '<iframe' not in source and {'learning-group-toggle', 'learning-group-add', 'learning-group-fields'} <= structure.ids
     assert "frame-src 'self'" in source and 'createCabinMotion' in source
     assert all(p["guides"] and p["versions"] for p in embedded["products"])
     assert len(embedded['catalog']) == 3
@@ -149,7 +150,7 @@ def main():
     assert embedded['feedback']['emails'] == config['FEEDBACK']['emails']
     assert 'versions_all' not in embedded['text'] and 'filter="all"' not in source
     assert '06 / FEEDBACK' in source and 'id="sound-toggle"' in source
-    custom = {k: copy.deepcopy(config[k]) for k in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "THEME", "SOUND", "BACKGROUND", "DOWNLOAD_GUIDE", "FEEDBACK", "DOWNLOADS")}
+    custom = {k: copy.deepcopy(config[k]) for k in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "THEME", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
     custom["SITE"]["title"] = '自定义小屋 </script><script>alert(1)</script>'
     custom["PRODUCTS"][0]["guides"][0]["steps"] = ["__SITE_THEME__ & 新步骤"]
     custom["TEXT"]["hero_primary"] = "自定义入口"

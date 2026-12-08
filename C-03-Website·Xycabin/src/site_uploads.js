@@ -139,7 +139,7 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
    row.append(node("p",new Date(item.created_at).toLocaleString("zh-CN"),"upload-hint"));
    if(item.review_note)row.append(node("p",T.upload_review_note+item.review_note,"submission-note"));
    if(item.published_slug){
-    var link=node("a",T.upload_public_link,"text-link");
+    var link=node("a",T.upload_public_link,"text-link button-quiet");
     link.href="#guide/"+item.published_slug+"/overview";
     link.addEventListener("click",function(event){
      if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;

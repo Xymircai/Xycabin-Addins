@@ -3,6 +3,8 @@ from uuid import uuid4
 from django.contrib.auth.models import AbstractUser
 from django.db import models
 
+from .learning_names import learning_name_sort_key
+
 
 class User(AbstractUser):
     class RegistrationStatus(models.TextChoices):
@@ -39,17 +41,52 @@ class Category(models.Model):
         ordering = ['position', 'id']
 
 
+class ResourceGroup(models.Model):
+    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='resource_groups')
+    name = models.CharField(max_length=60)
+    position = models.PositiveIntegerField(default=0)
+
+    class Meta:
+        ordering = ['position', 'id']
+        constraints = [models.UniqueConstraint(fields=['category', 'name'], name='resource_group_unique_name')]
+
+
 class Resource(models.Model):
     slug = models.SlugField(max_length=64, unique=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='resources')
+    group = models.ForeignKey(ResourceGroup, null=True, blank=True, on_delete=models.SET_NULL)
     data = models.JSONField(default=dict)
     position = models.PositiveIntegerField(default=0)
     visible = models.BooleanField(default=True)
     builtin = models.BooleanField(default=False)
     updated_at = models.DateTimeField(auto_now=True)
+    trashed_at = models.DateTimeField(null=True, blank=True)
+    purge_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    trashed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL)
 
     class Meta:
         ordering = ['position', 'id']
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(trashed_at__isnull=True)
+
+
+class SiteVisit(models.Model):
+    browser_key = models.CharField(max_length=64, db_index=True)
+    session_key = models.CharField(max_length=64)
+    username = models.CharField(max_length=150)
+    ip = models.GenericIPAddressField(null=True)
+    device = models.CharField(max_length=120)
+    user_agent = models.CharField(max_length=384)
+    day = models.DateField(db_index=True)
+    interval = models.PositiveIntegerField()
+    entered_at = models.DateTimeField(db_index=True)
+
+    class Meta:
+        constraints = [
+            models.UniqueConstraint(fields=['session_key', 'interval'], name='visit_per_session_interval'),
+        ]
 
 
 class UploadSubmission(models.Model):
@@ -103,16 +140,35 @@ class LearningItem(models.Model):
     kind = models.CharField(max_length=6, choices=Kind.choices)
     name = models.CharField(max_length=160)
     name_key = models.CharField(max_length=480, editable=False)
+    name_sort_key = models.TextField(editable=False)
+    index_number = models.CharField(max_length=64, blank=True, default='')
     size = models.PositiveBigIntegerField(default=0)
     review_status = models.CharField(max_length=12, choices=UploadSubmission.Status.choices,
                                      default=UploadSubmission.Status.APPROVED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+    trashed_at = models.DateTimeField(null=True, blank=True)
+    purge_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    trashed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+
+    @classmethod
+    def active(cls):
+        return cls.objects.filter(trashed_at__isnull=True)
+
+    def save(self, *args, **kwargs):
+        fields = kwargs.get('update_fields')
+        if fields is None or 'name' in fields:
+            self.name_sort_key = learning_name_sort_key(self.name)
+            if fields is not None:
+                kwargs['update_fields'] = {*fields, 'name_sort_key'}
+        super().save(*args, **kwargs)
 
     class Meta:
         ordering = ['-kind', 'name_key', 'id']
         constraints = [
-            models.UniqueConstraint(fields=['parent', 'name_key'], name='learning_item_unique_sibling'),
-            models.UniqueConstraint(fields=['name_key'], condition=models.Q(parent__isnull=True),
+            models.UniqueConstraint(fields=['parent', 'name_key'], condition=models.Q(trashed_at__isnull=True),
+                                    name='learning_item_unique_sibling'),
+            models.UniqueConstraint(fields=['name_key'], condition=models.Q(parent__isnull=True, trashed_at__isnull=True),
                                     name='learning_item_unique_root'),
         ]
 
@@ -130,6 +186,7 @@ class WelcomeDownload(models.Model):
     name = models.CharField(max_length=100, blank=True)
     summary = models.CharField(max_length=400, blank=True)
     download_url = models.URLField(max_length=2000, blank=True)
+    baidu_download_url = models.URLField(max_length=2000, blank=True)
     position = models.PositiveIntegerField(default=0)
     visible = models.BooleanField(default=True)
 

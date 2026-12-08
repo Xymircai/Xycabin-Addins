@@ -1,5 +1,5 @@
-/* Embedded by site_core.py; embedded MP3 data; no network or adjacent runtime files. */
-function createCabinAudio(data, doc, win) {
+/* Online recordings load separately. Offline pages keep their embedded MP3. */
+function createCabinAudio(data, doc, win, readRecording) {
   "use strict";
   var T = data.text, cfg = data.sound, bg = data.background;
   var el = function (name) { return doc.getElementById(name); };
@@ -162,13 +162,20 @@ function createCabinAudio(data, doc, win) {
     } catch (error) { dispose(g); throw error; }
   }
   function recording(selected) {
-    if (!selected.audio_base64) return Promise.resolve(null);
+    if (!selected.audio_base64 && !selected.audio_url) return Promise.resolve(null);
     if (!decoded[selected.id]) {
-      var binary = win.atob(selected.audio_base64), bytes = new Uint8Array(binary.length);
-      for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
-      decoded[selected.id] = new Promise(function (resolve, reject) {
-        ctx.decodeAudioData(bytes.buffer, resolve, reject);
-      }).catch(function (error) { delete decoded[selected.id]; throw error; });
+      function decode(buffer) {
+        return new Promise(function (resolve, reject) { ctx.decodeAudioData(buffer, resolve, reject); });
+      }
+      var recording;
+      if (selected.audio_url) {
+        recording = readRecording(selected.audio_url).then(decode);
+      } else {
+        var binary = win.atob(selected.audio_base64), bytes = new Uint8Array(binary.length);
+        for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
+        recording = decode(bytes.buffer);
+      }
+      decoded[selected.id] = recording.catch(function (error) { delete decoded[selected.id]; throw error; });
     }
     return decoded[selected.id];
   }

@@ -1,10 +1,13 @@
 from pathlib import Path
 from tempfile import TemporaryDirectory
+from datetime import timedelta
 
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
+from django.utils import timezone
 
-from .models import LearningItem, User
+from .models import LearningItem, SiteSettings, User
+from .recycle import purge_expired
 
 
 class LearningLibraryTests(TestCase):
@@ -35,6 +38,19 @@ class LearningLibraryTests(TestCase):
         return self.client.post(self.endpoint, {'parent': folder, 'file': SimpleUploadedFile(name, content)},
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
+    def test_uploads_accept_arbitrary_types_and_ignore_prior_size_limits(self):
+        SiteSettings.objects.create(key='learning_upload_limit', data={'max_file_size_mb': 1})
+        content = b'x' * (1024 * 1024 + 1)
+        large = self.upload('sample.custom', content)
+        self.assertEqual(large.status_code, 201)
+        identity = large.json()['item']['id']
+        response = self.client.get('/downloads/learning/' + identity)
+        self.assertEqual(b''.join(response.streaming_content), content)
+        response.close()
+        self.assertEqual(self.upload('empty', b'').status_code, 201)
+        self.assertNotIn('max_file_size', self.client.get(self.endpoint).json())
+        self.assertEqual(self.client.get('/api/uploads/').json()['max_file_size'], 1024)
+
     def test_folders_search_and_share(self):
         self.assertEqual(Client().get(self.endpoint).status_code, 401)
         self.assertEqual(self.client.post(self.endpoint, {'name': 'blocked'}, content_type='application/json').status_code, 403)
@@ -62,7 +78,141 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(admin.patch(path, {'name': '表格课程'}, content_type='application/json').status_code, 200)
         self.assertEqual(admin.delete(path).status_code, 200)
         self.assertEqual(admin.delete(self.endpoint + folder + '/').status_code, 200)
-        self.assertFalse(LearningItem.objects.filter(pk=folder).exists())
+        self.assertFalse(LearningItem.active().filter(pk=folder).exists())
+        restore = '/api/admin/recycle/learning/'
+        self.assertEqual(admin.post(restore + child + '/restore/').status_code, 400)
+        self.assertEqual(admin.post(restore + folder + '/restore/').status_code, 200)
+        self.assertEqual(admin.post(restore + child + '/restore/').status_code, 200)
+        self.assertEqual(reader.get(self.endpoint, {'parent': folder}).json()['items'][0]['name'], '表格课程')
+
+    def test_sorting_and_groups_use_all_visible_files_before_pagination(self):
+        stamp = timezone.now() - timedelta(days=3)
+        for index in range(35):
+            owner = self.owner if index % 2 else self.reader
+            suffix = 'zip' if index % 2 else 'pdf'
+            filename = f'材料 {index:02d}.{suffix}'
+            LearningItem.objects.create(name=filename, name_key=filename, owner=owner,
+                                        kind=LearningItem.Kind.FILE, size=index)
+        LearningItem.objects.filter(name='材料 34.pdf').update(updated_at=stamp)
+        path = self.endpoint
+        page = self.client.get(path, {'sort': 'size', 'direction': 'desc'}).json()
+        self.assertEqual((page['pages'], page['items'][0]['name']), (2, '材料 34.pdf'))
+        self.assertEqual(self.client.get(path, {'sort': 'size', 'direction': 'desc', 'page': 2})
+                         .json()['items'][-1]['size'], 0)
+        for group, value in (('owner', self.reader.username), ('modified', timezone.localtime(stamp).date().isoformat()),
+                             ('type', 'ZIP'), ('size', '1')):
+            result = self.client.get(path, {'group': group, 'group_value': value, 'sort': 'modified'}).json()
+            self.assertIn(value, {entry['group_key'] for entry in result['groups']})
+            self.assertTrue(result['items'])
+            self.assertTrue(all(item['group_key'] == value for item in result['items']))
+        self.assertEqual(self.client.get(path, {'group': 'operation'}).status_code, 400)
+        self.assertEqual(self.client.get(path, {'sort': 'name'}).json()['items'][0]['name'], '材料 00.pdf')
+        edited = self.client.get(path, {'q': '33'}).json()['items'][0]
+        renamed = self.client.patch(path + edited['id'] + '/', {'name': 'renamed.zip'},
+                                    content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).json()['item']
+        self.assertGreater(renamed['updated_at'], edited['updated_at'])
+
+    def test_names_sort_alphabetically_for_latin_letters_and_pinyin(self):
+        for name in ['资料', 'Bravo', '按钮', 'delta', '阿尔法']:
+            self.assertEqual(self.folder(name).status_code, 201)
+        result = self.client.get(self.endpoint, {'sort': 'name'}).json()
+        ordered = ['阿尔法', '按钮', 'Bravo', 'delta', '资料']
+        self.assertEqual([row['name'] for row in result['items']], ordered)
+        result = self.client.get(self.endpoint, {'sort': 'name', 'direction': 'desc'}).json()
+        self.assertEqual([row['name'] for row in result['items']], ordered[::-1])
+
+    def test_nested_group_counts_include_other_pages(self):
+        for index in range(33):
+            self.assertEqual(self.upload(f'表格 {index:02d}.csv', b'a,b,c').status_code, 201)
+        self.assertEqual(self.upload('报告.pdf', b'pdf').status_code, 201)
+        owner = self.owner.username
+        fields = ['owner', 'type', 'index']
+        for page in (1, 2):
+            result = self.client.get(self.endpoint, {'group': fields, 'page': page}).json()
+            self.assertEqual(result['groups'], [{'group_key': owner, 'count': 34}])
+            counts = {tuple(group['path']): group['count'] for group in result['group_counts']}
+            self.assertEqual(counts[(owner, 'CSV')], 33)
+            self.assertEqual(counts[(owner, 'CSV', '')], 33)
+            self.assertEqual(result['items'][0]['group_path'], [owner, 'CSV', ''])
+        grouped = self.client.get(self.endpoint, {'group': ['type', 'name'], 'group_value': 'PDF'}).json()
+        self.assertEqual(grouped['group_counts'], [{'path': ['PDF', '报告.pdf'], 'count': 1}])
+        names = self.client.get(self.endpoint, {'group': 'name', 'group_value': '报告.pdf'}).json()
+        self.assertEqual(names['items'][0]['group_path'], ['报告.pdf'])
+        self.assertEqual(self.client.get(self.endpoint, {'group': ['type', 'type']}).status_code, 400)
+
+    def test_folders_precede_files_in_each_group_and_sort_alphabetically(self):
+        stamp = (timezone.localtime() - timedelta(days=3)).replace(hour=12, minute=0, second=0, microsecond=0)
+        self.folder('zulu')
+        self.folder('阿尔法')
+        self.upload('alpha.txt', b'newest')
+        LearningItem.objects.update(updated_at=stamp)
+        LearningItem.objects.filter(name='alpha.txt').update(updated_at=stamp + timedelta(seconds=1))
+        expected = ['阿尔法', 'zulu', 'alpha.txt']
+
+        for group in ('', 'modified', 'index'):
+            result = self.client.get(self.endpoint, {'sort': 'modified', 'direction': 'desc', 'group': group}).json()
+            self.assertEqual([entry['name'] for entry in result['items']], expected)
+        result = self.client.get(self.endpoint, {'sort': 'name', 'direction': 'desc'}).json()
+        self.assertEqual([entry['name'] for entry in result['items']], ['zulu', '阿尔法', 'alpha.txt'])
+
+    def test_index_numbers_are_optional_editable_and_groupable(self):
+        empty = self.folder('无编号').json()['item']
+        folder = self.client.post(self.endpoint, {'name': '资料目录', 'index_number': ' A-01 '},
+                                  content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).json()['item']
+        file = self.upload('sample.txt', b'notes').json()['item']
+        self.assertEqual(empty['index_number'], '')
+        self.assertEqual(file['index_number'], '')
+        self.assertEqual(folder['index_number'], 'A-01')
+        path = self.endpoint + file['id'] + '/'
+
+        def set_index(client, value):
+            return client.patch(path, {'index_number': value}, content_type='application/json',
+                                HTTP_X_CSRFTOKEN=self.csrf)
+
+        reader = Client()
+        reader.force_login(self.reader)
+        self.assertEqual(set_index(reader, 'A-01').status_code, 403)
+        self.assertEqual(set_index(self.client, 'X' * 65).status_code, 400)
+        self.assertEqual(set_index(self.client, '1\n2').status_code, 400)
+        edited = set_index(self.client, ' A-01 ').json()['item']
+        self.assertEqual((edited['name'], edited['index_number']), ('sample.txt', 'A-01'))
+
+        result = self.client.get(self.endpoint, {'group': 'index', 'group_value': 'A-01'}).json()
+        self.assertEqual(result['groups'], [{'group_key': '', 'count': 1}, {'group_key': 'A-01', 'count': 2}])
+        self.assertEqual([entry['id'] for entry in result['items']], [folder['id'], file['id']])
+        admin = Client()
+        admin.force_login(self.admin)
+        self.assertEqual(set_index(admin, '').json()['item']['index_number'], '')
+        result = self.client.get(self.endpoint, {'group': 'index', 'group_value': ''}).json()
+        self.assertEqual([entry['id'] for entry in result['items']], [empty['id'], file['id']])
+
+    def test_moves_preserve_content_and_reject_cycles_conflicts_and_other_owners(self):
+        source = self.folder('来源').json()['item']['id']
+        target = self.folder('目标').json()['item']['id']
+        descendant = self.folder('下级', source).json()['item']['id']
+        file_id = self.upload('notes.txt', b'audit notes', descendant).json()['item']['id']
+
+        def move(identity, destination):
+            return self.client.post(self.endpoint + identity + '/move/', {'parent': destination},
+                                    content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+
+        self.assertEqual(move(source, descendant).status_code, 400)
+        self.assertEqual(move(source, source).status_code, 400)
+        self.assertEqual(self.folder('来源', target).status_code, 201)
+        self.assertEqual(move(source, target).status_code, 409)
+        clean_target = self.folder('归档').json()['item']['id']
+        self.assertEqual(move(source, clean_target).status_code, 200)
+        self.assertEqual([row['id'] for row in self.client.get(self.endpoint, {'parent': descendant}).json()['trail']],
+                         [clean_target, source, descendant])
+        response = self.client.get('/downloads/learning/' + file_id)
+        self.assertEqual(b''.join(response.streaming_content), b'audit notes')
+        response.close()
+        reader = Client()
+        reader.force_login(self.reader)
+        self.assertEqual(reader.post(self.endpoint + source + '/move/', {'parent': ''},
+                                     content_type='application/json').status_code, 403)
+        self.assertEqual(move(file_id, '').status_code, 200)
+        self.assertTrue(LearningItem.objects.filter(pk=file_id, parent=None).exists())
 
     def test_upload_download_preview_and_delete(self):
         video = b'0123456789'
@@ -75,7 +225,6 @@ class LearningLibraryTests(TestCase):
         preview = '/media/learning/' + item['id']
         self.assertEqual(self.upload('演示.MP4', video).status_code, 409)
         self.assertEqual(len(list(self.blobs.iterdir())), 1)
-        self.assertEqual(self.upload('huge.bin', b'x' * 1025).status_code, 400)
         self.assertEqual(self.folder('folder', item['id']).status_code, 404)
         self.assertEqual(Client().get(download).status_code, 401)
         self.assertEqual(Client().get(preview).status_code, 401)
@@ -88,6 +237,11 @@ class LearningLibraryTests(TestCase):
         reviewer.force_login(self.admin)
         review = '/api/admin/shared-uploads/learning/' + item['id'] + '/'
         self.assertEqual(reviewer.patch(review, {'status': 'approved'}, content_type='application/json').status_code, 200)
+        with override_settings(SUBMISSION_MAX_BYTES=1):
+            part = reader.get(download, HTTP_RANGE='bytes=3-6')
+            self.assertEqual((part.status_code, part['Content-Range'], b''.join(part.streaming_content)),
+                             (206, 'bytes 3-6/10', b'3456'))
+            self.assertIn('attachment;', part['Content-Disposition'])
         result = reader.get(preview, HTTP_RANGE='bytes=3-6')
         self.assertEqual((result.status_code, result['Content-Type'], result['Content-Range']),
                          (206, 'video/mp4', 'bytes 3-6/10'))
@@ -98,10 +252,27 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(b''.join(attachment.streaming_content), video)
         response = self.client.patch(path, {'name': 'test.html'}, content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
         self.assertEqual(response.status_code, 400)
-        with self.captureOnCommitCallbacks(execute=True):
-            self.assertEqual(self.client.delete(path, HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
-        self.assertEqual(list(self.blobs.iterdir()), [])
+        self.assertEqual(self.client.delete(path, HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+        row = reviewer.get('/api/admin/recycle/').json()['items'][0]
+        self.assertEqual((row['id'], row['type'], row['name']), (item['id'], 'file', '演示.mp4'))
+        self.assertEqual(len(list(self.blobs.iterdir())), 1)
         self.assertEqual(reader.get(download).status_code, 404)
+        self.assertEqual(reviewer.get(preview).status_code, 404)
+        self.assertEqual(reviewer.patch(review, {'status': 'approved'}, content_type='application/json').status_code, 409)
+        restore = '/api/admin/recycle/learning/' + item['id'] + '/restore/'
+        self.assertEqual(reader.post(restore).status_code, 403)
+        replacement = self.upload('演示.mp4', video).json()['item']
+        self.assertEqual(reviewer.post(restore).status_code, 400)
+        self.assertEqual(reviewer.delete(self.endpoint + replacement['id'] + '/').status_code, 200)
+        self.assertEqual(reviewer.post(restore).status_code, 200)
+        restored = reader.get(download)
+        self.assertEqual(restored.status_code, 200)
+        self.assertEqual(b''.join(restored.streaming_content), video)
+        restored.close()
+        LearningItem.objects.filter(pk=replacement['id']).update(purge_at=timezone.now())
+        purge_expired()
+        self.assertFalse(LearningItem.objects.filter(pk=replacement['id']).exists())
+        self.assertEqual(len(list(self.blobs.iterdir())), 1)
 
     def test_documents_and_active_content_are_attachments(self):
         for name in ('课堂指南.pdf', '示例.docx', '练习.zip', '课程页.html', '示意.svg'):
@@ -114,3 +285,29 @@ class LearningLibraryTests(TestCase):
             self.assertEqual(attachment['Content-Type'], 'application/octet-stream')
             self.assertTrue(attachment['Content-Disposition'].startswith('attachment'))
             attachment.close()
+
+    def test_bulk_delete_restore_and_shared_file_manifest(self):
+        folder = self.folder('课程').json()['item']['id']
+        first = self.upload('一.txt', b'a', folder).json()['item']['id']
+        second = self.upload('二.txt', b'b', folder).json()['item']['id']
+        other = LearningItem.objects.create(owner=self.reader, name='其他人', name_key='其他人', kind='folder')
+        admin = Client()
+        admin.force_login(self.admin)
+        self.assertEqual(admin.patch(f'/api/admin/shared-uploads/learning/{first}/', {'status': 'approved'},
+                                     content_type='application/json').status_code, 200)
+        manifest = Client().get('/update/manifest.json').json()['files']
+        self.assertNotIn(f'learning:{first}', manifest)
+        self.assertNotIn(f'learning:{second}', manifest)
+        delete = self.client.post('/api/learning/batch-delete/', {'items': [folder, first, second, str(other.pk)]},
+                                  content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual([row['ok'] for row in delete.json()['items']], [False, True, True, False])
+        self.assertEqual(self.client.delete(f'/api/learning/{folder}/', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+        self.assertNotIn(f'learning:{first}', Client().get('/update/manifest.json').json()['files'])
+        items = [{'type': 'file', 'id': first}, {'type': 'folder', 'id': folder}, {'type': 'file', 'id': second}]
+        restore_url = '/api/admin/recycle/batch-restore/'
+        self.assertEqual(self.client.post(restore_url, {'items': items}, content_type='application/json',
+                                          HTTP_X_CSRFTOKEN=self.csrf).status_code, 403)
+        result = admin.post(restore_url, {'items': items}, content_type='application/json').json()['items']
+        self.assertEqual([row['id'] for row in result], [folder, first, second])
+        self.assertTrue(all(row['ok'] for row in result))
+        self.assertNotIn(f'learning:{first}', Client().get('/update/manifest.json').json()['files'])

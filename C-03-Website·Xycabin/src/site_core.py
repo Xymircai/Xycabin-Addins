@@ -123,7 +123,7 @@ def page_media(config, root):
 
 
 def payload(config, root):
-    data = {key.lower(): copy.deepcopy(config[key]) for key in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "SOUND", "BACKGROUND", "DOWNLOAD_GUIDE", "FEEDBACK", "DOWNLOADS")}
+    data = {key.lower(): copy.deepcopy(config[key]) for key in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
     data['categories'] = copy.deepcopy(config.get('CATEGORIES', []))
     members = config.get('TEAM_MEMBERS', [])
     if not isinstance(members, list):
@@ -220,23 +220,6 @@ def payload(config, root):
             scene["audio_base64"] = base64.b64encode(asset.read_bytes()).decode("ascii")
     if background["default_scene"] not in ids:
         raise ValueError("默认背景音必须在scenes中")
-    guide = data["download_guide"]
-    if not isinstance(guide, dict) or not isinstance(guide.get("steps"), list) or not guide["steps"]:
-        raise ValueError("DOWNLOAD_GUIDE.steps 须为非空步骤列表")
-    if any(not isinstance(step, str) or not step.strip() for step in guide["steps"]):
-        raise ValueError("下载指引步骤须为非空字符串")
-    for key in ("image_file", "image_alt"):
-        if not isinstance(guide.get(key), str) or not guide[key].strip():
-            raise ValueError("DOWNLOAD_GUIDE." + key + " 须为非空字符串")
-    relative = guide["image_file"]
-    if Path(relative).is_absolute():
-        raise ValueError("image_file 必须是网站项目内的相对PNG路径")
-    image = graphic_path(root, relative, ('.png',))
-    guide["image_base64"] = base64.b64encode(image.read_bytes()).decode("ascii")
-    for key in ("download_guide_title", "download_guide_lead", "download_guide_continue", "download_guide_cancel"):
-        value = data["text"].get(key)
-        if not isinstance(value, str) or not value.strip():
-            raise ValueError("TEXT." + key + " 须为非空字符串（下载指引弹窗文案）")
     feedback = data["feedback"]
     if any(not isinstance(feedback[key], str) for key in ("title", "intro", "subject", "hint")):
         raise ValueError("问题反馈文案须为字符串")
@@ -300,6 +283,13 @@ def payload(config, root):
     return data
 
 
+def hero_stats(products, text):
+    stats = [(item['version'], item['name'] + text['hero_current_version']) for item in products]
+    stats.append((str(sum(len(item['guides']) for item in products)), text['hero_guide_count']))
+    return ''.join(f'<div><strong class="num">{html.escape(value)}</strong><span>{html.escape(label)}</span></div>'
+                   for value, label in stats)
+
+
 def render(config, root):
     data = payload(config, root)
     data['media'], _ = page_media(config, root)
@@ -335,8 +325,10 @@ def render(config, root):
         "__SITE_AUDIO__": (root / "src/site_audio.js").read_text(encoding="utf-8"),
         "__SITE_AUTH__": (root / "src/site_auth.js").read_text(encoding="utf-8"),
         "__SITE_GUIDE_EDITOR__": (root / "src/site_guide_editor.js").read_text(encoding="utf-8"),
+        "__SITE_VISITS__": (root / "src/site_visits.js").read_text(encoding="utf-8"),
         "__SITE_UPLOADS__": (root / "src/site_uploads.js").read_text(encoding="utf-8"),
         "__SITE_LEARNING__": (root / "src/site_learning.js").read_text(encoding="utf-8"),
+        "__SITE_BATCH__": (root / "src/site_batch.js").read_text(encoding="utf-8"),
         "__SITE_API__": (root / "src/site_api.js").read_text(encoding="utf-8"),
         "__SITE_MOTION__": (root / "src/site_motion.js").read_text(encoding="utf-8"),
         "__SITE_ADMIN__": (root / "src/site_admin.js").read_text(encoding="utf-8"),
@@ -344,11 +336,31 @@ def render(config, root):
         "__SITE_CSS__": (root / "src/site_style.css").read_text(encoding="utf-8") + '\n' + (root / "src/site_admin.css").read_text(encoding="utf-8"),
         "__SITE_DEFAULT_THEME__": theme["default_mode"],
         "__SITE_TITLE__": html.escape(data["site"]["title"]),
+        "__SITE_HERO_STATS__": hero_stats(data['products'], data['text']),
+        "__SITE_HEADLINE__": ''.join(
+            '<span{}>{}</span>'.format(' class="accent"' if index else '', html.escape(line))
+            for index, line in enumerate(data['site']['headline'])
+        ),
         "__SITE_DESCRIPTION__": html.escape(data["site"]["intro"], quote=True),
         "__SITE_THEME__": ";".join("--" + name + ":" + color for name, color in colors.items()),
     }
-    # Replace tokens in one pass, so custom text that resembles a token stays literal.
-    return re.sub("|".join(map(re.escape, replacements)), lambda m: replacements[m.group()], template)
+    # Render empty labels and tokens in one pass to keep configurable text literal.
+    empty_label = (r'(?P<element><(?P<tag>[a-z][a-z0-9]*)\b[^>]*\bdata-(?P<section>text|site|feedback)'
+                   r'="(?P<key>[^"]+)"[^>]*>)(?=</(?P=tag)>)')
+    nav_icon = (r'(?P<nav_icon><span class="nav-icon" data-site-icon="(?P<icon_id>[a-z]+)"[^>]*>)'
+                r'(?P<icon_fallback>[^<]*)(?=</span>)')
+
+    def render_field(match):
+        if match['element'] is not None:
+            return match['element'] + html.escape(data[match['section']].get(match['key'], ''))
+        if match['nav_icon'] is not None:
+            icon = data['icons'].get(match['icon_id'])
+            glyph = (f'<span class="sidebar-icon-mask" style="mask-image:url({icon})"></span>'
+                     if icon else match['icon_fallback'])
+            return match['nav_icon'] + glyph
+        return replacements[match.group()]
+
+    return re.sub('|'.join((*map(re.escape, replacements), empty_label, nav_icon)), render_field, template)
 
 
 ASSET_PATTERN = r'(<script id="installer-assets" type="application/json">)(.*?)(</script>)'

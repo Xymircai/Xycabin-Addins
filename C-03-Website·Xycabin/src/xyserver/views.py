@@ -3,33 +3,44 @@ import io
 import re
 from functools import lru_cache, wraps
 from pathlib import Path
+from uuid import UUID
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
-from django.core.exceptions import ValidationError
+from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
 from django.db.models import Q
-from django.db.models.deletion import ProtectedError
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
+from django.utils.html import json_script
+from django.utils.http import content_disposition_header
+from django.utils.http import parse_etags
 from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.cache import never_cache
 
-from site_core import TUTORIAL_TYPES, addin_update_manifest, embedded_snapshot, installer_assets, tutorial_files
+from site_core import TUTORIAL_TYPES, embedded_snapshot, installer_assets, tutorial_files
 
-from .learning import can_manage, discard_blob, insert_item, item_data, item_name, learning_path, parent_folder, preview_type, trail
-from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
+from .file_manifest import version_manifest
+from .learning import (can_manage, insert_item, item_data, item_index, item_name, learning_path,
+                       move_item, nested_group_counts, organize_items, parent_folder, preview_type, trail)
+from .learning_names import learning_name_sort_key
+from .models import AuditEvent, Category, LearningItem, Resource, ResourceGroup, SiteSettings, SiteVisit, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
 from .mail_settings import public_profile, save_profile
 from .mail_verification import EmailCodeFailure, checked_email, consume_code, send_code, send_reset_code
 from .registration_review import send_approval_notice
+from . import recycle, visits
 from .site_gate import login_page
-from .services import (attachment_url, category_data, consume_captcha, defaults, flag, installer_channels, issue_captcha, position,
-                       public_site, published_resources, read_json, resource_data, safe_download, system_settings, text, throttle,
-                       user_data, valid_slug, validate_guides, validate_resource, welcome_download_data)
+from .site_startup import online_snapshot, signed_in_shell
+from .release_assets import RELEASE_ASSETS, REPOSITORY, mirror_source, registry, release_file, replace_release, sync_release
+from .services import (GROUPABLE_CATEGORIES, NAVIGATION_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
+                       flag, hidden_navigation, installer_channels, managed_resources,
+                       issue_captcha, navigation_key, navigation_selection, position, public_site, published_resources, read_json, resource_data, resource_group_data, safe_baidu,
+                       safe_download, system_settings, text, throttle, update_resource_downloads, user_data, valid_slug, validate_guides,
+                       validate_resource, welcome_download_data, welcome_targets)
 from .submissions import (POLICY_KEY, publish_submission, save_submission, store_upload, submission_attachment,
                           submission_data, submission_formats, upload_attachment, upload_categories, upload_filename,
                           validate_submission_formats)
@@ -74,18 +85,22 @@ def auth_response(request, status=200):
                          'csrf_token': get_token(request)}, status=status)
 
 
-@never_cache
-@ensure_csrf_cookie
-@endpoint(['GET'])
-def bootstrap(request):
+def bootstrap_data(request, packages):
     if request.user.is_authenticated:
-        _, packages = site_delivery()
         data = public_site(packages)
     else:
         config = system_settings()
         data = {key: config[key] for key in ('registration_enabled', 'email_verification_enabled')}
-    return JsonResponse({'public': data, 'user': user_data(request.user) if request.user.is_authenticated else None,
-                         'csrf_token': get_token(request)})
+    return {'public': data, 'user': user_data(request.user) if request.user.is_authenticated else None,
+            'csrf_token': get_token(request)}
+
+
+@never_cache
+@ensure_csrf_cookie
+@endpoint(['GET'])
+def bootstrap(request):
+    _, packages = site_delivery() if request.user.is_authenticated else (None, {})
+    return JsonResponse(bootstrap_data(request, packages))
 
 
 @ensure_csrf_cookie
@@ -228,7 +243,7 @@ def sign_out(request):
 def overview(request):
     visible_users = User.objects.filter(is_superuser=False)
     return JsonResponse({'users': visible_users.count(), 'administrators': visible_users.filter(is_staff=True, is_active=True).count(),
-                         'resources': Resource.objects.count(), 'categories': Category.objects.count()})
+                         'resources': Resource.active().count(), 'categories': Category.objects.count()})
 
 
 def audit(request, action, target):
@@ -258,7 +273,7 @@ def submission_guide_resource(user, identity, *, lock=False):
                                                 status=UploadSubmission.Status.APPROVED).first()
     if submission is None or not submission.resource_id:
         raise Http404()
-    query = Resource.objects.select_for_update() if lock else Resource.objects.all()
+    query = Resource.active().select_for_update() if lock else Resource.active()
     resource = query.select_related('category').filter(pk=submission.resource_id).first()
     if resource is None:
         raise Http404()
@@ -341,25 +356,30 @@ def learning_items(request):
         if request.method == 'GET':
             folder = parent_folder(request.GET.get('parent'))
             query = request.GET.get('q', '').strip()[:160].casefold()
-            rows = LearningItem.objects.filter(parent=folder).select_related('owner')
+            rows = LearningItem.active().filter(parent=folder).select_related('owner')
             rows = visible_learning_files(rows, request.user)
             if query:
                 rows = rows.filter(name_key__contains=query)
+            rows, groups, columns = organize_items(rows, request.GET)
             page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
-            return JsonResponse({'items': [item_data(item, request.user) for item in page],
-                                 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
-                                 'max_file_size': settings.SUBMISSION_MAX_BYTES})
+            items = [dict(item_data(item, request.user), group_path=[getattr(item, column) for column in columns])
+                     for item in page]
+            counts = nested_group_counts(rows, [item['group_path'] for item in items], columns)
+            return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
+                                 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages})
         if request.content_type == 'multipart/form-data':
             folder = parent_folder(request.POST.get('parent'))
             files = request.FILES.getlist('file')
             if len(files) != 1:
                 raise ValidationError({'file': '每次请求须包含一个文件'})
             upload = files[0]
-            item = insert_item(request.user, folder, item_name(upload.name), upload)
+            item = insert_item(request.user, folder, item_name(upload.name), upload,
+                               index_number=item_index(request.POST.get('index_number', '')))
         else:
             fields = read_json(request)
             folder = parent_folder(fields.get('parent'))
-            item = insert_item(request.user, folder, item_name(fields.get('name')))
+            item = insert_item(request.user, folder, item_name(fields.get('name')),
+                               index_number=item_index(fields.get('index_number', '')))
     except Http404:
         return JsonResponse({'message': '文件夹不存在，可能已被删除'}, status=404)
     except IntegrityError:
@@ -369,48 +389,112 @@ def learning_items(request):
 
 @endpoint(['PATCH', 'DELETE'], authenticated=True)
 def learning_item(request, identity):
-    item = LearningItem.objects.filter(pk=identity).first()
+    if request.method == 'DELETE':
+        error = trash_learning_record(request, identity)
+        if error:
+            status, message = error
+            return JsonResponse({'message': message}, status=status)
+        return JsonResponse({'ok': True})
+    item = LearningItem.active().filter(pk=identity).first()
     if item is None:
         return JsonResponse({'message': '此项目已不存在'}, status=404)
     if not can_manage(request.user, item):
         return JsonResponse({'message': '仅所有者或管理员可管理此项目'}, status=403)
-    if request.method == 'PATCH':
-        name = item_name(read_json(request).get('name'))
+    fields = read_json(request)
+    changes = {}
+    if 'name' in fields:
+        name = item_name(fields['name'])
         if item.kind == LearningItem.Kind.FILE and Path(name).suffix.lower() != Path(item.name).suffix.lower():
             raise ValidationError({'name': '重命名时请保留文件扩展名'})
-        try:
-            with transaction.atomic():
-                changed = LearningItem.objects.filter(pk=identity).update(name=name, name_key=name.casefold())
-        except IntegrityError:
-            return JsonResponse({'message': '此文件夹已有同名项目'}, status=409)
-        if not changed:
-            return JsonResponse({'message': '此项目已不存在'}, status=404)
-        item.name = name
-        return JsonResponse({'item': item_data(item, request.user)})
+        changes.update(name=name, name_key=name.casefold(), name_sort_key=learning_name_sort_key(name))
+    if 'index_number' in fields:
+        changes['index_number'] = item_index(fields['index_number'])
+    if not changes:
+        raise ValidationError('请输入名称或索引号')
+    changes['updated_at'] = timezone.now()
     try:
-        path = learning_path(item)
         with transaction.atomic():
-            item.delete()
-            if item.kind == LearningItem.Kind.FILE:
-                transaction.on_commit(lambda: discard_blob(path))
-    except ProtectedError:
-        return JsonResponse({'message': '请先清空此文件夹再删除'}, status=409)
-    return JsonResponse({'ok': True})
+            changed = LearningItem.active().filter(pk=identity).update(**changes)
+    except IntegrityError:
+        return JsonResponse({'message': '此文件夹已有同名项目'}, status=409)
+    if not changed:
+        return JsonResponse({'message': '此项目已不存在'}, status=404)
+    for field, value in changes.items():
+        setattr(item, field, value)
+    return JsonResponse({'item': item_data(item, request.user)})
+
+
+@endpoint(['POST'], authenticated=True)
+@transaction.atomic
+def move_learning_item(request, identity):
+    fields = read_json(request)
+    if 'parent' not in fields:
+        raise ValidationError('请选择移动目标')
+    try:
+        item = move_item(request.user, identity, fields['parent'])
+    except PermissionDenied:
+        return JsonResponse({'message': '仅所有者或管理员可移动此项目'}, status=403)
+    except Http404:
+        return JsonResponse({'message': '项目或目标文件夹不存在'}, status=404)
+    except IntegrityError:
+        return JsonResponse({'message': '目标文件夹已有同名项目'}, status=409)
+    audit(request, 'learning.move', item.pk)
+    return JsonResponse({'item': item_data(item, request.user)})
+
+
+@transaction.atomic
+def trash_learning_record(request, identity):
+    item = LearningItem.active().select_for_update().filter(pk=identity).first()
+    if item is None:
+        return 404, '此项目已不存在'
+    if not can_manage(request.user, item):
+        return 403, '仅所有者或管理员可管理此项目'
+    if LearningItem.active().filter(parent=item).exists():
+        return 409, '请先将文件夹中的项目移入回收站'
+    recycle.trash(item, request.user)
+    audit(request, 'learning.trash', item.pk)
+    return None
+
+
+def batch_input(request):
+    items = read_json(request).get('items')
+    if not isinstance(items, list) or not 1 <= len(items) <= 30:
+        raise ValidationError('请选择 1 至 30 个项目')
+    return items
+
+
+def batch_uuid(value):
+    try:
+        return UUID(value if isinstance(value, str) else '')
+    except ValueError:
+        raise ValidationError('项目标识无效') from None
+
+
+@endpoint(['POST'], authenticated=True)
+def trash_learning_batch(request):
+    ids = dict.fromkeys(batch_uuid(value) for value in batch_input(request))
+    results = []
+    for identity in ids:
+        error = trash_learning_record(request, identity)
+        results.append({'id': str(identity), 'ok': error is None, 'message': error[1] if error else ''})
+    return JsonResponse({'items': results})
 
 
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
 def learning_download(request, identity):
-    item = visible_learning_files(LearningItem.objects.filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
+    item = visible_learning_files(LearningItem.active().filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
     if item is None:
         raise Http404()
-    return upload_attachment(learning_path(item), item.name)
+    response = media_response(request, learning_path(item), 'application/octet-stream')
+    response['Content-Disposition'] = content_disposition_header(True, item.name)
+    return response
 
 
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
 def learning_preview(request, identity):
-    item = visible_learning_files(LearningItem.objects.filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
+    item = visible_learning_files(LearningItem.active().filter(kind=LearningItem.Kind.FILE), request.user).filter(pk=identity).first()
     mime = preview_type(item) if item else None
     if not mime:
         raise Http404()
@@ -428,8 +512,8 @@ def shared_upload_queue(request):
     status = request.GET.get('status', UploadSubmission.Status.PENDING)
     if status not in UploadSubmission.Status.values:
         raise ValidationError('请选择有效的审核状态')
-    learning = LearningItem.objects.filter(kind=LearningItem.Kind.FILE, review_status=status).select_related('owner')
-    tutorials = SubmissionTutorial.objects.filter(review_status=status).select_related('resource')
+    learning = shared_upload_records('learning').filter(review_status=status).select_related('owner')
+    tutorials = shared_upload_records('tutorial').filter(review_status=status).select_related('resource')
     items = [{'id': str(item.pk), 'kind': 'learning', 'name': item.name, 'location': '启学指南',
               'created_at': item.created_at.isoformat()} for item in learning.order_by('-created_at')[:100]]
     items += [{'id': str(item.pk), 'kind': 'tutorial', 'name': item.filename,
@@ -454,9 +538,9 @@ def review_shared_upload(request, kind, identity):
 
 def shared_upload_records(kind):
     if kind == 'learning':
-        return LearningItem.objects.filter(kind=LearningItem.Kind.FILE)
+        return LearningItem.active().filter(kind=LearningItem.Kind.FILE)
     if kind == 'tutorial':
-        return SubmissionTutorial.objects.all()
+        return SubmissionTutorial.objects.filter(resource__trashed_at__isnull=True)
     raise Http404()
 
 
@@ -630,13 +714,56 @@ def save_user(request, identity=None):
 @endpoint(['GET', 'POST'], administrator=True)
 def categories(request):
     if request.method == 'GET':
-        return JsonResponse({'items': [category_data(c) for c in Category.objects.all()]})
+        return JsonResponse({'items': [category_data(c) for c in Category.objects.prefetch_related('resource_groups')]})
     return save_category(request)
+
+
+@endpoint(['GET', 'PATCH'], administrator=True)
+def navigation_pane(request):
+    if request.method == 'GET':
+        return JsonResponse({'hidden': hidden_navigation()})
+    data = {'hidden': navigation_selection(read_json(request).get('hidden'))}
+    with transaction.atomic():
+        SiteSettings.objects.update_or_create(key=NAVIGATION_KEY, defaults={'data': data})
+        audit(request, 'settings.update', NAVIGATION_KEY)
+    return JsonResponse(data)
 
 
 @endpoint(['PATCH', 'DELETE'], administrator=True)
 def category_detail(request, slug):
     return save_category(request, slug)
+
+
+@endpoint(['POST'], administrator=True)
+def category_groups(request, slug):
+    return save_resource_group(request, slug)
+
+
+@endpoint(['PATCH', 'DELETE'], administrator=True)
+def category_group_detail(request, slug, identity):
+    return save_resource_group(request, slug, identity)
+
+
+@transaction.atomic
+def save_resource_group(request, slug, identity=None):
+    category = Category.objects.select_for_update().filter(slug=slug).first()
+    if category is None or slug not in GROUPABLE_CATEGORIES:
+        raise Http404()
+    groups = category.resource_groups.all()
+    group = ResourceGroup(category=category) if identity is None else groups.filter(pk=identity).first()
+    if group is None:
+        raise Http404()
+    if request.method == 'DELETE':
+        group.delete()
+        audit(request, 'resource_group.delete', f'{slug}/{identity}')
+        return JsonResponse({'message': '分组已删除，原有资源已归入未分组'})
+    fields = read_json(request)
+    group.name, group.position = text(fields, 'name', 60), position(fields)
+    if groups.exclude(pk=identity).filter(name__iexact=group.name).exists():
+        raise ValidationError({'name': '此分类已有同名分组'})
+    group.save()
+    audit(request, 'resource_group.create' if identity is None else 'resource_group.update', f'{slug}/{group.pk}')
+    return JsonResponse({'item': resource_group_data(group)}, status=201 if identity is None else 200)
 
 
 @transaction.atomic
@@ -645,10 +772,17 @@ def save_category(request, slug=None):
     if item is None:
         raise Http404()
     if request.method == 'DELETE':
-        if item.protected or item.resources.exists():
-            raise ValidationError('内置分类或仍包含资源的分类不能删除')
+        if item.resources.filter(trashed_at__isnull=True).exists():
+            raise ValidationError('此分类仍有资源，请先将资源移走或移入回收站')
+        if item.resources.exists():
+            raise ValidationError('此分类仍有关联的回收站资源，请先恢复并移动资源，或等待清理到期资源')
         audit(request, 'category.delete', slug)
         item.delete()
+        saved = SiteSettings.objects.select_for_update().filter(key=NAVIGATION_KEY).first()
+        key = navigation_key(slug)
+        if saved and key in saved.data.get('hidden', []):
+            saved.data['hidden'].remove(key)
+            saved.save(update_fields=['data'])
         return JsonResponse({'message': '分类已删除'})
     data = read_json(request)
     item.slug = slug or valid_slug(text(data, 'id', 48))
@@ -667,7 +801,7 @@ def save_category(request, slug=None):
 @endpoint(['GET', 'POST'], administrator=True)
 def resources(request):
     if request.method == 'GET':
-        return JsonResponse({'items': [resource_data(r) for r in Resource.objects.select_related('category', 'submission')]})
+        return JsonResponse({'items': [resource_data(r) for r in managed_resources()]})
     return save_resource(request)
 
 
@@ -676,26 +810,61 @@ def resource_detail(request, slug):
     return save_resource(request, slug)
 
 
+@endpoint(['PATCH'], administrator=True)
+@transaction.atomic
+def resource_group_assignment(request, slug):
+    item = Resource.active().select_for_update().filter(slug=slug).first()
+    if item is None or item.category.slug not in GROUPABLE_CATEGORIES:
+        raise Http404()
+    fields = read_json(request)
+    identity = fields.get('group')
+    if ('group' not in fields or identity is not None and
+            (type(identity) is not int or not item.category.resource_groups.filter(pk=identity).exists())):
+        raise ValidationError({'group': '请选择该分类中的分组'})
+    item.group_id = identity
+    item.save(update_fields=['group'])
+    audit(request, 'resource.group.update', slug)
+    return JsonResponse({'item': resource_data(item)})
+
+
+@endpoint(['PATCH'], administrator=True)
+@transaction.atomic
+def resource_download_settings(request, slug):
+    item = Resource.active().select_for_update().filter(slug=slug).first()
+    if not item:
+        raise Http404()
+    fields = read_json(request)
+    update_resource_downloads(item.data, fields, uploaded=bool(getattr(item, 'submission', None)), builtin=item.builtin)
+    if not item.builtin and 'version' in fields:
+        item.data['version'] = text(fields, 'version', 40, required=False)
+    item.save(update_fields=['data'])
+    audit(request, 'resource.download.update', slug)
+    return JsonResponse({'item': resource_data(item)})
+
+
 @transaction.atomic
 def save_resource(request, slug=None):
-    item = Resource.objects.select_for_update().filter(slug=slug).first() if slug else None
+    item = Resource.active().select_for_update().filter(slug=slug).first() if slug else None
     if slug and item is None:
         raise Http404()
     if request.method == 'DELETE':
-        if item.builtin:
-            raise ValidationError('内置加载项不可删除，可修改介绍与指南')
-        audit(request, 'resource.delete', slug)
-        delete_tutorials(item.submission_tutorials.all())
-        item.delete()
-        return JsonResponse({'message': '资源已删除'})
-    identity, category, data, visible, order = validate_resource(read_json(request), item)
+        recycle.trash(item, request.user)
+        audit(request, 'resource.trash', slug)
+        return JsonResponse({'message': '资源已移入回收站', 'item': recycle.item_data(item)})
+    fields = read_json(request)
+    identity, category, data, visible, order = validate_resource(fields, item)
     if item is None:
         item = Resource(slug=identity)
+    elif item.category_id != category.pk:
+        item.group = None
     item.category, item.data, item.visible, item.position = category, data, visible, order
     item.save()
     if slug and getattr(item, 'submission', None):
         delete_tutorials(item.submission_tutorials.exclude(guide_id__in=[guide['id'] for guide in data['guides']]))
-    audit(request, 'resource.update' if slug else 'resource.create', item.slug)
+    action = 'resource.create'
+    if slug:
+        action = 'resource.update' if {'filename', 'download_url', 'direct_download_url', 'baidu_download_url'} & fields.keys() else 'resource.content.update'
+    audit(request, action, item.slug)
     return JsonResponse({'item': resource_data(item)}, status=200 if slug else 201)
 
 
@@ -719,11 +888,11 @@ def save_welcome_download(request, identity=None):
     if request.method == 'DELETE':
         audit(request, 'welcome_download.delete', str(row.pk))
         row.delete()
-        return JsonResponse({'message': '欢迎页下载已删除'})
+        return JsonResponse({'message': '首页下载项已删除'})
 
     data = read_json(request)
     source = text(data, 'resource_slug', 64, False)
-    if source and not Resource.objects.filter(slug=source).exists():
+    if source and not Resource.active().filter(slug=source).exists():
         raise ValidationError({'resource_slug': '请选择已有资源'})
     category = text(data, 'category', 16)
     if category not in dict(WelcomeDownload.GROUPS):
@@ -732,10 +901,153 @@ def save_welcome_download(request, identity=None):
     row.name = text(data, 'name', 100, required=not source)
     row.summary = text(data, 'summary', 400, required=not source)
     row.download_url = safe_download(text(data, 'download_url', 2000, False))
+    if 'baidu_download_url' in data:
+        row.baidu_download_url = safe_baidu(text(data, 'baidu_download_url', 2000, False))
     row.position, row.visible = position(data), flag(data, 'visible')
     row.save()
     audit(request, 'welcome_download.update' if identity else 'welcome_download.create', str(row.pk))
     return JsonResponse({'item': welcome_download_data(row)}, status=200 if identity else 201)
+
+
+@endpoint(['GET'], administrator=True)
+def release_downloads(request):
+    synced = registry()
+    items = [{'id': row.slug, 'name': row.data['name'], 'filename': RELEASE_ASSETS[row.slug],
+              'current': synced.get(row.slug)}
+             for row in Resource.active().filter(slug__in=RELEASE_ASSETS, submission__isnull=True).order_by('position')]
+    try:
+        source = mirror_source()[0]
+    except ValidationError:
+        source = 'unavailable'
+    return JsonResponse({'repository': REPOSITORY, 'source': source, 'items': items})
+
+
+@endpoint(['POST'], administrator=True)
+def update_release_download(request, slug):
+    if request.content_type == 'multipart/form-data':
+        from .services import installer_version
+
+        files = request.FILES.getlist('file')
+        if len(files) != 1:
+            raise ValidationError('请选择一个本地附件。')
+        version = text(request.POST, 'version', 40)
+        if slug in ('word', 'excel'):
+            version = installer_version(version)
+            if not version:
+                raise ValidationError('请填写四段安装包版本号，例如 0.9.9.9。')
+        elif not re.fullmatch(r'v?[0-9][0-9a-zA-Z._+\-]*', version):
+            raise ValidationError('请输入有效的文件版本，例如 1.2.0。')
+        return JsonResponse({'item': replace_release(slug, files[0], version, request.user)})
+    return JsonResponse({'item': sync_release(slug, request.user)})
+
+
+@endpoint(['GET'], authenticated=True)
+def visit_summary(request):
+    return JsonResponse(visits.summary(request.GET))
+
+
+@endpoint(['GET'], administrator=True)
+def visit_details(request):
+    rows = SiteVisit.objects.order_by('-entered_at', '-id')
+    account = request.GET.get('account', '').strip()
+    if len(account) > 150:
+        raise ValidationError('账号搜索最多支持 150 个字符')
+    if account:
+        rows = rows.filter(username__icontains=account)
+    if 'period' in request.GET:
+        start, end = visits.date_bounds(request.GET)
+        rows = rows.filter(day__range=(start, end))
+    page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
+    return JsonResponse({'items': [visits.entry_data(row) for row in page],
+                         'total': page.paginator.count, 'page': page.number,
+                         'page_count': page.paginator.num_pages})
+
+
+@endpoint(['GET', 'PATCH'], administrator=True)
+def resource_recycle(request):
+    if request.method == 'PATCH':
+        days = read_json(request).get('days')
+        if type(days) is not int or not 1 <= days <= 365:
+            raise ValidationError('保留天数须为 1 至 365 的整数')
+        with transaction.atomic():
+            SiteSettings.objects.update_or_create(key=recycle.POLICY_KEY, defaults={'data': {'days': days}})
+            audit(request, 'settings.update', recycle.POLICY_KEY)
+        return JsonResponse({'days': days})
+    page = Paginator(recycle.listed_items(), 30).get_page(request.GET.get('page', 1))
+    return JsonResponse({'items': [recycle.list_entry(row) for row in page], 'days': recycle.retention_days(),
+                         'total': page.paginator.count, 'page': page.number, 'page_count': page.paginator.num_pages})
+
+
+@endpoint(['POST'], administrator=True)
+def restore_resource(request, slug):
+    restore_resource_record(request, slug)
+    return JsonResponse({'message': '资源已恢复'})
+
+
+@transaction.atomic
+def restore_resource_record(request, slug):
+    item = Resource.objects.select_for_update().filter(slug=slug, trashed_at__isnull=False).first()
+    if item is None:
+        raise Http404()
+    recycle.restore(item)
+    audit(request, 'resource.restore', slug)
+
+
+@endpoint(['POST'], administrator=True)
+def restore_learning_item(request, identity):
+    restore_learning_record(request, identity)
+    return JsonResponse({'message': '启学指南项目已恢复'})
+
+
+@transaction.atomic
+def restore_learning_record(request, identity):
+    item = LearningItem.objects.select_for_update().filter(pk=identity, trashed_at__isnull=False).first()
+    if item is None:
+        raise Http404()
+    if item.parent_id and not LearningItem.active().select_for_update().filter(pk=item.parent_id).first():
+        raise ValidationError('请先恢复原文件夹，再恢复此项目')
+    if LearningItem.active().filter(parent_id=item.parent_id, name_key=item.name_key).exists():
+        raise ValidationError('原位置已有同名项目，请先重命名或移除同名项目')
+    recycle.restore(item)
+    audit(request, 'learning.restore', item.pk)
+
+
+@endpoint(['POST'], administrator=True)
+def restore_recycle_batch(request):
+    submitted = []
+    for item in batch_input(request):
+        if (not isinstance(item, dict) or item.get('type') not in ('resource', 'file', 'folder')
+                or not isinstance(item.get('id'), str)):
+            raise ValidationError('请选择回收站中的资源或启学指南项目')
+        kind = item['type']
+        identity = valid_slug(item['id']) if kind == 'resource' else batch_uuid(item['id'])
+        submitted.append(('resource' if kind == 'resource' else 'learning', identity))
+    items = list(dict.fromkeys(submitted))
+    parents = dict(LearningItem.objects.filter(pk__in=[identity for kind, identity in items if kind == 'learning'])
+                   .values_list('pk', 'parent_id'))
+
+    def depth(entry):
+        identity = entry[1]
+        seen = set()
+        while identity in parents and identity not in seen:
+            seen.add(identity)
+            identity = parents[identity]
+        return len(seen)
+
+    results = []
+    for kind, identity in sorted(items, key=depth):
+        restore = restore_resource_record if kind == 'resource' else restore_learning_record
+        error = ''
+        try:
+            restore(request, identity)
+        except Http404:
+            error = '项目已恢复或清理'
+        except ValidationError as exc:
+            error = '，'.join(exc.messages)
+        except IntegrityError:
+            error = '原位置出现同名项目'
+        results.append({'id': str(identity), 'type': kind, 'ok': not error, 'message': error})
+    return JsonResponse({'items': results})
 
 
 @endpoint(['GET', 'PATCH'], administrator=True)
@@ -792,48 +1104,44 @@ def site_delivery():
     except FileNotFoundError:
         return '', {}
 
-def published_addin_update(page, packages, product):
-    resource = published_resources().filter(slug=product, builtin=True).first()
-    if resource is None or resource_data(resource, public=True).get('download_url', '') is None:
-        return None
-    return addin_update_manifest(page, product, packages)
+@never_cache
+@endpoint(['GET', 'HEAD'])
+def update_manifest(request):
+    page, packages = site_delivery()
+    return JsonResponse(version_manifest(packages, request.user, page=page))
 
 
 @never_cache
 @endpoint(['GET', 'HEAD'])
 def addin_update(request, product):
     page, packages = site_delivery()
-    manifest = published_addin_update(page, packages, product)
-    if manifest is None:
+    item = version_manifest(packages, request.user, page=page)['products'].get(product)
+    if item is None:
         return JsonResponse({'message': '该插件尚未发布可下载的版本'}, status=404)
-    return JsonResponse(manifest)
-
-
-@never_cache
-@endpoint(['GET', 'HEAD'])
-def addin_updates(request):
-    page, packages = site_delivery()
-    products = {}
-    for product in ('excel', 'word'):
-        manifest = published_addin_update(page, packages, product)
-        if manifest is not None:
-            products[product] = {
-                'version': manifest['version'],
-                'download_page': manifest['downloadPage'],
-                'notes': manifest['notes'],
-            }
-    return JsonResponse({'schema': 1, 'products': products})
+    return JsonResponse({'product': product, 'version': item['version'],
+                         'downloadPage': item['download_page'], 'notes': item['notes']})
 
 
 @never_cache
 def index(request):
-    page, _ = site_delivery()
+    page, packages = site_delivery()
     if not page:
         return HttpResponse('请先执行 src/run_server.py setup 生成网页', status=503)
-    response = HttpResponse(page if request.user.is_authenticated else login_page(page),
-                            content_type='text/html; charset=utf-8')
+    bootstrap = bootstrap_data(request, packages)
+    if request.user.is_authenticated:
+        page, _, labels = online_snapshot(page)
+        page = signed_in_shell(page, bootstrap, labels)
+        data_id = 'site-data'
+    else:
+        page = login_page(page)
+        data_id = 'gate-data'
+    marker = f'<script id="{data_id}" type="application/json">'
+    initial_data = json_script(bootstrap, 'site-bootstrap')
+    response = HttpResponse(page.replace(marker, initial_data + marker, 1), content_type='text/html; charset=utf-8')
     response['X-Frame-Options'] = 'SAMEORIGIN'
     response['Content-Security-Policy'] = "frame-ancestors 'self'"
+    if request.GET.get('preview') != 'sidebar':
+        visits.record_entry(request, response)
     return response
 
 
@@ -841,6 +1149,23 @@ def index(request):
 def configured_videos(path, modified_at):
     from site_core import load, page_media
     return page_media(vars(load(path)), settings.SITE_ROOT)[1]
+
+
+@endpoint(['GET', 'HEAD'], authenticated=True)
+def site_asset(request, identity):
+    page, _ = site_delivery()
+    if not page or not re.fullmatch(r'[a-f0-9]{64}', identity):
+        raise Http404()
+    _, media, _ = online_snapshot(page)
+    item = media.get(identity)
+    if not item:
+        raise Http404()
+    etag = f'"{identity}"'
+    headers = {'ETag': etag, 'Cache-Control': 'private, no-cache'}
+    if etag in parse_etags(request.headers.get('If-None-Match', '')):
+        return HttpResponse(status=304, headers=headers)
+    content, content_type = item
+    return HttpResponse(content, content_type=content_type, headers=headers)
 
 
 @endpoint(['GET', 'HEAD'], authenticated=True)
@@ -870,7 +1195,7 @@ def tutorial_media(request, slug, guide_id, filename):
 @endpoint(['GET', 'HEAD'], authenticated=True)
 def uploaded_tutorial_media(request, identity):
     asset = SubmissionTutorial.objects.select_related('resource__category', 'resource__submission').filter(
-        pk=identity, resource__visible=True, resource__category__visible=True,
+        pk=identity, resource__visible=True, resource__category__visible=True, resource__trashed_at__isnull=True,
         resource__submission__status=UploadSubmission.Status.APPROVED, review_status=UploadSubmission.Status.APPROVED,
     ).first()
     if asset is None or not any(
@@ -932,7 +1257,13 @@ def download(request, filename):
         raise Http404()
     if not request.user.is_authenticated:
         return download_sign_in(request)
-    if not published_resources().filter(data__filename=filename, submission__isnull=True).exclude(data__download_url=None).exists():
+    rows = published_resources().filter(data__filename=filename, submission__isnull=True)
+    releases = registry()
+    for row in rows:
+        synced = releases.get(row.slug)
+        if synced and download_targets(resource_data(row, public=True), synced)[0] == 'release':
+            return resource_download_response(row, 'default')
+    if not rows.exclude(data__download_url=None).exists():
         raise Http404()
     return local_attachment(filename)
 
@@ -945,17 +1276,34 @@ def external_download(value):
 
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
-def download_resource(request, slug):
-    row = published_resources().filter(slug=slug, builtin=False).first()
-    if row is None:
+def download_resource(request, slug, channel='default'):
+    row = published_resources().filter(slug=slug).first()
+    if row is None or channel not in ('default', 'baidu'):
         raise Http404()
+    return resource_download_response(row, channel)
+
+
+def resource_download_response(row, channel):
+    data = resource_data(row, public=True)
+    if channel == 'baidu':
+        return external_download(download_targets(data)[1])
+    slug = row.slug
+    synced = registry().get(slug)
+    _, packages = site_delivery() if row.builtin else ('', {})
+    target, _ = download_targets(data, synced, slug in packages)
+    if target == 'release':
+        path = release_file(slug, synced)
+        return FileResponse(path.open('rb'), as_attachment=True, filename=synced['filename'],
+                            content_type='application/octet-stream')
+    if target == 'embedded':
+        package = packages[slug]
+        return FileResponse(io.BytesIO(base64.b64decode(package['base64'], validate=True)),
+                            as_attachment=True, filename=package['filename'], content_type='application/octet-stream')
     upload = getattr(row, 'submission', None)
-    if upload:
+    if upload and target == f'/downloads/resources/{slug}':
         if upload.status != UploadSubmission.Status.APPROVED:
             raise Http404()
         return submission_attachment(upload)
-    data = resource_data(row, public=True)
-    target = data.get('download_url')
     filename = data.get('filename', '')
     if target and target == attachment_url(filename):
         return local_attachment(filename)
@@ -964,11 +1312,12 @@ def download_resource(request, slug):
 
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
-def download_welcome(request, identity):
+def download_welcome(request, identity, channel='default'):
     row = WelcomeDownload.objects.filter(pk=identity, visible=True).first()
-    if row is None or (row.resource_slug and not published_resources().filter(slug=row.resource_slug).exists()):
+    if channel not in ('default', 'baidu') or row is None or (row.resource_slug and not published_resources().filter(slug=row.resource_slug).exists()):
         raise Http404()
-    return external_download(row.download_url)
+    direct, baidu = welcome_targets(row)
+    return external_download(direct if channel == 'default' else baidu)
 
 
 @never_cache
@@ -977,12 +1326,6 @@ def download_addin(request, slug, channel):
     row = published_resources().filter(slug=slug, builtin=True).first()
     if row is None or channel not in ('default', 'baidu', 'quark'):
         raise Http404()
-    data = resource_data(row, public=True)
-    if channel != 'default':
-        return external_download(installer_channels(data, slug).get(channel))
-    _, packages = site_delivery()
-    package = packages.get(slug)
-    if not package or ('download_url' in data and data['download_url'] is None):
-        raise Http404()
-    return FileResponse(io.BytesIO(base64.b64decode(package['base64'], validate=True)),
-                        as_attachment=True, filename=package['filename'], content_type='application/octet-stream')
+    if channel == 'quark':
+        return external_download(installer_channels(resource_data(row, public=True), slug).get(channel))
+    return resource_download_response(row, channel)

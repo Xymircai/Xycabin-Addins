@@ -3,7 +3,7 @@ import json
 import sys
 from django.core.management.base import BaseCommand, CommandError
 from django.db import transaction
-from xyserver.models import Category, Resource, SiteSettings, User
+from xyserver.models import AuditEvent, Category, Resource, SiteSettings, User
 from xyserver.services import defaults
 
 
@@ -17,12 +17,20 @@ class Command(BaseCommand):
     @transaction.atomic
     def handle(self, *args, **options):
         data = defaults()
+        deleted_categories = set(AuditEvent.objects.filter(action='category.delete').values_list('target', flat=True))
         for i, item in enumerate(data['categories']):
-            Category.objects.get_or_create(slug=item['id'], defaults={'name': item['name'], 'caption': item['caption'], 'icon': item.get('icon', item['id']), 'position': i, 'protected': item['id'] == 'addins'})
+            if item['id'] not in deleted_categories:
+                Category.objects.get_or_create(slug=item['id'], defaults={'name': item['name'], 'caption': item['caption'], 'icon': item.get('icon', item['id']), 'position': i, 'protected': item['id'] == 'addins'})
+        categories = Category.objects.in_bulk(field_name='slug')
+        retired = set(AuditEvent.objects.filter(action='resource.purge').values_list('target', flat=True))
         for i, p in enumerate(data['products'] + data['catalog']):
+            if p['id'] in retired:
+                continue
             value = copy.deepcopy(p)
             builtin = value['id'] in ('word', 'excel')
-            category = Category.objects.get(slug='addins' if builtin else value['category'])
+            category = categories.get('addins' if builtin else value['category'])
+            if category is None:
+                continue
             if builtin:
                 value['summary'] = value['tagline']
                 value['filename'] = ''

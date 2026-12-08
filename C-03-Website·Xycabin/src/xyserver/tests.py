@@ -1,5 +1,6 @@
 import base64
 import copy
+import hashlib
 import io
 import json
 from datetime import timedelta
@@ -14,8 +15,11 @@ from django.test import Client, TestCase, override_settings
 from django.core.exceptions import ValidationError
 from django.utils import timezone
 
-from .models import AuditEvent, Category, EmailVerification, MailSettings, Resource, SiteSettings, SubmissionTutorial, Throttle, UploadSubmission, User, WelcomeDownload
+from .models import AuditEvent, Category, EmailVerification, MailSettings, Resource, SiteSettings, SiteVisit, SubmissionTutorial, Throttle, UploadSubmission, User, WelcomeDownload
 from .mail_settings import registration_mail_connection
+from .recycle import purge_expired
+from .submissions import storage_path
+from .tutorial_uploads import tutorial_upload_path
 
 
 class WebsiteAccounts(TestCase):
@@ -29,6 +33,16 @@ class WebsiteAccounts(TestCase):
     def setUp(self):
         self.client = Client(enforce_csrf_checks=True)
         self.csrf = self.client.get('/api/bootstrap/').json()['csrf_token']
+
+    def use_generated_page(self):
+        from django.conf import settings
+        from site_core import load, render
+
+        root = settings.SITE_ROOT
+        page = render(vars(load(root / 'AA-Program/C3-XycabinSite_Configure.py')), root)
+        delivery = patch('xyserver.views.site_delivery', return_value=(page, {}))
+        delivery.start()
+        self.addCleanup(delivery.stop)
 
     def write(self, url, data=None, method='post', client=None, token=None):
         return getattr(client or self.client, method)(url, data=json.dumps(data or {}), content_type='application/json', HTTP_X_CSRFTOKEN=token or self.csrf)
@@ -111,10 +125,12 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(guest.get(word_url).json(), {'product': 'word', 'version': '0.9.9.7',
                              'downloadPage': '/#guide/word/downloads', 'notes': '文字更新'})
             manifest = guest.get(manifest_url)
-            self.assertEqual(manifest.json(), {'schema': 1, 'products': {
+            self.assertEqual(manifest.json()['schema'], 1)
+            self.assertEqual(manifest.json()['products'], {
                 'excel': {'version': '0.9.9.8', 'download_page': '/#guide/excel/downloads', 'notes': '表格更新'},
                 'word': {'version': '0.9.9.7', 'download_page': '/#guide/word/downloads', 'notes': '文字更新'},
-            }})
+            })
+            self.assertTrue(manifest.json()['files']['resource:excel']['available'])
             self.assertIn('no-store', manifest['Cache-Control'])
             self.assertEqual(guest.head(manifest_url).status_code, 200)
             self.assertEqual(guest.get('/updates/missing.json').status_code, 404)
@@ -127,10 +143,10 @@ class WebsiteAccounts(TestCase):
         Resource.objects.filter(slug='excel').update(visible=True)
         with patch('xyserver.views.site_delivery', return_value=(page, {})):
             self.assertEqual(guest.get(excel_url).status_code, 404)
-            self.assertEqual(guest.get(manifest_url).json(), {'schema': 1, 'products': {}})
+            self.assertEqual(guest.get(manifest_url).json()['products'], {})
         with patch('xyserver.views.site_delivery', return_value=(page, {'excel': {**package, 'version': '0.9.9.7'}})):
             self.assertEqual(guest.get(excel_url).status_code, 404)
-            self.assertEqual(guest.get(manifest_url).json(), {'schema': 1, 'products': {}})
+            self.assertEqual(guest.get(manifest_url).json()['products'], {})
 
     def test_configured_copy_updates_untouched_rows_and_preserves_admin_edits(self):
         from .services import defaults
@@ -279,6 +295,351 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.write(member_url, self.user_payload(self.member, role='user'), method='patch').status_code, 200)
         self.assertEqual(self.write(member_url, self.user_payload(self.member, role='superadmin'), method='patch').status_code, 400)
 
+    def test_configure_site_admins_keeps_one_superadmin_and_preserves_accounts(self):
+        current = User.objects.create_superuser('operator_case', password='Old-Admin-321!', email='member@example.test')
+        User.objects.create_superuser('legacy_superuser', password='Old-Admin-321!')
+        first, second = 'NewOwner-Strong-21!', 'Admin-Strong-34!'
+        target = 'xyserver.management.commands.configure_site_admins.getpass'
+        with patch(target, side_effect=[first, first, second, second]):
+            call_command('configure_site_admins', superadmin='owner_case', admin='operator_case', stdout=io.StringIO())
+        current.refresh_from_db()
+        self.assertTrue(current.is_staff and current.check_password(second))
+        self.assertEqual(current.email, 'member@example.test')
+        self.assertFalse(current.is_superuser)
+        self.assertEqual(list(User.objects.filter(is_superuser=True).values_list('username', flat=True)), ['owner_case'])
+        self.client.force_login(User.objects.get(username='owner_case'))
+        self.assertContains(self.client.get('/api/admin/users/'), 'operator_case')
+
+    def test_release_sync_checks_digest_and_only_updates_on_success(self):
+        endpoint = '/api/admin/release-downloads/word/'
+        path = '/downloads/resources/word'
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(endpoint).status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        content = b'MZ new fixture'
+        metadata = {'id': 10, 'tag_name': 'v-test', 'assets': [{
+            'id': 25, 'name': 'WordUpdater_Setup.exe', 'size': len(content),
+            'digest': 'sha256:' + hashlib.sha256(content).hexdigest(),
+            'browser_download_url': 'https://github.com/Xymircai/Xycabin-Addins/releases/download/v-test/WordUpdater_Setup.exe',
+        }]}
+        with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)):
+            with patch('xyserver.release_assets.open_github', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(content)]):
+                result = self.write(endpoint)
+                self.assertEqual(result.status_code, 200)
+            data = self.client.get('/api/bootstrap/').json()['public']
+            self.assertEqual(data['downloads']['word']['default'], path)
+            self.assertEqual(data['products'][0]['download_version'], 'v-test')
+            with patch('xyserver.release_assets.open_github', side_effect=[io.BytesIO(json.dumps(metadata).encode()), io.BytesIO(b'corrupt')]):
+                self.assertEqual(self.write(endpoint).status_code, 400)
+            download = self.client.get(path)
+            self.assertEqual(b''.join(download.streaming_content), content)
+            download.close()
+        self.client.logout()
+        self.assertEqual(self.client.get(path).status_code, 401)
+
+    def test_release_sync_uses_local_mirror_without_github(self):
+        endpoint = '/api/admin/release-downloads/word/'
+        content = b'MZ mirror fixture'
+        digest = hashlib.sha256(content).hexdigest()
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)), \
+                patch.dict('os.environ', {'XYCABIN_RELEASE_MIRROR_URL': ''}):
+            directory = Path(folder) / 'release-mirror'
+            filename = 'WordUpdater_Setup.exe'
+            local_asset = directory / 'assets' / digest / filename
+            local_asset.parent.mkdir(parents=True)
+            local_asset.write_bytes(content)
+            manifest = {'repository': 'Xymircai/Xycabin-Addins', 'id': 99, 'tag_name': 'v-mirror', 'assets': [{
+                'id': 101, 'name': filename, 'size': len(content), 'digest': 'sha256:' + digest,
+            }]}
+            (directory / 'latest.json').write_text(json.dumps(manifest), encoding='utf-8')
+            with patch('xyserver.release_assets.open_github', side_effect=AssertionError('GitHub is unreachable')):
+                self.assertEqual(self.client.get('/api/admin/release-downloads/').json()['source'], 'local-mirror')
+                result = self.write(endpoint)
+                self.assertEqual(result.status_code, 200)
+                self.assertEqual(result.json()['item']['source'], 'local-mirror')
+                local_asset.write_bytes(b'MZ wrong contents')
+                self.assertEqual(self.write(endpoint).status_code, 400)
+            download = self.client.get('/downloads/resources/word')
+            self.assertEqual(b''.join(download.streaming_content), content)
+            download.close()
+
+    def test_admin_replaces_release_attachment_with_local_file(self):
+        url = '/api/admin/release-downloads/word/'
+        content = b'local file bytes'
+
+        def upload(version, data=content, filename='WordUpdater notes.txt'):
+            return self.client.post(url, {'version': version, 'file': SimpleUploadedFile(filename, data)},
+                                    HTTP_X_CSRFTOKEN=self.csrf)
+
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(upload('1.2.3.4').status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)), \
+                patch('xyserver.release_assets.open_github', side_effect=AssertionError('Unexpected GitHub request')):
+            result = upload('1.2.3.4')
+            self.assertEqual(result.status_code, 200)
+            self.assertEqual(result.json()['item']['source'], 'local-upload')
+            self.assertEqual(upload('bad-version').status_code, 400)
+            self.assertEqual(upload('1.2.3.5', b'').status_code, 400)
+            self.assertEqual(upload('1.2.3.5', b'plain bytes', 'extensionless').status_code, 200)
+            download = self.client.get('/downloads/resources/word')
+            self.assertEqual(b''.join(download.streaming_content), b'plain bytes')
+            self.assertIn('extensionless', download['Content-Disposition'])
+            self.assertEqual(download['Content-Type'], 'application/octet-stream')
+            download.close()
+            self.assertEqual(self.client.get('/update/manifest.json').json()['products']['word']['version'], '1.2.3.5')
+
+    def test_admin_download_settings_remain_independent_of_content(self):
+        slug = 'word'
+        endpoint = f'/api/admin/resources/{slug}/download-settings/'
+        direct = 'https://example.test/word.exe'
+        baidu = 'https://pan.baidu.com/s/example'
+        fields = {'direct_download_url': direct, 'baidu_download_url': baidu, 'filename': 'WordUpdater_Setup.exe'}
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(endpoint, fields, method='patch').status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(endpoint, {**fields, 'direct_download_url': '/downloads/Other.exe'}, method='patch').status_code, 400)
+        item = self.write(endpoint, {**fields, 'name': 'Ignored'}, method='patch').json()['item']
+        self.assertEqual(item['name'], 'WordUpdater')
+        for key in fields:
+            item.pop(key)
+        item.pop('download_url', None)
+        item['summary'] = '新的使用说明'
+        saved = self.write(f'/api/admin/resources/{slug}/', item, method='patch').json()['item']
+        self.assertEqual(saved['summary'], '新的使用说明')
+        for key, value in fields.items():
+            self.assertEqual(saved[key], value)
+        self.assertRedirects(self.client.get(f'/downloads/resources/{slug}'), direct, fetch_redirect_response=False)
+        self.assertRedirects(self.client.get(f'/downloads/resources/{slug}/baidu'), baidu, fetch_redirect_response=False)
+        empty = Category.objects.create(slug='empty-test', name='空分类', visible=True)
+        self.assertIn(empty.slug, [item['id'] for item in self.client.get('/api/bootstrap/').json()['public']['categories']])
+
+    def test_navigation_pane_preferences_do_not_hide_public_categories(self):
+        endpoint = '/api/admin/navigation-pane/'
+        hidden = ['tools', 'category/custom-pane', 'learning']
+        Category.objects.create(slug='custom-pane', name='自定义导航分类')
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(endpoint, {'hidden': hidden}, method='patch').status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(endpoint, {'hidden': [[]]}, method='patch').status_code, 400)
+        self.assertEqual(self.write(endpoint, {'hidden': ['unknown-page']}, method='patch').status_code, 400)
+        SiteSettings.objects.create(key='navigation_pane', data={'hidden': ['welcome', 'tools', 'admin']})
+        self.assertEqual(self.client.get(endpoint).json()['hidden'], ['welcome', 'tools', 'admin'])
+        self.assertEqual(self.write(endpoint, {'hidden': hidden}, method='patch').status_code, 200)
+        public = self.client.get('/api/bootstrap/').json()['public']
+        self.assertEqual(set(public['navigation_hidden']), set(hidden))
+        self.assertIn('tools', [category['id'] for category in public['categories']])
+        self.assertIn('custom-pane', [category['id'] for category in public['categories']])
+        self.assertEqual(self.write('/api/admin/categories/custom-pane/', method='delete').status_code, 200)
+        self.assertNotIn('category/custom-pane', self.client.get(endpoint).json()['hidden'])
+
+    def test_public_update_manifest_follows_active_download_sources(self):
+        url = '/update/manifest.json'
+        guest = Client()
+        with (TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)),
+              patch('xyserver.views.site_delivery', return_value=('', {'excel': {'version': '0.9.9.7'}}))):
+            from .release_assets import RELEASE_ASSETS, release_file
+            eas = Resource.objects.get(slug='eas-login-helper')
+            eas.data['version'] = '待补充'
+            eas.save(update_fields=['data'])
+            entry = {'tag': 'v0.9.9.9', 'sha256': 'a' * 64, 'filename': 'WordUpdater_Setup.exe'}
+            installed = release_file('word', entry)
+            installed.parent.mkdir(parents=True)
+            installed.write_bytes(b'fixture')
+            SiteSettings.objects.create(key='release_attachments', data={'word': entry})
+            response = guest.get(url)
+            self.assertEqual(response.status_code, 200)
+            self.assertIn('no-store', response['Cache-Control'])
+            data = response.json()
+            self.assertEqual(data['schema'], 1)
+            self.assertEqual({key: {field: value[field] for field in ('version', 'download_page')}
+                              for key, value in data['products'].items()}, {
+                'word': {'version': '0.9.9.9', 'download_page': '/#guide/word/downloads'},
+                'excel': {'version': '0.9.9.7', 'download_page': '/#guide/excel/downloads'},
+            })
+            self.assertEqual(guest.get('/updates/word.json').json(), {
+                'product': 'word', 'version': '0.9.9.9', 'downloadPage': '/#guide/word/downloads', 'notes': '',
+            })
+            excel_update = guest.get('/updates/excel.json').json()
+            self.assertEqual(excel_update, {
+                'product': 'excel', 'version': '0.9.9.7', 'downloadPage': '/#guide/excel/downloads',
+                'notes': data['products']['excel']['notes'],
+            })
+            self.assertEqual(guest.get('/update.json').json(), excel_update)
+            self.assertEqual({item['filename'] for item in data['files'].values()}, set(RELEASE_ASSETS.values()))
+            self.assertEqual(data['files']['resource:image-to-editable-ppt']['version'], '0.4.0')
+            self.assertEqual(data['files']['resource:ppt-master']['version'], '6.8.0')
+            self.assertEqual(data['files']['resource:eas-login-helper']['version'], '0.2.2')
+            standalone = WelcomeDownload.objects.create(name='单独首页文件', download_url='https://example.test/file.zip')
+            self.assertNotIn(f'welcome:{standalone.pk}', guest.get(url).json()['files'])
+            self.assertEqual(guest.head(url).status_code, 200)
+            self.assertEqual(guest.get('/downloads/resources/word').status_code, 401)
+            installed.unlink()
+            self.assertNotIn('word', guest.get(url).json()['products'])
+            self.assertEqual(guest.get('/updates/word.json').status_code, 404)
+            self.assertIsNone(guest.get(url).json()['files']['resource:word']['version'])
+            self.client.force_login(self.admin)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            settings_url = '/api/admin/resources/word/download-settings/'
+            data = {'direct_download_url': 'https://example.test/word.exe', 'direct_download_version': 'bad'}
+            self.assertEqual(self.write(settings_url, data, method='patch').status_code, 400)
+            data['direct_download_version'] = '0.9.10.0'
+            self.assertEqual(self.write(settings_url, data, method='patch').status_code, 200)
+            self.assertEqual(guest.get(url).json()['products']['word']['version'], '0.9.10.0')
+            self.assertEqual(self.write(settings_url, {'direct_download_url': 'https://example.test/changed.exe'},
+                                        method='patch').status_code, 200)
+            self.assertNotIn('word', guest.get(url).json()['products'])
+
+    def test_update_manifest_covers_new_managed_downloads_and_respects_visibility(self):
+        url = '/update/manifest.json'
+        guest = Client()
+        category = Category.objects.get(slug='tools')
+        direct = Resource.objects.create(slug='new-catalog-download', category=category, data={
+            'name': 'New download', 'filename': 'new-tool.zip', 'direct_download_url': 'https://example.test/new-tool.zip',
+            'version': '1.4.0', 'guides': [],
+        })
+        draft = Resource.objects.create(slug='catalog-draft', category=category, visible=False, data={
+            'name': 'Draft download', 'filename': 'draft.zip', 'version': '2.0.0', 'guides': [],
+        })
+        Resource.objects.create(slug='guide-only', category=category, data={
+            'name': 'Guide without a download', 'version': '1.0.0', 'guides': [],
+        })
+        tool = Resource.objects.create(slug='submission-manifest', category=category, data={
+            'name': 'Approved file', 'version': '待补充', 'guides': [],
+        })
+        submission = UploadSubmission.objects.create(resource=tool, uploader=self.member,
+                                                     uploader_name=self.member.username, title='Approved file',
+                                                     filename='approved.md', size=6, status=UploadSubmission.Status.APPROVED)
+        with TemporaryDirectory() as directory, override_settings(RUNTIME_ROOT=Path(directory)):
+            path = storage_path(submission)
+            path.parent.mkdir()
+            path.write_bytes(b'# Test')
+            files = guest.get(url).json()['files']
+            self.assertEqual(files[f'resource:{direct.slug}']['version'], '1.4.0')
+            self.assertIsNone(files[f'resource:{tool.slug}']['version'])
+            self.assertTrue(files[f'resource:{tool.slug}']['available'])
+            self.assertNotIn('filename', files[f'resource:{tool.slug}'])
+            self.assertNotIn(f'resource:{draft.slug}', files)
+            self.assertNotIn('resource:guide-only', files)
+            self.client.force_login(self.admin)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            self.assertEqual(self.write(f'/api/admin/resources/{tool.slug}/download-settings/',
+                                        {'version': '1.2.0'}, method='patch').status_code, 200)
+            self.assertEqual(guest.get(url).json()['files'][f'resource:{tool.slug}']['version'], '1.2.0')
+            all_files = self.client.get(url).json()['files']
+            self.assertEqual(all_files[f'resource:{tool.slug}']['filename'], 'approved.md')
+            self.assertEqual(all_files[f'resource:{draft.slug}']['version'], '2.0.0')
+            self.assertFalse(all_files[f'resource:{draft.slug}']['available'])
+            category.visible = False
+            category.save(update_fields=['visible'])
+            self.assertNotIn(f'resource:{direct.slug}', guest.get(url).json()['files'])
+            self.assertIn(f'resource:{direct.slug}', self.client.get(url).json()['files'])
+
+    def test_visit_totals_and_admin_details_distinguish_shared_account_devices(self):
+        self.use_generated_page()
+        summary = '/api/visits/summary/'
+        details = '/api/admin/visits/'
+        self.assertEqual(self.client.get(summary).status_code, 401)
+        self.client.get('/')
+        self.assertFalse(SiteVisit.objects.exists())
+        self.client.force_login(self.member)
+        self.client.get('/?preview=sidebar')
+        self.assertFalse(SiteVisit.objects.exists())
+        header = {'REMOTE_ADDR': '192.0.2.1', 'HTTP_X_FORWARDED_FOR': '198.51.100.9',
+                  'HTTP_USER_AGENT': 'Mozilla/5.0 (Windows NT 10.0) Chrome/128.0'}
+        with patch('xyserver.visits.timezone.now', return_value=timezone.now().replace(minute=1)):
+            self.client.get('/', **header)
+            self.client.get('/', **header)
+        self.assertEqual(SiteVisit.objects.count(), 1)
+        same_browser = self.client.cookies['xycabin_browser'].value
+        self.client.logout()
+        self.client.force_login(self.member)
+        self.client.cookies['xycabin_browser'] = same_browser
+        self.client.get('/', **header)
+        another = Client()
+        another.force_login(self.member)
+        another.get('/', REMOTE_ADDR='2001:db8::1', HTTP_USER_AGENT='Mozilla/5.0 (iPhone) Safari/604.1')
+        self.assertEqual(self.client.get(details).status_code, 403)
+        for period in ('day', 'week', 'month', 'year'):
+            response = self.client.get(summary, {'period': period})
+            self.assertEqual(response.json()['total'], 2, period)
+            self.assertTrue(response.json()['points'])
+            self.assertNotIn('192.0.2.1', response.content.decode())
+        today = timezone.localdate()
+        for start in (today - timedelta(days=100), today - timedelta(days=360)):
+            custom = self.client.get(summary, {'period': 'custom', 'start': start, 'end': today})
+            self.assertEqual(custom.json()['total'], 2)
+        self.assertEqual(self.client.get(summary, {'period': 'custom', 'start': '2026-02-30', 'end': today}).status_code, 400)
+        self.client.force_login(self.admin)
+        data = self.client.get(details).json()
+        self.assertEqual(data['total'], 3)
+        self.assertEqual({row['ip'] for row in data['items']}, {'192.0.2.1', '2001:db8::1'})
+        self.assertEqual({row['device'] for row in data['items']}, {'Windows · Chrome', 'iPhone · Safari'})
+        self.assertEqual(len({row['browser'] for row in data['items']}), 2)
+        self.assertEqual(len({row['session'] for row in data['items']}), 3)
+        self.client.get('/')
+        matched = self.client.get(details, {'account': ' MEMBER_', 'period': 'day', 'page': 99}).json()
+        self.assertEqual(matched['total'], 3)
+        self.assertEqual(matched['page'], 1)
+        self.assertTrue(all(row['username'] == self.member.username for row in matched['items']))
+        self.assertEqual(self.client.get(details, {'account': 'admin'}).json()['total'], 1)
+        self.assertEqual(self.client.get(details, {'account': 'no-such-account'}).json()['items'], [])
+        self.assertEqual(self.client.get(details, {'account': 'x' * 151}).status_code, 400)
+
+    def test_recycle_restore_and_expiration_keep_then_remove_owned_uploads(self):
+        endpoint = '/api/admin/recycle/'
+        item = Resource.objects.get(slug='image-to-editable-ppt')
+        upload = UploadSubmission.objects.create(resource=item, uploader=self.member, uploader_name=self.member.username,
+                                                  category=item.category, category_name=item.category.name, title=item.data['name'],
+                                                  description='test', filename='upload.zip', size=3, status='approved')
+        guide = item.data['guides'][0]['id']
+        tutorial = SubmissionTutorial.objects.create(resource=item, guide_id=guide, filename='demo.gif')
+        resource_url = f'/api/admin/resources/{item.slug}/'
+        restore_url = f'{endpoint}{item.slug}/restore/'
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(endpoint).status_code, 403)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.client.get(endpoint).json()['days'], 7)
+        self.assertEqual(self.write(endpoint, {'days': 0}, method='patch').status_code, 400)
+        with TemporaryDirectory() as root, override_settings(RUNTIME_ROOT=Path(root)):
+            upload_file, tutorial_file = storage_path(upload), tutorial_upload_path(tutorial.pk)
+            for file in (upload_file, tutorial_file):
+                file.parent.mkdir(exist_ok=True)
+                file.write_bytes(b'abc')
+            self.assertEqual(self.write(resource_url, method='delete').status_code, 200)
+            item.refresh_from_db()
+            self.assertEqual(item.purge_at - item.trashed_at, timedelta(days=7))
+            self.assertEqual(self.client.get(f'/downloads/resources/{item.slug}').status_code, 404)
+            self.assertEqual(self.client.get(f'/media/submission-tutorials/{tutorial.pk}').status_code, 404)
+            purge_expired()
+            self.assertTrue(upload_file.exists() and tutorial_file.exists())
+            self.assertEqual(self.write(restore_url).status_code, 200)
+            self.assertTrue(Resource.active().filter(pk=item.pk).exists())
+            self.assertEqual(self.write(endpoint, {'days': 2}, method='patch').status_code, 200)
+            self.assertEqual(self.write(resource_url, method='delete').status_code, 200)
+            item.refresh_from_db()
+            self.assertEqual(item.purge_at - item.trashed_at, timedelta(days=2))
+            Resource.objects.filter(pk=item.pk).update(purge_at=timezone.now() - timedelta(seconds=1))
+            self.assertEqual(self.write(restore_url).status_code, 400)
+            purge_expired()
+            self.assertFalse(upload_file.exists() or tutorial_file.exists())
+            self.assertFalse(UploadSubmission.objects.filter(pk=upload.pk).exists())
+            self.assertFalse(SubmissionTutorial.objects.filter(pk=tutorial.pk).exists())
+            self.assertFalse(Resource.objects.filter(pk=item.pk).exists())
+        call_command('bootstrap_site', stdout=io.StringIO())
+        self.assertFalse(Resource.objects.filter(slug=item.slug).exists())
+
     @override_settings(EMAIL_BACKEND='django.core.mail.backends.locmem.EmailBackend')
     def test_registration_approval_activates_account_and_sends_or_retries_notice(self):
         from django.core import mail
@@ -358,16 +719,77 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(found['guides'][0]['title'], '已修改功能')
         self.assertEqual(self.write('/api/admin/categories/new-tools/', method='delete').status_code, 400)
         self.assertEqual(self.write('/api/admin/resources/new-resource/', method='delete').status_code, 200)
+        self.assertEqual(self.write('/api/admin/categories/new-tools/', method='delete').status_code, 400)
+        Resource.objects.filter(slug='new-resource').update(purge_at=timezone.now() - timedelta(seconds=1))
+        purge_expired()
         self.assertEqual(self.write('/api/admin/categories/new-tools/', method='delete').status_code, 200)
 
-    def test_builtin_history_and_visibility_are_protected(self):
+    def test_catalog_resource_groups_are_managed_within_their_category(self):
+        skills = '/api/admin/categories/skills/groups/'
+        tools = '/api/admin/categories/tools/groups/'
+        resource = '/api/admin/resources/ppt-master/group/'
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(skills, {'name': '文稿', 'position': 10}).status_code, 403)
+        self.login()
+        group = self.write(skills, {'name': '文稿', 'position': 10}).json()['item']['id']
+        other = self.write(tools, {'name': '登录工具', 'position': 10}).json()['item']['id']
+        self.assertEqual(self.write('/api/admin/categories/addins/groups/', {'name': '加载项', 'position': 0})
+                         .status_code, 404)
+        self.assertEqual(self.write(resource, {'group': other}, method='patch').status_code, 400)
+        self.assertEqual(self.write(resource, {'group': group}, method='patch').status_code, 200)
+        self.assertEqual(self.write(skills + str(group) + '/', {'name': '演示文稿', 'position': 1}, method='patch')
+                         .status_code, 200)
+        public = self.client.get('/api/bootstrap/').json()['public']
+        category = next(item for item in public['categories'] if item['id'] == 'skills')
+        self.assertEqual(category['groups'], [{'id': group, 'name': '演示文稿', 'position': 1}])
+        self.assertEqual(next(item for item in public['catalog'] if item['id'] == 'ppt-master')['group'], group)
+        self.assertEqual(self.write(skills + str(group) + '/', method='delete').status_code, 200)
+        self.assertIsNone(Resource.active().get(slug='ppt-master').group_id)
+
+    def test_builtin_release_version_is_protected(self):
         self.login()
         resource = Resource.objects.get(slug='word')
         data = {**resource.data, 'id': 'word', 'category': 'addins', 'position': 0, 'visible': True, 'version': '999.0.0.0'}
         self.assertEqual(self.write('/api/admin/resources/word/', data, method='patch').status_code, 200)
         resource.refresh_from_db()
         self.assertNotEqual(resource.data['version'], '999.0.0.0')
-        self.assertEqual(self.write('/api/admin/resources/word/', method='delete').status_code, 400)
+
+    def test_addins_can_be_trashed_restored_and_category_deleted_after_purge(self):
+        category_url = '/api/admin/categories/addins/'
+        word_url = '/api/admin/resources/word/'
+        excel_url = '/api/admin/resources/excel/'
+        recycle_url = '/api/admin/recycle/'
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(word_url, method='delete').status_code, 403)
+        self.assertEqual(self.write(category_url, method='delete').status_code, 403)
+        self.login()
+        self.assertEqual(self.write(category_url, method='delete').status_code, 400)
+        self.assertEqual(self.write(word_url, method='delete').status_code, 200)
+
+        def public_products():
+            return [product['id'] for product in self.client.get('/api/bootstrap/').json()['public']['products']]
+
+        self.assertEqual(public_products(), ['excel'])
+        self.assertEqual(self.client.get('/downloads/resources/word/baidu').status_code, 404)
+        self.assertNotIn('resource:word', self.client.get('/update/manifest.json').json()['files'])
+        self.assertEqual(self.client.get(recycle_url).json()['items'][0]['id'], 'word')
+        self.assertEqual(self.write(recycle_url + 'word/restore/').status_code, 200)
+        self.assertEqual(public_products(), ['word', 'excel'])
+
+        self.assertEqual(self.write(word_url, method='delete').status_code, 200)
+        self.assertEqual(self.write(excel_url, method='delete').status_code, 200)
+        self.assertEqual(public_products(), [])
+        self.assertEqual(self.write(category_url, method='delete').status_code, 400)
+        Resource.objects.filter(slug__in=('word', 'excel')).update(purge_at=timezone.now() - timedelta(seconds=1))
+        with TemporaryDirectory() as root, override_settings(RUNTIME_ROOT=Path(root)):
+            purge_expired()
+        self.assertEqual(self.write(category_url, method='delete').status_code, 200)
+        call_command('bootstrap_site', stdout=io.StringIO())
+        self.assertFalse(Category.objects.filter(slug='addins').exists())
+        self.assertFalse(Resource.objects.filter(slug__in=('word', 'excel')).exists())
+        self.assertEqual(public_products(), [])
 
     def test_download_path_and_runtime_database_are_not_public(self):
         self.assertEqual(self.client.get('/downloads/xycabin.sqlite3').status_code, 404)
@@ -662,9 +1084,18 @@ class WebsiteAccounts(TestCase):
             from .services import defaults
             baseline = defaults()
             with override_settings(SITE_ROOT=root), patch('xyserver.services.defaults', return_value=baseline):
-                self.assertNotContains(self.client.get('/'), encoded)
-                self.assertContains(self.client.get('/'), 'id="login-gate"')
-                self.assertNotContains(self.client.get('/'), 'id="site-data"')
+                browser_client = Client(enforce_csrf_checks=True)
+                guest_page = browser_client.get('/')
+                self.assertNotContains(guest_page, encoded)
+                self.assertContains(guest_page, 'id="login-gate"')
+                self.assertNotContains(guest_page, 'id="site-data"')
+                bootstrap_pattern = r'<script id="site-bootstrap" type="application/json">(.*?)</script>'
+                guest_initial = json.loads(re.search(bootstrap_pattern, guest_page.content.decode())[1])
+                self.assertIsNone(guest_initial['user'])
+                self.assertEqual(set(guest_initial['public']), {'registration_enabled', 'email_verification_enabled'})
+                self.assertIn(settings.CSRF_COOKIE_NAME, guest_page.cookies)
+                invalid_login = self.write('/api/auth/login/', client=browser_client, token=guest_initial['csrf_token'])
+                self.assertEqual(invalid_login.status_code, 400)
                 bootstrap = self.client.get('/api/bootstrap/')
                 self.assertNotContains(bootstrap, remote)
                 self.assertNotContains(bootstrap, paths['welcome'])
@@ -676,6 +1107,27 @@ class WebsiteAccounts(TestCase):
                 browser = self.client.get(paths['welcome'], HTTP_SEC_FETCH_MODE='navigate')
                 self.assertRedirects(browser, '/?login=download', fetch_redirect_response=False)
                 self.client.force_login(self.member)
+                member_page = self.client.get('/')
+                self.assertContains(member_page, '<h1 id="welcome-title"><span>')
+                self.assertContains(member_page, 'data-text="nav_welcome">' + baseline['text']['nav_welcome'] + '</span>')
+                self.assertContains(member_page, 'data-page="welcome" data-role="user"')
+                self.assertContains(member_page, '<span id="account-name" class="account-name">' + self.member.username + '</span>')
+                self.assertContains(member_page, '<div id="hero-stats" class="hero-meta"><div><strong')
+                html = member_page.content.decode()
+                self.assertRegex(html, r'<button id="register-open"[^>]+ hidden>')
+                self.assertRegex(html, r'<a id="admin-nav"[^>]+ hidden>')
+                page_data = json.loads(re.search(r'<script id="site-data" type="application/json">(.*?)</script>', html)[1])
+                audio_scene = next(scene for scene in page_data['background']['scenes'] if scene['id'] == 'tranquility')
+                audio_url = audio_scene['audio_url']
+                self.assertNotIn('audio_base64', audio_scene)
+                audio = self.client.get(audio_url)
+                self.assertEqual(audio['Content-Type'], 'audio/mpeg')
+                self.assertEqual(self.client.get(audio_url, HTTP_IF_NONE_MATCH=audio['ETag']).status_code, 304)
+                self.assertEqual(browser_client.get(audio_url).status_code, 401)
+                member_initial = json.loads(re.search(bootstrap_pattern, member_page.content.decode())[1])
+                self.assertEqual(member_initial['user']['username'], self.member.username)
+                self.assertIn(paths['welcome'], json.dumps(member_initial['public']))
+                self.assertNotContains(member_page, encoded)
                 self.assertContains(self.client.get('/api/bootstrap/'), paths['welcome'])
                 for key, body in [('skill', b'test attachment'), ('attachment', b'test attachment'), ('installer', content)]:
                     response = self.client.get(paths[key])
@@ -1011,7 +1463,9 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.write('/api/auth/email-code/',{'email':'verify@example.test','captcha':'AAAA','captcha_id':self.challenge('register')}).status_code,403)
 
     def test_preview_framing_is_same_origin_only(self):
+        self.use_generated_page()
         response=self.client.get('/?preview=sidebar')
+        self.assertEqual(response.status_code, 200)
         self.assertEqual(response['X-Frame-Options'],'SAMEORIGIN')
         self.assertEqual(response['Content-Security-Policy'],"frame-ancestors 'self'")
         self.assertEqual(self.client.get('/api/bootstrap/')['X-Frame-Options'],'DENY')

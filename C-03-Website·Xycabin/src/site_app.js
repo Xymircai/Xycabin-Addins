@@ -5,11 +5,11 @@
  if(bootstrap)Object.keys(bootstrap.public).forEach(function(k){D[k]=bootstrap.public[k]});
  var previewMode=new URLSearchParams(location.search).get('preview')==='sidebar',motion=createCabinMotion(document,window);if(previewMode){document.documentElement.dataset.preview='sidebar';D.background.autoplay=false;D.background.play_on_first_interaction=false}var T=D.text,currentUser=previewMode?null:api.getUser(),adminUI;
  var $=function(id){return document.getElementById(id)}, resources=D.products.map(function(p){return Object.assign({category:"addins",summary:p.tagline},p)}).concat(D.catalog||[]);
- var categories=D.categories&&D.categories.length?D.categories:[{id:"addins",name:"WPS 加载项",icon:"▦",caption:"表格与文档的好搭档"},{id:"skills",name:"Skill 文件",icon:"✧",caption:"给 AI 的专业工作方法"},{id:"tools",name:"效率工具",icon:"⚡",caption:"让重复操作少一点"}];
+ var categories=D.categories||[{id:"addins",name:"WPS 加载项",icon:"▦",caption:"表格与文档的好搭档"},{id:"skills",name:"Skill 文件",icon:"✧",caption:"给 AI 的专业工作方法"},{id:"tools",name:"效率工具",icon:"⚡",caption:"让重复操作少一点"}];
  var categoryIndex=new Map(categories.map(function(category){return [category.id,category]})),
      categoryTabs={addins:T.nav_addins,skills:T.nav_skills,tools:T.nav_tools},
      nav=document.querySelector(".top .nav");
- var activeResource=resources[0], activeMode="overview", activeFeature=0, currentPage="", selectedProduct="word", selectedVersion=0, downloads, toastTimer;
+ var activeResource=resources[0], activeMode="overview", activeFeature=0, currentPage="", selectedVersion=0, downloads, toastTimer;
  function node(tag,cls,text){var n=document.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n}
  function icon(identity,fallback,tinted){
   var source=(D.icons||{})[identity];
@@ -46,7 +46,10 @@
   var category=categoryIndex.get(n.dataset.categoryIcon);
   n.replaceChildren(icon((category&&category.icon)||n.dataset.siteIcon,n.textContent,n.matches(".sidebar-symbol,.nav-icon")));
  });
- (D.site.headline||[]).forEach(function(text,i){$("welcome-title").appendChild(node("span",i?"accent":"",text))});
+ var welcomeTitle=$("welcome-title"), headline=D.site.headline||[];
+ if(welcomeTitle.textContent!==headline.join("")){
+  welcomeTitle.replaceChildren(...headline.map(function(text,i){return node("span",i?"accent":"",text)}));
+ }
  function renderMedia(container,items,label){
   container.replaceChildren();
   container.hidden=!items.length;
@@ -72,7 +75,9 @@
  document.querySelectorAll("[data-media]").forEach(function(n){renderMedia(n,pageMedia[n.dataset.media]||[],T.media_title)});
 
  // One resource index drives the sidebar, article pages, search, and feedback.
- var sidebarLinks=[], sidebarCategories=new Map();
+ var sidebarLinks=[], sidebarCategories=new Map(), sidebarPages=new Map(), panelRequest="";
+ var hiddenNavigation=new Set(D.navigation_hidden||[]), resourceTree=$("resource-tree"), visibleResourceCount=0;
+ function navigationCategoryKey(id){return Object.hasOwn(categoryTabs,id)?id:"category/"+id}
  var categoryNumber=0;
  function numberedLabel(text,index){
   var label=node("span","sidebar-caption"),number=node("span","sidebar-number num",String(index+1).padStart(2,"0"));
@@ -80,18 +85,31 @@
   label.append(number,node("span","sidebar-caption-text",text));
   return label;
  }
+ function addSidebarPage(tab){
+  var page=tab.dataset.page;
+  if(hiddenNavigation.has(page))return;
+  var item=link("",tab.getAttribute("href"),"sidebar-page"), symbol=node("span","category-icon");
+  symbol.append(tab.querySelector(".nav-icon").cloneNode(true));
+  item.append(symbol,node("span","sidebar-caption-text",tab.querySelector("[data-text]").textContent));
+  item.hidden=page==="admin";
+  sidebarPages.set(page,item);
+  resourceTree.append(item);
+ }
+ addSidebarPage(nav.querySelector('[data-page="welcome"]'));
  categories.forEach(function(category){
+  if(hiddenNavigation.has(navigationCategoryKey(category.id)))return;
   var items=resources.filter(function(p){return p.category===category.id}), group=node("details","sidebar-category");
-  if(!items.length&&!Object.hasOwn(categoryTabs,category.id))return;
-  group.open=true;
+  visibleResourceCount+=items.length;
   var summary=node("summary","category-title"), categoryIcon=node("span","category-icon"),
       categoryLink=link("",categoryRoute(category.id),"category-link"), name=categoryName(category);
   categoryIcon.appendChild(icon(category.icon||category.id,category.icon,true));
   categoryLink.append(categoryIcon,numberedLabel(name,categoryNumber++),node("span","category-count",String(items.length)));
-  summary.append(categoryLink,node("span","chevron","›"));group.appendChild(summary);
+  summary.appendChild(categoryLink);
+  if(items.length)summary.appendChild(node("span","chevron","›"));
+  group.appendChild(summary);
   sidebarCategories.set(category.id,{group:group,link:categoryLink});
   items.forEach(function(p,resourceIndex){
-   var entry=node("details","sidebar-resource");entry.dataset.resource=p.id;entry.open=p.id==="word";
+   var entry=node("details","sidebar-resource");entry.dataset.resource=p.id;
    var title=node("summary","resource-name");title.append(badge(p),numberedLabel(p.name,resourceIndex),node("span","chevron","›"));entry.appendChild(title);
    var links=node("div","resource-children");
    function add(text,mode,number,parent,index){
@@ -105,13 +123,18 @@
    var features=node("details","sidebar-functions"),head=node("summary","function-title");
    head.append(numberedLabel(T.guide_features,2),node("span","chevron","›"));features.appendChild(head);
    p.guides.forEach(function(g,i){add(g.title,"feature",i,features,i)});links.appendChild(features);entry.appendChild(links);group.appendChild(entry);
-  });$("resource-tree").appendChild(group);
+  });resourceTree.appendChild(group);
  });
- $("sidebar-count").textContent=String(resources.length);
+ nav.querySelectorAll('[data-page]:not([data-page="welcome"])').forEach(function(tab){
+  if(Object.hasOwn(categoryTabs,tab.dataset.page))tab.hidden=!categoryIndex.has(tab.dataset.page);
+  else addSidebarPage(tab);
+ });
+ document.querySelector('.welcome-secondary[href="#addins"]').hidden=!categoryIndex.has("addins");
+ $("sidebar-count").textContent=String(visibleResourceCount);
  var root=document.documentElement,sidebar=$("resource-sidebar"),sidebarBody=$("sidebar-body"),sidebarToggle=$("sidebar-toggle"),desktopToggle=$("desktop-sidebar-toggle"),
      sidebarScrim=$("sidebar-scrim"),sidebarResizer=$("sidebar-resizer"),desktopSidebar=window.matchMedia("(min-width: 1081px)"),
      sidebarPrefs=saved("xy-sidebar-preferences",{}),sidebarWidth=Number.isFinite(sidebarPrefs.width)?sidebarPrefs.width:null,
-     sidebarCollapsed=sidebarPrefs.collapsed===true,sidebarDrag=null;
+     sidebarCollapsed=!previewMode,sidebarDrag=null;
  var sidebarMin=208,sidebarMax=420;
  function sidebarLimit(){return Math.min(sidebarMax,Math.floor(window.innerWidth*.4))}
  function clampSidebarWidth(width){return Math.max(sidebarMin,Math.min(sidebarLimit(),Math.round(width)))}
@@ -122,7 +145,7 @@
   sidebarResizer.setAttribute("aria-valuemax",String(Math.max(sidebarMin,sidebarLimit())));
   sidebarResizer.setAttribute("aria-valuenow",String(width));
  }
- function saveSidebar(){store("xy-sidebar-preferences",{width:sidebarWidth,collapsed:sidebarCollapsed})}
+ function saveSidebar(){store("xy-sidebar-preferences",{width:sidebarWidth})}
  function syncSidebarToggle(){
   function update(control,expanded,label){
    control.setAttribute("aria-expanded",String(expanded));control.setAttribute("aria-label",label);control.title=label;
@@ -132,20 +155,21 @@
   update(sidebarToggle,drawerOpen,drawerOpen?T.sidebar_collapse:T.sidebar_open);
   update(desktopToggle,!sidebarCollapsed,sidebarCollapsed?T.sidebar_expand:T.sidebar_collapse);
  }
- function closeSidebar(){root.classList.remove("sidebar-open");sidebarScrim.hidden=true;syncSidebarToggle()}
+ function setDrawer(open){
+  open=open&&!desktopSidebar.matches&&currentPage!=="welcome"&&currentPage!=="admin";
+  root.classList.toggle("sidebar-open",open);sidebarScrim.hidden=!open;syncSidebarToggle();
+ }
+ function closeSidebar(){setDrawer(false)}
+ function setSidebarCollapsed(collapsed){
+  root.classList.add("sidebar-interacted");
+  sidebarCollapsed=collapsed;root.classList.toggle("sidebar-collapsed",collapsed);syncSidebarToggle();
+ }
+ function openNavigationPane(){if(desktopSidebar.matches)setSidebarCollapsed(false);else setDrawer(true)}
  function syncSidebarLayout(){syncSidebarWidth();closeSidebar()}
  root.classList.toggle("sidebar-collapsed",sidebarCollapsed);
  syncSidebarLayout();
- desktopToggle.addEventListener("click",function(){
-  root.classList.add("sidebar-interacted");
-  sidebarCollapsed=!sidebarCollapsed;root.classList.toggle("sidebar-collapsed",sidebarCollapsed);
-  saveSidebar();
-  syncSidebarToggle();
- });
- sidebarToggle.addEventListener("click",function(){
-  sidebarScrim.hidden=!root.classList.toggle("sidebar-open");
-  syncSidebarToggle();
- });
+ desktopToggle.addEventListener("click",function(){setSidebarCollapsed(!sidebarCollapsed)});
+ sidebarToggle.addEventListener("click",function(){setDrawer(!root.classList.contains("sidebar-open"))});
  sidebarResizer.addEventListener("pointerdown",function(e){
   if(e.button!==0||!e.isPrimary)return;
   e.preventDefault();
@@ -181,11 +205,6 @@
  document.addEventListener("keydown",function(e){if(e.key==="Escape")closeSidebar()});
  $("resource-tree").addEventListener("click",function(e){if(e.target.closest("a"))closeSidebar()});
 
- function renderHeroStats(){
-  $("hero-stats").replaceChildren();D.products.forEach(function(p){var s=node("div");s.append(node("strong","num",p.version),node("span","",p.name+T.hero_current_version));$("hero-stats").appendChild(s)});
-  var count=node("div");count.append(node("strong","num",String(D.products.reduce(function(n,p){return n+p.guides.length},0))),node("span","",T.hero_guide_count));$("hero-stats").appendChild(count);
- }
- renderHeroStats();
  D.products.forEach(function(p){
   var card=node("article","product "+p.id), head=node("div","product-top");head.append(badge(p),node("span","host",p.host),node("span","ver num","v"+p.version));card.appendChild(head);
   card.append(node("h3","",p.name),node("p","tagline",p.tagline),node("p","purpose",p.purpose));
@@ -198,7 +217,9 @@
    features.appendChild(item);
   });
   card.appendChild(features);
-  card.appendChild(link(T.learn_product+" ↗",route(p.id),"product-link"));$("product-cards").appendChild(card);
+  var actions=node("div","product-download-actions");
+  actions.append(link(T.learn_product+" ↗",route(p.id),"product-link button-quiet"),resourceDownload(p,T.home_download_button,"button btn"));
+  card.appendChild(actions);$("product-cards").appendChild(card);
  });
  var roster=$("team-members");
  (D.team_members||[]).forEach(function(member){
@@ -242,19 +263,13 @@
   if(authUI)authUI.open("login",source,T.download_login_required);
   return false;
  }
- downloads=createCabinDownloads(D,document,window,function(){return selectedProduct},notify,allowDownload);
+ downloads=createCabinDownloads(D,document,window,function(){return activeResource},notify,allowDownload);
  document.querySelector(".welcome-primary").addEventListener("click",function(event){
   if(!allowDownload(event.currentTarget))event.preventDefault();
  });
- function downloadInstaller(identity,source){
-  selectedProduct=identity;downloads.render();downloads.confirm(source);
- }
- function resourceDownload(href,label,style){
-  style=style||"button btn primary";
-  if(!href)return button(label,style,function(event){if(allowDownload(event.currentTarget))notify(T.download_unconfigured)});
-  var control=link(label,href,style);
-  control.target="_blank";control.rel="noopener noreferrer";
-  control.addEventListener("click",function(event){if(!allowDownload(event.currentTarget))event.preventDefault()});
+ function resourceDownload(resource,label,style,overrides){
+  var control=button(label,style||"button btn primary",function(event){downloads.open(resource,event.currentTarget,overrides)});
+  control.setAttribute("aria-haspopup","dialog");
   return control;
  }
  function renderWelcomeDownloads(){
@@ -276,15 +291,13 @@
     if(p)title.appendChild(badge(p));
     title.appendChild(node("h4","",name));
     card.append(title,node("p","",summary));
-    var actions=node("div","welcome-card-actions"),control;
-    if(!entry.download_url&&p&&(p.id==="word"||p.id==="excel")){
-     control=button(T.home_download_button,"button btn primary",function(event){downloadInstaller(p.id,event.currentTarget)});
-    }else{
-     control=resourceDownload(entry.download_url||(p?p.download_url:""),T.home_download_button);
-    }
+    var actions=node("div","welcome-card-actions"), channels={};
+    if(entry.download_url)channels.default=entry.download_url;
+    if(entry.baidu_download_url)channels.baidu=entry.baidu_download_url;
+    var control=resourceDownload(Object.assign({},p,{name:name}),T.home_download_button,null,channels);
     control.setAttribute("aria-label","下载 "+name);
     actions.appendChild(control);
-    if(p)actions.appendChild(link("使用指南",route(p.id),"text-link"));
+    if(p)actions.appendChild(link("使用指南",route(p.id),"text-link button-quiet"));
     card.appendChild(actions);column.appendChild(card);
    });
    list.appendChild(column);
@@ -307,19 +320,11 @@
        p.category==="skills"?T.guide_skill_format:p.category==="tools"?T.guide_tools_format:T.guide_addin_format;
   info.append(node("strong","",p.category==="addins"&&!p.uploaded?p.name+T.guide_installer_suffix:p.filename||p.name),node("p","",format));
   card.append(badge(p),info);
-  if(p.id==="word"||p.id==="excel"){
-   card.appendChild(button("选择下载方式 ↗","button btn primary installer-download-button",function(event){downloadInstaller(p.id,event.currentTarget)}));s.appendChild(card);
-   var channels=node("div","download-channels");[["baidu",T.download_baidu],["quark",T.download_quark]].forEach(function(c){var url=(D.downloads[p.id]||{})[c[0]];if(url)channels.appendChild(resourceDownload(url,c[1]+" ↗","text-link"))});s.appendChild(channels);
-   s.appendChild(node("p","article-note",T.guide_download_addin_note));
-  }else{
-   var href=p.download_url,
-       label="下载 "+(p.category==="skills"?"Skill":"工具")+" ↓";
-   s.appendChild(card);
-   card.appendChild(resourceDownload(href,label));
-   if(!href)return s;
-   var address=node("p","download-address");address.append(node("span","","下载地址："),resourceDownload(href,href,"text-link"));s.appendChild(address);
-   s.appendChild(node("p","article-note",p.uploaded?T.guide_download_uploaded_note:p.category==="skills"?T.guide_download_skill_note:T.guide_download_tools_note));
-  }
+  card.appendChild(resourceDownload(p,T.download_options_title+" ↓"));
+  s.appendChild(card);
+  var note=p.uploaded?T.guide_download_uploaded_note:p.category==="addins"?T.guide_download_addin_note:
+   p.category==="skills"?T.guide_download_skill_note:T.guide_download_tools_note;
+  s.appendChild(node("p","article-note",note));
   return s;
  }
  function featureCard(p,g,i,open){
@@ -360,14 +365,29 @@
   $("category-caption").textContent=category.caption||"";
   $("category-caption").hidden=!category.caption;
   list.replaceChildren();
-  items.filter(function(p){return !showProjects||!D.products.some(function(project){return project.id===p.id})}).forEach(function(p){
-   var card=node("article","category-resource"), heading=node("h2"), name=link(p.name,route(p.id),"text-link");
-   heading.append(badge(p),name);
-   card.append(heading,node("p","",p.summary||p.tagline||p.purpose),link(T.resource_download_address,route(p.id,"downloads"),"text-link"));
-   list.appendChild(card);
-  });
+  var cards=items.filter(function(p){return !showProjects||!D.products.some(function(project){return project.id===p.id})});
+  var groups=(category.groups||[]).map(function(group){
+   return {name:group.name,items:cards.filter(function(p){return p.group===group.id})};
+  }).filter(function(group){return group.items.length});
+  if(groups.length){
+   groups.push({name:"未分组",items:cards.filter(function(p){return !p.group})});
+   groups.forEach(function(group){
+    if(!group.items.length)return;
+    var section=node("section","category-resource-group"), heading=node("h2","",group.name),
+        grid=node("div","category-resources");
+    heading.append(node("small","resource-group-count",group.items.length+" 项"));
+    group.items.forEach(function(p){grid.append(resourceCard(p,"h3"))});
+    section.append(heading,grid);list.append(section);
+   });
+  }else cards.forEach(function(p){list.append(resourceCard(p,"h2"))});
   if(!items.length)list.appendChild(node("p","empty-state",T.guide_no_resources));
   renderMedia($("category-media"),pageMedia[id]||[],T.media_title);
+ }
+ function resourceCard(p,headingTag){
+  var card=node("article","category-resource"), heading=node(headingTag), name=link(p.name,route(p.id),"text-link");
+  heading.append(badge(p),name);
+  card.append(heading,node("p","",p.summary||p.tagline||p.purpose),resourceDownload(p,T.home_download_button,"button btn"));
+  return card;
  }
  function renderGuide(){
   var p=activeResource, query=$("guide-search").value.trim().toLowerCase(), category=categoryIndex.get(p.category)||{id:p.category,name:categoryTabs[p.category]};
@@ -379,17 +399,15 @@
   function appendDownloads(){
    append(downloadCard(p));
    if(D.products.some(function(product){return product.id===p.id})&&p.versions.length){
-    selectedProduct=p.id;
     append(versionsSection);
     versionsSection.hidden=false;
     renderVersions(p);
-    downloads.render();
    }
   }
   if(query){
    var matched=p.guides.map(function(g,i){return {g:g,i:i}}).filter(function(item){return [item.g.title,item.g.summary,item.g.note].concat(item.g.steps).join(" ").toLowerCase().indexOf(query)>=0});var result=section("找到 "+matched.length+" 个相关功能","guide-matches");matched.forEach(function(item){result.appendChild(featureCard(p,item.g,item.i,true))});if(!matched.length)result.appendChild(node("p","empty-state",T.guide_no_results));append(result,T.guide_search_results);motion.enter(result);
   }else if(activeMode==="downloads"){
-   appendDownloads();var s=section(T.guide_start,"resource-start");s.append(node("p","",p.guides[0].summary),link("阅读："+p.guides[0].title+" →",route(p.id,"feature",0),"text-link"));append(s);
+   appendDownloads();var s=section(T.guide_start,"resource-start");s.append(node("p","",p.guides[0].summary),link("阅读："+p.guides[0].title+" →",route(p.id,"feature",0),"text-link button-quiet"));append(s);
   }else if(activeMode==="feature"){
    var g=p.guides[activeFeature], feature=section(g.title,"resource-feature");feature.classList.add("feature-reader");feature.appendChild(featureCard(p,g,activeFeature,true));
    var controls=node("nav","feature-page-controls");controls.setAttribute("aria-label",T.guide_feature_controls);
@@ -425,19 +443,26 @@
  document.querySelector(".skip").addEventListener("click",function(e){e.preventDefault();$("main").setAttribute("tabindex","-1");$("main").focus();$("main").scrollIntoView({block:"start"})});
  var sectionAnchors=["resource-overview","resource-downloads","resource-features","resource-start","resource-feature","guide-matches"];
  var welcomeAnchors={downloads:"welcome-downloads",resources:"welcome-downloads"};
- var movedSections={products:"addins/projects",versions:"guide/word/downloads/versions",workflow:"team/workflow",future:"team/future"};
  function welcomeAnchor(hash){
   var section=hash.startsWith("welcome/")?hash.slice("welcome/".length):hash;
   return Object.hasOwn(welcomeAnchors,section)?$(welcomeAnchors[section]):null;
  }
+ function navigationTab(page,category){return category?(Object.hasOwn(categoryTabs,category)?category:null):page}
  function syncNavigation(page,category){
-  var activeTab=category?(Object.hasOwn(categoryTabs,category)?category:null):page;
+  var activeTab=navigationTab(page,category);
   nav.querySelectorAll("[data-page]").forEach(function(a){
    var active=a.dataset.page===activeTab;
    a.classList.toggle("active",active);
    if(active)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
   });
+  sidebarPages.forEach(function(a,id){
+   if(id===activeTab)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current");
+  });
   sidebarCategories.forEach(function(entry,id){
+   if(page!=="guide"){
+    entry.group.open=page==="category"&&id===category;
+    entry.group.querySelectorAll("details[open]").forEach(function(level){level.open=false});
+   }
    if(id===category){
     entry.group.open=true;
     entry.link.setAttribute("aria-current",page==="category"?"page":"location");
@@ -475,45 +500,66 @@
  });
  nav.addEventListener("pointerleave",stopNavEdge);
  nav.addEventListener("pointercancel",stopNavEdge);
+ nav.addEventListener("click",function(event){
+  var tab=event.target.closest("a[data-page]");
+  if(!tab||event.button||event.ctrlKey||event.shiftKey||event.metaKey||event.altKey)return;
+  var page=tab.dataset.page, categoryTab=sidebarCategories.has(page);
+  if(page==="welcome"||page==="admin")return;
+  if(!desktopSidebar.matches||(!categoryTab&&!sidebarPages.has(page)))return;
+  if(tab.hash===location.hash){
+   if(categoryTab)syncNavigation("category",page);
+   openNavigationPane();
+  }else panelRequest=tab.hash;
+ });
+ function resolveRoute(hash){
+  var parts=cabinRouteParts(hash), page=parts[0];
+  var categoryId=Object.hasOwn(categoryTabs,page)?page:page==="category"?parts[1]:null;
+  var category=categoryIndex.has(categoryId)?categoryId:null;
+  var pages=["feedback","upload","learning","team"];
+  var resource=page==="guide"?resources.find(function(p){return p.id===parts[1]}):null;
+  var view=page==="admin"&&currentUser&&currentUser.is_admin?"admin":resource?"guide":pages.includes(page)?page:category?"category":"welcome";
+  return {parts:parts,view:view,category:resource?resource.category:category,resource:resource};
+ }
  function renderRoute(){
   var hash=location.hash.slice(1), oldPage=currentPage;
-  if(sectionAnchors.indexOf(hash)>=0){var target=$(hash);if(target)target.scrollIntoView({block:"start"});return}
-  var legacy=hash.startsWith("welcome/")?hash.slice("welcome/".length):hash,
-      parts=(Object.hasOwn(movedSections,legacy)?movedSections[legacy]:hash).split("/");
-  var page=parts[0]==="guide"&&!parts[1]?"addins":parts[0],
-      category=Object.hasOwn(categoryTabs,page)?page:page==="category"&&categoryIndex.has(parts[1])?parts[1]:null;
-  var pages=["guide","feedback","upload","learning","team"];
-  currentPage=page==="admin"&&currentUser&&currentUser.is_admin?"admin":pages.includes(page)?page:category?"category":"welcome";
+  if(oldPage&&sectionAnchors.includes(hash)){var target=$(hash);if(target)target.scrollIntoView({block:"start"});return}
+  var next=resolveRoute(hash), parts=next.parts, category=next.category;
+  currentPage=next.view;
+  root.dataset.page=currentPage;
+  delete root.dataset.initialRoute;
   var welcome=currentPage==="welcome";
   document.querySelectorAll("[data-view]").forEach(function(n){n.hidden=n.dataset.view!==currentPage});
-  if(welcome&&oldPage!=="welcome")renderWelcomeDownloads();
+  if(welcome&&oldPage!=="welcome"){renderWelcomeDownloads();if(!previewMode)visitUI.show()}
   if(currentPage==="admin"&&adminUI)adminUI.show(parts[1]||"users",parts[2]);
   if(currentPage==="upload")uploadsUI.sync(currentUser,true);
   learningUI.sync(currentUser,currentPage==="learning",currentPage==="learning"?(parts[1]||""):"");
   if(currentPage==="guide"){
-   activeResource=resources.find(function(p){return p.id===parts[1]})||resources[0];category=activeResource.category;activeMode=["overview","downloads","feature"].indexOf(parts[2])>=0?parts[2]:"overview";activeFeature=/^\d+$/.test(parts[3]||"")?Number(parts[3]):0;if(activeFeature>=activeResource.guides.length)activeFeature=0;selectedVersion=0;$("guide-search").value="";renderGuide();
+   activeResource=next.resource;activeMode=["overview","downloads","feature"].indexOf(parts[2])>=0?parts[2]:"overview";activeFeature=/^\d+$/.test(parts[3]||"")?Number(parts[3]):0;if(activeFeature>=activeResource.guides.length)activeFeature=0;selectedVersion=0;$("guide-search").value="";renderGuide();
   }else sidebarLinks.forEach(function(a){a.classList.remove("active");a.removeAttribute("aria-current")});
   if(currentPage==="category")renderCategory(category);
   syncNavigation(currentPage,category);
   var pageTitles={welcome:T.nav_welcome,feedback:T.nav_feedback,upload:T.nav_upload,learning:T.nav_learning,team:T.nav_team,admin:T.admin_page};
   document.title=(currentPage==="guide"?activeResource.name+" · "+T.nav_guide:currentPage==="category"?$("category-heading").textContent:pageTitles[currentPage])+" · "+D.site.title;
   closeSidebar();if(downloads)downloads.close();
+  if(panelRequest&&panelRequest===location.hash)openNavigationPane();
+  panelRequest="";
   var anchor=welcome?welcomeAnchor(hash):null;
   if(currentPage==="category"&&category==="addins"&&parts[1]==="projects")anchor=$("products");
   if(currentPage==="guide"&&activeMode==="downloads"&&parts[3]==="versions")anchor=$("versions");
   if(currentPage==="team"&&["workflow","future"].includes(parts[1]))anchor=$(parts[1]);
   if(welcome)requestAnimationFrame(drawDemo);
-  if(oldPage!==currentPage||!document.documentElement.dataset.page)document.documentElement.dataset.page=currentPage;
   if(anchor)anchor.scrollIntoView({block:"start"});else window.scrollTo({top:0,behavior:"instant"});
  }
- var firstRoute=true;
  function showRoute(){
   var hash=location.hash.slice(1),main=$("main");
-  if(firstRoute){firstRoute=false;renderRoute();if(currentPage!=="admin")motion.enter(main);return}
-  if(sectionAnchors.indexOf(hash)>=0){renderRoute();return}
+  closeSidebar();
+  document.querySelectorAll("dialog[open]").forEach(function(dialog){dialog.close()});
+  if(!currentPage||sectionAnchors.includes(hash)){motion.cancel(main);renderRoute();return}
   if(currentPage==="welcome"&&(hash==="welcome"||hash==="home"||hash==="top"||welcomeAnchor(hash))){motion.cancel(main);renderRoute();return}
-  if(currentPage==="admin"&&(hash==="admin"||hash.startsWith("admin/"))){motion.cancel(main);renderRoute();return}
-  motion.change(main,renderRoute);
+  var next=resolveRoute(hash), tab=navigationTab(next.view,next.category), links=Array.from(nav.querySelectorAll("[data-page]"));
+  var from=links.findIndex(function(a){return a.classList.contains("active")});
+  var to=links.findIndex(function(a){return a.dataset.page===tab});
+  motion.change(main,renderRoute,from>=0&&to>=0&&to<from?-1:1);
  }
  window.addEventListener("hashchange",showRoute);
  document.addEventListener("click",function(e){var a=e.target.closest("a[href]"),page=location.hash.slice(1).split("/")[0];if(a&&a.getAttribute("href")===location.hash&&(Object.hasOwn(categoryTabs,page)||["home","guide","category","feedback","admin","welcome","upload","learning","team"].includes(page))){e.preventDefault();showRoute()}});
@@ -595,7 +641,7 @@
  $("feedback-copy").addEventListener("click",function(){if(hasFeedback())copy(feedbackText(),T.feedback_copied)});
  D.feedback.emails.forEach(function(address,i){
   var card=node("article","mail"),info=node("div","mail-info"),actions=node("div","mail-actions"),
-      mail=link(T.feedback_mail+" ↗",(D.feedback.webmail_urls||{})[address.split("@")[1]]||"mailto:"+address+"?subject="+encodeURIComponent(D.feedback.subject),"text-link");
+      mail=link(T.feedback_mail+" ↗",(D.feedback.webmail_urls||{})[address.split("@")[1]]||"mailto:"+address+"?subject="+encodeURIComponent(D.feedback.subject),"text-link button-quiet");
   mail.target="_blank";mail.rel="noopener noreferrer";
   info.append(node("span","mail-label",i===0?T.feedback_main_email:T.feedback_backup_email),node("strong","",address));
   actions.append(mail,button(T.copy_email,"copy-mail",function(){copy(address,T.copy_email_success)}));
@@ -647,8 +693,9 @@
  document.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&!palettePanel.hidden){e.preventDefault();closePalette(true)}
  });
- function syncAccount(user){currentUser=user;$("admin-nav").hidden=!(user&&user.is_admin);document.documentElement.dataset.role=user?(user.is_admin?"admin":"user"):"guest";uploadsUI.sync(user,currentPage==="upload");learningUI.sync(user,currentPage==="learning");if(currentPage==="admin"&&!(user&&user.is_admin))location.hash="#welcome"}
+ function syncAccount(user){currentUser=user;var isAdmin=!!(user&&user.is_admin);$("admin-nav").hidden=!isAdmin;if(sidebarPages.has("admin"))sidebarPages.get("admin").hidden=!isAdmin;document.documentElement.dataset.role=user?(isAdmin?"admin":"user"):"guest";uploadsUI.sync(user,currentPage==="upload");learningUI.sync(user,currentPage==="learning");if(currentPage==="admin"&&!isAdmin)location.hash="#welcome"}
  adminUI=createCabinAdmin(D,document,window,api,notify,motion,icon);
+ var visitUI=createCabinVisits(document,api,T);
  var uploadsUI=createCabinUploads(document,window,api,function(source){if(authUI)authUI.open("login",source)},categoryName,T);
  var learningUI=createCabinLearning(document,window,api,function(source){if(authUI)authUI.open("login",source)},motion,T);
  syncAccount(currentUser);
@@ -660,7 +707,7 @@
   if(bootstrap&&bootstrap.user&&!api.getUser()){window.location.reload();return}
   syncAccount(previewMode?null:api.getUser());if(authUI)authUI.sync();
  });
- var cabinAudio=createCabinAudio(D,document,window);
+ var cabinAudio=createCabinAudio(D,document,window,api.readRecording);
  document.addEventListener("click",function(event){var target=event.target;if(!target.closest("#audio-panel")&&!target.closest("#sound-toggle")){cabinAudio.interaction(event);if(target.closest("button,a,summary"))cabinAudio.click()}},true);
  function scrollProgress(){var max=document.documentElement.scrollHeight-innerHeight;$("reading-progress").style.width=(max>0?scrollY/max*100:0)+"%";$("back-top").hidden=scrollY<500}
  window.addEventListener("scroll",scrollProgress,{passive:true});$("back-top").addEventListener("click",function(){window.scrollTo({top:0})});

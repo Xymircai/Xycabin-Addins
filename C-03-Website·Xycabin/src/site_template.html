@@ -1,5 +1,5 @@
 <!doctype html>
-<html lang="zh-CN" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue">
+<html lang="zh-CN" class="sidebar-collapsed" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue" data-page="welcome" data-role="guest">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
@@ -9,8 +9,26 @@
 <style>__SITE_CSS__
 :root{__SITE_THEME__}</style>
 <script>
+function cabinRouteParts(hash) {
+ const aliases = {products: "addins/projects", versions: "guide/word/downloads/versions", workflow: "team/workflow", future: "team/future"};
+ const legacy = hash.startsWith("welcome/") ? hash.slice(8) : hash;
+ const parts = (Object.hasOwn(aliases, legacy) ? aliases[legacy] : hash).split("/");
+ if (parts[0] === "guide" && !parts[1]) parts[0] = "addins";
+ return parts;
+}
 (function () {
  const root = document.documentElement;
+ const page = cabinRouteParts(location.hash.slice(1))[0];
+ const category = ["addins", "skills", "tools", "category"].includes(page);
+ if (new URLSearchParams(location.search).get("preview") === "sidebar") {
+  root.dataset.preview = "sidebar";
+  root.classList.remove("sidebar-collapsed");
+ }
+ if (category || ["feedback", "guide", "upload", "learning", "team"].includes(page) ||
+     (page === "admin" && root.dataset.role === "admin" && !root.dataset.preview)) {
+  root.dataset.page = category ? "category" : page;
+  root.dataset.initialRoute = "";
+ }
  try {
   const theme = localStorage.getItem("xy-home-theme"), palette = localStorage.getItem("xy-home-palette");
   root.dataset.standardTheme = /^(light|dark)$/.test(theme) ? theme : root.dataset.theme;
@@ -29,7 +47,7 @@
 <a class="brand" href="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
 </div>
 <nav class="nav" data-label-text="main_navigation">
-  <a href="#welcome" data-page="welcome"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
+  <a href="#welcome" data-page="welcome" class="active" aria-current="page"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
   <a href="#addins" data-page="addins"><span class="nav-icon" data-site-icon="addins" data-category-icon="addins" aria-hidden="true"></span><span data-text="nav_addins"></span></a>
   <a href="#skills" data-page="skills"><span class="nav-icon" data-site-icon="skills" data-category-icon="skills" aria-hidden="true"></span><span data-text="nav_skills"></span></a>
   <a href="#tools" data-page="tools"><span class="nav-icon" data-site-icon="tools" data-category-icon="tools" aria-hidden="true"></span><span data-text="nav_tools"></span></a>
@@ -56,19 +74,20 @@
 </div>
 </div>
 <div class="audio-wrap"><button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel"><span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span><span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span></button><section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title"><div class="audio-heading"><strong id="audio-title" data-text="audio_title"></strong><button id="audio-close" class="audio-close" type="button" data-text="audio_close"></button></div><p class="audio-hint" data-text="audio_hint"></p><fieldset class="audio-fieldset"><legend data-text="audio_scenes"></legend><div id="audio-scenes" class="audio-scenes"></div></fieldset><div class="audio-playback"><button id="music-play" class="button primary" type="button"></button><button id="audio-mute" class="button" type="button"></button></div><div class="audio-slider"><label for="background-volume" data-text="audio_background"></label><output id="background-value" for="background-volume"></output><input id="background-volume" type="range" min="0" max="100" step="any"></div><label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label><div class="audio-slider"><label for="effects-volume" data-text="audio_volume"></label><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="any"></div><p id="audio-status" class="audio-status" role="status" aria-live="polite"></p></section></div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="toolbar-icon" data-site-icon="theme" aria-hidden="true">☾</span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
-<div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><a class="sidebar-home" href="#welcome"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></a><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
+<div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><div class="sidebar-home"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></div><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
 <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-label-text="sidebar_resize" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" data-title-text="sidebar_resize_hint"></div>
 <div class="shell-main"><main id="main">
+<p id="route-loading" role="status" data-text="route_loading"></p>
 <div id="welcome-page" data-view="welcome">
 <section id="welcome-view" aria-labelledby="welcome-title">
   <div id="welcome-intro" class="welcome-intro">
-    <h1 id="welcome-title"></h1>
+    <h1 id="welcome-title">__SITE_HEADLINE__</h1>
     <p data-site="intro"></p>
     <div class="welcome-actions">
       <a class="button welcome-primary" href="#welcome/downloads"><span aria-hidden="true">↓</span><span data-text="hero_immediate"></span></a>
       <a class="button welcome-secondary" href="#addins" data-text="hero_primary"></a>
     </div>
-    <div id="hero-stats" class="hero-meta"></div>
+    <div id="hero-stats" class="hero-meta">__SITE_HERO_STATS__</div><!--hero-stats-->
   </div>
   <figure class="welcome-preview">
     <figcaption><span class="welcome-preview-dot" aria-hidden="true"></span><span data-text="demo_title"></span></figcaption>
@@ -89,13 +108,20 @@
     <div id="welcome-download-list" class="welcome-download-list"></div>
   </div>
 </section>
+<section id="welcome-visits" class="section" aria-labelledby="welcome-visits-title" hidden>
+  <div class="wrap"><div class="visit-card">
+    <header id="welcome-visits-heading"><h2 id="welcome-visits-title" data-text="visits_title"></h2><p data-text="visits_public_note"></p></header>
+    <p id="welcome-visits-status" class="visit-status" role="status"></p>
+    <div id="welcome-visits-result"></div>
+  </div></div>
+</section>
 </div>
 <section id="versions" class="article-section" aria-labelledby="versions-title" hidden>
   <div class="version-heading"><div><h2 id="versions-title" data-text="versions_title"></h2><p data-text="versions_intro"></p></div><button id="copy-versions" class="button btn" type="button" data-text="copy_versions"></button></div>
   <div id="version-lanes" class="lanes"></div>
   <div id="timeline" class="release"></div>
   <div class="download-toolbar">
-    <div class="download-split"><button id="download-main" class="button btn primary" type="button" data-text="download"></button><button id="download-toggle" class="button download-toggle" type="button" data-label-text="download_methods" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu">▾</button><div id="download-menu" class="download-menu" role="menu" hidden></div></div>
+    <button id="download-main" class="button btn primary" type="button" aria-haspopup="dialog" data-text="download"></button>
     <p data-text="version_help"></p>
   </div>
 </section>
@@ -146,7 +172,7 @@
 </section>
 <section id="learning-page" class="section upload-page learning-page" data-view="learning" aria-labelledby="learning-title" hidden>
   <div class="wrap">
-    <div class="sec-head"><div><h1 id="learning-title" data-text="nav_learning"></h1><p data-text="learning_intro"></p></div></div>
+    <div class="sec-head"><h1 id="learning-title" data-text="nav_learning"></h1></div>
     <div id="learning-gate" class="upload-panel">
       <p id="learning-gate-text" data-text="learning_offline"></p>
       <button id="learning-login" class="button btn primary" type="button" data-text="auth_go_login" hidden></button>
@@ -156,16 +182,39 @@
         <nav id="learning-trail" class="learning-trail breadcrumb" data-label-text="learning_location"></nav>
         <div class="learning-actions">
           <button id="learning-new" class="button btn" type="button" data-text="learning_new_folder" disabled></button>
-          <button id="learning-upload" class="button btn primary" type="button" data-text="learning_upload" aria-describedby="learning-upload-hint" disabled></button>
+          <button id="learning-upload" class="button btn primary" type="button" data-text="learning_upload" disabled></button>
           <input id="learning-files" type="file" multiple hidden>
         </div>
       </div>
       <div class="learning-filter">
         <input id="learning-search" type="search" data-label-text="learning_search" data-placeholder-text="learning_search">
-        <p id="learning-upload-hint" class="upload-hint"></p>
+        <div class="learning-group-controls">
+          <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组</button>
+          <label id="learning-group-filter" hidden>定位分组 <select id="learning-group-value"></select></label>
+        </div>
+      </div>
+      <div id="learning-group-panel" class="learning-group-panel" hidden>
+        <ol id="learning-group-fields" class="learning-group-fields" aria-label="分组顺序"></ol>
+        <div class="learning-group-controls">
+          <select id="learning-group-add" aria-label="添加分组条件"></select>
+          <button id="learning-group-clear" class="button btn sm" type="button" hidden>清除分组</button>
+        </div>
       </div>
       <p id="learning-status" role="status" hidden></p>
-      <div id="learning-list" class="learning-list" aria-live="polite"></div>
+      <div id="learning-transfer" class="learning-transfer" hidden>
+        <span id="learning-transfer-label" aria-live="polite"></span>
+        <button id="learning-transfer-apply" type="button" class="button btn primary sm">移动到此处</button>
+        <button id="learning-transfer-cancel" type="button" class="button btn sm">取消</button>
+      </div>
+      <div id="learning-list-controls" class="learning-list-controls">
+        <a id="learning-up" class="button btn" href="#learning" hidden>上一级</a>
+      </div>
+      <div id="learning-listing" class="learning-listing" tabindex="0" aria-label="资料库文件列表">
+        <table class="learning-table" aria-label="当前文件夹">
+          <thead><tr id="learning-columns"></tr></thead>
+          <tbody id="learning-list" aria-live="polite"></tbody>
+        </table>
+      </div>
       <div id="learning-pager" class="submission-pages" hidden>
         <button id="learning-prev" class="button btn sm" type="button" data-text="previous_page"></button>
         <span id="learning-page-count"></span>
@@ -215,10 +264,19 @@
     </div>
   </div>
 </section>
-<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><span id="footer-versions"></span></div></footer></div></div>
+<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a><span id="footer-versions"></span></div></footer></div></div>
 <button id="back-top" class="icon-btn to-top" type="button" data-label-text="back_top" hidden>↑</button>
 <dialog id="search-dialog" aria-labelledby="search-title"><div class="palette"><div class="palette-in"><span aria-hidden="true">⌕</span><label id="search-title" class="sr" for="site-search"><span data-text="search_all"></span></label><input id="site-search" type="search" data-placeholder-text="search_placeholder" autocomplete="off" aria-controls="search-results"><button id="search-close" class="icon-btn" type="button" data-label-text="search_close">×</button></div><div id="search-results" class="search-results"></div><div class="palette-foot"><span><span data-text="search_keys_select"></span></span><span><span data-text="search_keys_open"></span></span><span><span data-text="search_keys_close"></span></span></div></div></dialog>
-<dialog id="download-guide" aria-labelledby="guide-dialog-title"><div class="guide-dialog-head"><strong id="guide-dialog-title" data-text="download_guide_title"></strong></div><p class="guide-dialog-lead" data-text="download_guide_lead"></p><ol id="guide-dialog-steps" class="guide-dialog-steps"></ol><img id="guide-dialog-image" class="guide-dialog-image" alt="" hidden><div class="guide-dialog-actions"><button id="guide-dialog-continue" class="button primary" type="button" data-text="download_guide_continue"></button><button id="guide-dialog-cancel" class="button" type="button" data-text="download_guide_cancel"></button></div></dialog>
+<dialog id="download-options" aria-labelledby="download-options-title" aria-describedby="download-resource-name">
+  <div class="download-options-head">
+    <div><h2 id="download-options-title" data-text="download_options_title"></h2><p id="download-resource-name"></p></div>
+    <button id="download-options-close" class="icon-btn" type="button" aria-label="关闭下载选项">×</button>
+  </div>
+  <div class="download-methods">
+    <section class="download-method download-method-direct"><h3 data-text="download_direct"></h3><p data-text="download_direct_description"></p><button id="download-direct" class="button btn primary" type="button" data-text="download_direct"></button><small id="download-direct-status" data-text="download_missing"></small></section>
+    <section class="download-method"><h3 data-text="download_baidu_choice"></h3><p data-text="download_baidu_description"></p><button id="download-baidu" class="button btn" type="button" data-text="download_baidu_choice"></button><small id="download-baidu-status" data-text="download_missing"></small></section>
+  </div>
+</dialog>
 <dialog id="copy-dialog" aria-labelledby="copy-label"><p id="copy-label" data-text="copy_fallback"></p><textarea id="copy-value" readonly data-label-text="copy_value_label"></textarea><button id="close-copy" class="button" type="button" data-text="close"></button></dialog>
 <dialog id="admin-editor" aria-labelledby="admin-editor-title"><div class="admin-editor-head"><h2 id="admin-editor-title"></h2><button id="admin-editor-close" type="button" class="icon-btn" data-label-text="admin_edit_close">×</button></div><form id="admin-editor-form" novalidate><div id="admin-editor-fields"></div><p id="admin-editor-error" role="alert" hidden></p><div class="admin-editor-actions"><button id="admin-editor-save" class="auth-button" type="submit">保存</button><button id="admin-editor-cancel" class="button" type="button">取消</button></div></form></dialog>
 <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-disclaimer">
@@ -257,7 +315,6 @@
 <p id="auth-disclaimer" class="auth-disclaimer" data-text="auth_disclaimer"></p>
 </div></dialog>
 <dialog id="mail-help-dialog" class="mail-help-dialog" aria-labelledby="mail-help-title"><header class="admin-editor-head"><div><h2 id="mail-help-title"><span data-text="admin_mail_help"></span></h2></div><button id="mail-help-close" class="icon-btn" type="button" data-label-text="admin_mail_help_close">×</button></header><div id="mail-help-content" class="mail-help-content"></div><footer class="mail-help-actions"><button id="mail-help-done" class="auth-button" type="button"><span data-text="admin_mail_help_done"></span></button></footer></dialog>
-<dialog id="content-preview-dialog" class="content-preview-dialog" aria-labelledby="content-preview-title"><header class="admin-editor-head"><div><h2 id="content-preview-title"><span data-text="admin_preview_title"></span></h2><p><span data-text="admin_preview_description"></span></p></div><button id="content-preview-close" class="icon-btn" type="button" data-label-text="admin_preview_close">×</button></header><iframe id="content-preview-frame" data-title-text="admin_preview_frame"></iframe></dialog>
 <dialog id="upload-guide-editor" class="learning-dialog upload-guide-dialog" aria-labelledby="upload-guide-title">
   <header class="admin-editor-head">
     <div><h2 id="upload-guide-title" data-text="upload_guide_editor"></h2><p id="upload-guide-resource" class="admin-hint"></p></div>
@@ -274,6 +331,7 @@
     <h2 id="learning-edit-title"></h2>
     <p id="learning-edit-prompt" hidden></p>
     <label id="learning-name-label"><span data-text="learning_name"></span><input id="learning-name" required maxlength="160"></label>
+    <label id="learning-new-index-label"><span>索引号（选填）</span><input id="learning-new-index" maxlength="64"></label>
     <p id="learning-edit-error" class="submission-error" role="alert" hidden></p>
     <div class="learning-actions">
       <button id="learning-edit-save" class="button btn primary" type="submit" data-text="learning_save"></button>
@@ -295,7 +353,9 @@ __SITE_AUDIO__
 __SITE_AUTH__
 __SITE_GUIDE_EDITOR__
 __SITE_UPLOADS__
+__SITE_BATCH__
 __SITE_LEARNING__
+__SITE_VISITS__
 __SITE_ADMIN__
 __SITE_APP__</script>
 </body>

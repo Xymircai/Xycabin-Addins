@@ -1,0 +1,48 @@
+function createCabinBatchSelection(doc, actionText, submit) {
+ "use strict";
+ var entries=[], busy=false, toolbar=doc.createElement("div"), label=doc.createElement("label"),
+     all=doc.createElement("input"), action=doc.createElement("button"), counter=doc.createElement("output");
+ toolbar.className="batch-toolbar";
+ all.type="checkbox";
+ label.append(all," 全选本页");
+ action.type="button";action.className="button";action.textContent=actionText;
+ counter.setAttribute("aria-live","polite");
+ toolbar.append(label,action,counter);
+ function selected(){return entries.filter(function(entry){return entry.box.checked})}
+ function sync(){
+  var count=selected().length;
+  toolbar.hidden=!entries.length;
+  all.checked=!!entries.length&&count===entries.length;
+  all.indeterminate=count>0&&!all.checked;
+  all.disabled=busy;
+  action.disabled=busy||!count;
+  counter.textContent="已选 "+count+" 项";
+  entries.forEach(function(entry){entry.box.disabled=busy});
+ }
+ all.addEventListener("change",function(){
+  entries.forEach(function(entry){entry.box.checked=all.checked});sync();
+ });
+ action.addEventListener("click",function(){if(!busy)submit(selected().map(function(entry){return entry.item}))});
+ sync();
+ return {element:toolbar,
+  add:function(item){
+   var box=doc.createElement("input");box.type="checkbox";
+   box.className="batch-row-checkbox";box.setAttribute("aria-label","选择 "+item.name);
+   box.addEventListener("change",sync);entries.push({item:item,box:box});sync();
+   return box;
+  },
+  reset:function(){entries=[];sync()},
+  busy:function(value){busy=value;sync()}
+ };
+}
+
+function cabinBatchResult(items, results, done) {
+ "use strict";
+ var names=new Map(items.map(function(item){return [item.id,item.name]}));
+ var failures=results.filter(function(result){return !result.ok}).map(function(result){
+  return (names.get(result.id)||result.id)+" · "+result.message;
+ });
+ var message=done+" "+(results.length-failures.length)+" 项。";
+ if(failures.length)message+=" "+failures.length+" 项未完成。\n"+failures.join("\n");
+ return {message:message,failed:!!failures.length};
+}

@@ -12,6 +12,7 @@ SITE = {
     "title": "AuditCabin",
     "headline": ["让表格与文档", "协作更顺畅"],
     "intro": "从看清公式的每一条引用，到让文档跟随表格同步更新\n从批量处理到减负提效，自动化的漫途，刚启新章",
+    "icp": "皖ICP备2026043498号",
     "footer": "愿您工作稳步向前，生活自在圆满",
 }
 
@@ -71,18 +72,18 @@ TEXT_COMMON_UI = {
     "palette_purple": "雾紫",
     "palette_mono": "黑白",
     "account_area": "账号入口",
-    "sidebar_heading": "资源目录",
-    "sidebar_open": "打开资源目录",
-    "sidebar_close": "关闭资源目录",
-    "sidebar_collapse": "收起资源目录",
-    "sidebar_resize": "调整资源目录宽度",
+    "sidebar_heading": "导航窗格",
+    "sidebar_open": "打开导航窗格",
+    "sidebar_close": "关闭导航窗格",
+    "sidebar_collapse": "收起导航窗格",
+    "sidebar_resize": "调整导航窗格宽度",
     "sidebar_resize_hint": "拖动或使用方向键调整宽度，双击重置",
     "sidebar_tagline": "让日常工作，顺一点。",
-    "sidebar_explore": "探索资源",
+    "sidebar_explore": "导航窗格",
     "sidebar_tree": "分类与功能目录",
     "sidebar_status": "持续更新 · 本地说明可离线阅读",
     "sidebar_brand_suffix": " 工作台",
-    "sidebar_expand": "展开资源目录",
+    "sidebar_expand": "展开导航窗格",
     "previous_page": "上一页",
     "next_page": "下一页"
 }
@@ -131,15 +132,14 @@ TEXT_MANAGEMENT = {
     "submission_formats_save": "保存投稿格式",
     "submission_formats_saved": "投稿格式已保存。",
     "admin_users": "用户信息管理",
-    "admin_content": "侧边栏内容",
-    "admin_welcome": "欢迎页下载",
+    "admin_content": "导航窗格",
+    "admin_resources": "资源与管理",
+    "admin_visits": "访问明细",
+    "admin_recycle": "回收站",
+    "admin_welcome": "主页设置",
     "admin_uploads": "投稿审核",
     "admin_settings": "系统设置",
     "admin_intro": "管理网站账号、公开资源和运行设置。",
-    "admin_preview_title": "侧边栏效果预览",
-    "admin_preview_description": "展示已保存的公开内容，可在弹窗中切换资源和功能。",
-    "admin_preview_close": "关闭侧边栏预览",
-    "admin_preview_frame": "网站侧边栏与使用指南预览",
     "admin_mail_help": "邮箱授权码设置教程",
     "admin_mail_help_close": "关闭设置教程",
     "admin_mail_help_done": "我知道了",
@@ -176,7 +176,7 @@ TEXT_AUDIO = {
 SOUND = {"enabled": True, "waveform": "sine", "frequency_hz": 640, "duration_ms": 70, "gain": 0.40, "max_gain": 1.0}
 
 BACKGROUND = {
-    "default_scene": "tranquility", "volume": 0.50, "max_gain": 0.90, "autoplay": True,
+    "default_scene": "tranquility", "volume": 0.25, "max_gain": 0.90, "autoplay": True,
     "play_on_first_interaction": True,  # 自动播放被浏览器阻止后，首次普通功能点击补播一次。
     "scenes": [
         {"id": "afternoon", "name": "午后暖阳", "description": "柔和琴音 · 慢慢放松"},
@@ -200,6 +200,7 @@ TEXT_PLAYER = {
 # ===== 01 A-Cabin / 首屏、联动演示、资源下载与分类入口 =====
 
 TEXT_HERO = {
+    "route_loading": "正在打开页面…",
     "hero_primary": "了解功能",
     "hero_immediate": "立即下载",
 }
@@ -233,6 +234,29 @@ TEXT_HOME_UI = {
     "hero_guide_count": "篇操作指南",
     "home_no_downloads": "暂无可下载资源。",
     "home_download_button": "下载 ↓",
+    "visits_title": "网站访问人数",
+    "visits_public_note": "统计登录后访问网站的浏览器数量，同一浏览器在所选区间内计一次。时区为 UTC+8。",
+    "visits_day": "今日",
+    "visits_week": "本周",
+    "visits_month": "本月",
+    "visits_year": "本年",
+    "visits_custom": "自选日期",
+    "visits_all": "全部日期",
+    "visits_start": "开始日期",
+    "visits_end": "结束日期",
+    "visits_period": "统计周期",
+    "visits_apply": "查看",
+    "visits_account": "账号",
+    "visits_account_hint": "输入全部或部分账号",
+    "visits_search": "搜索",
+    "visits_hour": "按小时",
+    "visits_date": "按日",
+    "visits_week_unit": "按周",
+    "visits_month_unit": "按月",
+    "visits_select_point": "悬停或轻点查看人数，也可用左右方向键切换",
+    "visits_unique": "位访客",
+    "visits_loading": "正在读取访问统计…",
+    "visits_empty": "这个时间段暂无访问记录。",
 }
 
 # 示例：{"file": "AB-Graphic/01-A-Cabin/联动演示/演示.mp4", "caption": "操作演示"}
@@ -273,21 +297,12 @@ TEXT_VERSIONS = {
     "download_failure": "安装包提取失败，请使用网盘下载或重新获取网页。",
 }
 
-TEXT_DOWNLOAD_GUIDE = {
-    "download_guide_title": "下载与解锁提示",
-    "download_guide_lead": "安装包由本页面直接生成，未经过应用商店，Windows 会先做一次安全确认。按下面几步操作即可正常安装。",
-    "download_guide_continue": "我已了解，继续下载",
-    "download_guide_cancel": "暂不下载",
-}
-
-DOWNLOAD_GUIDE = {
-    "image_file": "AB-Graphic/01-A-Cabin/下载与版本/unblock-guide.png",
-    "image_alt": "文件属性窗口底部勾选「解除锁定」的位置示意",
-    "steps": [
-        "浏览器若提示「通常不会下载」，点击右侧「…」→「保留」；展开详情后选择「显示详细信息」→「仍然保留」。",
-        "下载完成后，在浏览器下载列表或「下载」文件夹中找到本加载项的安装包，右键该Exe文件并选择「属性」。",
-        "在属性窗口底部勾选「解除锁定」（见下图，新版 Windows 请先在右键菜单选「显示更多选项」），再点「应用」→「确定」，重新双击安装包即可开始安装。"
-    ]
+TEXT_DOWNLOAD_OPTIONS = {
+    "download_options_title": "选择下载方式",
+    "download_direct": "直接下载",
+    "download_direct_description": "下载此资源的文件或安装包。",
+    "download_baidu_choice": "百度网盘下载",
+    "download_baidu_description": "打开资源的百度网盘分享页。",
 }
 
 DOWNLOADS = {"word": {"baidu": "https://pan.baidu.com/s/1dGAsZVuu0MUolqocmkDmLA?pwd=yqqx", "quark": ""},
@@ -527,7 +542,7 @@ SKILL_MEDIA = []
 TOOL_RESOURCES = [
     {
         "id": "eas-login-helper", "category": "tools", "name": "EasLoginHelper",
-        "version": "待补充", "summary": "Windows 桌面的登录辅助工具。",
+        "version": "0.2.2", "summary": "Windows 桌面的登录辅助工具。",
         "purpose": "EasLoginHelper 桌面效率工具。此处先提供程序下载与简要使用说明，具体支持的软件及功能范围以后续实测说明为准。",
         "filename": "EasLoginHelper.exe", "download_url": "",
         "author": "工具提供者", "license": "使用范围以程序说明为准。",
@@ -566,6 +581,8 @@ TEXT_UPLOAD = {
     "guide_editor_note": "使用提示",
     "guide_editor_add": "添加功能",
     "guide_editor_remove": "移除此功能",
+    "guide_editor_prev": "上一项",
+    "guide_editor_next": "下一项",
     "upload_intro": "分享 Skill 或效率工具。管理员审核通过后，资源会出现在对应分类中。",
     "upload_login_required": "请登录后提交文件。",
     "upload_offline": "请在已连接账号服务的网站提交文件。",
@@ -692,12 +709,10 @@ FEEDBACK_MEDIA = []
 # ===== 08 启学指南 / 教程资料库 =====
 # 上传文件和用户创建的文件夹由后台保存。此处管理界面文案。
 TEXT_LEARNING = {
-    "learning_intro": "把教学视频、操作指南和示例文件按主题整理在一起。",
     "learning_guest": "登录后即可浏览、上传资料和创建文件夹。资料供网站已登录用户查阅。",
     "learning_offline": "请在运行了网站服务的页面中登录并使用资料库。",
     "learning_new_folder": "新建文件夹",
     "learning_upload": "上传文件",
-    "learning_upload_hint": "支持多选，单个文件最多 {size}。",
     "learning_location": "资料库位置",
     "learning_root": "资料库",
     "learning_search": "搜索当前文件夹",
@@ -709,17 +724,16 @@ TEXT_LEARNING = {
     "learning_download": "下载",
     "learning_rename": "重命名",
     "learning_delete": "删除",
-    "learning_delete_title": "删除资料",
-    "learning_delete_prompt": "确定删除「{name}」吗？",
+    "learning_delete_title": "移入回收站",
+    "learning_delete_prompt": "将「{name}」移入回收站？",
     "learning_name": "名称",
     "learning_save": "保存",
     "learning_cancel": "取消",
     "learning_saved": "已保存",
-    "learning_removed": "已删除",
+    "learning_removed": "已移入回收站",
     "learning_close": "关闭",
     "learning_progress": "正在上传 {current} / {total}…",
     "learning_uploaded": "已上传 {count} 个文件。",
-    "learning_invalid_file": "请选择非空且大小未超限的文件。",
 }
 
 # ===== 生成器读取的配置索引 =====
@@ -733,7 +747,7 @@ MEDIA = {
 
 TEXT = {
     **TEXT_NAV, **TEXT_COMMON_UI, **TEXT_AUTH, **TEXT_MANAGEMENT, **TEXT_AUDIO, **TEXT_FOOTER, **TEXT_PLAYER,
-    **TEXT_HERO, **TEXT_HOME_UI, **TEXT_PROJECTS, **TEXT_VERSIONS, **TEXT_DOWNLOAD_GUIDE,
+    **TEXT_HERO, **TEXT_HOME_UI, **TEXT_PROJECTS, **TEXT_VERSIONS, **TEXT_DOWNLOAD_OPTIONS,
     **TEXT_WORKFLOW, **TEXT_FUTURE, **TEXT_GUIDE, **TEXT_GUIDE_UI,
     **TEXT_UPLOAD, **TEXT_TEAM, **TEXT_FEEDBACK, **TEXT_FEEDBACK_UI, **TEXT_LEARNING,
 }

@@ -32,7 +32,7 @@ config=vars(load(ROOT/'AA-Program/C3-XycabinSite_Configure.py'))
 for mode in ('native','storage','invalid','light','failure','unsupported','manual','fallback'):
     selected=config
     if mode=='fallback':
-        selected={key:copy.deepcopy(config[key]) for key in ('SITE','TEXT','PRODUCTS','WORKFLOW','FUTURE','THEME','SOUND','BACKGROUND','DOWNLOAD_GUIDE','DOWNLOADS','FEEDBACK')}
+        selected={key:copy.deepcopy(config[key]) for key in ('SITE','TEXT','PRODUCTS','WORKFLOW','FUTURE','THEME','SOUND','BACKGROUND','DOWNLOADS','FEEDBACK')}
         selected['FEEDBACK']['emails']=['custom@example.org']
     html=render(selected,ROOT).replace('<script>try{',script.replace('__MODE__',json.dumps(mode))+'\n<script>try{',1)
     (ROOT/'build').mkdir(exist_ok=True)

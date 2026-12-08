@@ -20,7 +20,32 @@ from PIL import Image, ImageDraw, ImageFont
 from site_core import GUIDE_ID, attach_tutorials, identify_guides, tutorial_directory
 
 from .models import AuditEvent, Category, Resource, SiteSettings, Throttle, WelcomeDownload
+from .release_assets import registry, release_file
 from .tutorial_uploads import attach_uploaded_tutorials
+
+NAVIGATION_KEY = 'navigation_pane'
+BUILTIN_NAVIGATION_CATEGORIES = frozenset({'addins', 'skills', 'tools'})
+NAVIGATION_PAGES = frozenset({'welcome', 'learning', 'upload', 'team', 'feedback', 'admin'})
+GROUPABLE_CATEGORIES = frozenset({'skills', 'tools'})
+
+
+def navigation_key(slug):
+    return slug if slug in BUILTIN_NAVIGATION_CATEGORIES else f'category/{slug}'
+
+
+def hidden_navigation():
+    saved = SiteSettings.objects.filter(key=NAVIGATION_KEY).values_list('data', flat=True).first() or {}
+    return [key for key in saved.get('hidden', [])
+            if key in NAVIGATION_PAGES or key in BUILTIN_NAVIGATION_CATEGORIES or key.startswith('category/')]
+
+
+def navigation_selection(value):
+    if not isinstance(value, list) or any(not isinstance(key, str) for key in value):
+        raise ValidationError('请选择有效的导航窗格标签')
+    categories = {navigation_key(slug) for slug in Category.objects.values_list('slug', flat=True)}
+    if not set(value) <= categories | NAVIGATION_PAGES:
+        raise ValidationError('导航窗格中的标签已变化，请刷新页面后重试')
+    return sorted(set(value))
 
 
 def defaults():
@@ -73,8 +98,15 @@ def category_data(row):
     if configured and AuditEvent.objects.filter(target=row.slug, action__in=('category.create', 'category.update')).exists():
         configured = None
     values = configured or {'name': row.name, 'caption': row.caption, 'icon': row.icon}
-    return {'id': row.slug, 'name': values['name'], 'caption': values['caption'], 'icon': values['icon'],
-            'position': row.position, 'visible': row.visible, 'protected': row.protected}
+    result = {'id': row.slug, 'name': values['name'], 'caption': values['caption'], 'icon': values['icon'],
+              'position': row.position, 'visible': row.visible, 'protected': row.protected}
+    if row.slug in GROUPABLE_CATEGORIES:
+        result['groups'] = [resource_group_data(group) for group in row.resource_groups.all()]
+    return result
+
+
+def resource_group_data(group):
+    return {'id': group.pk, 'name': group.name, 'position': group.position}
 
 
 def attachment_url(filename):
@@ -93,14 +125,23 @@ def resource_data(row, *, public=False):
     else:
         base = defaults()
         configured = next((item for item in base['products'] + base['catalog'] if item['id'] == row.slug), None)
-        if configured and not AuditEvent.objects.filter(target=row.slug, action__in=('resource.create', 'resource.update')).exists():
-            data.update({key: copy.deepcopy(configured[key]) for key in (
-                'name', 'summary', 'tagline', 'host', 'purpose', 'features', 'feature_guides', 'guides',
-                'filename', 'author', 'license', 'download_url') if key in configured})
-            if row.builtin:
-                data['summary'] = configured['tagline']
-                if data.get('download_url') is not None:
+        if configured:
+            actions = set(AuditEvent.objects.filter(target=row.slug, action__in=(
+                'resource.create', 'resource.update', 'resource.content.update',
+            )).values_list('action', flat=True).distinct())
+            if not actions:
+                data.update({key: copy.deepcopy(configured[key]) for key in (
+                    'name', 'summary', 'tagline', 'host', 'purpose', 'features', 'feature_guides', 'guides',
+                    'author', 'license') if key in configured})
+                if row.builtin:
+                    data['summary'] = configured['tagline']
+            if 'direct_download_url' not in data and actions <= {'resource.content.update'}:
+                data.update({key: configured[key] for key in ('filename', 'download_url') if key in configured})
+                if row.builtin and data.get('download_url') is not None:
                     data['download_url'] = base['downloads'][row.slug]['baidu']
+            if (not row.builtin and data.get('version') in (None, '', '待补充')
+                    and data.get('filename') == configured.get('filename')):
+                data['version'] = configured.get('version') or data.get('version', '')
     if row.builtin:
         for version in data.get('versions', []):
             version['summary'] = display_brand(version['summary'])
@@ -112,23 +153,32 @@ def resource_data(row, *, public=False):
         if local_url and (url == '' or (public and url == local_url)):
             path = settings.SITE_ROOT / 'build/preview/downloads' / filename
             data['download_url'] = local_url if path.is_file() else None
-    data.update(id=row.slug, category=row.category.slug)
+    data.update(id=row.slug, category=row.category.slug, group=row.group_id)
     identify_guides(data)
     if not public:
         for guide in data['guides']:
             guide['tutorial_directory'] = tutorial_directory(data, guide['id']).as_posix()
-    return {**data,
-            'position': row.position, 'visible': row.visible, 'builtin': row.builtin}
+    data.update(position=row.position, visible=row.visible, builtin=row.builtin)
+    if not public:
+        direct, baidu = manual_download_urls(data)
+        data.update(direct_download_url=direct, baidu_download_url=baidu)
+    return data
 
 
 def welcome_download_data(row):
+    direct, baidu = welcome_targets(row)
     return {'id': row.pk, 'resource_slug': row.resource_slug, 'category': row.category,
-            'name': row.name, 'summary': row.summary, 'download_url': row.download_url,
+            'name': row.name, 'summary': row.summary, 'download_url': direct,
+            'baidu_download_url': baidu,
             'position': row.position, 'visible': row.visible}
 
 
+def managed_resources():
+    return Resource.active().select_related('category', 'submission')
+
+
 def published_resources():
-    return Resource.objects.filter(visible=True, category__visible=True).select_related('category', 'submission')
+    return managed_resources().filter(visible=True, category__visible=True)
 
 
 def installer_channels(product, identity):
@@ -140,36 +190,105 @@ def installer_channels(product, identity):
     return channels
 
 
+def is_baidu(url):
+    return bool(url and urlsplit(url).hostname in {'pan.baidu.com', 'yun.baidu.com'})
+
+
+def manual_download_urls(resource):
+    legacy = resource.get('download_url') or ''
+    cloud = resource.get('builtin') or is_baidu(legacy)
+    direct = resource.get('direct_download_url', '' if cloud or resource.get('uploaded') else legacy)
+    baidu = resource.get('baidu_download_url', legacy if cloud else '')
+    return direct, baidu
+
+
+def download_targets(resource, synced=None, embedded=False):
+    direct, baidu = manual_download_urls(resource)
+    if not direct and resource.get('uploaded'):
+        direct = resource['download_url']
+    local = attachment_url(resource.get('filename'))
+    if direct and direct == local and not (settings.SITE_ROOT / 'build/preview/downloads' / resource['filename']).is_file():
+        direct = ''
+    if not direct and synced and release_file(resource['id'], synced).is_file():
+        direct = 'release'
+    if not direct and embedded and (resource.get('download_url') is not None or 'direct_download_url' in resource):
+        direct = 'embedded'
+    return direct, baidu
+
+
+def installer_version(value):
+    version = value.removeprefix('v') if isinstance(value, str) else ''
+    if re.fullmatch(r'(?:0|[1-9]\d{0,9})(?:\.(?:0|[1-9]\d{0,9})){3}', version):
+        if all(int(part) <= 2147483647 for part in version.split('.')):
+            return version
+    return ''
+
+
+def enabled_installer_version(resource, target, synced, packages):
+    if target == 'release':
+        return installer_version(synced['tag'])
+    if target == 'embedded':
+        return installer_version(packages[resource['id']].get('version'))
+    if target:
+        return installer_version(resource.get('direct_download_version'))
+    return ''
+
+
+def welcome_targets(row):
+    if is_baidu(row.download_url) and not row.baidu_download_url:
+        return '', row.download_url
+    return row.download_url, row.baidu_download_url
+
+
 def public_site(packages=()):
     base = defaults()
     records = [resource_data(row, public=True) for row in published_resources()]
     config = system_settings()
-    products = [next((r for r in records if r['id'] == p['id']), copy.deepcopy(p)) for p in base['products']]
+    active_products = {resource['id']: resource for resource in records if resource['builtin']}
+    products = [active_products[p['id']] for p in base['products'] if p['id'] in active_products]
     downloads = {}
-    for p in products:
-        identity = p['id']
-        channels = {key: f'/downloads/addins/{identity}/{key}' for key, value in installer_channels(p, identity).items() if value}
-        if identity in packages and ('download_url' not in p or p['download_url'] is not None):
-            channels['default'] = f'/downloads/addins/{identity}/default'
+    releases = registry()
+    for resource in records:
+        identity = resource['id']
+        synced = releases.get(identity)
+        direct, baidu = download_targets(resource, synced, identity in packages)
+        root = f'/downloads/resources/{identity}'
+        channels = {}
+        if direct:
+            channels['default'] = root
+        if baidu:
+            channels['baidu'] = root + '/baidu'
+        if direct == 'release':
+            resource['download_version'] = synced['tag']
+        elif resource['builtin']:
+            version = enabled_installer_version(resource, direct, synced, packages)
+            if version:
+                resource['download_version'] = version
         downloads[identity] = channels
-        p.pop('download_url', None)
+        resource.pop('direct_download_url', None)
+        resource.pop('baidu_download_url', None)
+        if resource['builtin']:
+            resource.pop('download_url', None)
+        else:
+            resource['download_url'] = channels.get('default')
     visible_slugs = {item['id'] for item in records}
-    welcome_downloads = [welcome_download_data(row) for row in WelcomeDownload.objects.filter(visible=True)
-                         if not row.resource_slug or row.resource_slug in visible_slugs]
-    for item in welcome_downloads:
-        if item['download_url']:
-            item['download_url'] = f"/downloads/welcome/{item['id']}"
+    welcome_downloads = []
+    for row in WelcomeDownload.objects.filter(visible=True):
+        if row.resource_slug and row.resource_slug not in visible_slugs:
+            continue
+        item = welcome_download_data(row)
+        direct, baidu = welcome_targets(row)
+        root = f'/downloads/welcome/{row.pk}'
+        item.update(download_url=root if direct else '', baidu_download_url=root + '/baidu' if baidu else '')
+        welcome_downloads.append(item)
     catalog = [r for r in records if not r['builtin']]
-    for resource in catalog:
-        if resource.get('download_url'):
-            resource['download_url'] = f"/downloads/resources/{resource['id']}"
     for resource in products + catalog:
         attach_tutorials(settings.SITE_ROOT, resource)
     attach_uploaded_tutorials(catalog)
     return {'site': {**base['site'], 'title': config['site_title'], 'intro': config['site_intro']},
-            'categories': [category_data(c) for c in Category.objects.filter(visible=True)],
+            'categories': [category_data(c) for c in Category.objects.filter(visible=True).prefetch_related('resource_groups')],
             'products': products, 'catalog': catalog,
-            'downloads': downloads, 'welcome_downloads': welcome_downloads,
+            'downloads': downloads, 'welcome_downloads': welcome_downloads, 'navigation_hidden': hidden_navigation(),
             'registration_enabled': config['registration_enabled'], 'email_verification_enabled': config['email_verification_enabled']}
 
 
@@ -233,20 +352,8 @@ def validate_resource(data, instance=None):
     for key, maximum, required in [('name', 100, True), ('version', 40, True), ('summary', 400, True),
                                    ('purpose', 4000, True), ('author', 100, False), ('license', 400, False)]:
         original[key] = text(data, key, maximum, required)
-    if not getattr(instance, 'submission', None):
-        filename = text(data, 'filename', 160, False)
-        local_url = attachment_url(filename)
-        if filename and not local_url:
-            raise ValidationError({'filename': '文件名只能是单一 ZIP 或 EXE 文件名'})
-        url = text(data, 'download_url', 2000, False) if data.get('download_url') is not None else ''
-        if not url:
-            # None explicitly pauses downloads, even for resources with existing files or defaults.
-            original['download_url'] = None
-        elif (not instance or not instance.builtin) and url == local_url:
-            original['download_url'] = local_url
-        else:
-            original['download_url'] = safe_download(url)
-        original['filename'] = filename
+    update_resource_downloads(original, data, uploaded=bool(getattr(instance, 'submission', None)),
+                              builtin=bool(instance and instance.builtin))
     previous = resource_data(instance, public=True)['guides'] if instance else []
     cleaned = validate_guides(data.get('guides'), previous, existing=instance is not None)
     original['guides'] = cleaned
@@ -259,6 +366,51 @@ def validate_resource(data, instance=None):
         if any(i >= len(cleaned) for i in original.get('feature_guides', [])):
             original.pop('feature_guides', None)
     return slug, category, original, visible, position(data)
+
+
+def update_resource_downloads(original, data, *, uploaded, builtin):
+    old_source = (original.get('filename'), original.get('direct_download_url'))
+    if not uploaded and 'filename' in data:
+        filename = text(data, 'filename', 160, False)
+        if filename and not attachment_url(filename):
+            raise ValidationError({'filename': '文件名只能是单一 ZIP 或 EXE 文件名'})
+        original['filename'] = filename
+    local_url = '' if uploaded else attachment_url(original.get('filename'))
+
+    def direct_url(key):
+        url = text(data, key, 2000, False) if data.get(key) is not None else ''
+        if local_url and url == local_url:
+            return local_url
+        if url.startswith('/downloads/') and not uploaded:
+            raise ValidationError({key: '站内下载地址必须与下方的下载文件名对应，例如 /downloads/tool.zip。'})
+        return safe_download(url)
+
+    if 'direct_download_url' in data:
+        original['direct_download_url'] = direct_url('direct_download_url')
+        if not uploaded and not builtin and not is_baidu(original.get('download_url')):
+            original['download_url'] = original['direct_download_url'] or None
+    elif 'download_url' in data and not uploaded:
+        original['download_url'] = direct_url('download_url') or None
+        original.pop('direct_download_url', None)
+    if 'baidu_download_url' in data:
+        original['baidu_download_url'] = safe_baidu(text(data, 'baidu_download_url', 2000, False))
+    if builtin:
+        source = (original.get('filename'), original.get('direct_download_url'))
+        if old_source != source or not source[1]:
+            original.pop('direct_download_version', None)
+        if 'direct_download_version' in data:
+            value = text(data, 'direct_download_version', 43, False)
+            version = installer_version(value)
+            if value and (not source[1] or not version):
+                raise ValidationError({'direct_download_version': '请同时填写直接下载地址和四段版本号，例如 0.9.9.8'})
+            original['direct_download_version'] = version
+
+
+def safe_baidu(value):
+    safe_download(value)
+    if value and not is_baidu(value):
+        raise ValidationError({'baidu_download_url': '请填写百度网盘的 HTTPS 分享链接。'})
+    return value
 
 
 def validate_guides(guides, previous, *, existing=True):

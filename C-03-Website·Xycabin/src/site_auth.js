@@ -114,7 +114,8 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  }
  function focusForm(){el(mode+(mode==="reset"?"-email":"-username")).focus({preventScroll:true})}
  function open(which,source,message){
-  if(beforeOpen)beforeOpen();opener=source||doc.activeElement;display(which);if(!dialog.open)dialog.showModal();
+  if(beforeOpen)beforeOpen();opener=source||doc.activeElement;display(which);
+  if(!dialog.open){if(mustSignIn&&doc.body?.id==="login-gate")dialog.show();else dialog.showModal()}
   if(message)el("auth-disclaimer").textContent=api.isOnline()?message:message+T.auth_offline_hint;
   doc.documentElement.classList.add("auth-open");focusForm();refreshCaptcha(mode);
  }

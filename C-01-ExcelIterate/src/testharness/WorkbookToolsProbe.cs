@@ -201,6 +201,7 @@ partial class WorkbookToolsProbe {
         var changes=new[]{new LinkChange{Old=a,New=b},new LinkChange{Old=b,New=c}};
         Check(LinkBatch.Order(changes,new[]{a,b},false)[0].Old==b,"acyclic chain runs tail first");Check(LinkBatch.Order(changes,new[]{b,c},true)[0].Old==a,"inverse chain runs head first");
         Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=c},new LinkChange{Old=b,New=c}},new[]{a,b},false),"many to one refused");Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=b}},new[]{a,b},false),"unchanged target source refused");Reject(()=>LinkBatch.Order(new[]{new LinkChange{Old=a,New=b},new LinkChange{Old=b,New=a}},new[]{a,b},false),"cycle refused");
+        MergeReplacementChecks(folder,a,b,c);
         Package(t1,a,b);session=JournalSession(b,new[]{t1},a,c,true);session.Links.Add(new ExternalLinkInfo {OwnerPath=t1,SourcePath=b});
         var chainSheet=((LinkFakeBook)((LinkFakeApp)session.App).ActiveWorkbook).Sheet;
         chainSheet.Values=new object[,]{{"文档路径","外部链接","新链接（待填）","处理状态"},{t1,a,b,""},{t1,b,c,""}};
@@ -227,6 +228,383 @@ partial class WorkbookToolsProbe {
         Package(b,a);session=JournalSession(b,new[]{b},a,c,false);var receiver=(LinkFakeBook)((LinkFakeApp)session.App).ActiveWorkbook;receiver.Saved=false;result=session.Execute(null);Check(receiver.CloseCount==0&&XlsxLinkPackage.Scan(b)[0].SourcePath==c&&receiver.Sheet.Values[1,3].ToString().Contains("已替换"),"receiver also target saves and writes report without close");Package(b);
         LegacyLinkRecordChecks(folder, a, c, t2);
     }
+    static void MergeReplacementChecks(string folder, string a, string b, string c)
+    {
+        Check(LinkBatch.HasMergingReplacements(new[] { new LinkChange { Old = a, New = b } }, new[] { a, b }), "detects merge into existing unmodified source");
+        Check(LinkBatch.HasMergingReplacements(new[] { new LinkChange { Old = a, New = c }, new LinkChange { Old = b, New = c } }, new[] { a, b }), "detects many-to-one replacement");
+        Check(!LinkBatch.HasMergingReplacements(new[] { new LinkChange { Old = a, New = b }, new LinkChange { Old = b, New = c } }, new[] { a, b }), "acyclic chain is not a merge");
+        var chainMerge = LinkBatch.Order(new[] { new LinkChange { Old = a, New = b }, new LinkChange { Old = b, New = c } }, new[] { a, b, c }, false, true);
+        Check(chainMerge[0].Old == b && chainMerge[1].Old == a, "chain into existing target still runs tail first when merge is enabled");
+        Check(LinkBatch.Order(new[] { new LinkChange { Old = a, New = b } }, new[] { a, b }, false, true).Count == 1, "checkpoint order allows merge into existing source");
+        Check(LinkBatch.Order(new[] { new LinkChange { Old = a, New = c }, new LinkChange { Old = b, New = c } }, new[] { a, b }, false, true).Count == 2, "checkpoint order allows many-to-one merge");
+        Reject(() => LinkBatch.Order(new[] { new LinkChange { Old = a, New = b }, new LinkChange { Old = b, New = a } }, new[] { a, b }, false, true), "cycle still refused when merge is enabled");
+
+        string dir = Path.Combine(Path.GetTempPath(), "ei-m-" + Guid.NewGuid().ToString("N").Substring(0, 8)); Directory.CreateDirectory(dir);
+        try
+        {
+        string report = Path.Combine(dir, "r.xlsx"); Package(report);
+        string target = Path.Combine(dir, "m1.xlsx");
+        string missingRaw = "！01-01-旧母公司.xlsx";
+        BuildMergePackage(target, new[] { missingRaw, b }, new[] { true, false }, new[] { "[1]BS!$N$122", "[2]BS!$S$122" });
+
+        // Open workbook: replacing xlPathMissing source #1 into existing source #2 reloads cleanly with 1 merged link.
+        var reportBook = new LinkFakeBook { FullName = report, Sheet = new LinkFakeSheet() };
+        var targetBook = new LinkFakeBook { FullName = target, Sheet = new LinkFakeSheet() };
+        var books = new LinkFakeBooks { Items = new[] { reportBook, targetBook }, SupportReopen = true };
+        reportBook.Owner = targetBook.Owner = books;
+        var app = new LinkFakeApp { ActiveWorkbook = reportBook, Workbooks = books, EnableEvents = true, ScreenUpdating = true };
+        var stageBooks = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true };
+        var session = new LinkAssistantSession(app) { ReportAnchor = "merge", ReportName = "外部链接", StageApplicationForProbe = () => new LinkFakeApp { Workbooks = stageBooks } };
+        Check(session.Scan(new[] { target }) == 2, "merge fixture scans both missing and existing links");
+        int missingRow = session.Links.FindIndex(l => l.IsMissingPath) + 1;
+        reportBook.Sheet.Values[missingRow, 2] = b;
+        string summary = session.Execute(null);
+        Check(summary.Contains("成功1条，跳过1条，失败0条"), "merging missing link into existing link succeeds\r\n" + summary + "\r\n" + session.Operations.DiagnosticText);
+        var afterLinks = XlsxLinkPackage.ScanReportParts(target);
+        Check(afterLinks.Count == 1 && string.Equals(afterLinks[0].SourcePath, b, StringComparison.OrdinalIgnoreCase), "merged workbook retains single target link");
+        var afterAnalysis = LinkNameAnalysis.Read(target);
+        Check(afterAnalysis != null, "merged workbook passes LinkNameAnalysis");
+        using (var stream = File.OpenRead(target))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+        using (var reader = new StreamReader(zip.GetEntry("xl/worksheets/sheet1.xml").Open()))
+        {
+            string xml = reader.ReadToEnd();
+            Check(xml.Contains("<f>[1]BS!$N$122</f>") && xml.Contains("<f>[1]BS!$S$122</f>"), "both old and existing formulas now point to merged link [1]");
+        }
+
+        // Closed workbook many-to-one merge (a -> c, b -> c) routes to checkpoint and succeeds cleanly.
+        string manyTarget = Path.Combine(dir, "m2.xlsx");
+        BuildMergePackage(manyTarget, new[] { a, b }, new[] { false, false }, new[] { "[1]Sheet1!A1", "[2]Sheet1!B2" });
+        var report2 = Path.Combine(dir, "r2.xlsx"); Package(report2);
+        var rb2 = new LinkFakeBook { FullName = report2, Sheet = new LinkFakeSheet() };
+        var books2 = new LinkFakeBooks { Items = new[] { rb2 }, SupportReopen = true }; rb2.Owner = books2;
+        var app2 = new LinkFakeApp { ActiveWorkbook = rb2, Workbooks = books2, EnableEvents = true, ScreenUpdating = true };
+        var stageBooks2 = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true };
+        var session2 = new LinkAssistantSession(app2) { ReportAnchor = "merge2", ReportName = "外部链接", StageApplicationForProbe = () => new LinkFakeApp { Workbooks = stageBooks2 } };
+        Check(session2.Scan(new[] { manyTarget }) == 2, "many-to-one fixture scans 2 links");
+        rb2.Sheet.Values[1, 2] = c; rb2.Sheet.Values[2, 2] = c;
+        string summary2 = session2.Execute(null);
+        Check(summary2.Contains("成功2条，跳过0条，失败0条"), "many-to-one merge succeeds via checkpoint\r\n" + summary2 + "\r\n" + session2.Operations.DiagnosticText);
+        var afterMany = XlsxLinkPackage.ScanReportParts(manyTarget);
+        Check(afterMany.Count == 1 && string.Equals(afterMany[0].SourcePath, c, StringComparison.OrdinalIgnoreCase), "many-to-one leaves single consolidated link");
+
+        // Contradictory replace-into-broken-source is refused before editing the workbook.
+        string conflictTarget = Path.Combine(dir, "m3.xlsx");
+        BuildMergePackage(conflictTarget, new[] { a, b }, new[] { false, false }, new[] { "[1]Sheet1!A1", "[2]Sheet1!B2" });
+        string conflictHash = XlsxLinkPackage.Hash(conflictTarget);
+        var report3 = Path.Combine(dir, "r3.xlsx"); Package(report3);
+        var rb3 = new LinkFakeBook { FullName = report3, Sheet = new LinkFakeSheet() };
+        var books3 = new LinkFakeBooks { Items = new[] { rb3 }, SupportReopen = true }; rb3.Owner = books3;
+        var app3 = new LinkFakeApp { ActiveWorkbook = rb3, Workbooks = books3, EnableEvents = true, ScreenUpdating = true };
+        var session3 = new LinkAssistantSession(app3) { ReportAnchor = "merge3", ReportName = "外部链接", StageApplicationForProbe = () => new LinkFakeApp { Workbooks = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true } } };
+        session3.Scan(new[] { conflictTarget });
+        rb3.Sheet.Values[session3.Links.FindIndex(l => l.SourcePath == a) + 1, 2] = b;
+        rb3.Sheet.Values[session3.Links.FindIndex(l => l.SourcePath == b) + 1, 2] = LinkAssistantSession.BreakCommand;
+        string summary3 = session3.Execute(null);
+        Check(summary3.Contains("失败") && XlsxLinkPackage.Hash(conflictTarget) == conflictHash, "replace targeting a link scheduled for break is refused without modifying workbook");
+        }
+        finally { try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch { } }
+    }
+    static void BuildMergePackage(string file, string[] targets, bool[] missingFlags, string[] formulas)
+    {
+        if (File.Exists(file)) File.Delete(file);
+        using (var stream = File.Create(file))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Create))
+        {
+            var overrides = new StringBuilder();
+            var extRefs = new StringBuilder();
+            var wbRels = new StringBuilder();
+            wbRels.Append("<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>");
+            for (int i = 0; i < targets.Length; i++)
+            {
+                int n = i + 1;
+                string rid = "rId" + (n + 1);
+                overrides.Append("<Override PartName=\"/xl/externalLinks/externalLink" + n + ".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.externalLink+xml\"/>");
+                extRefs.Append("<externalReference r:id=\"" + rid + "\"/>");
+                wbRels.Append("<Relationship Id=\"" + rid + "\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink" + n + ".xml\"/>");
+                Part(zip, "xl/externalLinks/externalLink" + n + ".xml",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><externalLink xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><externalBook r:id=\"rId1\"/></externalLink>");
+                string relType = missingFlags[i]
+                    ? "http://schemas.microsoft.com/office/2006/relationships/xlExternalLinkPath/xlPathMissing"
+                    : "http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath";
+                string relTarget = missingFlags[i] ? targets[i] : XlsxLinkPackage.WpsFileUri(targets[i]);
+                Part(zip, "xl/externalLinks/_rels/externalLink" + n + ".xml.rels",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"" + relType + "\" Target=\"" + System.Security.SecurityElement.Escape(relTarget) + "\" TargetMode=\"External\"/></Relationships>");
+            }
+            Part(zip, "[Content_Types].xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"xml\" ContentType=\"application/xml\"/><Override PartName=\"/xl/workbook.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml\"/><Override PartName=\"/xl/worksheets/sheet1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml\"/>" + overrides + "</Types>");
+            Part(zip, "_rels/.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"xl/workbook.xml\"/></Relationships>");
+            Part(zip, "xl/workbook.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><workbook xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheets><sheet name=\"Sheet1\" sheetId=\"1\" r:id=\"rId1\"/></sheets><externalReferences>" + extRefs + "</externalReferences></workbook>");
+            Part(zip, "xl/_rels/workbook.xml.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">" + wbRels + "</Relationships>");
+            var rows = new StringBuilder();
+            for (int i = 0; i < formulas.Length; i++)
+            {
+                int r = i + 1;
+                rows.Append("<row r=\"" + r + "\"><c r=\"A" + r + "\"><f>" + System.Security.SecurityElement.Escape(formulas[i]) + "</f><v>" + r + "</v></c></row>");
+            }
+            Part(zip, "xl/worksheets/sheet1.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><sheetData>" + rows + "</sheetData></worksheet>");
+        }
+    }
+    static void LinkHardeningAndOptChecks(string a, string b, string c)
+    {
+        string shortRoot = Path.Combine(Path.GetTempPath(), "ei-opt-" + Guid.NewGuid().ToString("N").Substring(0, 8));
+        Directory.CreateDirectory(shortRoot);
+        try
+        {
+            // 1. Bug Fix #1: Open workbook committed via ReloadOpenStage rolls back cleanly when a later workbook fails.
+            string rbDir = Path.Combine(shortRoot, "rb"); Directory.CreateDirectory(rbDir);
+            string w1 = Path.Combine(rbDir, "w1.xlsx"), w2 = Path.Combine(rbDir, "w2.xlsx"), rep = Path.Combine(rbDir, "rep.xlsx");
+            Package(rep);
+            BuildMergePackage(w1, new[] { "missing-open.xlsx", b }, new[] { true, false }, new[] { "[1]BS!$N$1", "[2]BS!$S$1" });
+            BuildMergePackage(w2, new[] { a }, new[] { false }, new[] { "[1]BS!$A$1" });
+            byte[] w1Before = File.ReadAllBytes(w1), w2Before = File.ReadAllBytes(w2);
+            var repBook = new LinkFakeBook { FullName = rep, Sheet = new LinkFakeSheet() };
+            var book1 = new LinkFakeBook { FullName = w1, Sheet = new LinkFakeSheet() };
+            var book2 = new LinkFakeBook { FullName = w2, Sheet = new LinkFakeSheet(), RefuseChange = true };
+            var books = new LinkFakeBooks { Items = new[] { repBook, book1, book2 }, SupportReopen = true };
+            repBook.Owner = book1.Owner = book2.Owner = books;
+            var app = new LinkFakeApp { ActiveWorkbook = repBook, Workbooks = books, EnableEvents = true, ScreenUpdating = true };
+            var stageBooks = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true };
+            var session = new LinkAssistantSession(app) { ReportAnchor = "rb1", ReportName = "外部链接", StageApplicationForProbe = () => new LinkFakeApp { Workbooks = stageBooks } };
+            Check(session.Scan(new[] { w1, w2 }) == 3, "reloaded-rollback fixture scans 3 links across 2 open books");
+            int w1MissingRow = session.Links.FindIndex(l => l.OwnerPath == w1 && l.IsMissingPath) + 1;
+            int w2Row = session.Links.FindIndex(l => l.OwnerPath == w2) + 1;
+            repBook.Sheet.Values[w1MissingRow, 2] = b;
+            repBook.Sheet.Values[w2Row, 2] = c;
+            string rbSummary = session.Execute(null);
+            Check(session.Batch.State == "Undone" && rbSummary.Contains("本批链接已恢复原状"),
+                "reloaded open workbook rolls back cleanly to Undone instead of UndoFailed: " + rbSummary);
+            Check(File.ReadAllBytes(w1).SequenceEqual(w1Before) && File.ReadAllBytes(w2).SequenceEqual(w2Before),
+                "reloaded open workbook rollback restores exact pre-batch bytes");
+            Check(books.Items.Any(item => string.Equals(item.FullName, w1, StringComparison.OrdinalIgnoreCase)),
+                "rolled-back open workbook is reopened in the host");
+            Check(session.Batch.Checkpoints.Count == 0, "successful reloaded rollback releases checkpoints");
+
+            // 2. Bug Fix #2: Deep directory (>195 chars) uses compact backup/stage names without PathTooLongException.
+            string deepDir = shortRoot;
+            while (deepDir.Length < 198) deepDir = Path.Combine(deepDir, "sub12345678901234");
+            Directory.CreateDirectory(deepDir);
+            Check(deepDir.Length >= 198 && deepDir.Length <= 216, "deep directory test fixture length in range: " + deepDir.Length);
+            string fakeBatchId = Guid.NewGuid().ToString("N");
+            string compactBackup = LinkTempFileCleanup.BackupPath(deepDir, fakeBatchId);
+            string compactStage = LinkTempFileCleanup.StagePath(deepDir);
+            Check(compactBackup.Length < 252 && compactStage.Length < 252, "compact backup and stage stay safely below MAX_PATH");
+            Check(LinkTempFileCleanup.IsBackupForBatch(Path.GetFileName(compactBackup), fakeBatchId) && OperationBatch.ManagedFile(compactBackup),
+                "compact backup name matches batch ownership and ManagedFile");
+            Check(OperationBatch.ManagedFile(compactStage), "compact stage name matches ManagedFile");
+            string deepOwner = Path.Combine(deepDir, "d.xlsx"), deepRep = Path.Combine(shortRoot, "dr.xlsx");
+            BuildMergePackage(deepOwner, new[] { a, b }, new[] { false, false }, new[] { "[1]S1!A1", "[2]S1!B1" });
+            Package(deepRep);
+            var deepRecycled = new List<string>();
+            LinkTempFileCleanup.Enabled = true;
+            LinkTempFileCleanup.RecycleFile = p => { deepRecycled.Add(Path.GetFileName(p)); File.Delete(p); };
+            try
+            {
+                var dRepBook = new LinkFakeBook { FullName = deepRep, Sheet = new LinkFakeSheet() };
+                var dBooks = new LinkFakeBooks { Items = new[] { dRepBook }, SupportReopen = true }; dRepBook.Owner = dBooks;
+                var dApp = new LinkFakeApp { ActiveWorkbook = dRepBook, Workbooks = dBooks, EnableEvents = true, ScreenUpdating = true };
+                var dStage = new LinkFakeBooks { Items = new LinkFakeBook[0], SupportReopen = true };
+                var dSession = new LinkAssistantSession(dApp) { ReportAnchor = "deep", ReportName = "外部链接", StageApplicationForProbe = () => new LinkFakeApp { Workbooks = dStage } };
+                Check(dSession.Scan(new[] { deepOwner }) == 2, "deep path workbook scans cleanly");
+                dRepBook.Sheet.Values[1, 2] = b;
+                string dSummary = dSession.Execute(null);
+                Check(dSummary.Contains("成功1条，跳过1条，失败0条"), "deep path checkpoint merge succeeds without PathTooLongException: " + dSummary);
+                Check(Directory.GetFiles(deepDir, ".EI_*").Length == 0, "deep path leaves zero temp files after cleanup");
+                int backupCount = deepRecycled.Count(n => n.StartsWith(".EI_LinkBackup_", StringComparison.OrdinalIgnoreCase));
+                Check(backupCount == 1, "Opt #4: single pre-replace snapshot reused by checkpoint (expected 1 backup, got " + backupCount + ")");
+            }
+            finally
+            {
+                LinkTempFileCleanup.Enabled = false;
+                LinkTempFileCleanup.RecycleFile = File.Delete;
+            }
+
+            // 3. Bug Fix #3: VerifyReplacement verifies chart <c:f> and conditional-formatting <formula> external references.
+            string objDir = Path.Combine(shortRoot, "obj"); Directory.CreateDirectory(objDir);
+            string objBefore = Path.Combine(objDir, "before.xlsx");
+            string objGood = Path.Combine(objDir, "good.xlsx");
+            string objBadChart = Path.Combine(objDir, "bad-chart.xlsx");
+            string objBadCf = Path.Combine(objDir, "bad-cf.xlsx");
+            BuildObjectFormulaPackage(objBefore, a, b, "[1]S1!A1", "'[1]S1'!$A$1:$A$5", "'[2]S1'!$B$1:$B$5", "[1]S1!$C$1>0");
+            BuildObjectFormulaPackage(objGood, c, b, "[1]S1!A1", "'[1]S1'!$A$1:$A$5", "'[2]S1'!$B$1:$B$5", "[1]S1!$C$1>0");
+            BuildObjectFormulaPackage(objBadChart, c, b, "[1]S1!A1", "'[" + a + "]S1'!$A$1:$A$5", "'[2]S1'!$B$1:$B$5", "[1]S1!$C$1>0");
+            BuildObjectFormulaPackage(objBadCf, c, b, "[1]S1!A1", "'[1]S1'!$A$1:$A$5", "'[2]S1'!$B$1:$B$5", "[" + a + "]S1!$C$1>0");
+            var beforeObj = LinkNameAnalysis.Read(objBefore);
+            beforeObj.VerifyReplacement(LinkNameAnalysis.Read(objGood), a, c); checks++;
+            Reject(() => beforeObj.VerifyReplacement(LinkNameAnalysis.Read(objBadChart), a, c),
+                "VerifyReplacement rejects stale external chart formula");
+            Reject(() => beforeObj.VerifyReplacement(LinkNameAnalysis.Read(objBadCf), a, c),
+                "VerifyReplacement rejects stale external conditional formatting formula");
+
+            // 4. Bug Fix #4: Mapped drive <-> UNC equivalence for self-link, merge detection, and cycle detection.
+            try
+            {
+                XlsxLinkPackage.DriveToUncForProbe = drive =>
+                    string.Equals(drive, "N:", StringComparison.OrdinalIgnoreCase) ? @"\\audit-srv\share" : "";
+                Check(XlsxLinkPackage.SameFileIdentity(@"N:\EAS\book.xlsx", @"\\audit-srv\share\EAS\book.xlsx"),
+                    "mapped drive matches equivalent UNC path");
+                Check(XlsxLinkPackage.SameFileIdentity(@"N:\EAS\book.xlsx!!!S1:!!!S2", @"\\audit-srv\share\EAS\book.xlsx!!!S1:!!!S2"),
+                    "canonical file identity preserves 3-D sheet range suffix");
+                Check(!XlsxLinkPackage.SameFileIdentity(@"N:\EAS\a.xlsx", @"\\audit-srv\share\EAS\b.xlsx"),
+                    "different files on same mapped share stay distinct");
+                var uncMerge = new[] { new LinkChange { Old = @"N:\EAS\old.xlsx", New = @"\\audit-srv\share\EAS\keep.xlsx", Action = LinkAction.Replace } };
+                Check(LinkBatch.HasMergingReplacements(uncMerge, new[] { @"N:\EAS\old.xlsx", @"N:\EAS\keep.xlsx" }),
+                    "merge into existing link detected across mapped drive and UNC");
+                var uncMany = new[]
+                {
+                    new LinkChange { Old = @"N:\EAS\x.xlsx", New = @"N:\EAS\target.xlsx", Action = LinkAction.Replace },
+                    new LinkChange { Old = @"N:\EAS\y.xlsx", New = @"\\audit-srv\share\EAS\target.xlsx", Action = LinkAction.Replace }
+                };
+                Check(LinkBatch.HasMergingReplacements(uncMany, new[] { @"N:\EAS\x.xlsx", @"N:\EAS\y.xlsx" }),
+                    "many-to-one merge detected across mapped drive and UNC");
+                var uncCycle = new[]
+                {
+                    new LinkChange { Old = @"N:\EAS\a.xlsx", New = @"\\audit-srv\share\EAS\b.xlsx", Action = LinkAction.Replace },
+                    new LinkChange { Old = @"N:\EAS\b.xlsx", New = @"\\audit-srv\share\EAS\a.xlsx", Action = LinkAction.Replace }
+                };
+                Reject(() => LinkBatch.Order(uncCycle, new[] { @"N:\EAS\a.xlsx", @"\\audit-srv\share\EAS\b.xlsx" }, false, true),
+                    "cross-form mapped/UNC cycle is refused");
+                var aliasSingle = new[] { new LinkChange { Old = @"N:\EAS\a.xlsx", New = @"\\audit-srv\share\EAS\a.xlsx", Action = LinkAction.Replace } };
+                Check(LinkBatch.Order(aliasSingle, new[] { @"N:\EAS\a.xlsx" }, false, true).Count == 1,
+                    "single-item mapped-to-UNC alias does not self-deadlock");
+                string selfRep = Path.Combine(shortRoot, "self-rep.xlsx"); Package(selfRep);
+                var sRepBook = new LinkFakeBook { FullName = selfRep, Sheet = new LinkFakeSheet() };
+                var sApp = new LinkFakeApp { ActiveWorkbook = sRepBook, Workbooks = new LinkFakeBooks { Items = new[] { sRepBook } } };
+                var sSession = new LinkAssistantSession(sApp) { ReportAnchor = "self", ReportName = "外部链接" };
+                sSession.Links = new List<ExternalLinkInfo> { new ExternalLinkInfo { OwnerPath = @"N:\EAS\self.xlsx", SourcePath = a } };
+                sRepBook.Sheet.Values = new object[,] { { "文档路径", "链接总览", "新链接（待填）", "处理状态" }, { @"N:\EAS\self.xlsx", a, @"\\audit-srv\share\EAS\self.xlsx", "" } };
+                Reject(() => sSession.ReadMappings(), "UNC alias pointing to mapped-drive owner is refused as self-link");
+            }
+            finally { XlsxLinkPackage.DriveToUncForProbe = null; XlsxLinkPackage.ClearPathIdentityCache(); }
+
+            // 5. Opt #1: Streaming LinkNameAnalysis + skip sharedStrings/styles/calcChain + streaming WorksheetHyperlinkPackage.Scan.
+            string bigBook = Path.Combine(shortRoot, "large-stream.xlsx");
+            BuildLargeStreamingFixture(bigBook, a, b, 3000);
+            var bigAnalysis = LinkNameAnalysis.Read(bigBook);
+            Check(bigAnalysis.PlanValidations(a).Count == 1, "streaming reader accurately detects root broken list validation");
+            Check(bigAnalysis.Plan(a).Count == 0, "streaming reader skips decoy INDIRECT text inside sharedStrings.xml");
+            var bigHyperlinks = WorksheetHyperlinkPackage.Scan(bigBook);
+            Check(bigHyperlinks.Count == 2 && bigHyperlinks.Any(h => h.RawTarget == "#Sheet1!A1") && bigHyperlinks.Any(h => h.SourcePath != null),
+                "streaming hyperlink scanner reads both internal and external hyperlinks while skipping sheetData");
+
+            // 6. Opt #2/#3/#5: Parallel multi-workbook scan preserves deterministic order + batch target cache + single ZipArchive open.
+            string parDir = Path.Combine(shortRoot, "par"); Directory.CreateDirectory(parDir);
+            var parFiles = new List<string>();
+            for (int i = 1; i <= 6; i++)
+            {
+                string p = Path.Combine(parDir, "book-" + i.ToString("00") + ".xlsx");
+                BuildMergePackage(p, new[] { a }, new[] { false }, new[] { "[1]Sheet1!A" + i });
+                parFiles.Add(p);
+            }
+            string parRep = Path.Combine(shortRoot, "par-rep.xlsx"); Package(parRep);
+            var pRepBook = new LinkFakeBook { FullName = parRep, Sheet = new LinkFakeSheet() };
+            var pBooks = new LinkFakeBooks { Items = new[] { pRepBook }, SupportReopen = true }; pRepBook.Owner = pBooks;
+            var pApp = new LinkFakeApp { ActiveWorkbook = pRepBook, Workbooks = pBooks, EnableEvents = true, ScreenUpdating = true };
+            var pSession = new LinkAssistantSession(pApp) { ReportAnchor = "par", ReportName = "外部链接", ScanFolder = parDir };
+            Check(pSession.Scan(parFiles) == 6, "parallel multi-workbook scan finds all 6 workbooks");
+            Check(pSession.Links.Select(l => l.OwnerPath).SequenceEqual(parFiles, StringComparer.OrdinalIgnoreCase),
+                "parallel scan preserves exact deterministic owner order");
+            for (int i = 1; i <= 6; i++) pRepBook.Sheet.Values[i, 2] = c;
+            string parSummary = pSession.Execute(null);
+            Check(parSummary.Contains("成功6条，跳过0条，失败0条"), "parallel rescan + cached target validation executes cleanly: " + parSummary);
+            Check(parFiles.All(p => XlsxLinkPackage.Scan(p).Single().SourcePath.Equals(c, StringComparison.OrdinalIgnoreCase)),
+                "all 6 workbooks updated accurately");
+
+            // 7. Bug Fix #6: WorksheetHyperlinkPackage.Rewrite matches WPS-normalized relative URI when scan captured absolute file:///.
+            string hlSub = Path.Combine(shortRoot, "hlsub"); Directory.CreateDirectory(hlSub);
+            string hlTarget = Path.Combine(shortRoot, "hl-orig.xlsx"), hlNew = Path.Combine(shortRoot, "hl-new.xlsx");
+            Package(hlTarget); Package(hlNew);
+            string hlStage = Path.Combine(hlSub, "hl-stage.xlsx");
+            BuildLargeStreamingFixture(hlStage, a, b, 2);
+            using (var stream = File.Open(hlStage, FileMode.Open, FileAccess.ReadWrite))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
+            {
+                zip.GetEntry("xl/worksheets/_rels/sheet1.xml.rels").Delete();
+                Part(zip, "xl/worksheets/_rels/sheet1.xml.rels",
+                    "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdH1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"../hl-orig.xlsx\" TargetMode=\"External\"/></Relationships>");
+            }
+            string newHlUri;
+            string newHlPath = WorksheetHyperlinkPackage.ReplacementPath(hlSub, hlNew, out newHlUri);
+            WorksheetHyperlinkPackage.Rewrite(hlStage, hlStage, new[]
+            {
+                new LinkChange
+                {
+                    Owner = hlStage,
+                    Old = XlsxLinkPackage.WpsFileUri(hlTarget),
+                    New = newHlPath,
+                    NewHyperlinkTarget = newHlUri,
+                    HyperlinkCells = new[] { "'Sheet1'!E1" },
+                    Action = LinkAction.Replace
+                }
+            });
+            Check(WorksheetHyperlinkPackage.Scan(hlStage).Any(h => string.Equals(h.SourcePath, hlNew, StringComparison.OrdinalIgnoreCase)),
+                "WorksheetHyperlinkPackage.Rewrite handles WPS same-drive file:/// to relative URI normalization");
+        }
+        finally
+        {
+            LinkTempFileCleanup.Enabled = false;
+            LinkTempFileCleanup.RecycleFile = File.Delete;
+            XlsxLinkPackage.DriveToUncForProbe = null;
+            XlsxLinkPackage.ClearPathIdentityCache();
+            try { if (Directory.Exists(shortRoot)) Directory.Delete(shortRoot, true); } catch { }
+        }
+    }
+
+    static void BuildObjectFormulaPackage(string file, string target1, string target2, string cellFormula,
+        string chartFormula1, string chartFormula2, string cfFormula)
+    {
+        BuildMergePackage(file, new[] { target1, target2 }, new[] { false, false }, new[] { cellFormula });
+        using (var stream = File.Open(file, FileMode.Open, FileAccess.ReadWrite))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
+        {
+            var sheetEntry = zip.GetEntry("xl/worksheets/sheet1.xml");
+            string sheetXml;
+            using (var r = new StreamReader(sheetEntry.Open())) sheetXml = r.ReadToEnd();
+            sheetEntry.Delete();
+            sheetXml = sheetXml.Replace("</worksheet>",
+                "<conditionalFormatting sqref=\"C1\"><cfRule type=\"expression\" priority=\"1\"><formula>" +
+                System.Security.SecurityElement.Escape(cfFormula) + "</formula></cfRule></conditionalFormatting></worksheet>");
+            Part(zip, "xl/worksheets/sheet1.xml", sheetXml);
+            Part(zip, "xl/charts/chart1.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\"><c:chart><c:plotArea><c:barChart><c:ser><c:val><c:numRef><c:f>" +
+                System.Security.SecurityElement.Escape(chartFormula1) + "</c:f></c:numRef></c:val></c:ser><c:ser><c:val><c:numRef><c:f>" +
+                System.Security.SecurityElement.Escape(chartFormula2) + "</c:f></c:numRef></c:val></c:ser></c:barChart></c:plotArea></c:chart></c:chartSpace>");
+        }
+    }
+
+    static void BuildLargeStreamingFixture(string file, string target1, string target2, int rowsCount)
+    {
+        BuildMergePackage(file, new[] { target1, target2 }, new[] { false, false }, new[] { "[1]S1!A1", "[2]S1!B1" });
+        using (var stream = File.Open(file, FileMode.Open, FileAccess.ReadWrite))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
+        {
+            var sheetRows = new StringBuilder();
+            sheetRows.Append("<row r=\"1\"><c r=\"A1\"><f>[1]S1!A1</f><v>10</v></c><c r=\"B1\"><f>[2]S1!B1</f><v>20</v></c></row>");
+            for (int r = 2; r <= rowsCount; r++)
+                sheetRows.Append("<row r=\"" + r + "\"><c r=\"A" + r + "\"><v>" + r + "</v></c><c r=\"B" + r + "\" t=\"s\"><v>" + (r % 200) + "</v></c></row>");
+            zip.GetEntry("xl/worksheets/sheet1.xml").Delete();
+            Part(zip, "xl/worksheets/sheet1.xml",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\"><sheetData>" +
+                sheetRows +
+                "</sheetData><dataValidations count=\"1\"><dataValidation type=\"list\" sqref=\"D1:D5\"><formula1>[1]Data!#REF!</formula1></dataValidation></dataValidations>" +
+                "<hyperlinks><hyperlink ref=\"E1\" r:id=\"rIdH1\"/><hyperlink ref=\"E2\" location=\"Sheet1!A1\"/></hyperlinks></worksheet>");
+            Part(zip, "xl/worksheets/_rels/sheet1.xml.rels",
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?><Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Id=\"rIdH1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"" +
+                System.Security.SecurityElement.Escape(XlsxLinkPackage.WpsFileUri(target2)) + "\" TargetMode=\"External\"/></Relationships>");
+            var sst = new StringBuilder("<?xml version=\"1.0\" encoding=\"UTF-8\"?><sst xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\" count=\"200\" uniqueCount=\"200\">");
+            sst.Append("<si><t>INDIRECT(\"decoy\")</t></si>");
+            for (int i = 1; i < 200; i++) sst.Append("<si><t>Audit text row " + i + " with padding 1234567890</t></si>");
+            sst.Append("</sst>");
+            Part(zip, "xl/sharedStrings.xml", sst.ToString());
+            Part(zip, "xl/styles.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><styleSheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"/>");
+            Part(zip, "xl/calcChain.xml", "<?xml version=\"1.0\" encoding=\"UTF-8\"?><calcChain xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"><c r=\"A1\" i=\"1\"/></calcChain>");
+        }
+    }
+
     static void LegacyLinkRecordChecks(string folder, string source, string replacement, string target)
     {
         string report = Path.Combine(folder, "legacy-receiver.xlsx");
@@ -270,7 +648,7 @@ partial class WorkbookToolsProbe {
             Check(once.Contains("发现2条链接：")&&once.Contains(a)&&once.Contains(b)&&!form.LogView.Text.Contains(form.Guidance),"scan full paths replace initial guidance");
             session.Scan(new[]{t});Check(session.Operations.Text==once,"repeat scan replaces old user batch");
             string disk=WpsShared.SourcePaths.ReadAllText(session.Batch.LogPath(folder));Check(disk.Split(new[]{"开始扫描："},StringSplitOptions.None).Length==3,"diagnostic increment contains two scans without history duplication");
-            report.Values[1,2]=b;report.Values[2,2]="";session.Execute(null);
+            report.Values[1,2]=b;report.Values[2,2]=a;session.Execute(null);
             Check(session.Operations.Text.Contains("尚未修改链接")&&!session.Operations.Text.Contains("成功："),"mapping conflict refuses with no false success");
             string previousLog = session.Batch.LogPath(folder);
             session.Scan(new[]{t});report.Values[1,2]=a;report.Values[2,2]="";session.Execute(null);
@@ -940,6 +1318,7 @@ partial class WorkbookToolsProbe {
             NameLinkChecks(folder,a,b,c);
             WorksheetHyperlinkChecks(folder,b,c);
             CleanupChecks(folder,a,b,c);
+            LinkHardeningAndOptChecks(a,b,c);
             Console.WriteLine("WorkbookToolsProbe "+checks+" PASS, 0 FAIL");return 0;
         }catch(Exception ex){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"workbook-tools-probe-failure.log"),ex.ToString(),new UTF8Encoding(false));Console.WriteLine("FAILED: "+ex);return 1;}
         finally {
@@ -992,7 +1371,7 @@ public partial class LinkFakeBook {
     public bool RefuseChange,RetainHistorical,FailSaveAfterChange,NoChange;public string SourceStyle;public int CloseCount,FailOnChange,ChangeCount;private bool failSave;
     private readonly List<string> history=new List<string>();
     public object LinkSources(int type){var paths=XlsxLinkPackage.Scan(FullName).Where(l=>l.SourcePath!=null).Select(l=>l.SourcePath).Distinct(StringComparer.OrdinalIgnoreCase).ToList();if(RetainHistorical){foreach(string p in paths)if(!history.Contains(p))history.Add(p);paths=history.ToList();}var names=paths.Select(p=>SourceStyle=="uri"?new Uri(p).AbsoluteUri:p).Concat(MissingHostLinks().Select(NativeMissingName)).ToList();Array raw=Array.CreateInstance(typeof(object),new[]{names.Count},new[]{1});for(int i=0;i<names.Count;i++)raw.SetValue(names[i],i+1);return raw;}
-    public void ChangeLink(string oldPath,string newPath,int type){if(RefuseChange||++ChangeCount==FailOnChange)throw new IOException("宿主不支持本次链接修改");if(SourceStyle=="uri")oldPath=new Uri(oldPath).LocalPath;if(!NoChange&&!ChangeMissingHostLink(oldPath,newPath)){string stage=XlsxLinkPackage.Prepare(FullName,new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{oldPath,newPath}});File.Replace(stage,FullName,null);}Saved=false;failSave=FailSaveAfterChange;FailSaveAfterChange=false;}
+    public void ChangeLink(string oldPath,string newPath,int type){if(RefuseChange||++ChangeCount==FailOnChange)throw new IOException("宿主不支持本次链接修改");if(SourceStyle=="uri")oldPath=new Uri(oldPath).LocalPath;if(!NoChange&&!MergeHostLink(oldPath,newPath)&&!ChangeMissingHostLink(oldPath,newPath)){string stage=XlsxLinkPackage.Prepare(FullName,new Dictionary<string,string>(StringComparer.OrdinalIgnoreCase){{oldPath,newPath}});File.Replace(stage,FullName,null);}Saved=false;failSave=FailSaveAfterChange;FailSaveAfterChange=false;}
     public string FullName;public bool Saved=true,ReadOnly,ProtectStructure;public int SaveCount;private LinkFakeSheet sheet;
     public bool FailWriteAccessOnce;
     public readonly List<int> AccessModes = new List<int>();

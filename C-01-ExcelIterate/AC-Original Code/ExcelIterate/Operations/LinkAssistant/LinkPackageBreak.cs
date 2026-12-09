@@ -76,7 +76,8 @@ namespace Excel_Iterate
                 {
                     if (entry.FullName.StartsWith("xl/externalLinks/", StringComparison.Ordinal) || entry.FullName == "xl/workbook.xml" ||
                         !entry.FullName.StartsWith("xl/", StringComparison.Ordinal) ||
-                        !(entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || entry.FullName.EndsWith(".vml", StringComparison.OrdinalIgnoreCase)))
+                        !(entry.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || entry.FullName.EndsWith(".vml", StringComparison.OrdinalIgnoreCase)) ||
+                        IsFormulaFreePart(entry.FullName))
                         continue;
                     XmlDocument doc;
                     using (var stream = entry.Open()) doc = XlsxLinkPackage.Load(stream);

@@ -484,6 +484,67 @@ public partial class LinkFakeBook
     {
         return XlsxLinkPackage.AbsoluteFileTarget(link.RawTarget) ?? Uri.UnescapeDataString(link.RawTarget);
     }
+    private bool MergeHostLink(string name, string replacement)
+    {
+        var links = XlsxLinkPackage.ScanReportParts(FullName);
+        var source = links.SingleOrDefault(link =>
+            link.IsMissingPath ? string.Equals(NativeMissingName(link), name, StringComparison.OrdinalIgnoreCase)
+            : string.Equals(link.SourcePath, name, StringComparison.OrdinalIgnoreCase));
+        var existingTarget = links.FirstOrDefault(link => link != source &&
+            string.Equals(link.SourcePath ?? (link.IsMissingPath ? XlsxLinkPackage.AbsoluteFileTarget(link.RawTarget) : null), replacement, StringComparison.OrdinalIgnoreCase));
+        if (source == null || existingTarget == null) return false;
+        using (var stream = File.Open(FullName, FileMode.Open, FileAccess.ReadWrite))
+        using (var zip = new ZipArchive(stream, ZipArchiveMode.Update))
+        {
+            XmlDocument wb, wbRels;
+            using (var s = zip.GetEntry("xl/workbook.xml").Open()) wb = XlsxLinkPackage.Load(s);
+            using (var s = zip.GetEntry("xl/_rels/workbook.xml.rels").Open()) wbRels = XlsxLinkPackage.Load(s);
+            var relMap = wbRels.DocumentElement.ChildNodes.OfType<XmlElement>().ToDictionary(e => e.GetAttribute("Id"), StringComparer.Ordinal);
+            var extRefsNode = wb.DocumentElement.ChildNodes.OfType<XmlElement>().Single(e => e.LocalName == "externalReferences");
+            var extRefs = extRefsNode.ChildNodes.OfType<XmlElement>().Where(e => e.LocalName == "externalReference").ToList();
+            int oldIdx = -1, targetIdx = -1;
+            for (int i = 0; i < extRefs.Count; i++)
+            {
+                string rid = extRefs[i].Attributes.Cast<XmlAttribute>().Single(a => a.LocalName == "id").Value;
+                string relPart = "xl/" + relMap[rid].GetAttribute("Target").TrimStart('/');
+                int slash = relPart.LastIndexOf('/') + 1;
+                string partRels = relPart.Substring(0, slash) + "_rels/" + relPart.Substring(slash) + ".rels";
+                if (string.Equals(partRels, source.Part, StringComparison.OrdinalIgnoreCase)) oldIdx = i + 1;
+                if (string.Equals(partRels, existingTarget.Part, StringComparison.OrdinalIgnoreCase)) targetIdx = i + 1;
+            }
+            if (oldIdx < 0 || targetIdx < 0 || oldIdx == targetIdx) return false;
+            var oldRef = extRefs[oldIdx - 1];
+            string oldRid = oldRef.Attributes.Cast<XmlAttribute>().Single(a => a.LocalName == "id").Value;
+            string oldXmlPart = "xl/" + relMap[oldRid].GetAttribute("Target").TrimStart('/');
+            extRefsNode.RemoveChild(oldRef);
+            relMap[oldRid].ParentNode.RemoveChild(relMap[oldRid]);
+            var e1 = zip.GetEntry(oldXmlPart); if (e1 != null) e1.Delete();
+            var e2 = zip.GetEntry(source.Part); if (e2 != null) e2.Delete();
+            int newTargetIdx = targetIdx > oldIdx ? targetIdx - 1 : targetIdx;
+            foreach (var entry in zip.Entries.Where(e => e.FullName.StartsWith("xl/worksheets/", StringComparison.Ordinal) && e.FullName.EndsWith(".xml", StringComparison.OrdinalIgnoreCase)).ToList())
+            {
+                string text;
+                using (var reader = new StreamReader(entry.Open(), Encoding.UTF8)) text = reader.ReadToEnd();
+                string updated = System.Text.RegularExpressions.Regex.Replace(text, @"\[([0-9]+)\]", m =>
+                {
+                    int idx = int.Parse(m.Groups[1].Value, System.Globalization.CultureInfo.InvariantCulture);
+                    if (idx == oldIdx) return "[" + newTargetIdx + "]";
+                    if (idx > oldIdx) return "[" + (idx - 1) + "]";
+                    return m.Value;
+                });
+                if (updated != text)
+                {
+                    string entryName = entry.FullName; entry.Delete();
+                    using (var writer = new StreamWriter(zip.CreateEntry(entryName).Open(), new UTF8Encoding(false))) writer.Write(updated);
+                }
+            }
+            var wbEntry = zip.GetEntry("xl/workbook.xml"); wbEntry.Delete();
+            using (var output = zip.CreateEntry("xl/workbook.xml").Open()) wb.Save(output);
+            var relEntry = zip.GetEntry("xl/_rels/workbook.xml.rels"); relEntry.Delete();
+            using (var output = zip.CreateEntry("xl/_rels/workbook.xml.rels").Open()) wbRels.Save(output);
+        }
+        return true;
+    }
     private bool ChangeMissingHostLink(string name, string replacement)
     {
         bool missing = !File.Exists(replacement);

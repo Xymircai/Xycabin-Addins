@@ -14,6 +14,12 @@ namespace Excel_Iterate
         private const string PackageRelationships = "http://schemas.openxmlformats.org/package/2006/relationships";
         private static readonly Uri WorkbookPart = new Uri("http://package/xl/workbook.xml");
         private static readonly char[] InvalidPathCharacters = { '<', '>', '"', '|', '?', '*', '\r', '\n', '\t' };
+        private static readonly XmlReaderSettings XmlSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
+
+        private sealed class ScannedCellLink
+        {
+            internal string Cell, Target, Path;
+        }
 
         private sealed class SheetLinks
         {
@@ -234,20 +240,102 @@ namespace Excel_Iterate
             }
         }
 
+        private static IEnumerable<ScannedCellLink> ScanSheetHyperlinks(ZipArchive package, string directory)
+        {
+            var parts = WorksheetParts(package);
+            if (parts.Count == 0) yield break;
+            foreach (var sheet in WorkbookSheets(package))
+            {
+                var id = RelationshipId(sheet);
+                string relativePart;
+                if (id == null || !parts.TryGetValue(id.Value, out relativePart)) continue;
+                var partUri = new Uri(WorkbookPart, relativePart);
+                if (partUri.GetLeftPart(UriPartial.Authority) != WorkbookPart.GetLeftPart(UriPartial.Authority)) continue;
+                string part = Uri.UnescapeDataString(partUri.AbsolutePath.TrimStart('/'));
+                var entry = package.GetEntry(part);
+                if (entry == null) throw new IOException("超链接所在的工作表部件缺失：" + part);
+                int slash = part.LastIndexOf('/') + 1;
+                string relPart = part.Substring(0, slash) + "_rels/" + part.Substring(slash) + ".rels";
+                var relationships = Part(package, relPart);
+                var targets = relationships == null ? new Dictionary<string, string>(StringComparer.Ordinal) :
+                    relationships.DocumentElement.ChildNodes.OfType<XmlElement>()
+                        .Where(rel => IsType(rel, "hyperlink") && rel.GetAttribute("TargetMode") == "External")
+                        .ToDictionary(rel => rel.GetAttribute("Id"), rel => rel.GetAttribute("Target"), StringComparer.Ordinal);
+                string name = WorkbookUi.Quote(sheet.GetAttribute("name")) + "!";
+                var found = new List<ScannedCellLink>();
+                using (var stream = entry.Open())
+                using (var reader = XmlReader.Create(stream, XmlSettings))
+                {
+                    string rootNs = null;
+                    bool hasNode = reader.Read();
+                    while (hasNode)
+                    {
+                        if (reader.NodeType == XmlNodeType.Element)
+                        {
+                            if (reader.Depth == 0)
+                            {
+                                rootNs = reader.NamespaceURI;
+                                hasNode = reader.Read();
+                                continue;
+                            }
+                            if (reader.Depth == 1)
+                            {
+                                if (reader.LocalName == "hyperlinks" && reader.NamespaceURI == rootNs)
+                                {
+                                    if (!reader.IsEmptyElement)
+                                    {
+                                        while (reader.Read() && !(reader.NodeType == XmlNodeType.EndElement && reader.Depth == 1))
+                                        {
+                                            if (reader.NodeType != XmlNodeType.Element || reader.Depth != 2 || reader.LocalName != "hyperlink")
+                                                continue;
+                                            string reference = reader.GetAttribute("ref") ?? "";
+                                            if (reference.Length == 0) continue;
+                                            string relationId = reader.GetAttribute("id", Relationships) ?? reader.GetAttribute("id", StrictRelationships);
+                                            if (relationId == null)
+                                            {
+                                                string location = reader.GetAttribute("location");
+                                                if (!string.IsNullOrWhiteSpace(location))
+                                                    found.Add(new ScannedCellLink { Cell = name + reference, Target = "#" + location.TrimStart('#') });
+                                                continue;
+                                            }
+                                            string address;
+                                            if (!targets.TryGetValue(relationId, out address)) continue;
+                                            string path = TargetPath(directory, address);
+                                            if (path != null)
+                                                found.Add(new ScannedCellLink { Cell = name + reference, Target = address, Path = path });
+                                        }
+                                    }
+                                    break;
+                                }
+                                reader.Skip();
+                                hasNode = !reader.EOF;
+                                continue;
+                            }
+                        }
+                        hasNode = reader.Read();
+                    }
+                }
+                foreach (var item in found) yield return item;
+            }
+        }
+
         internal static List<ExternalLinkInfo> Scan(string owner)
         {
             using (var stream = new FileStream(owner, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var package = new ZipArchive(stream, ZipArchiveMode.Read))
-            {
-                string directory = DirectoryFor(package, owner);
-                return ReadSheets(package, directory).SelectMany(sheet => sheet.Links)
-                    .GroupBy(link => link.Target, StringComparer.OrdinalIgnoreCase).Select(group =>
-                    {
-                        var cells = group.Select(link => link.Cell).OrderBy(cell => cell, StringComparer.Ordinal).ToArray();
-                        return new ExternalLinkInfo { OwnerPath = owner, SourcePath = group.First().Path, RawTarget = group.Key,
-                            HyperlinkCells = cells, HyperlinkDirectory = directory, Status = cells.Length + " 处单元格超链接" };
-                    }).ToList();
-            }
+                return Scan(package, owner);
+        }
+
+        internal static List<ExternalLinkInfo> Scan(ZipArchive package, string owner)
+        {
+            string directory = DirectoryFor(package, owner);
+            return ScanSheetHyperlinks(package, directory)
+                .GroupBy(link => link.Target, StringComparer.OrdinalIgnoreCase).Select(group =>
+                {
+                    var cells = group.Select(link => link.Cell).OrderBy(cell => cell, StringComparer.Ordinal).ToArray();
+                    return new ExternalLinkInfo { OwnerPath = owner, SourcePath = group.First().Path, RawTarget = group.Key,
+                        HyperlinkCells = cells, HyperlinkDirectory = directory, Status = cells.Length + " 处单元格超链接" };
+                }).ToList();
         }
 
         private static void Store(ZipArchive package, string part, XmlDocument document)
@@ -355,9 +443,28 @@ namespace Excel_Iterate
                 string directory = DirectoryFor(package, owner);
                 var sheets = ReadSheets(package, directory).ToList();
                 var links = sheets.SelectMany(sheet => sheet.Links).ToLookup(link => link.Target, StringComparer.OrdinalIgnoreCase);
+                var activeChanges = new Dictionary<string, LinkChange>(StringComparer.OrdinalIgnoreCase);
                 foreach (var change in changes.Values)
                 {
-                    if (!links[change.Old].Select(link => link.Cell).OrderBy(cell => cell, StringComparer.Ordinal)
+                    string matchedKey = change.Old;
+                    if (!links[matchedKey].Any() && !change.Old.StartsWith("#", StringComparison.Ordinal))
+                    {
+                        // WPS may normalize an absolute same-drive file:/// hyperlink
+                        // URI to a relative path when saving an earlier formula link step.
+                        string oldPath = TargetPath(directory, change.Old);
+                        string oldFrag = Fragment(change.Old);
+                        if (oldPath != null)
+                        {
+                            var normalized = links.Where(group =>
+                                !changes.ContainsKey(group.Key) && !activeChanges.ContainsKey(group.Key) &&
+                                XlsxLinkPackage.SameFileIdentity(group.First().Path, oldPath) &&
+                                string.Equals(Fragment(group.Key), oldFrag, StringComparison.OrdinalIgnoreCase) &&
+                                group.Select(link => link.Cell).OrderBy(cell => cell, StringComparer.Ordinal)
+                                    .SequenceEqual(change.HyperlinkCells, StringComparer.Ordinal)).ToList();
+                            if (normalized.Count == 1) matchedKey = normalized[0].Key;
+                        }
+                    }
+                    if (!links[matchedKey].Select(link => link.Cell).OrderBy(cell => cell, StringComparer.Ordinal)
                         .SequenceEqual(change.HyperlinkCells, StringComparer.Ordinal))
                         throw new IOException("单元格超链接的位置已变化，请重新扫描：" + change.Old);
                     if (change.TargetsWorkbookLocation)
@@ -368,17 +475,18 @@ namespace Excel_Iterate
                     else if (change.Action == LinkAction.Replace &&
                         !string.Equals(TargetPath(directory, change.NewHyperlinkTarget), change.New, StringComparison.OrdinalIgnoreCase))
                         throw new IOException("工作表超链接的相对路径基准已变化，请重新扫描：" + change.Old);
+                    activeChanges.Add(matchedKey, change);
                 }
                 foreach (var link in links.SelectMany(group => group))
                 {
                     LinkChange change;
-                    if (!changes.TryGetValue(link.Target, out change)) expected.Add(link.Signature(link.Target));
+                    if (!activeChanges.TryGetValue(link.Target, out change)) expected.Add(link.Signature(link.Target));
                     else if (change.TargetsWorkbookLocation)
                         expected.Add(link.Signature(change.NewHyperlinkTarget, change.NewHyperlinkTarget.Substring(1)));
                     else if (change.Action == LinkAction.Replace)
                         expected.Add(link.Signature(link.FileTarget(change.NewHyperlinkTarget), link.Relationship == null ? "" : null));
                 }
-                foreach (var sheet in sheets) RewriteSheet(package, sheet, changes);
+                foreach (var sheet in sheets) RewriteSheet(package, sheet, activeChanges);
             }
             using (var stream = new FileStream(stage, FileMode.Open, FileAccess.Read, FileShare.Read))
             using (var package = new ZipArchive(stream, ZipArchiveMode.Read))

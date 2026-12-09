@@ -34,10 +34,58 @@ namespace Excel_Iterate
 
         private static readonly Regex JournalPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{24})\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex ArchivePattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{32})\.xml$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex LogPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{32})\.log$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex TmpPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{24,32})\.xml\.tmp$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
-        private static readonly Regex BackupPattern = new Regex(@"^\.EI_LinkBackup_([a-f0-9]{32})_[a-f0-9]{32}\.xlsx$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex LogPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{8,32})\.log$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex TmpPattern = new Regex(@"^\.EI_LinkBatch_([a-f0-9]{8,32})\.xml\.tmp$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+        private static readonly Regex BackupPattern = new Regex(@"^\.EI_LinkBackup_([a-f0-9]{8,32})_[a-f0-9]{6,32}\.xlsx$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
         private static readonly Regex StagePattern = new Regex(@"^\.EI_LinkStage_([a-f0-9]+)\.xlsx$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+
+        internal static bool IsBackupForBatch(string fileName, string batchId)
+        {
+            if (string.IsNullOrEmpty(fileName) || string.IsNullOrEmpty(batchId)) return false;
+            Match match = BackupPattern.Match(fileName);
+            if (!match.Success) return false;
+            string token = match.Groups[1].Value;
+            return string.Equals(token, batchId, StringComparison.OrdinalIgnoreCase) ||
+                (token.Length == 8 && batchId.StartsWith(token, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static bool IsLogForBatch(string fileName, string batchId)
+        {
+            if (string.IsNullOrEmpty(fileName) || string.IsNullOrEmpty(batchId)) return false;
+            Match match = LogPattern.Match(fileName);
+            if (!match.Success) return false;
+            string token = match.Groups[1].Value;
+            return string.Equals(token, batchId, StringComparison.OrdinalIgnoreCase) ||
+                (token.Length == 8 && batchId.StartsWith(token, StringComparison.OrdinalIgnoreCase));
+        }
+
+        internal static string BackupPath(string directory, string batchId)
+        {
+            string fullDir = Path.GetFullPath(directory);
+            // Standard: .EI_LinkBackup_<32>_<8>.xlsx (61 chars, preserves Batch.Id prefix).
+            // Compact for deep dirs (>190 chars): .EI_LinkBackup_<8>_<6>.xlsx (35 chars).
+            bool compact = fullDir.Length + 1 + 61 > 252;
+            string tag = compact && !string.IsNullOrEmpty(batchId) && batchId.Length > 8 ? batchId.Substring(0, 8) : (batchId ?? "");
+            int suffixLen = compact ? 6 : 8;
+            for (int attempt = 0; attempt < 16; attempt++)
+            {
+                string candidate = Path.Combine(fullDir, ".EI_LinkBackup_" + tag + "_" + Guid.NewGuid().ToString("N").Substring(0, suffixLen) + ".xlsx");
+                if (!File.Exists(candidate)) return candidate;
+            }
+            throw new IOException("无法生成唯一的临时保护副本路径：" + fullDir);
+        }
+
+        internal static string StagePath(string directory)
+        {
+            string fullDir = Path.GetFullPath(directory);
+            int suffixLen = fullDir.Length + 1 + 27 > 252 ? 6 : 8;
+            for (int attempt = 0; attempt < 16; attempt++)
+            {
+                string candidate = Path.Combine(fullDir, ".EI_LinkStage_" + Guid.NewGuid().ToString("N").Substring(0, suffixLen) + ".xlsx");
+                if (!File.Exists(candidate)) return candidate;
+            }
+            throw new IOException("无法生成唯一的暂存工作簿路径：" + fullDir);
+        }
 
         internal sealed class Item
         {
@@ -193,6 +241,7 @@ namespace Excel_Iterate
             }
             catch { }
             if (MatchesCheckpointBackup(path)) return true;
+            if (LinkTempFileCleanup.IsBackupForBatch(name, Batch.Id) || LinkTempFileCleanup.IsLogForBatch(name, Batch.Id)) return true;
             return !string.IsNullOrEmpty(Batch.Id) && name.IndexOf(Batch.Id, StringComparison.OrdinalIgnoreCase) >= 0;
         }
 
@@ -233,12 +282,21 @@ namespace Excel_Iterate
                 Operations.Record("上一代备份已清理", "已将 " + retired + " 个上一代整簿副本送入回收站，可从回收站恢复；如需长期保留，请在本次回退失败时另存备份。");
         }
 
+        private sealed class PreReplaceSnapshot
+        {
+            internal string Path, Hash;
+        }
+        private readonly Dictionary<string, PreReplaceSnapshot> preReplaceSnapshots =
+            new Dictionary<string, PreReplaceSnapshot>(StringComparer.OrdinalIgnoreCase);
+
         // A full pre-replacement copy for every owner, so even a plain host
         // replacement (which has no checkpoint backup) can export a recoverable
         // .xlsx when automatic rollback fails. Owners that already have a live
-        // checkpoint backup reuse it instead of copying the workbook twice.
+        // checkpoint backup reuse it instead of copying the workbook twice, and
+        // subsequent checkpoints reuse this verified copy directly.
         internal void CreatePreReplaceSnapshots()
         {
+            preReplaceSnapshots.Clear();
             if (!LinkTempFileCleanup.Enabled || Batch == null || Batch.Changes == null) return;
             foreach (string owner in Batch.Changes.Select(c => c.Owner).Distinct(StringComparer.OrdinalIgnoreCase))
             {
@@ -247,9 +305,11 @@ namespace Excel_Iterate
                     if (!File.Exists(owner)) continue;
                     if (Batch.Checkpoints != null && Batch.Checkpoints.Any(c =>
                         string.Equals(c.Owner, owner, StringComparison.OrdinalIgnoreCase) && File.Exists(c.Backup))) continue;
-                    string directory = Path.GetDirectoryName(Path.GetFullPath(owner));
-                    string snapshot = Path.Combine(directory, ".EI_LinkBackup_" + Batch.Id + "_" + Guid.NewGuid().ToString("N") + ".xlsx");
-                    File.Copy(owner, snapshot, false);
+                    string fullOwner = Path.GetFullPath(owner);
+                    string directory = Path.GetDirectoryName(fullOwner);
+                    string snapshot = LinkTempFileCleanup.BackupPath(directory, Batch.Id);
+                    string hash = XlsxLinkPackage.CopyWithHash(fullOwner, snapshot);
+                    preReplaceSnapshots[fullOwner] = new PreReplaceSnapshot { Path = snapshot, Hash = hash };
                 }
                 catch (Exception ex) { Operations.Trace("执行前快照未生成", owner + "；" + ex.Message); }
             }
@@ -264,7 +324,11 @@ namespace Excel_Iterate
             List<string> copies = new List<string>();
             foreach (string directory in BuildCleanupDirectories())
             {
-                try { copies.AddRange(Directory.GetFiles(directory, ".EI_LinkBackup_" + Batch.Id + "_*.xlsx", SearchOption.TopDirectoryOnly)); }
+                try
+                {
+                    copies.AddRange(Directory.GetFiles(directory, ".EI_LinkBackup_*.xlsx", SearchOption.TopDirectoryOnly)
+                        .Where(p => LinkTempFileCleanup.IsBackupForBatch(Path.GetFileName(p), Batch.Id)));
+                }
                 catch { }
             }
             if (Batch.Checkpoints != null)
@@ -337,6 +401,7 @@ namespace Excel_Iterate
             }
             catch { }
             if (MatchesCheckpointBackup(path)) return true;
+            if (LinkTempFileCleanup.IsBackupForBatch(name, Batch.Id) || LinkTempFileCleanup.IsLogForBatch(name, Batch.Id)) return true;
             return !string.IsNullOrEmpty(Batch.Id) && name.IndexOf(Batch.Id, StringComparison.OrdinalIgnoreCase) >= 0;
         }
     }

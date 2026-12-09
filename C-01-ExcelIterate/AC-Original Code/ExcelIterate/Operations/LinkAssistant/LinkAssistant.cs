@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Globalization;
 using System.IO;
+using System.IO.Compression;
 using System.Linq;
+using System.Runtime.ExceptionServices;
 using System.Runtime.InteropServices;
 using System.Threading.Tasks;
 using System.Windows.Forms;
@@ -42,6 +45,7 @@ namespace Excel_Iterate
         private readonly DateTime sessionStartUtc = DateTime.UtcNow;
         private LinkExecutionTiming timing;
         private LinkAssistantBackground background;
+        private ConcurrentDictionary<string, bool> validatedTargets;
         internal Func<object> StageApplicationForProbe;
         private IDisposable Measure(string label) { return timing == null ? null : timing.Measure(label); }
 
@@ -163,9 +167,10 @@ namespace Excel_Iterate
             Operations.Record("开始扫描", (ScanWindow ? "当前窗口中的 " : "") + targets.Length + " 个工作簿。");
             if (targets.Length == 0) { Operations.Record("", "没有可扫描的工作簿。");LastResult="没有可扫描的工作簿。"; return 0; }
             using (ComBag receiver = new ComBag()) RequireSaved(receiver.Own(FindBook(App, ReportBookPath)));
+            // Keep all COM workbook checks/saves on the host STA, then scan
+            // packages in parallel when scanning multiple workbooks.
             foreach (string item in targets)
             {
-                Owner(item);
                 using (ComBag one = new ComBag())
                 {
                     dynamic open = one.Own(FindBook(App, item));
@@ -177,7 +182,30 @@ namespace Excel_Iterate
                         else RequireSaved((object)open);
                     }
                 }
-                var found = ScanReportLinks(item, describe: true);
+            }
+            var scannedResults = new List<ExternalLinkInfo>[targets.Length];
+            var scannedErrors = new ExceptionDispatchInfo[targets.Length];
+            if (targets.Length == 1)
+            {
+                try { scannedResults[0] = ScanReportLinks(targets[0], describe: true); }
+                catch (Exception ex) { scannedErrors[0] = ExceptionDispatchInfo.Capture(ex); }
+            }
+            else
+            {
+                Parallel.For(0, targets.Length,
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount)) },
+                    i =>
+                    {
+                        try { scannedResults[i] = ScanReportLinks(targets[i], describe: true); }
+                        catch (Exception ex) { scannedErrors[i] = ExceptionDispatchInfo.Capture(ex); }
+                    });
+            }
+            for (int i = 0; i < targets.Length; i++)
+            {
+                string item = targets[i];
+                Owner(item);
+                if (scannedErrors[i] != null) scannedErrors[i].Throw();
+                var found = scannedResults[i];
                 int previous = collected.Count;
                 foreach (ExternalLinkInfo link in found)
                     if (seen.Add(link.Key)) collected.Add(link);
@@ -260,12 +288,27 @@ namespace Excel_Iterate
             try { if((File.GetAttributes(path)&FileAttributes.Directory)!=0)throw new IOException("新链接指向文件夹，请填写文件路径。");return false; }
             catch(FileNotFoundException){return true;}catch(DirectoryNotFoundException){return true;}
         }
-        private static bool ValidateReplacementTarget(string path)
+        private bool ValidateReplacementTarget(string path)
         {
             if (MissingTarget(path)) return true;
+            string cacheKey = null;
+            var cache = validatedTargets;
+            if (cache != null)
+            {
+                try
+                {
+                    var info = new FileInfo(path);
+                    if (!info.Exists) return true;
+                    cacheKey = Path.GetFullPath(path) + "|" + info.Length + "|" + info.LastWriteTimeUtc.Ticks;
+                    if (cache.ContainsKey(cacheKey)) return false;
+                }
+                catch (FileNotFoundException) { return true; }
+                catch (DirectoryNotFoundException) { return true; }
+            }
             try { XlsxLinkPackage.Scan(path); }
             catch (FileNotFoundException) { return true; }
             catch (DirectoryNotFoundException) { return true; }
+            if (cache != null && cacheKey != null) cache[cacheKey] = true;
             return false;
         }
         private static void RequireAvailableReplacementTarget(string path)
@@ -401,7 +444,7 @@ namespace Excel_Iterate
                     string path = link.IsWorksheetHyperlink
                         ? WorksheetHyperlinkPackage.ReplacementPath(source.HyperlinkDirectory, input, out hyperlinkTarget)
                         : ReplacementPath(input);
-                    if (string.Equals(path, link.OwnerPath, StringComparison.OrdinalIgnoreCase))
+                    if (XlsxLinkPackage.SameFileIdentity(path, link.OwnerPath))
                         throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
                     link.DestinationMissing = link.IsWorksheetHyperlink ? MissingTarget(path) : ValidateReplacementTarget(path);
                     string currentPath = source.SourcePath ?? (link.DestinationMissing ? XlsxLinkPackage.AbsoluteFileTarget(source.RawTarget) : null);
@@ -554,18 +597,43 @@ namespace Excel_Iterate
         }
         private static List<ExternalLinkInfo> ScanReportLinks(string path, bool describe = false)
         {
-            var links = XlsxLinkPackage.ScanReport(path);
-            if (describe && links.Count != 0) LinkNameAnalysis.Describe(path, links);
-            links.AddRange(WorksheetHyperlinkPackage.Scan(path));
-            return links;
+            string owner = Path.GetFullPath(path);
+            if (!string.Equals(Path.GetExtension(owner), ".xlsx", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("本轮仅支持 .xlsx 工作簿。");
+            using (var stream = new FileStream(owner, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
+            using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+            {
+                var links = XlsxLinkPackage.ScanReport(zip, owner);
+                if (describe && links.Count != 0) LinkNameAnalysis.Describe(zip, owner, links);
+                links.AddRange(WorksheetHyperlinkPackage.Scan(zip, owner));
+                return links;
+            }
         }
 
         private List<ExternalLinkInfo> Rescan(Dictionary<string, string> inputs)
         {
             var alreadyAbsent = new List<ExternalLinkInfo>();
             if (Batch == null) return alreadyAbsent;
-            var fresh = Batch.Candidates().Distinct(StringComparer.OrdinalIgnoreCase)
-                .SelectMany(path => ScanReportLinks(path)).ToList();
+            var candidates = Batch.Candidates().Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
+            List<ExternalLinkInfo> fresh;
+            if (candidates.Length <= 1)
+            {
+                fresh = candidates.SelectMany(path => ScanReportLinks(path)).ToList();
+            }
+            else
+            {
+                var perBook = new List<ExternalLinkInfo>[candidates.Length];
+                var errors = new ExceptionDispatchInfo[candidates.Length];
+                Parallel.For(0, candidates.Length,
+                    new ParallelOptions { MaxDegreeOfParallelism = Math.Min(4, Math.Max(1, Environment.ProcessorCount)) },
+                    i =>
+                    {
+                        try { perBook[i] = ScanReportLinks(candidates[i]); }
+                        catch (Exception ex) { errors[i] = ExceptionDispatchInfo.Capture(ex); }
+                    });
+                for (int i = 0; i < errors.Length; i++) if (errors[i] != null) errors[i].Throw();
+                fresh = perBook.SelectMany(list => list).ToList();
+            }
             const string changed = "当前链接与原扫描清单不一致，暂停执行；请重新扫描。第三列输入未被覆盖。";
             var used = new HashSet<ExternalLinkInfo>();
             foreach (var link in Links)
@@ -647,6 +715,7 @@ namespace Excel_Iterate
             if (!CanExecute) throw new InvalidOperationException("请先扫描链接。");
             var execution = new LinkExecutionTiming();
             timing = execution;
+            validatedTargets = new ConcurrentDictionary<string, bool>(StringComparer.OrdinalIgnoreCase);
             if (Marshal.IsComObject(App)) background = new LinkAssistantBackground();
             try
             {
@@ -663,6 +732,8 @@ namespace Excel_Iterate
             {
                 if (background != null) background.Dispose();
                 background = null;
+                validatedTargets = null;
+                preReplaceSnapshots.Clear();
                 timing = null;
                 Operations.Trace("耗时", execution.Summary());
             }
@@ -809,6 +880,29 @@ namespace Excel_Iterate
             }
         }
 
+        private bool HasMergingOwnerReplacements(string owner, List<LinkChange> ownerChanges)
+        {
+            var replaces = ownerChanges.Where(c => c.Action == LinkAction.Replace && !c.IsWorksheetHyperlink).ToList();
+            if (replaces.Count == 0) return false;
+            var comparer = XlsxLinkPackage.CanonicalPathComparer.Instance;
+            if (replaces.Select(c => c.New).Distinct(comparer).Count() != replaces.Count) return true;
+            var replaceOldKeys = new HashSet<string>(replaces.Select(c => c.Old), comparer);
+            var ownerLinks = Links.Where(l => !l.IsWorksheetHyperlink &&
+                string.Equals(l.OwnerPath, owner, StringComparison.OrdinalIgnoreCase)).ToList();
+            IEnumerable<ExternalLinkInfo> savedParts = ownerLinks.Count > 0 && ownerLinks.All(l => l.ValidatedSource != null)
+                ? ownerLinks.Select(l => l.ValidatedSource)
+                : null;
+            if (savedParts == null)
+            {
+                try { savedParts = XlsxLinkPackage.ScanReportParts(owner); }
+                catch { return false; }
+            }
+            var untouchedSaved = new HashSet<string>(savedParts
+                .Where(l => l.UnavailableReason == null && !replaceOldKeys.Contains(l.SourceId))
+                .Select(SavedSourceIdentity), comparer);
+            return replaces.Any(c => untouchedSaved.Contains(c.New));
+        }
+
         private IEnumerable<string> ChangeWorkbooks(bool undo, Func<bool> cancelled, ProcessingResult outcome)
         {
             var failures = outcome.Failures;
@@ -842,7 +936,8 @@ namespace Excel_Iterate
                     }
                 }
                 if (Batch.ScopeFolder != null || Checkpoint(owner) != null || ownerChanges.Any(c => c.Action == LinkAction.Break || c.IsMissingPath ||
-                    c.IsWorksheetHyperlink || c.ReportSource != null || c.DestinationMissing || XlsxLinkPackage.HasSheetRange(c.Old)))
+                    c.IsWorksheetHyperlink || c.ReportSource != null || c.DestinationMissing || XlsxLinkPackage.HasSheetRange(c.Old)) ||
+                    (!undo && HasMergingOwnerReplacements(owner, ownerChanges)))
                 {
                     var checkpointResult = new CheckpointOutcome();
                     foreach (string step in CheckpointSteps(owner, undo, cancelled, checkpointResult)) yield return step;
@@ -897,7 +992,7 @@ namespace Excel_Iterate
                                 object book=bag.Own(FindBook(App,owner));if(book==null)throw new IOException("目标工作簿已关闭；本步骤停止。");
                                 if (!undo) RequireAvailableReplacementTarget(c.New);
                                 RequireSaved(book);var sourceNames=ActiveHostSources(book,owner,s=>Operations.Trace("宿主来源",s));var before=sourceNames.Select(s=>s.Path).ToList();string from=undo?c.New:c.Old,to=undo?c.Old:c.New;
-                                if(!before.Contains(from,StringComparer.OrdinalIgnoreCase)||before.Contains(to,StringComparer.OrdinalIgnoreCase))throw new IOException("执行期间链接来源发生变化，暂停处理。");
+                                if(!before.Contains(from,StringComparer.OrdinalIgnoreCase)||before.Contains(to,XlsxLinkPackage.CanonicalPathComparer.Instance))throw new IOException("执行期间链接来源发生变化，暂停处理。");
                                 c.Intent=true;c.IntentReverse=undo;Batch.Persist();
                                 string rawName=sourceNames.Single(s=>string.Equals(s.Path,from,StringComparison.OrdinalIgnoreCase)).Name;
                                 Operations.Trace("调用ChangeLink","Name="+rawName+"；NewName="+to+"；Type=1");

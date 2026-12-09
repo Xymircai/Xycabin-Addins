@@ -12,7 +12,7 @@ namespace Excel_Iterate
     internal sealed class LinkDefinedName
     {
         internal string Name, Sheet, Formula;
-        internal readonly HashSet<string> Sources = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        internal readonly HashSet<string> Sources = new HashSet<string>(XlsxLinkPackage.CanonicalPathComparer.Instance);
         internal string Key { get { return (Sheet ?? "") + "\n" + Name; } }
         internal string HostName { get { return Sheet == null ? Name : "'" + Sheet.Replace("'", "''") + "'!" + Name; } }
     }
@@ -45,9 +45,10 @@ namespace Excel_Iterate
         private readonly Dictionary<int, string> sources = new Dictionary<int, string>();
         private readonly List<FormulaUse> formulas = new List<FormulaUse>();
         private readonly List<LinkDataValidation> validations = new List<LinkDataValidation>();
-        private readonly HashSet<string> referencedBooks = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+        private readonly HashSet<string> referencedBooks = new HashSet<string>(XlsxLinkPackage.CanonicalPathComparer.Instance);
         private readonly HashSet<string> sheetNames = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
         private readonly Dictionary<string, string> sheetParts = new Dictionary<string, string>(StringComparer.Ordinal);
+        private static readonly XmlReaderSettings StreamReaderSettings = new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null };
         internal readonly List<LinkDefinedName> Names = new List<LinkDefinedName>();
         private string owner, uncertain;
 
@@ -101,11 +102,11 @@ namespace Excel_Iterate
                 if (source == null) throw new IOException("无法可靠解析名称中的外部工作簿来源：" + path);
             }
             sheet = text.Substring(right + 1);
-            return !string.Equals(source, owner, StringComparison.OrdinalIgnoreCase);
+            return !XlsxLinkPackage.SameFileIdentity(source, owner);
         }
         private HashSet<string> FormulaSources(string formula)
         {
-            var result = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var result = new HashSet<string>(XlsxLinkPackage.CanonicalPathComparer.Instance);
             foreach (Match match in Prefix.Matches(MaskStrings(formula)))
             {
                 string path, sheet;
@@ -143,12 +144,27 @@ namespace Excel_Iterate
                 string path, sheet;
                 if (SourcePrefix(formula.Substring(match.Index, match.Length), out path, out sheet))
                 {
-                    if (string.Equals(path, previous, StringComparison.OrdinalIgnoreCase)) path = replacement;
+                    if (previous != null && XlsxLinkPackage.SameFileIdentity(path, previous)) path = replacement;
                     result.Remove(match.Index, match.Length);
-                    result.Insert(match.Index, "'[" + path.ToUpperInvariant() + "]" + sheet.ToUpperInvariant().Replace("'", "''") + "'!");
+                    result.Insert(match.Index, "'[" + XlsxLinkPackage.CanonicalFileIdentity(path).ToUpperInvariant() + "]" + sheet.ToUpperInvariant().Replace("'", "''") + "'!");
                 }
             }
             return result.ToString();
+        }
+
+        internal static bool IsFormulaFreePart(string part)
+        {
+            if (part.Equals("xl/sharedStrings.xml", StringComparison.OrdinalIgnoreCase) ||
+                part.Equals("xl/styles.xml", StringComparison.OrdinalIgnoreCase) ||
+                part.Equals("xl/calcChain.xml", StringComparison.OrdinalIgnoreCase) ||
+                part.Equals("xl/metadata.xml", StringComparison.OrdinalIgnoreCase))
+                return true;
+            return part.StartsWith("xl/theme/", StringComparison.OrdinalIgnoreCase) ||
+                part.StartsWith("xl/printerSettings/", StringComparison.OrdinalIgnoreCase) ||
+                part.StartsWith("xl/media/", StringComparison.OrdinalIgnoreCase) ||
+                part.StartsWith("xl/comments", StringComparison.OrdinalIgnoreCase) ||
+                part.StartsWith("xl/threadedComments/", StringComparison.OrdinalIgnoreCase) ||
+                part.StartsWith("xl/persons/", StringComparison.OrdinalIgnoreCase);
         }
 
         internal static LinkNameAnalysis Read(string file)
@@ -157,92 +173,278 @@ namespace Excel_Iterate
         }
         private static LinkNameAnalysis ReadAt(string file, string ownerPath)
         {
-            var result = new LinkNameAnalysis { owner = Path.GetFullPath(ownerPath) };
             using (var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (var zip = new ZipArchive(stream, ZipArchiveMode.Read))
+                return ReadAt(zip, ownerPath);
+        }
+        private static LinkNameAnalysis ReadAt(ZipArchive zip, string ownerPath)
+        {
+            var result = new LinkNameAnalysis { owner = Path.GetFullPath(ownerPath) };
+            XmlDocument workbook = Document(zip, "xl/workbook.xml");
+            XmlElement root = workbook.DocumentElement;
+            var sheetNodes = Children(root, "sheets").SelectMany(n => Children(n, "sheet")).ToList();
+            result.sheetNames.UnionWith(sheetNodes.Select(node => node.GetAttribute("name")));
+            var refs = Children(root, "externalReferences").SelectMany(n => Children(n, "externalReference")).ToList();
+            var rels = new Dictionary<string, string>(StringComparer.Ordinal);
+            if (refs.Count > 0 || sheetNodes.Count > 0)
+                foreach (XmlElement rel in Document(zip, "xl/_rels/workbook.xml.rels").DocumentElement.ChildNodes.OfType<XmlElement>())
+                    rels.Add(rel.GetAttribute("Id"), rel.GetAttribute("Target"));
+            for (int i = 0; i < refs.Count; i++)
             {
-                XmlDocument workbook = Document(zip, "xl/workbook.xml");
-                XmlElement root = workbook.DocumentElement;
-                var sheetNodes = Children(root, "sheets").SelectMany(n => Children(n, "sheet")).ToList();
-                result.sheetNames.UnionWith(sheetNodes.Select(node => node.GetAttribute("name")));
-                var refs = Children(root, "externalReferences").SelectMany(n => Children(n, "externalReference")).ToList();
-                var rels = new Dictionary<string, string>(StringComparer.Ordinal);
-                if (refs.Count > 0 || sheetNodes.Count > 0)
-                    foreach (XmlElement rel in Document(zip, "xl/_rels/workbook.xml.rels").DocumentElement.ChildNodes.OfType<XmlElement>())
-                        rels.Add(rel.GetAttribute("Id"), rel.GetAttribute("Target"));
-                for (int i = 0; i < refs.Count; i++)
+                string id = RelId(refs[i]), part;
+                if (id == null || !rels.TryGetValue(id, out part)) throw new IOException("工作簿外部引用关系无法对应。");
+                part = PartPath(part);
+                string relPart = part.Substring(0, part.LastIndexOf('/') + 1) + "_rels/" + part.Substring(part.LastIndexOf('/') + 1) + ".rels";
+                XmlDocument link = Document(zip, part);
+                var book = Children(link.DocumentElement, "externalBook").SingleOrDefault();
+                string path = null;
+                if (book != null)
                 {
-                    string id = RelId(refs[i]), part;
-                    if (id == null || !rels.TryGetValue(id, out part)) throw new IOException("工作簿外部引用关系无法对应。");
-                    part = PartPath(part);
-                    string relPart = part.Substring(0, part.LastIndexOf('/') + 1) + "_rels/" + part.Substring(part.LastIndexOf('/') + 1) + ".rels";
-                    XmlDocument link = Document(zip, part);
-                    var book = Children(link.DocumentElement, "externalBook").SingleOrDefault();
-                    string path = null;
-                    if (book != null)
-                    {
-                        string linkId = RelId(book);
-                        var target = Document(zip, relPart).DocumentElement.ChildNodes.OfType<XmlElement>()
-                            .SingleOrDefault(r => r.GetAttribute("Id") == linkId && (r.GetAttribute("Type").EndsWith("/externalLinkPath", StringComparison.Ordinal)
-                                || r.GetAttribute("Type").EndsWith(XlsxLinkPackage.MissingPathSuffix, StringComparison.Ordinal)));
-                        if (target == null) throw new IOException("名称的外部工作簿路径无法读取。");
-                        path = XlsxLinkPackage.Resolve(ownerPath, target.GetAttribute("Target"));
-                    }
-                    result.sources.Add(i + 1, path);
+                    string linkId = RelId(book);
+                    var target = Document(zip, relPart).DocumentElement.ChildNodes.OfType<XmlElement>()
+                        .SingleOrDefault(r => r.GetAttribute("Id") == linkId && (r.GetAttribute("Type").EndsWith("/externalLinkPath", StringComparison.Ordinal)
+                            || r.GetAttribute("Type").EndsWith(XlsxLinkPackage.MissingPathSuffix, StringComparison.Ordinal)));
+                    if (target == null) throw new IOException("名称的外部工作簿路径无法读取。");
+                    path = XlsxLinkPackage.Resolve(ownerPath, target.GetAttribute("Target"));
                 }
-                foreach (XmlElement sheet in sheetNodes)
-                { string target; if (rels.TryGetValue(RelId(sheet) ?? "", out target)) result.sheetParts[PartPath(target)] = sheet.GetAttribute("name"); }
-                foreach (XmlElement element in Children(root, "definedNames").SelectMany(n => Children(n, "definedName")))
+                result.sources.Add(i + 1, path);
+            }
+            foreach (XmlElement sheet in sheetNodes)
+            { string target; if (rels.TryGetValue(RelId(sheet) ?? "", out target)) result.sheetParts[PartPath(target)] = sheet.GetAttribute("name"); }
+            foreach (XmlElement element in Children(root, "definedNames").SelectMany(n => Children(n, "definedName")))
+            {
+                string scope = null; int index;
+                if (element.HasAttribute("localSheetId"))
                 {
-                    string scope = null; int index;
-                    if (element.HasAttribute("localSheetId"))
-                    {
-                        if (!int.TryParse(element.GetAttribute("localSheetId"), out index) || index < 0 || index >= sheetNodes.Count) throw new IOException("名称的工作表作用域无效。");
-                        scope = sheetNodes[index].GetAttribute("name");
-                    }
-                    var name = new LinkDefinedName { Name = element.GetAttribute("name"), Sheet = scope, Formula = element.InnerText };
-                    name.Sources.UnionWith(result.FormulaSources(name.Formula)); result.Names.Add(name);
-                    result.AddFormula("name:" + name.Key, name.Formula, scope, false);
+                    if (!int.TryParse(element.GetAttribute("localSheetId"), out index) || index < 0 || index >= sheetNodes.Count) throw new IOException("名称的工作表作用域无效。");
+                    scope = sheetNodes[index].GetAttribute("name");
                 }
-                foreach (ZipArchiveEntry entry in zip.Entries)
+                var name = new LinkDefinedName { Name = element.GetAttribute("name"), Sheet = scope, Formula = element.InnerText };
+                name.Sources.UnionWith(result.FormulaSources(name.Formula)); result.Names.Add(name);
+                result.AddFormula("name:" + name.Key, name.Formula, scope, false);
+            }
+            foreach (ZipArchiveEntry entry in zip.Entries)
+            {
+                string part = entry.FullName;
+                if (part.StartsWith("xl/externalLinks/", StringComparison.Ordinal) || part == "xl/workbook.xml") continue;
+                if (part.StartsWith("xl/activeX/", StringComparison.Ordinal) || part.StartsWith("xl/embeddings/", StringComparison.Ordinal)
+                    || part.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase)) result.uncertain = "存在无法可靠分析名称依赖的嵌入或宏对象";
+                if (!part.StartsWith("xl/", StringComparison.Ordinal) || !(part.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || part.EndsWith(".vml", StringComparison.OrdinalIgnoreCase))) continue;
+                if (IsFormulaFreePart(part)) continue;
+                string scope; result.sheetParts.TryGetValue(part, out scope);
+                if (scope != null)
                 {
-                    string part = entry.FullName;
-                    if (part.StartsWith("xl/externalLinks/", StringComparison.Ordinal) || part == "xl/workbook.xml") continue;
-                    if (part.StartsWith("xl/activeX/", StringComparison.Ordinal) || part.StartsWith("xl/embeddings/", StringComparison.Ordinal)
-                        || part.EndsWith("vbaProject.bin", StringComparison.OrdinalIgnoreCase)) result.uncertain = "存在无法可靠分析名称依赖的嵌入或宏对象";
-                    if (!part.StartsWith("xl/", StringComparison.Ordinal) || !(part.EndsWith(".xml", StringComparison.OrdinalIgnoreCase) || part.EndsWith(".vml", StringComparison.OrdinalIgnoreCase))) continue;
-                    XmlDocument doc; using (Stream input = entry.Open()) doc = XlsxLinkPackage.Load(input);
-                    string scope; result.sheetParts.TryGetValue(part, out scope); int ordinal = 0;
-                    foreach (XmlElement element in doc.SelectNodes("//*").OfType<XmlElement>())
-                    {
-                        string tag = element.LocalName.ToLowerInvariant();
-                        if (scope != null && tag == "datavalidation") result.AddValidation(element, scope);
-                        if (IsFormulaElement(tag))
-                        {
-                            bool cell = tag == "f" && element.ParentNode is XmlElement && ((XmlElement)element.ParentNode).LocalName == "c" && scope != null;
-                            string key = cell ? part + ":" + ((XmlElement)element.ParentNode).GetAttribute("r") : part + ":object:" + (++ordinal);
-                            result.AddFormula(key, element.InnerText, scope, cell);
-                        }
-                        foreach (XmlAttribute attr in element.Attributes)
-                            if (IsFormulaAttribute(attr, tag))
-                                result.AddFormula(part + ":attribute:" + (++ordinal), attr.Value, scope, false);
-                    }
+                    using (Stream input = entry.Open()) result.ReadWorksheetPart(input, part, scope);
+                    continue;
                 }
+                XmlDocument doc; using (Stream input = entry.Open()) doc = XlsxLinkPackage.Load(input);
+                int ordinal = 0;
+                result.ReadDocumentElements(doc, part, null, ref ordinal);
             }
             return result;
         }
 
+        private static XmlDocument LoadSubtree(XmlReader subtree)
+        {
+            XmlDocument xml = new XmlDocument { PreserveWhitespace = true, XmlResolver = null };
+            xml.Load(subtree);
+            return xml;
+        }
+
+        private void ReadDocumentElements(XmlDocument doc, string part, string scope, ref int ordinal)
+        {
+            foreach (XmlElement element in doc.SelectNodes("//*").OfType<XmlElement>())
+            {
+                string tag = element.LocalName;
+                if (scope != null && tag.Equals("dataValidation", StringComparison.OrdinalIgnoreCase))
+                {
+                    bool direct = element.ParentNode != null && element.ParentNode.LocalName == "dataValidations" &&
+                        element.ParentNode.ParentNode == doc.DocumentElement;
+                    AddValidation(element, scope, direct, doc.DocumentElement.NamespaceURI);
+                }
+                if (IsFormulaElement(tag))
+                {
+                    bool cell = tag.Equals("f", StringComparison.OrdinalIgnoreCase) && element.ParentNode is XmlElement &&
+                        ((XmlElement)element.ParentNode).LocalName == "c" && scope != null;
+                    string key = cell ? part + ":" + ((XmlElement)element.ParentNode).GetAttribute("r") : part + ":object:" + (++ordinal);
+                    AddFormula(key, element.InnerText, scope, cell);
+                }
+                foreach (XmlAttribute attr in element.Attributes)
+                    if (IsFormulaAttributeName(attr.LocalName, tag))
+                        AddFormula(part + ":attribute:" + (++ordinal), attr.Value, scope, false);
+            }
+        }
+
+        private void ReadSubtreeFormulas(XmlElement root, string part, string scope, ref int ordinal)
+        {
+            foreach (XmlElement element in root.SelectNodes("descendant-or-self::*").OfType<XmlElement>())
+            {
+                string tag = element.LocalName;
+                if (IsFormulaElement(tag))
+                {
+                    bool cell = tag.Equals("f", StringComparison.OrdinalIgnoreCase) && element.ParentNode is XmlElement &&
+                        ((XmlElement)element.ParentNode).LocalName == "c" && scope != null;
+                    string key = cell ? part + ":" + ((XmlElement)element.ParentNode).GetAttribute("r") : part + ":object:" + (++ordinal);
+                    AddFormula(key, element.InnerText, scope, cell);
+                }
+                foreach (XmlAttribute attr in element.Attributes)
+                    if (IsFormulaAttributeName(attr.LocalName, tag))
+                        AddFormula(part + ":attribute:" + (++ordinal), attr.Value, scope, false);
+            }
+        }
+
+        private void ReadWorksheetPart(Stream input, string part, string scope)
+        {
+            int ordinal = 0;
+            using (var reader = XmlReader.Create(input, StreamReaderSettings))
+            {
+                string rootNs = null;
+                bool inRootDataValidations = false;
+                string currentCellRef = null;
+                int currentCellDepth = -1;
+                bool hasNode = reader.Read();
+                while (hasNode)
+                {
+                    if (reader.NodeType == XmlNodeType.EndElement)
+                    {
+                        if (reader.Depth == 1 && inRootDataValidations) inRootDataValidations = false;
+                        if (reader.Depth == currentCellDepth) { currentCellDepth = -1; currentCellRef = null; }
+                        hasNode = reader.Read();
+                        continue;
+                    }
+                    if (reader.NodeType != XmlNodeType.Element)
+                    {
+                        hasNode = reader.Read();
+                        continue;
+                    }
+                    int depth = reader.Depth;
+                    string local = reader.LocalName;
+                    bool isEmpty = reader.IsEmptyElement;
+                    if (depth == 0 && rootNs == null) rootNs = reader.NamespaceURI;
+                    if (depth == 1 && local == "dataValidations" && !isEmpty) inRootDataValidations = true;
+
+                    if (local.Equals("dataValidation", StringComparison.OrdinalIgnoreCase))
+                    {
+                        bool directUnderRoot = inRootDataValidations && depth == 2;
+                        using (XmlReader sub = reader.ReadSubtree())
+                        {
+                            XmlDocument mini = LoadSubtree(sub);
+                            if (mini.DocumentElement != null)
+                            {
+                                AddValidation(mini.DocumentElement, scope, directUnderRoot, rootNs);
+                                ReadSubtreeFormulas(mini.DocumentElement, part, scope, ref ordinal);
+                            }
+                        }
+                        hasNode = reader.Read();
+                        continue;
+                    }
+
+                    if (local == "c")
+                    {
+                        string cellRef = "";
+                        if (reader.HasAttributes)
+                        {
+                            while (reader.MoveToNextAttribute())
+                            {
+                                string attrLocal = reader.LocalName;
+                                if (attrLocal == "r") cellRef = reader.Value;
+                                if (IsFormulaAttributeName(attrLocal, local))
+                                    AddFormula(part + ":attribute:" + (++ordinal), reader.Value, scope, false);
+                            }
+                            reader.MoveToElement();
+                        }
+                        if (!isEmpty) { currentCellRef = cellRef; currentCellDepth = depth; }
+                        hasNode = reader.Read();
+                        continue;
+                    }
+
+                    if (IsFormulaElement(local))
+                    {
+                        bool isCellFormula = local.Equals("f", StringComparison.OrdinalIgnoreCase) && currentCellDepth == depth - 1;
+                        if (isCellFormula)
+                        {
+                            List<string> attrFormulas = null;
+                            if (reader.HasAttributes)
+                            {
+                                while (reader.MoveToNextAttribute())
+                                {
+                                    if (IsFormulaAttributeName(reader.LocalName, local))
+                                    {
+                                        if (attrFormulas == null) attrFormulas = new List<string>();
+                                        attrFormulas.Add(reader.Value);
+                                    }
+                                }
+                                reader.MoveToElement();
+                            }
+                            string formulaText = null;
+                            if (!isEmpty)
+                            {
+                                StringBuilder sb = null;
+                                while (reader.Read())
+                                {
+                                    if (reader.NodeType == XmlNodeType.EndElement && reader.Depth == depth) break;
+                                    if (reader.NodeType == XmlNodeType.Text || reader.NodeType == XmlNodeType.CDATA ||
+                                        reader.NodeType == XmlNodeType.Whitespace || reader.NodeType == XmlNodeType.SignificantWhitespace)
+                                    {
+                                        if (formulaText == null) formulaText = reader.Value;
+                                        else
+                                        {
+                                            if (sb == null) sb = new StringBuilder(formulaText);
+                                            sb.Append(reader.Value);
+                                        }
+                                    }
+                                }
+                                if (sb != null) formulaText = sb.ToString();
+                            }
+                            AddFormula(part + ":" + (currentCellRef ?? ""), formulaText, scope, true);
+                            if (attrFormulas != null)
+                                foreach (string val in attrFormulas)
+                                    AddFormula(part + ":attribute:" + (++ordinal), val, scope, false);
+                            hasNode = reader.Read();
+                            continue;
+                        }
+                        using (XmlReader sub = reader.ReadSubtree())
+                        {
+                            XmlDocument mini = LoadSubtree(sub);
+                            if (mini.DocumentElement != null)
+                                ReadSubtreeFormulas(mini.DocumentElement, part, scope, ref ordinal);
+                        }
+                        hasNode = reader.Read();
+                        continue;
+                    }
+
+                    if (reader.HasAttributes)
+                    {
+                        while (reader.MoveToNextAttribute())
+                        {
+                            if (IsFormulaAttributeName(reader.LocalName, local))
+                                AddFormula(part + ":attribute:" + (++ordinal), reader.Value, scope, false);
+                        }
+                        reader.MoveToElement();
+                    }
+                    hasNode = reader.Read();
+                }
+            }
+        }
+
         private static bool IsFormulaElement(string tag)
         {
-            return tag == "f" || tag.Contains("formula") || tag.StartsWith("fmla", StringComparison.Ordinal);
+            return tag.Equals("f", StringComparison.OrdinalIgnoreCase) ||
+                tag.IndexOf("formula", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                tag.StartsWith("fmla", StringComparison.OrdinalIgnoreCase);
         }
         private static bool IsFormulaAttribute(XmlAttribute attribute, string tag)
         {
-            string name = attribute.LocalName.ToLowerInvariant();
-            return name.Contains("fmla") || name.Contains("formula") || (tag == "worksheetsource" && name == "name");
+            return IsFormulaAttributeName(attribute.LocalName, tag);
+        }
+        private static bool IsFormulaAttributeName(string attrLocalName, string tag)
+        {
+            return attrLocalName.IndexOf("fmla", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                attrLocalName.IndexOf("formula", StringComparison.OrdinalIgnoreCase) >= 0 ||
+                (tag.Equals("worksheetsource", StringComparison.OrdinalIgnoreCase) && attrLocalName.Equals("name", StringComparison.OrdinalIgnoreCase));
         }
 
-        private void AddValidation(XmlElement rule, string sheet)
+        private void AddValidation(XmlElement rule, string sheet, bool directChildOfRootDataValidations, string rootNamespace)
         {
             var children = rule.ChildNodes.OfType<XmlElement>().ToList();
             var expressions = children.Where(e => e.LocalName == "formula1" || e.LocalName == "formula2").ToList();
@@ -257,10 +459,9 @@ namespace Excel_Iterate
                 Sheet = sheet,
                 Formula = formula,
                 Areas = address.Split((char[])null, StringSplitOptions.RemoveEmptyEntries),
-                Sources = new HashSet<string>(expressions.SelectMany(e => FormulaSources(e.InnerText)), StringComparer.OrdinalIgnoreCase),
-                BrokenList = rule.GetAttribute("type") == "list" && rule.ParentNode.LocalName == "dataValidations"
-                    && rule.ParentNode.ParentNode == rule.OwnerDocument.DocumentElement
-                    && rule.NamespaceURI == rule.OwnerDocument.DocumentElement.NamespaceURI
+                Sources = new HashSet<string>(expressions.SelectMany(e => FormulaSources(e.InnerText)), XlsxLinkPackage.CanonicalPathComparer.Instance),
+                BrokenList = rule.GetAttribute("type") == "list" && directChildOfRootDataValidations
+                    && rule.NamespaceURI == rootNamespace
                     && prefix.Success && prefix.Index == 0 && text.Substring(prefix.Length).Equals("#REF!", StringComparison.OrdinalIgnoreCase)
             };
             var settings = rule.Attributes.Cast<XmlAttribute>().Where(a => a.LocalName != "sqref" && a.NamespaceURI != "http://www.w3.org/2000/xmlns/")
@@ -409,9 +610,17 @@ namespace Excel_Iterate
         }
         internal static void Describe(string file, IEnumerable<ExternalLinkInfo> links)
         {
+            DescribeCore(() => Read(file), links);
+        }
+        internal static void Describe(ZipArchive zip, string owner, IEnumerable<ExternalLinkInfo> links)
+        {
+            DescribeCore(() => ReadAt(zip, owner), links);
+        }
+        private static void DescribeCore(Func<LinkNameAnalysis> load, IEnumerable<ExternalLinkInfo> links)
+        {
             try
             {
-                var analysis = Read(file);
+                var analysis = load();
                 foreach (var link in links.Where(l => l.SourcePath != null))
                 {
                     int broken = analysis.validations.Count(rule => rule.BrokenList && rule.Sources.Contains(link.SourcePath));
@@ -449,7 +658,7 @@ namespace Excel_Iterate
         }
         internal void Verify(LinkNameAnalysis after, string source, List<LinkDefinedName> removed)
         {
-            VerifyBreaks(after, new HashSet<string>(StringComparer.OrdinalIgnoreCase) { source }, removed);
+            VerifyBreaks(after, new HashSet<string>(XlsxLinkPackage.CanonicalPathComparer.Instance) { source }, removed);
         }
         private void VerifyBreaks(LinkNameAnalysis after, HashSet<string> selected, IEnumerable<LinkDefinedName> removed)
         {
@@ -486,12 +695,54 @@ namespace Excel_Iterate
         internal void VerifyReplacement(LinkNameAnalysis after, string source, string destination)
         {
             var saved = after.formulas.Where(UsesCellOrName).ToLookup(FormulaIdentity, StringComparer.OrdinalIgnoreCase);
-            foreach (var before in formulas.Where(formula => UsesCellOrName(formula) && formula.Sources.Contains(source)))
+            foreach (var before in formulas.Where(UsesCellOrName))
             {
-                string expected = NormalizeFormula(before.Text, source, destination);
-                if (saved[FormulaIdentity(before)].Count(formula => after.Semantic(formula.Text) == expected) != 1)
-                    throw new IOException("保存后无法核对外链公式：" + FormulaIdentity(before));
+                if (before.Sources.Contains(source))
+                {
+                    string expected = NormalizeFormula(before.Text, source, destination);
+                    if (saved[FormulaIdentity(before)].Count(formula => after.Semantic(formula.Text) == expected) != 1)
+                        throw new IOException("保存后无法核对外链公式：" + FormulaIdentity(before));
+                }
+                else if (before.Sources.Count > 0)
+                {
+                    string expected = Semantic(before.Text);
+                    if (saved[FormulaIdentity(before)].Count(formula => after.Semantic(formula.Text) == expected) != 1)
+                        throw new IOException("保存后其他外链公式发生变化：" + FormulaIdentity(before));
+                }
             }
+            VerifyObjectFormulaReplacements(after, source, destination);
+        }
+        private void VerifyObjectFormulaReplacements(LinkNameAnalysis after, string source, string destination)
+        {
+            var expectedByPart = formulas.Where(f => !UsesCellOrName(f) && f.Sources.Count > 0)
+                .GroupBy(f => FormulaPart(f.Key), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key,
+                    g => g.Select(f => f.Sources.Contains(source)
+                        ? NormalizeFormula(f.Text, source, destination)
+                        : Semantic(f.Text)).OrderBy(t => t, StringComparer.Ordinal).ToList(),
+                    StringComparer.OrdinalIgnoreCase);
+            var actualByPart = after.formulas.Where(f => !UsesCellOrName(f) && f.Sources.Count > 0)
+                .GroupBy(f => FormulaPart(f.Key), StringComparer.OrdinalIgnoreCase)
+                .ToDictionary(g => g.Key,
+                    g => g.Select(f => after.Semantic(f.Text)).OrderBy(t => t, StringComparer.Ordinal).ToList(),
+                    StringComparer.OrdinalIgnoreCase);
+            if (expectedByPart.Count == 0 && actualByPart.Count == 0) return;
+            foreach (var pair in expectedByPart)
+            {
+                List<string> actual;
+                if (!actualByPart.TryGetValue(pair.Key, out actual) || !pair.Value.SequenceEqual(actual, StringComparer.Ordinal))
+                    throw new IOException("保存后无法核对对象外链公式：" + pair.Key);
+            }
+            foreach (string extraPart in actualByPart.Keys)
+            {
+                if (!expectedByPart.ContainsKey(extraPart))
+                    throw new IOException("保存后对象外链公式发生变化：" + extraPart);
+            }
+        }
+        private static string FormulaPart(string key)
+        {
+            int colon = key.IndexOf(':');
+            return colon < 0 ? key : key.Substring(0, colon);
         }
         private static bool UsesCellOrName(FormulaUse formula)
         {

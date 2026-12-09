@@ -1,9 +1,12 @@
 using System;
+using System.Collections.Concurrent;
 using System.Collections.Generic;
 using System.IO;
 using System.IO.Compression;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
+using System.Text;
 using System.Text.RegularExpressions;
 using System.Xml;
 
@@ -50,6 +53,85 @@ namespace Excel_Iterate
         private const string MissingPathStatus = "来源路径待核对（xlPathMissing），可断开或填写新链接";
         private static readonly Regex SheetRangeSuffix = new Regex(
             @"\.xls(?:[xmb])?(?<range>!!![^:\\/]+:!!![^:\\/]+)\z", RegexOptions.IgnoreCase | RegexOptions.Compiled);
+
+        [DllImport("mpr.dll", CharSet = CharSet.Unicode)]
+        private static extern int WNetGetConnection(string localName, StringBuilder remoteName, ref int length);
+
+        internal static Func<string, string> DriveToUncForProbe;
+        private static readonly ConcurrentDictionary<string, string> DriveUncCache =
+            new ConcurrentDictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+
+        internal static void ClearPathIdentityCache()
+        {
+            DriveUncCache.Clear();
+        }
+
+        private static string ResolveDriveUnc(string drive)
+        {
+            if (DriveToUncForProbe != null) return DriveToUncForProbe(drive) ?? "";
+            return DriveUncCache.GetOrAdd(drive, QueryDriveUnc);
+        }
+
+        private static string QueryDriveUnc(string drive)
+        {
+            const int NoError = 0;
+            const int ErrorMoreData = 234;
+            const int ErrorConnectionUnavail = 1201;
+            try
+            {
+                int length = 260;
+                StringBuilder buffer = new StringBuilder(length);
+                int status = WNetGetConnection(drive, buffer, ref length);
+                if (status == ErrorMoreData && length > 0 && length <= 4096)
+                {
+                    buffer = new StringBuilder(length);
+                    status = WNetGetConnection(drive, buffer, ref length);
+                }
+                if ((status == NoError || status == ErrorConnectionUnavail) && buffer.Length > 2)
+                {
+                    string unc = buffer.ToString().TrimEnd('\\');
+                    if (unc.StartsWith("\\\\", StringComparison.Ordinal)) return unc;
+                }
+            }
+            catch { }
+            return "";
+        }
+
+        internal static string CanonicalFileIdentity(string path)
+        {
+            if (string.IsNullOrWhiteSpace(path)) return path;
+            Group range = SheetRangeSuffix.Match(path).Groups["range"];
+            string core = (range.Success ? path.Substring(0, range.Index) : path).Replace('/', '\\');
+            if (core.Length >= 2 && core[1] == ':' && char.IsLetter(core[0]))
+            {
+                string drive = core.Substring(0, 2).ToUpperInvariant();
+                string unc = ResolveDriveUnc(drive);
+                if (!string.IsNullOrEmpty(unc))
+                {
+                    string rest = core.Substring(2);
+                    if (!rest.StartsWith("\\", StringComparison.Ordinal)) rest = "\\" + rest;
+                    return unc.TrimEnd('\\') + rest + range.Value;
+                }
+            }
+            return core + range.Value;
+        }
+
+        internal static bool SameFileIdentity(string left, string right)
+        {
+            if (string.Equals(left, right, StringComparison.OrdinalIgnoreCase)) return true;
+            if (string.IsNullOrEmpty(left) || string.IsNullOrEmpty(right)) return false;
+            return string.Equals(CanonicalFileIdentity(left), CanonicalFileIdentity(right), StringComparison.OrdinalIgnoreCase);
+        }
+
+        internal sealed class CanonicalPathComparer : IEqualityComparer<string>
+        {
+            internal static readonly CanonicalPathComparer Instance = new CanonicalPathComparer();
+            public bool Equals(string x, string y) { return SameFileIdentity(x, y); }
+            public int GetHashCode(string obj)
+            {
+                return obj == null ? 0 : StringComparer.OrdinalIgnoreCase.GetHashCode(CanonicalFileIdentity(obj));
+            }
+        }
 
         internal static bool HasSheetRange(string source)
         {
@@ -154,7 +236,15 @@ namespace Excel_Iterate
         }
         internal static List<ExternalLinkInfo> ScanReport(string file)
         {
-            return ScanReportParts(file)
+            return DeduplicateReport(ScanReportParts(file));
+        }
+        internal static List<ExternalLinkInfo> ScanReport(ZipArchive zip, string owner)
+        {
+            return DeduplicateReport(ScanRelationships(zip, Path.GetFullPath(owner), true));
+        }
+        private static List<ExternalLinkInfo> DeduplicateReport(List<ExternalLinkInfo> parts)
+        {
+            return parts
                 .GroupBy(link => link.Key, StringComparer.OrdinalIgnoreCase)
                 .Select(group => group.FirstOrDefault(link => !link.IsMissingPath) ?? group.First())
                 .ToList();
@@ -162,6 +252,10 @@ namespace Excel_Iterate
         internal static List<ExternalLinkInfo> ScanReportParts(string file)
         {
             return ScanRelationships(file, true);
+        }
+        internal static List<ExternalLinkInfo> ScanReportParts(ZipArchive zip, string owner)
+        {
+            return ScanRelationships(zip, Path.GetFullPath(owner), true);
         }
 
         private sealed class LinkRelationships
@@ -211,43 +305,75 @@ namespace Excel_Iterate
         {
             string owner = Path.GetFullPath(file);
             if (!string.Equals(Path.GetExtension(owner), ".xlsx", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("本轮仅支持 .xlsx 工作簿。");
-            List<ExternalLinkInfo> result = new List<ExternalLinkInfo>();
             using (FileStream stream = new FileStream(owner, FileMode.Open, FileAccess.Read, FileShare.ReadWrite))
             using (ZipArchive zip = new ZipArchive(stream, ZipArchiveMode.Read))
+                return ScanRelationships(zip, owner, includeMissingPaths);
+        }
+
+        private static List<ExternalLinkInfo> ScanRelationships(ZipArchive zip, string owner, bool includeMissingPaths)
+        {
+            if (zip.GetEntry("xl/workbook.xml") == null) throw new InvalidOperationException("不是有效的 xlsx 工作簿。");
+            if (zip.Entries.Any(e => e.FullName.StartsWith("_xmlsignatures/", StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("工作簿含文档数字签名，请先移除文档签名后再更换链接。");
+            List<ExternalLinkInfo> result = new List<ExternalLinkInfo>();
+            foreach (ZipArchiveEntry entry in zip.Entries)
             {
-                if (zip.GetEntry("xl/workbook.xml") == null) throw new InvalidOperationException("不是有效的 xlsx 工作簿。");
-                if (zip.Entries.Any(e => e.FullName.StartsWith("_xmlsignatures/", StringComparison.OrdinalIgnoreCase))) throw new InvalidOperationException("工作簿含文档数字签名，请先移除文档签名后再更换链接。");
-                foreach (ZipArchiveEntry entry in zip.Entries)
+                if (!entry.FullName.StartsWith("xl/externalLinks/_rels/", StringComparison.Ordinal) || !entry.FullName.EndsWith(".rels", StringComparison.Ordinal)) continue;
+                XmlDocument xml; using (Stream input = entry.Open()) xml = Load(input);
+                foreach (var group in LinkGroups(zip, entry, xml))
                 {
-                    if (!entry.FullName.StartsWith("xl/externalLinks/_rels/", StringComparison.Ordinal) || !entry.FullName.EndsWith(".rels", StringComparison.Ordinal)) continue;
-                    XmlDocument xml; using (Stream input = entry.Open()) xml = Load(input);
-                    foreach (var group in LinkGroups(zip, entry, xml))
+                    XmlElement rel = group.Primary;
+                    bool missingPath = rel.GetAttribute("Type").EndsWith(MissingPathSuffix, StringComparison.Ordinal);
+                    if (missingPath && !includeMissingPaths) continue;
+                    string target = rel.GetAttribute("Target");
+                    // xlPathMissing supplies no base path. Preserve the recorded target for display.
+                    var link = new ExternalLinkInfo
                     {
-                        XmlElement rel = group.Primary;
-                        bool missingPath = rel.GetAttribute("Type").EndsWith(MissingPathSuffix, StringComparison.Ordinal);
-                        if (missingPath && !includeMissingPaths) continue;
-                        string target = rel.GetAttribute("Target");
-                        // xlPathMissing supplies no base path. Preserve the recorded target for display.
-                        var link = new ExternalLinkInfo
-                        {
-                            OwnerPath = owner,
-                            SourcePath = missingPath ? null : Resolve(owner, target),
-                            RawTarget = target,
-                            Part = entry.FullName,
-                            Relationship = rel.GetAttribute("Id"),
-                            IsMissingPath = missingPath,
-                            AlternatePaths = group.Alternates.Select(alternate => Resolve(owner, alternate.GetAttribute("Target"))).ToArray()
-                        };
-                        link.Status = missingPath ? MissingPathStatus :
-                            HasSheetRange(link.SourcePath) ? "包含旧式工作表区间的外链" : link.UnavailableReason ?? link.Status;
-                        result.Add(link);
-                    }
+                        OwnerPath = owner,
+                        SourcePath = missingPath ? null : Resolve(owner, target),
+                        RawTarget = target,
+                        Part = entry.FullName,
+                        Relationship = rel.GetAttribute("Id"),
+                        IsMissingPath = missingPath,
+                        AlternatePaths = group.Alternates.Select(alternate => Resolve(owner, alternate.GetAttribute("Target"))).ToArray()
+                    };
+                    link.Status = missingPath ? MissingPathStatus :
+                        HasSheetRange(link.SourcePath) ? "包含旧式工作表区间的外链" : link.UnavailableReason ?? link.Status;
+                    result.Add(link);
                 }
             }
             return result;
         }
         internal static string Hash(string file)
-        { using (SHA256 hash = SHA256.Create()) using (FileStream input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) return BitConverter.ToString(hash.ComputeHash(input)).Replace("-", ""); }
+        {
+            using (SHA256 hash = SHA256.Create())
+            using (FileStream input = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920, FileOptions.SequentialScan))
+                return BitConverter.ToString(hash.ComputeHash(input)).Replace("-", "");
+        }
+        internal static string CopyWithHash(string source, string destination)
+        {
+            byte[] buffer = new byte[81920];
+            try
+            {
+                using (SHA256 hash = SHA256.Create())
+                using (FileStream input = new FileStream(source, FileMode.Open, FileAccess.Read, FileShare.ReadWrite, 81920, FileOptions.SequentialScan))
+                using (FileStream output = new FileStream(destination, FileMode.CreateNew, FileAccess.Write, FileShare.None, 81920))
+                {
+                    int read;
+                    while ((read = input.Read(buffer, 0, buffer.Length)) > 0)
+                    {
+                        hash.TransformBlock(buffer, 0, read, null, 0);
+                        output.Write(buffer, 0, read);
+                    }
+                    hash.TransformFinalBlock(buffer, 0, 0);
+                    return BitConverter.ToString(hash.Hash).Replace("-", "");
+                }
+            }
+            catch
+            {
+                try { if (File.Exists(destination)) File.Delete(destination); } catch { }
+                throw;
+            }
+        }
         internal static Dictionary<string, string> EntryHashes(string file)
         {
             Dictionary<string, string> hashes = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -328,10 +454,10 @@ namespace Excel_Iterate
             foreach (var item in replacements)
             {
                 if (!File.Exists(item.Value) || !string.Equals(Path.GetExtension(item.Value), ".xlsx", StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("新链接必须是存在的 xlsx 文件：" + item.Value);
-                if (string.Equals(original, item.Value, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
+                if (SameFileIdentity(original, item.Value)) throw new InvalidOperationException("新链接不能指向目标工作簿自身。");
                 Scan(item.Value); // Validate real OOXML, not merely the extension.
             }
-            string stage = Path.Combine(Path.GetDirectoryName(original), ".EI_LinkStage_" + Guid.NewGuid().ToString("N") + ".xlsx");
+            string stage = LinkTempFileCleanup.StagePath(Path.GetDirectoryName(original));
             try { File.Copy(original, stage); File.SetAttributes(stage, FileAttributes.Normal); Rewrite(stage, original, replacements); VerifyRewrite(original, stage, replacements); return stage; }
             catch { if (File.Exists(stage)) File.Delete(stage); throw; }
         }

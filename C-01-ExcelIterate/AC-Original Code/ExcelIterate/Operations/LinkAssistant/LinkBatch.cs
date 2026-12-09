@@ -41,7 +41,7 @@ namespace Excel_Iterate
     public sealed class LinkWorkbookCheckpoint
     {
         public string Owner, Backup, BeforeHash, LastHash, PreparedHash;
-        public bool Applied, Uncertain, CommitIntent, Restored, ReopenPending;
+        public bool Applied, Uncertain, CommitIntent, Restored, ReopenPending, Reloaded;
         [XmlIgnore] internal bool NeedsRestore { get { return ReopenPending || (!Restored && (Applied || Uncertain || CommitIntent)); } }
     }
     public sealed class LinkBatch
@@ -54,6 +54,8 @@ namespace Excel_Iterate
         public List<LinkRowRecord> Rows=new List<LinkRowRecord>();
         public List<LinkChange> Changes=new List<LinkChange>();
         public List<LinkWorkbookCheckpoint> Checkpoints=new List<LinkWorkbookCheckpoint>();
+        private static readonly XmlSerializer Serializer = new XmlSerializer(typeof(LinkBatch));
+        [XmlIgnore] private string lastJournalHash;
         [XmlIgnore] public string Journal { get { return JournalPath(ReportBook, false); } }
 
         internal static string JournalPath(string report, bool legacy)
@@ -92,11 +94,13 @@ namespace Excel_Iterate
         {
             LinkBatch batch;
             using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
-                batch = (LinkBatch)new XmlSerializer(typeof(LinkBatch)).Deserialize(reader);
+                batch = (LinkBatch)Serializer.Deserialize(reader);
             Guid id;
             if (!string.Equals(batch.ReportBook, report, StringComparison.OrdinalIgnoreCase) ||
                 !Guid.TryParseExact(batch.Id, "N", out id))
                 throw new IOException("链接记录的工作簿身份或批次编号不符。");
+            if (string.Equals(Path.GetFullPath(path), Path.GetFullPath(batch.Journal), StringComparison.OrdinalIgnoreCase))
+                batch.lastJournalHash = XlsxLinkPackage.Hash(path);
             return batch;
         }
 
@@ -107,21 +111,42 @@ namespace Excel_Iterate
 
         private void ReplaceJournal(string path)
         {
-            string temp = Path.Combine(Path.GetDirectoryName(path), ".EI_LinkBatch_" + Guid.NewGuid().ToString("N") + ".xml.tmp");
-            using (var writer = XmlWriter.Create(temp, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
-                new XmlSerializer(typeof(LinkBatch)).Serialize(writer, this);
-            if (!File.Exists(path))
+            string temp = Path.Combine(Path.GetDirectoryName(path), ".EI_LinkBatch_" + Guid.NewGuid().ToString("N").Substring(0, 8) + ".xml.tmp");
+            byte[] data;
+            using (var buffer = new MemoryStream())
             {
-                File.Move(temp, path);
-                return;
+                using (var writer = XmlWriter.Create(buffer, new XmlWriterSettings { Encoding = new UTF8Encoding(false), Indent = true }))
+                    Serializer.Serialize(writer, this);
+                data = buffer.ToArray();
             }
-
-            string before = XlsxLinkPackage.Hash(path);
-            ReplaceWithRetry(temp, path, () =>
+            string writtenHash;
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+                writtenHash = BitConverter.ToString(sha.ComputeHash(data)).Replace("-", "");
+            File.WriteAllBytes(temp, data);
+            bool isPrimary = string.Equals(Path.GetFullPath(path), Path.GetFullPath(Journal), StringComparison.OrdinalIgnoreCase);
+            try
             {
-                if (XlsxLinkPackage.Hash(path) != before)
-                    throw new IOException("链接记录已被其他会话更新，已停止写入：" + path);
-            });
+                if (!File.Exists(path))
+                {
+                    File.Move(temp, path);
+                    if (isPrimary) lastJournalHash = writtenHash;
+                    return;
+                }
+
+                string expected = isPrimary ? lastJournalHash : null;
+                ReplaceWithRetry(temp, path, () =>
+                {
+                    if (expected == null) { expected = XlsxLinkPackage.Hash(path); return; }
+                    if (XlsxLinkPackage.Hash(path) != expected)
+                        throw new IOException("链接记录已被其他会话更新，已停止写入：" + path);
+                });
+                if (isPrimary) lastJournalHash = writtenHash;
+            }
+            catch
+            {
+                try { if (File.Exists(temp)) File.Delete(temp); } catch { }
+                throw;
+            }
         }
 
         internal static void ReplaceWithRetry(string source, string target, Action verify,
@@ -158,7 +183,13 @@ namespace Excel_Iterate
             if (!File.Exists(archive)) ReplaceJournal(archive);
         }
 
-        internal string LogPath(string dir){return Path.Combine(dir,".EI_LinkBatch_"+Id+".log");}
+        internal string LogPath(string dir)
+        {
+            string fullDir = Path.GetFullPath(dir);
+            bool compact = fullDir.Length + 1 + 50 > 252;
+            string tag = compact && !string.IsNullOrEmpty(Id) && Id.Length > 8 ? Id.Substring(0, 8) : Id;
+            return Path.Combine(fullDir, ".EI_LinkBatch_" + tag + ".log");
+        }
         internal void LogTo(string dir,string text){File.AppendAllText(LogPath(dir),text,new UTF8Encoding(false));}
         internal string[] Candidates()
         {
@@ -178,7 +209,7 @@ namespace Excel_Iterate
             try
             {
                 using (var reader = XmlReader.Create(path, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null }))
-                    return (LinkBatch)new XmlSerializer(typeof(LinkBatch)).Deserialize(reader);
+                    return (LinkBatch)Serializer.Deserialize(reader);
             }
             catch (IOException) { return null; }
             catch (UnauthorizedAccessException) { return null; }
@@ -189,23 +220,45 @@ namespace Excel_Iterate
         {
             string owner=Path.GetFullPath(checkpoint.Owner),backup=Path.GetFullPath(checkpoint.Backup);
             if(!string.Equals(Path.GetDirectoryName(owner),Path.GetDirectoryName(backup),StringComparison.OrdinalIgnoreCase)
-                || !Path.GetFileName(backup).StartsWith(".EI_LinkBackup_"+Id+"_",StringComparison.Ordinal)
+                || !LinkTempFileCleanup.IsBackupForBatch(Path.GetFileName(backup), Id)
                 || Path.GetExtension(backup)!=".xlsx" || (File.GetAttributes(backup)&FileAttributes.ReparsePoint)!=0
                 || XlsxLinkPackage.Hash(backup)!=checkpoint.BeforeHash)throw new IOException("临时保护副本的身份或摘要不符，已保留原文件。");
         }
+        internal static bool HasMergingReplacements(IEnumerable<LinkChange> entries, IEnumerable<string> existing)
+        {
+            var list = entries.Where(c => c.Action == LinkAction.Replace && !c.IsWorksheetHyperlink).ToList();
+            if (list.Count == 0) return false;
+            var comparer = XlsxLinkPackage.CanonicalPathComparer.Instance;
+            var keys = new HashSet<string>(list.Select(c => c.Old), comparer);
+            if (list.Select(c => c.New).Distinct(comparer).Count() != list.Count) return true;
+            var untouched = new HashSet<string>(existing.Where(p => !keys.Contains(p)), comparer);
+            return list.Any(c => untouched.Contains(c.New));
+        }
         // ChangeLink is sequential. Reverse topological order avoids merging a
         // chain's intermediate source; cycles require aliases and are refused.
-        internal static List<LinkChange> Order(IEnumerable<LinkChange> entries,IEnumerable<string> existing,bool reverse)
+        // When backed by a whole-workbook checkpoint (allowMerge=true), forward
+        // replacements may merge into an existing or shared target because rollback
+        // restores the pre-execution .xlsx snapshot instead of reverse ChangeLink.
+        internal static List<LinkChange> Order(IEnumerable<LinkChange> entries, IEnumerable<string> existing, bool reverse)
+        {
+            return Order(entries, existing, reverse, false);
+        }
+        internal static List<LinkChange> Order(IEnumerable<LinkChange> entries, IEnumerable<string> existing, bool reverse, bool allowMerge)
         {
             var list=entries.ToList();Func<LinkChange,string> from=c=>reverse?c.New:c.Old,to=c=>reverse?c.Old:c.New;
-            var keys=new HashSet<string>(list.Select(from),StringComparer.OrdinalIgnoreCase);
-            if(keys.Count!=list.Count||list.Select(to).Distinct(StringComparer.OrdinalIgnoreCase).Count()!=list.Count)throw new InvalidOperationException("多个来源合并到同一链接，无法可靠还原；暂停该工作簿。");
-            var untouched=new HashSet<string>(existing.Where(p=>!keys.Contains(p)),StringComparer.OrdinalIgnoreCase);
-            if(list.Any(c=>untouched.Contains(to(c))))throw new InvalidOperationException("新链接与未修改来源冲突，无法可靠还原；暂停该工作簿。");
+            var comparer = XlsxLinkPackage.CanonicalPathComparer.Instance;
+            var keys=new HashSet<string>(list.Select(from),comparer);
+            if(keys.Count!=list.Count)throw new InvalidOperationException("多个来源合并到同一链接，无法可靠还原；暂停该工作簿。");
+            if(!allowMerge||reverse)
+            {
+                if(list.Select(to).Distinct(comparer).Count()!=list.Count)throw new InvalidOperationException("多个来源合并到同一链接，无法可靠还原；暂停该工作簿。");
+                var untouched=new HashSet<string>(existing.Where(p=>!keys.Contains(p)),comparer);
+                if(list.Any(c=>untouched.Contains(to(c))))throw new InvalidOperationException("新链接与未修改来源冲突，无法可靠还原；暂停该工作簿。");
+            }
             var ordered=new List<LinkChange>();var remaining=new List<LinkChange>(list);
             while(remaining.Count>0)
             {
-                var next=remaining.FirstOrDefault(c=>!remaining.Any(other=>string.Equals(from(other),to(c),StringComparison.OrdinalIgnoreCase)));
+                var next=remaining.FirstOrDefault(c=>!remaining.Any(other=>!ReferenceEquals(other,c)&&XlsxLinkPackage.SameFileIdentity(from(other),to(c))));
                 if(next==null)throw new InvalidOperationException("环形链接映射暂不支持；未修改该工作簿。");
                 ordered.Add(next);remaining.Remove(next);
             }

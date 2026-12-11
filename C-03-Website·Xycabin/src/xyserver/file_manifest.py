@@ -50,4 +50,6 @@ def version_manifest(packages, user, *, page=''):
             notes = (embedded['notes'] if embedded else next(
                 (item['summary'] for item in resource.get('versions', []) if item['version'] == version), ''))
             products[identity] = {'version': version, 'download_page': download_page, 'notes': notes}
+            if direct == 'release' and synced.get('published_on'):
+                products[identity]['published_on'] = synced['published_on']
     return {'schema': 1, 'products': products, 'files': files}

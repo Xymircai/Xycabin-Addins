@@ -101,20 +101,31 @@ namespace Excel_Iterate
             return g == null ? 1f : g.DpiX / 96f;
         }
 
-        internal static float DeviceScale(Control control)
+        private static readonly Lazy<float> SystemScale = new Lazy<float>(delegate
         {
             try
             {
-                if (control != null && !control.IsDisposed && control.IsHandleCreated)
-                {
-                    using (Graphics g = control.CreateGraphics()) return Scale(g);
-                }
-                using (Graphics g = Graphics.FromHwnd(IntPtr.Zero)) return Scale(g);
+                using (Graphics graphics = Graphics.FromHwnd(IntPtr.Zero)) return Scale(graphics);
             }
-            catch
+            catch (System.Runtime.InteropServices.ExternalException) { return 1f; }
+        });
+        private static bool windowDpiAvailable = true;
+
+        [System.Runtime.InteropServices.DllImport("user32.dll")]
+        private static extern uint GetDpiForWindow(IntPtr window);
+
+        internal static float DeviceScale(Control control)
+        {
+            if (windowDpiAvailable && control != null && control.IsHandleCreated)
             {
-                return 1f;
+                try
+                {
+                    uint dpi = GetDpiForWindow(control.Handle);
+                    if (dpi != 0) return dpi / 96f;
+                }
+                catch (EntryPointNotFoundException) { windowDpiAvailable = false; }
             }
+            return SystemScale.Value;
         }
 
         internal static bool CanAnimate(Control control)
@@ -509,9 +520,15 @@ namespace Excel_Iterate
             Invalidate();
         }
 
+        private Font measuredFont;
+        private string measuredText;
+        private Size singleLine;
+        private int measuredWrapWidth;
+        private Size wrappedText;
+
         public override Size GetPreferredSize(Size proposedSize)
         {
-            Font font = Font ?? SystemFonts.MessageBoxFont;
+            Font font = Font;
             float dpiScale = ApplePalette.DeviceScale(this);
             int switchW = (int)Math.Round(34 * dpiScale);
             int switchH = (int)Math.Round(20 * dpiScale);
@@ -519,10 +536,24 @@ namespace Excel_Iterate
             int gap = (int)Math.Round(7 * dpiScale);
             int limitW = MaximumSize.Width > 0 ? MaximumSize.Width : (proposedSize.Width > 0 && proposedSize.Width < 16000 ? proposedSize.Width : 0);
             int maxTextW = limitW > switchW + gap + 16 ? limitW - switchW - gap - Padding.Horizontal - (int)Math.Round(8 * dpiScale) : 0;
-            Size singleLine = TextRenderer.MeasureText(Text, font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-            Size textSize = (maxTextW > 0 && singleLine.Width > maxTextW)
-                ? TextRenderer.MeasureText(Text, font, new Size(maxTextW, 0), TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix)
-                : singleLine;
+            if (!ReferenceEquals(measuredFont, font) || measuredText != Text)
+            {
+                measuredFont = font;
+                measuredText = Text;
+                singleLine = TextRenderer.MeasureText(Text, font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                measuredWrapWidth = 0;
+            }
+            Size textSize = singleLine;
+            if (maxTextW > 0 && singleLine.Width > maxTextW)
+            {
+                if (measuredWrapWidth != maxTextW)
+                {
+                    wrappedText = TextRenderer.MeasureText(Text, font, new Size(maxTextW, 0),
+                        TextFormatFlags.WordBreak | TextFormatFlags.TextBoxControl | TextFormatFlags.NoPrefix);
+                    measuredWrapWidth = maxTextW;
+                }
+                textSize = wrappedText;
+            }
             int width = switchW + gap + textSize.Width + Padding.Horizontal + (int)Math.Round(8 * dpiScale);
             int height = Math.Max(switchH, textSize.Height + (int)Math.Round(4 * dpiScale)) + Padding.Vertical + (int)Math.Round(4 * dpiScale);
             return new Size(width, height);
@@ -947,13 +978,13 @@ namespace Excel_Iterate
         internal void SetStatus(string label, AppleTone nextTone)
         {
             string safe = string.IsNullOrEmpty(label) ? "就绪" : label;
-            bool changed = Text != safe || tone != nextTone;
+            if (Text == safe && tone == nextTone) return;
             tone = nextTone;
             Text = safe;
             ApplyToneTarget(false);
             MeasureSelf();
             SyncPulse();
-            if (changed) Invalidate();
+            Invalidate();
         }
 
         private void ApplyToneTarget(bool blend)
@@ -991,11 +1022,7 @@ namespace Excel_Iterate
             Size sz = TextRenderer.MeasureText(Text ?? "", Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
             int w = Math.Max((int)Math.Round(76 * scale), Math.Min((int)Math.Round(240 * scale), sz.Width + (int)Math.Round(34 * scale)));
             int h = Math.Max((int)Math.Round(28 * scale), sz.Height + (int)Math.Round(10 * scale));
-            if (Width != w || Height != h)
-            {
-                Size = new Size(w, h);
-                if (Parent != null) Parent.PerformLayout();
-            }
+            if (Width != w || Height != h) Size = new Size(w, h);
         }
 
         protected override void OnHandleCreated(EventArgs e)

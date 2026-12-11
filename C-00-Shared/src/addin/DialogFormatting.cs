@@ -44,7 +44,15 @@ namespace Excel_Iterate
         private static Dictionary<Form,List<Action>> layouts {get {return layoutsState.Value;}}
         internal static void Attach(Form form,string id) {
             if(DialogPreviewFactory.IsConstructing)return;
-            form.Load+=delegate {Apply(form,id,FormatSession.Capture(form));};
+            form.Load+=delegate {
+                var data=FormatSession.Capture(form);
+                if(!targets.ContainsKey(form)&&!data.Formats.Keys.Any(key=>key.StartsWith(id+"::",StringComparison.Ordinal))) {
+                    Register(form,id);
+                    FitGrids(form);
+                    return;
+                }
+                Apply(form,id,data);
+            };
         }
         // Runtime width drags land in the same store the format editor uses, so a dragged
         // width survives restarts and stays visible/editable in 自定格式. Failures only
@@ -174,7 +182,12 @@ namespace Excel_Iterate
                 }
                 fonts[form]=allocated;
                 DialogControlSizing.Apply(form,id,list,data);
-            } finally {form.ResumeLayout(true);form.PerformLayout();var sizes=form as DialogSizesForm;if(sizes!=null)sizes.FitColumns();else foreach(var grid in Walk(form).OfType<DataGridView>())Ui.AutoFitColumns(grid);foreach(var old in previous)old.Dispose();form.Invalidate(true);}
+            } finally {form.ResumeLayout(true);form.PerformLayout();FitGrids(form);foreach(var old in previous)old.Dispose();form.Invalidate(true);}
+        }
+        private static void FitGrids(Form form) {
+            var sizes=form as DialogSizesForm;
+            if(sizes!=null)sizes.FitColumns();
+            else foreach(var grid in Walk(form).OfType<DataGridView>())Ui.AutoFitColumns(grid);
         }
         private static bool AppearanceChanged(FormatTarget target,FormatRule rule){return rule.Text!=null&&rule.Text!=target.OriginalText||!string.IsNullOrEmpty(rule.Family)&&rule.Family!=target.OriginalFont.Name||rule.Size>0&&Math.Abs(rule.Size-target.OriginalFont.Size)>.01||(rule.Style&3)!=((target.OriginalFont.Bold?1:0)|(target.OriginalFont.Italic?2:0))||rule.HasColor&&rule.Color!=target.OriginalColor.ToArgb();}
         internal static string AdjustmentCaption(Form owner) {FormatRule rule;return owner!=null&&adjustment.TryGetValue(owner,out rule)&&rule.Text!=null?rule.Text:"自定调整";}

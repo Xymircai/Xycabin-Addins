@@ -126,9 +126,11 @@ internal static class NotesLinksProbe
         using(var company=new CompanyWorkbookForm())
         {
             var inputs=(System.Windows.Forms.FlowLayoutPanel)typeof(CompanyWorkbookForm).GetField("inputs",BindingFlags.Instance|BindingFlags.NonPublic).GetValue(company);
-            int outputIndex=-1,confirmIndex=-1,structureIndex=-1;
-            for(int i=0;i<inputs.Controls.Count;i++){var control=inputs.Controls[i];if(Convert.ToString(control.Tag)=="输出文件夹")outputIndex=i;if(Convert.ToString(control.Tag)=="核对")confirmIndex=i;if(control is CompanyStructurePicker)structureIndex=i;}
-            Check(outputIndex>=0&&confirmIndex>outputIndex&&structureIndex>confirmIndex,"output directory and confirmation precede structure task grid");
+            var rows = inputs.Controls.Cast<System.Windows.Forms.Control>().ToList();
+            int outputIndex = rows.FindIndex(control => Equals(control.Tag, "输出文件夹"));
+            Check(outputIndex >= 0 && !rows.Any(control => Equals(control.Tag, "核对")), "output stays available and the confirmation row is removed");
+            var picker = company.Structure;
+            Check(inputs.Controls.IndexOf(picker) > outputIndex, "output directory precedes structure task grid");
         }
         using(var form=new NotesLinksForm())
         {
@@ -488,13 +490,17 @@ internal static class NotesLinksProbe
                             previewHeading.Top == previewBody.Top && rulesHeading.Top == rulesBody.Top &&
                             rulesBody.Height > rulesBody.Font.Height &&
                             guidance.Right <= settings.ClientSize.Width && guidance.Bottom <= settings.ClientSize.Height,
-                            "preview and rules share label and text columns, with wrapping at window width " + width);
+                            "preview and rules share label and text columns, with wrapping at window width " + width +
+                            " settings=" + settings.ClientSize + " guidance=" + guidance.Bounds + " label/body=" +
+                            previewHeading.Bounds + "/" + previewBody.Bounds + " rules=" + rulesHeading.Bounds + "/" + rulesBody.Bounds);
                     }
-                    var pasteMode = settings.Controls.Cast<System.Windows.Forms.Control>()
-                        .Single(c => c.Controls.Cast<System.Windows.Forms.Control>().Any(f => f.Text == "粘贴方式"));
-                    Check(!pasteMode.Visible, "advanced settings start collapsed");
+                    Func<System.Windows.Forms.Control> findPasteMode = () => settings.Controls.Cast<System.Windows.Forms.Control>()
+                        .SingleOrDefault(c => c.Controls.Cast<System.Windows.Forms.Control>().Any(f => f.Text == "粘贴方式"));
+                    var pasteMode = findPasteMode();
+                    Check(pasteMode == null || !pasteMode.Visible, "advanced settings start collapsed");
                     advanced.PerformClick();
-                    Check(pasteMode.Visible && advanced.Visible && guidance.Visible, "advanced settings expand below the rules");
+                    pasteMode = findPasteMode();
+                    Check(pasteMode != null && pasteMode.Visible && advanced.Visible && guidance.Visible, "advanced settings expand below the rules");
                     advanced.PerformClick();
                     Check(!pasteMode.Visible, "advanced settings collapse from the same button");
                     form.Width = 1280;

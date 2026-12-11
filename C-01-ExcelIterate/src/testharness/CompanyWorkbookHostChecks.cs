@@ -205,7 +205,8 @@ internal static class CompanyWorkbookHostChecks
                     ((System.Windows.Forms.NumericUpDown)field("first")).Value = 50;
                     form.ApplyPreset(preset);
                     check(((System.Windows.Forms.NumericUpDown)field("first")).Value == decimal.Parse(preset.Values["first"]), "company preset restores configured rows");
-                    check(!((System.Windows.Forms.CheckBox)field("confirmed")).Checked, "company preset never restores execution confirmation");
+                    check(typeof(CompanyWorkbookForm).GetField("confirmed", flags) == null,
+                        "company window omits the manual confirmation switch");
                     preset.Values["naming"] = "missing-field";
                     reject(delegate { form.ApplyPreset(preset); }, "company preset missing header rejected before apply");
                     string before = form.CapturePreset().Values["first"];

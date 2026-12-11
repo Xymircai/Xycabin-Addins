@@ -31,6 +31,7 @@ class Command(BaseCommand):
                 with open_release_asset(asset) as source:
                     save_release_file(source, directory / mirror_item(entry), entry, monotonic() + 300)
             content = {'repository': REPOSITORY, 'id': latest['id'], 'tag_name': latest['tag_name'],
+                       'published_at': latest.get('published_at'),
                        'assets': [{key: asset[key] for key in ('id', 'name', 'size', 'digest')}
                                   for asset in known_assets]}
             with NamedTemporaryFile(dir=directory, prefix='.manifest-', delete=False) as output:

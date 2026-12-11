@@ -29,9 +29,9 @@ namespace Excel_Iterate
                 {
                     CanRun = delegate { return !_busy; },
                     OpenTemplate = path => CompanyWorkbookHost.FromOpenOrDisk(_app, path),
-                    OpenCurrentTemplate = () => CompanyWorkbookHost.FromCurrent(_app)
+                    OpenCurrentTemplate = () => CompanyWorkbookHost.FromCurrent(_app),
+                    OpenStructure = path => CompanyWorkbookHost.FromOpenOrDisk(_app, path)
                 };
-                form.Structure.OpenSource = path => CompanyWorkbookHost.FromOpenOrDisk(_app, path);
                 form.BusyChanged += delegate(bool busy) { _busy = busy; };
                 form.FormClosed += delegate { _companyWorkbookForm = null; form.Dispose(); };
                 _companyWorkbookForm = form;

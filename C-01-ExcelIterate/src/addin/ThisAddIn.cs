@@ -64,6 +64,7 @@ namespace Excel_Iterate
             Connect.BindHostApplication(delegate { return ReadHostApplication(ItemProvider); });
             Connect.EnsureApplication();
             Connect.StartHostConnection();
+            Connect.StartUpdateCheck();
         }
 
         protected override void OnShutdown()
@@ -79,6 +80,7 @@ namespace Excel_Iterate
             Connect.CloseAgentExtension();
             Connect.Log("VSTO OnShutdown");
             Connect.StopHostConnection();
+            Connect.StopUpdateCheck();
             LiveCustomization.Stop();
             Connect.CloseTrackerForm();       // 关掉还开着的「增强追踪」非模态窗
             Connect.CloseMergeForm();         // 关掉还开着的「表头匹配合并」非模态窗

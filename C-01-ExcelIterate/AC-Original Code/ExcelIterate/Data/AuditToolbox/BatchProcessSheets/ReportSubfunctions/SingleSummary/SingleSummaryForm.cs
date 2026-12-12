@@ -233,7 +233,10 @@ namespace Excel_Iterate
             KeyPreview = true;
             DialogSizing.Prepare(this, "summary.single", "table", Ui.Blue);
             BatchFormStyle.ApplyCanvas(this);
-            var areaView = new SummaryAreaView(); Controls.Add(areaView);
+            bool keepFormattingTargets = DialogPreviewFactory.IsConstructing || FormatSession.Capture(this).Formats.Keys.Any(
+                key => key.StartsWith("summary.single::", StringComparison.Ordinal));
+            var areaView = new SummaryAreaView(keepFormattingTargets);
+            Controls.Add(areaView);
             if (DialogPreviewFactory.IsConstructing)
             {
                 var actions = new BatchPresetActions(this, "summary", delegate { return new BatchPreset { Feature = "summary", Name = "区域预设", Context = "", Values = new Dictionary<string, string>() }; }, delegate { }, delegate { return false; }, areaView.Message);

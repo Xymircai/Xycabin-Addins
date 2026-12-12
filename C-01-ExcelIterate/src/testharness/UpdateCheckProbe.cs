@@ -29,11 +29,12 @@ internal static class UpdateCheckProbe
             return UpdateCheckClient.ReadManifest(content);
     }
 
-    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", int schema = 1)
+    private static string ManifestJson(string version, string downloadPage = "/#guide/excel/downloads", int schema = 1, string publishedOn = null)
     {
         return @"{""schema"":" + schema + @",""products"":{
             ""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""},
-            ""excel"":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""更新说明""}},
+            ""excel"":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""表格更新详情"""
+            + (publishedOn == null ? "" : @",""published_on"":""" + publishedOn + @"""") + @"}},
             ""files"":{""resource:excel"":{""version"":""8.0.0.0"",""available"":true}}}";
     }
 
@@ -59,7 +60,7 @@ internal static class UpdateCheckProbe
     private static HttpResponseMessage JsonResponse()
     {
         return new HttpResponseMessage(HttpStatusCode.OK)
-        { Content = new StringContent(ManifestJson("0.9.9.10"), Encoding.UTF8, "application/json") };
+        { Content = new StringContent(ManifestJson("0.9.9.10", publishedOn: "2026-12-10"), Encoding.UTF8, "application/json") };
     }
 
     private static HttpResponseMessage Redirect(string destination)
@@ -107,6 +108,13 @@ internal static class UpdateCheckProbe
             var download = layout.Controls.OfType<FlowLayoutPanel>().Single().Controls.Cast<Control>()
                 .Single(control => control.Text == "前往下载");
             Check(status.Text.Contains(expectedStatus) && download.Visible == canDownload, "Unexpected update dialog state: " + status.Text);
+            Check(status.Text.Contains("当前版本：" + installed) && status.Text.Contains("最新版本：") && status.Text.Contains("发布日期：")
+                && status.Text.Contains("更新说明"), "The dialog always includes all version and notes labels.");
+            if (expectedStatus.StartsWith("发现新版本") || expectedStatus == "当前版本已是最新")
+                Check(status.Text.Contains("最新版本：0.9.9.10") && status.Text.Contains("发布日期：2026-12-10")
+                    && status.Text.Contains("表格更新详情"), "Metadata remains visible regardless of update availability.");
+            var autoCheck = layout.Controls.OfType<CheckBox>().Single();
+            Check(autoCheck.Text == "启动时自动检查更新" && (fetch != null || !autoCheck.Checked), "The preview checkbox defaults to unchecked.");
             form.Close();
         }
     }
@@ -151,8 +159,12 @@ internal static class UpdateCheckProbe
             Check(release.Version == new Version(0, 9, 9, 10), "Use products.excel and ignore other products and resource listings.");
             Check(release.Version <= new Version(0, 9, 9, 10) && release.Version <= new Version(1, 0, 0, 0),
                 "An equal or older release must not offer an update.");
-            Check(release.Notes == "更新说明" && release.DownloadPage.AbsoluteUri == WebsiteDownloadPage,
+            Check(release.Notes == "表格更新详情" && release.DownloadPage.AbsoluteUri == WebsiteDownloadPage,
                 "The notice must preserve release notes and open the download page on the website.");
+            Check(release.PublishedOn == new DateTime(2026, 12, 10), "Parse a date from the manifest.");
+            Check(Read(ManifestJson("0.9.9.8")).PublishedOn == new DateTime(2026, 12, 1), "Show the official v0.9.9.8 release date for legacy manifests.");
+            Check(Read(ManifestJson("0.9.9.10", publishedOn: "2026-02-30")).PublishedOn == null &&
+                Read(ManifestJson("0.9.9.10")).PublishedOn == null, "Invalid or missing dates do not discard otherwise valid releases.");
             Reject(ManifestJson("0.9.9"), "Reject incomplete versions.");
             Reject(ManifestJson("0.9.9.10", "https://other.example.test/"), "Reject a different download host.");
             Reject(ManifestJson("0.9.9.10", "http://gyrsmsj.com/"), "Reject insecure downloads.");

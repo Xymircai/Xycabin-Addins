@@ -1,10 +1,14 @@
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.Drawing;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.InteropServices;
 using System.Windows.Forms;
+using System.Xml;
 using Excel_Iterate;
 
 // Explicit live test only. All documents are created and owned by ProbeSession.
@@ -476,6 +480,60 @@ internal static class SingleSummaryLiveProbe
         }
     }
 
+    [DllImport("user32.dll")]
+    private static extern bool RedrawWindow(IntPtr window, IntPtr rectangle, IntPtr region, uint flags);
+
+    private static void ReportOpenTiming(object host, ProbeSession session, bool notes)
+    {
+        var ribbon = new XmlDocument();
+        ribbon.LoadXml(RibbonConfig.RibbonXml);
+        string id = notes ? "btnNotesLinks" : "btnSingleSummary";
+        string title = notes ? "Notes 批量链接" : "单体汇总链接";
+        var button = (XmlElement)ribbon.SelectSingleNode("//*[@id='" + id + "']");
+        var connectType = typeof(CompanyWorkbookForm).Assembly.GetType("Excel_Iterate.Connect", true);
+        object connect = Activator.CreateInstance(connectType);
+        var binding = connectType.GetField("_app", BindingFlags.Static | BindingFlags.NonPublic);
+        var previous = binding.GetValue(null);
+        var invoke = (Action<object>)Delegate.CreateDelegate(typeof(Action<object>), connect, button.GetAttribute("onAction"));
+        string oldRoot = DialogSizeStore.RootOverride;
+        DialogSizeStore.RootOverride = session.DirectoryPath;
+        using (var refs = session.References())
+        {
+            dynamic books = refs.Take(((dynamic)host).Workbooks);
+            object book = books.Add();
+            session.Own(book, delegate { ((dynamic)book).Close(false); });
+        }
+        binding.SetValue(null, host);
+        try
+        {
+            for (int run = 0; run < 8; run++)
+            {
+                Application.DoEvents();
+                var watch = Stopwatch.StartNew();
+                invoke(null);
+                double callback = watch.Elapsed.TotalMilliseconds;
+                var opened = Application.OpenForms.Cast<Form>().Single(form => form.Text == title && form.Visible);
+                try
+                {
+                    Application.DoEvents();
+                    const uint UpdateNow = 0x100, AllChildren = 0x80;
+                    if (!RedrawWindow(opened.Handle, IntPtr.Zero, IntPtr.Zero, UpdateNow | AllChildren))
+                        throw new InvalidOperationException("Could not complete the initial repaint.");
+                    double painted = watch.Elapsed.TotalMilliseconds;
+                    Console.WriteLine(string.Format(CultureInfo.InvariantCulture,
+                        "OPEN_MS {0} {1} callback={2:F2} painted={3:F2}", id, run, callback, painted));
+                }
+                finally { opened.Close(); }
+                if (!opened.IsDisposed) throw new InvalidOperationException("The next sample requires a new window.");
+            }
+        }
+        finally
+        {
+            binding.SetValue(null, previous);
+            DialogSizeStore.RootOverride = oldRoot;
+        }
+    }
+
     private static void ReportFormLayout(ProbeSession session)
     {
         foreach (bool oneClick in new[] { false, true }) using (var form = new ConsolidatedWorkbookForm(oneClick))
@@ -932,6 +990,11 @@ internal static class SingleSummaryLiveProbe
                 if(!session.Override(()=>app.DisplayAlerts,v=>app.DisplayAlerts=v,false,"DisplayAlerts") ||
                    !session.Override(()=>app.EnableEvents,v=>app.EnableEvents=v,false,"EnableEvents") ||
                    !session.Override(()=>app.ScreenUpdating,v=>app.ScreenUpdating=v,false,"ScreenUpdating"))throw new Exception("Cannot establish isolated host state");
+                if (Array.IndexOf(args, "--report-open-timing") >= 0)
+                {
+                    ReportOpenTiming((object)app, session, Array.IndexOf(args, "--notes") >= 0);
+                    return session.Finish(0);
+                }
                 using(var bag=new ComBag())
                 {
                     dynamic books=bag.Own(app.Workbooks);

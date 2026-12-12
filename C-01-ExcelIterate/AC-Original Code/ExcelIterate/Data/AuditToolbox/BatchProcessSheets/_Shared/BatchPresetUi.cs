@@ -40,19 +40,19 @@ namespace Excel_Iterate
 
         internal static RoundedButton ActionButton(string text, int width)
         {
-            float s = ApplePalette.DeviceScale(null);
-            Font f = Ui.MakeFont(9.5f, FontStyle.Regular, null);
-            int needW;
-            int needH;
-            try
-            {
-                Size measured = TextRenderer.MeasureText(text ?? "", f, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                needW = Math.Max(width, measured.Width + (int)Math.Round(22 * s));
-                needH = Math.Max(36, measured.Height + (int)Math.Round(12 * s));
-            }
-            finally { f.Dispose(); }
-            var button = new AppleButton { Text = text, Size = new Size(needW, needH) };
+            var button = SizedButton(text, width);
             Secondary(button);
+            return button;
+        }
+
+        private static AppleButton SizedButton(string text, int width)
+        {
+            var button = new AppleButton { Text = text };
+            float scale = ApplePalette.DeviceScale(null);
+            Size measured = TextRenderer.MeasureText(button.Text, button.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            button.Size = new Size(Math.Max(width, measured.Width + (int)Math.Round(22 * scale)),
+                Math.Max(36, measured.Height + (int)Math.Round(12 * scale)));
             return button;
         }
 
@@ -75,7 +75,8 @@ namespace Excel_Iterate
             button.DownColor = ApplePalette.SecondaryDown;
             button.ForeColor = ApplePalette.Ink;
             button.BorderColor = ApplePalette.SecondaryBorder;
-            button.Font = Ui.MakeFont(9.5f, FontStyle.Regular, button.Font);
+            if (button.Font.SizeInPoints != 9.5f || button.Font.Style != FontStyle.Regular)
+                button.Font = Ui.MakeFont(9.5f, FontStyle.Regular, button.Font);
             var apple = button as AppleButton;
             if (apple != null) apple.SyncThemeTransition();
         }
@@ -206,18 +207,7 @@ namespace Excel_Iterate
 
         internal static RoundedButton Button(string text, int width)
         {
-            float s = ApplePalette.DeviceScale(null);
-            Font f = Ui.MakeFont(9.5f, FontStyle.Regular, null);
-            int needW;
-            int needH;
-            try
-            {
-                Size measured = TextRenderer.MeasureText(text ?? "", f, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                needW = Math.Max(width, measured.Width + (int)Math.Round(22 * s));
-                needH = Math.Max(36, measured.Height + (int)Math.Round(12 * s));
-            }
-            finally { f.Dispose(); }
-            var button = new AppleButton { Text = text, Size = new Size(needW, needH) };
+            var button = SizedButton(text, width);
             Accent(button);
             return button;
         }

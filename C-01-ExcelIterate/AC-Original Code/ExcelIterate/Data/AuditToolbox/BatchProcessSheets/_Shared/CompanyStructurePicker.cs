@@ -55,12 +55,15 @@ namespace Excel_Iterate
         {
             Height = 310; Dock = DockStyle.Top; MinimumSize = new Size(550, 260);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Margin = Padding.Empty };
+            root.SuspendLayout();
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var path = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3 };
+            path.SuspendLayout();
             path.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100)); path.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));path.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             BatchFormStyle.Paths(this, file);
             var browse = BatchFormStyle.Button("选择架构表", 130);var read = BatchFormStyle.Button("重新读取",110);path.Controls.Add(file,0,0);path.Controls.Add(browse,1,0);path.Controls.Add(read,2,0);root.Controls.Add(path,0,0);
             var mapping = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true };
+            mapping.SuspendLayout();
             foreach(Control control in new Control[] { new Label{Text="工作表",AutoSize=true}, sheet, new Label{Text="首行",AutoSize=true}, first,
                 new Label{Text="序号列",AutoSize=true},sequence,new Label{Text="简称列",AutoSize=true},shortName,new Label{Text="全称列",AutoSize=true},fullName,new Label{Text="文件名列",AutoSize=true},fileName,new Label{Text="级次列",AutoSize=true},level }) mapping.Controls.Add(control);
             mappingBody=mapping;root.Controls.Add(mapping,0,1);root.Controls.Add(Tasks,0,2);
@@ -80,6 +83,9 @@ namespace Excel_Iterate
             foreach(var column in new[]{sequence,shortName,fullName,fileName,level})column.TextChanged+=delegate{InvalidateRows();};first.ValueChanged+=delegate{InvalidateRows();};sheet.SelectedIndexChanged+=delegate{InvalidateRows();};
             Tasks.CurrentCellDirtyStateChanged+=delegate{if(Tasks.IsCurrentCellDirty)Tasks.CommitEdit(DataGridViewDataErrorContexts.Commit);};Tasks.CellValueChanged+=delegate{if(!loading)Notify();};
             Disposed+=delegate{if(source!=null)source.Dispose();};
+            mapping.ResumeLayout(false);
+            path.ResumeLayout(false);
+            root.ResumeLayout(true);
         }
         private void Attempt(Action action){try{action();}catch(Exception error){if(Log!=null)Log("架构任务："+error.Message);}}
         internal void LoadSource(string path)

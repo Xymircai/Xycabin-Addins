@@ -21,7 +21,7 @@ namespace Excel_Iterate
             try
             {
                 if(!EnsureApplication())throw new InvalidOperationException("无法连接当前表格宿主。");
-                var form=new ConsolidatedWorkbookForm(oneClick);form.ApplicationHost=_app;form.CanRun=delegate{return !_busy;};form.OpenTemplate=delegate(string path){return CompanyWorkbookHost.FromOpenOrDisk(_app,path);};form.OpenCurrentTemplate=delegate{return CompanyWorkbookHost.FromCurrent(_app);};form.Structure.OpenSource=delegate(string path){return CompanyWorkbookHost.FromOpenOrDisk(_app,path);};
+                var form=new ConsolidatedWorkbookForm(oneClick);form.ApplicationHost=_app;form.CanRun=delegate{return !_busy;};form.OpenTemplate=delegate(string path){return CompanyWorkbookHost.FromOpenOrDisk(_app,path);};form.OpenCurrentTemplate=delegate{return CompanyWorkbookHost.FromCurrent(_app);};
                 form.RememberConfigurationEnabled=true;form.BusyChanged+=delegate(bool busy){_busy=busy;};form.FormClosed+=delegate{consolidatedForms[mode]=null;form.Dispose();};consolidatedForms[mode]=form;form.RestoreLastConfiguration();
                 IntPtr owner=GetHostWindowHandle();if(owner==IntPtr.Zero)form.Show();else form.Show(new WindowWrapper(owner));
             }

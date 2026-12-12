@@ -1,4 +1,5 @@
 using System;
+using System.Globalization;
 using System.IO;
 using System.Net.Http;
 using System.Net.Http.Headers;
@@ -15,12 +16,14 @@ namespace Excel_Iterate
         internal readonly Version Version;
         internal readonly Uri DownloadPage;
         internal readonly string Notes;
+        internal readonly DateTime? PublishedOn;
 
-        internal UpdateRelease(Version version, Uri downloadPage, string notes)
+        internal UpdateRelease(Version version, Uri downloadPage, string notes, DateTime? publishedOn)
         {
             Version = version;
             DownloadPage = downloadPage;
             Notes = notes;
+            PublishedOn = publishedOn;
         }
     }
 
@@ -63,6 +66,7 @@ namespace Excel_Iterate
             [DataMember(Name = "version", IsRequired = true)] internal string Version;
             [DataMember(Name = "download_page", IsRequired = true)] internal string DownloadPage;
             [DataMember(Name = "notes")] internal string Notes;
+            [DataMember(Name = "published_on")] internal string PublishedOn;
         }
 
         internal static async Task<UpdateRelease> ReadAsync(CancellationToken cancellation, HttpClient client = null)
@@ -125,7 +129,14 @@ namespace Excel_Iterate
             if (string.IsNullOrWhiteSpace(data.DownloadPage) || !Uri.TryCreate(source ?? ManifestAddress, data.DownloadPage, out page) ||
                 !IsWebsiteAddress(page))
                 throw new InvalidDataException("下载页须位于更新网站。");
-            return new UpdateRelease(version, page, (data.Notes ?? "").Trim());
+            DateTime date;
+            DateTime? publishedOn = null;
+            if (DateTime.TryParseExact(data.PublishedOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
+                publishedOn = date;
+            else if (version == new Version(0, 9, 9, 8))
+                // The official v0.9.9.8 release predates publication dates in the website manifest.
+                publishedOn = new DateTime(2026, 12, 1);
+            return new UpdateRelease(version, page, (data.Notes ?? "").Trim(), publishedOn);
         }
 
         private static bool IsWebsiteAddress(Uri uri)

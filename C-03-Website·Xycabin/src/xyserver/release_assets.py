@@ -3,6 +3,7 @@ import json
 import logging
 import os
 import re
+from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
 from tempfile import NamedTemporaryFile
@@ -31,6 +32,7 @@ GITHUB_HOSTS = {'api.github.com', 'github.com', 'release-assets.githubuserconten
 LATEST_URL = f'https://api.github.com/repos/{REPOSITORY}/releases/latest'
 MIRROR_MANIFEST = 'latest.json'
 logger = logging.getLogger(__name__)
+PUBLICATION_ZONE = timezone(timedelta(hours=8))
 
 
 def github_url(url):
@@ -90,8 +92,17 @@ def asset_entry(latest, filename):
     if (not isinstance(tag, str) or not 0 < len(tag) <= 200
             or type(release_id) is not int or release_id <= 0 or type(asset_id) is not int or asset_id <= 0):
         raise ValidationError('Release 版本或附件标识无效。')
-    return {'tag': tag, 'filename': filename, 'sha256': digest[7:], 'size': size,
-            'release_id': release_id, 'asset_id': asset_id}, asset
+    entry = {'tag': tag, 'filename': filename, 'sha256': digest[7:], 'size': size,
+             'release_id': release_id, 'asset_id': asset_id}
+    timestamp = latest.get('published_at')
+    if isinstance(timestamp, str):
+        try:
+            published = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
+            if published.tzinfo is not None:
+                entry['published_on'] = published.astimezone(PUBLICATION_ZONE).date().isoformat()
+        except ValueError:
+            pass
+    return entry, asset
 
 
 def open_release_asset(asset):
@@ -202,7 +213,8 @@ def replace_release(slug, upload, version, actor):
                 checksum.update(chunk)
                 stream.write(chunk)
         entry = {'tag': version, 'filename': filename, 'sha256': checksum.hexdigest(),
-                 'size': upload.size, 'source': 'local-upload'}
+                 'size': upload.size, 'source': 'local-upload',
+                 'published_on': datetime.now(PUBLICATION_ZONE).date().isoformat()}
         path = release_file(slug, entry)
         path.parent.mkdir(parents=True, exist_ok=True)
         staged.replace(path)

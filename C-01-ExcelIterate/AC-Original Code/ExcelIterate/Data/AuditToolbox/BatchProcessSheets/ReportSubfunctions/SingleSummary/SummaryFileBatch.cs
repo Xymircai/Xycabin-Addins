@@ -92,6 +92,7 @@ namespace Excel_Iterate
             BatchFormStyle.StyleLog(log);
             BatchFormStyle.Primary(execute);
             BatchFormStyle.DangerSoft(stop);
+            settings.SuspendLayout();
             settings.BackColor = Color.White;
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); settings.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             var chooseInput = BatchFormStyle.Button("选择文件夹", 155);
@@ -132,6 +133,7 @@ namespace Excel_Iterate
             AppleGridEnhancer.Attach(files, "status");
             BatchFormStyle.PathColumn(files.Columns[1]);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(16, 10, 16, 10), BackColor = ApplePalette.Canvas };
+            root.SuspendLayout();
             banner.Margin = new Padding(0, 0, 0, 5);
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -173,6 +175,8 @@ namespace Excel_Iterate
             root.Controls.Add(logCard, 0, 4);
             root.Controls.Add(actions, 0, 5);
             dialog.Controls.Add(root);
+            settings.ResumeLayout(false);
+            root.ResumeLayout(true);
             preview.Click += delegate { Attempt(delegate { Begin(false); }); }; execute.Click += delegate { Attempt(delegate { Begin(true); }); };
             stop.Enabled = false; stop.Click += delegate { stopping = true; Message("正在停止；当前临时副本将丢弃，已经输出的成功文件保留。"); };
             timer.Tick += delegate { Advance(); };refreshTimer.Tick+=delegate{FlushUi();};refreshTimer.Start();

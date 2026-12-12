@@ -17,7 +17,6 @@ namespace Excel_Iterate
         internal object ApplicationHost;
         internal bool RememberConfigurationEnabled;
         internal event Action<bool> BusyChanged;
-        internal readonly CompanyStructurePicker Structure=new CompanyStructurePicker(); // compatibility with existing host binding
         private readonly TextBox structure=Box("",520), columns=Box("A,B,D,E",200), output=Box("",520);
         private readonly ComboBox sheet = new ComboBox { Width = 230, DropDownStyle = ComboBoxStyle.DropDownList };
         private readonly TextBox single=Box("",520),singleSheet=Box("Lead",150),singleMap=Box("K2,L2,M2,N2",300);
@@ -124,6 +123,8 @@ namespace Excel_Iterate
         internal ConsolidatedWorkbookForm(bool oneClick)
         {
             this.oneClick = oneClick;
+            layout.SuspendLayout();
+            settings.SuspendLayout();
             Text=oneClick ? "报表生成并链接" : "报表模板生成";DialogSizing.Prepare(this,"company.consolidated","table",Ui.Blue);
             BatchFormStyle.ApplyCanvas(this);
             BatchFormStyle.Paths(this, structure, single, group, output);
@@ -210,7 +211,9 @@ namespace Excel_Iterate
             };
             sheet.SelectedIndexChanged += delegate { if (!running) start.Enabled = false; };
             FormClosing+=delegate(object sender,FormClosingEventArgs e){if(running){e.Cancel=true;closePending=true;cancelled=true;}};
-            Disposed+=delegate{timer.Dispose();ReleaseWorkflow();Release();Structure.Dispose();};
+            Disposed+=delegate{timer.Dispose();ReleaseWorkflow();Release();};
+            settings.ResumeLayout(false);
+            layout.ResumeLayout(true);
         }
         private void AddProgressCard()
         {

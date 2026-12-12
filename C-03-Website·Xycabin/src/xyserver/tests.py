@@ -452,7 +452,8 @@ class WebsiteAccounts(TestCase):
             eas = Resource.objects.get(slug='eas-login-helper')
             eas.data['version'] = '待补充'
             eas.save(update_fields=['data'])
-            entry = {'tag': 'v0.9.9.9', 'sha256': 'a' * 64, 'filename': 'WordUpdater_Setup.exe'}
+            entry = {'tag': 'v0.9.9.9', 'sha256': 'a' * 64, 'filename': 'WordUpdater_Setup.exe',
+                     'published_on': '2026-12-01'}
             installed = release_file('word', entry)
             installed.parent.mkdir(parents=True)
             installed.write_bytes(b'fixture')
@@ -462,6 +463,8 @@ class WebsiteAccounts(TestCase):
             self.assertIn('no-store', response['Cache-Control'])
             data = response.json()
             self.assertEqual(data['schema'], 1)
+            self.assertEqual(data['products']['word']['published_on'], '2026-12-01')
+            self.assertNotIn('published_on', data['products']['excel'])
             self.assertEqual({key: {field: value[field] for field in ('version', 'download_page')}
                               for key, value in data['products'].items()}, {
                 'word': {'version': '0.9.9.9', 'download_page': '/#guide/word/downloads'},
@@ -496,6 +499,7 @@ class WebsiteAccounts(TestCase):
             data['direct_download_version'] = '0.9.10.0'
             self.assertEqual(self.write(settings_url, data, method='patch').status_code, 200)
             self.assertEqual(guest.get(url).json()['products']['word']['version'], '0.9.10.0')
+            self.assertNotIn('published_on', guest.get(url).json()['products']['word'])
             self.assertEqual(self.write(settings_url, {'direct_download_url': 'https://example.test/changed.exe'},
                                         method='patch').status_code, 200)
             self.assertNotIn('word', guest.get(url).json()['products'])

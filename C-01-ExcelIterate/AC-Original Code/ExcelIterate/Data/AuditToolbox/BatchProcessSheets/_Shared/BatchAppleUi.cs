@@ -19,66 +19,68 @@ namespace Excel_Iterate
 
     internal static class ApplePalette
     {
-        internal static readonly Color Canvas = Color.FromArgb(245, 245, 247);
+        internal static readonly Color Header = ExcelTaskUi.Header;
+        internal static readonly Color Ice = ExcelTaskUi.Ice;
+        internal static readonly Color Canvas = ExcelTaskUi.Canvas;
         internal static readonly Color Card = Color.White;
-        internal static readonly Color SubtleFill = Color.FromArgb(248, 248, 250);
-        internal static readonly Color Hairline = Color.FromArgb(229, 229, 234);
-        internal static readonly Color HairlineStrong = Color.FromArgb(210, 210, 215);
-        internal static readonly Color RowDivider = Color.FromArgb(240, 240, 245);
-        internal static readonly Color FocusRing = Color.FromArgb(134, 183, 254);
+        internal static readonly Color SubtleFill = Color.FromArgb(246, 249, 255);
+        internal static readonly Color Hairline = Color.FromArgb(211, 225, 248);
+        internal static readonly Color HairlineStrong = Color.FromArgb(184, 206, 242);
+        internal static readonly Color RowDivider = Color.FromArgb(226, 235, 252);
+        internal static readonly Color FocusRing = Color.FromArgb(61, 126, 235);
 
-        internal static readonly Color Accent = Color.FromArgb(0, 113, 227);
-        internal static readonly Color AccentHover = Color.FromArgb(0, 122, 245);
-        internal static readonly Color AccentDown = Color.FromArgb(0, 93, 190);
+        internal static readonly Color Accent = ExcelTaskUi.Accent;
+        internal static readonly Color AccentHover = Color.FromArgb(21, 73, 181);
+        internal static readonly Color AccentDown = Header;
 
-        internal static readonly Color TintBack = Color.FromArgb(235, 243, 254);
-        internal static readonly Color TintHover = Color.FromArgb(220, 235, 254);
-        internal static readonly Color TintDown = Color.FromArgb(199, 222, 252);
-        internal static readonly Color TintBorder = Color.FromArgb(202, 223, 250);
-        internal static readonly Color TintInk = Color.FromArgb(0, 102, 204);
+        internal static readonly Color TintBack = ExcelTaskUi.Tint;
+        internal static readonly Color TintHover = Color.FromArgb(218, 232, 255);
+        internal static readonly Color TintDown = Color.FromArgb(194, 217, 255);
+        internal static readonly Color TintBorder = Color.FromArgb(186, 209, 249);
+        internal static readonly Color TintInk = Color.FromArgb(24, 77, 174);
 
         internal static readonly Color SecondaryBack = Color.White;
-        internal static readonly Color SecondaryHover = Color.FromArgb(245, 246, 250);
-        internal static readonly Color SecondaryDown = Color.FromArgb(235, 237, 242);
-        internal static readonly Color SecondaryBorder = Color.FromArgb(212, 212, 218);
+        internal static readonly Color SecondaryHover = Color.FromArgb(243, 248, 255);
+        internal static readonly Color SecondaryDown = Color.FromArgb(226, 237, 255);
+        internal static readonly Color SecondaryBorder = Color.FromArgb(191, 211, 244);
 
-        internal static readonly Color Ink = Color.FromArgb(29, 29, 31);
-        internal static readonly Color InkSecondary = Color.FromArgb(110, 110, 115);
-        internal static readonly Color InkTertiary = Color.FromArgb(134, 134, 139);
+        internal static readonly Color Ink = Color.FromArgb(21, 48, 94);
+        internal static readonly Color InkSecondary = ExcelTaskUi.Muted;
+        internal static readonly Color InkTertiary = Color.FromArgb(80, 105, 149);
 
-        internal static readonly Color SwitchOff = Color.FromArgb(226, 226, 232);
-        internal static readonly Color SwitchOffHover = Color.FromArgb(212, 212, 220);
-        internal static readonly Color SwitchGreen = Color.FromArgb(48, 209, 88);
+        internal static readonly Color SwitchOff = Color.FromArgb(153, 177, 217);
+        internal static readonly Color SwitchOffHover = Color.FromArgb(118, 153, 213);
+        internal static readonly Color SwitchOn = Color.FromArgb(39, 113, 227);
 
-        internal static readonly Color ReadyBack = Color.FromArgb(234, 251, 240);
-        internal static readonly Color ReadyBorder = Color.FromArgb(195, 238, 210);
-        internal static readonly Color ReadyInk = Color.FromArgb(21, 127, 40);
-        internal static readonly Color ReadyDot = Color.FromArgb(40, 205, 65);
+        internal static readonly Color ReadyBack = TintBack;
+        internal static readonly Color ReadyBorder = TintBorder;
+        internal static readonly Color ReadyInk = TintInk;
+        internal static readonly Color ReadyDot = Accent;
 
-        internal static readonly Color ActiveBack = Color.FromArgb(235, 243, 254);
-        internal static readonly Color ActiveBorder = Color.FromArgb(198, 221, 252);
-        internal static readonly Color ActiveInk = Color.FromArgb(0, 102, 204);
-        internal static readonly Color ActiveDot = Color.FromArgb(0, 113, 227);
+        internal static readonly Color ActiveBack = Color.FromArgb(218, 234, 255);
+        internal static readonly Color ActiveBorder = Color.FromArgb(161, 197, 255);
+        internal static readonly Color ActiveInk = Header;
+        internal static readonly Color ActiveDot = Accent;
 
-        internal static readonly Color WarnBack = Color.FromArgb(255, 246, 229);
-        internal static readonly Color WarnBorder = Color.FromArgb(250, 223, 175);
-        internal static readonly Color WarnInk = Color.FromArgb(168, 90, 0);
-        internal static readonly Color WarnDot = Color.FromArgb(255, 159, 10);
+        internal static readonly Color WarnBack = Color.FromArgb(255, 244, 246);
+        internal static readonly Color WarnBorder = Color.FromArgb(254, 204, 214);
+        internal static readonly Color WarnInk = ExcelTaskUi.Red;
+        internal static readonly Color WarnDot = Color.FromArgb(221, 48, 71);
 
-        internal static readonly Color DangerBack = Color.FromArgb(255, 240, 239);
-        internal static readonly Color DangerBorder = Color.FromArgb(250, 205, 202);
-        internal static readonly Color DangerInk = Color.FromArgb(201, 42, 34);
-        internal static readonly Color DangerDot = Color.FromArgb(255, 59, 48);
+        internal static readonly Color DangerBack = Color.FromArgb(255, 236, 240);
+        internal static readonly Color DangerBorder = Color.FromArgb(255, 187, 197);
+        internal static readonly Color DangerInk = ExcelTaskUi.Red;
+        internal static readonly Color DangerDot = Color.FromArgb(221, 36, 61);
 
-        internal static readonly Color NeutralBack = Color.FromArgb(242, 242, 247);
-        internal static readonly Color NeutralBorder = Color.FromArgb(226, 226, 234);
-        internal static readonly Color NeutralInk = Color.FromArgb(99, 99, 102);
-        internal static readonly Color NeutralDot = Color.FromArgb(142, 142, 147);
+        internal static readonly Color NeutralBack = SubtleFill;
+        internal static readonly Color NeutralBorder = Hairline;
+        internal static readonly Color NeutralInk = InkSecondary;
+        internal static readonly Color NeutralDot = Color.FromArgb(100, 140, 210);
 
-        internal static readonly Color GridHover = Color.FromArgb(244, 248, 255);
-        internal static readonly Color GridHeader = Color.FromArgb(248, 248, 251);
-        internal static readonly Color GridSelectBack = Color.FromArgb(232, 242, 255);
-        internal static readonly Color GridSelectInk = Color.FromArgb(0, 81, 168);
+        internal static readonly Color GridHover = TintBack;
+        internal static readonly Color GridHeader = Color.FromArgb(230, 239, 255);
+        internal static readonly Color GridSelectBack = Color.FromArgb(207, 226, 255);
+        internal static readonly Color GridSelectInk = Header;
 
         internal static Color Lerp(Color from, Color to, float t)
         {
@@ -152,10 +154,10 @@ namespace Excel_Iterate
 
         internal AppleButton()
         {
-            Radius = 10;
+            Radius = 7;
             Font = Ui.MakeFont(9.5f, FontStyle.Regular, Font);
-            DisabledBackColor = Color.FromArgb(238, 238, 243);
-            DisabledForeColor = Color.FromArgb(152, 152, 158);
+            DisabledBackColor = Color.FromArgb(232, 239, 251);
+            DisabledForeColor = Color.FromArgb(98, 120, 161);
             anim.Tick += delegate { StepAnimation(); };
             Disposed += delegate { anim.Stop(); anim.Dispose(); };
         }
@@ -183,7 +185,7 @@ namespace Excel_Iterate
 
         private Color DesiredBorder()
         {
-            if (!Enabled) return Color.FromArgb(226, 226, 232);
+            if (!Enabled) return Color.FromArgb(211, 225, 248);
             if (BorderColor == Color.Empty) return Color.Transparent;
             return hoverMix > 0.01f ? ApplePalette.Lerp(BorderColor, Color.FromArgb(182, 198, 224), hoverMix * 0.6f) : BorderColor;
         }
@@ -316,19 +318,6 @@ namespace Excel_Iterate
                     g.FillPath(fill, path);
 
                 bool isPrimary = Enabled && shownFill.GetBrightness() < 0.62f;
-                if (isPrimary && bounds.Height > 8f)
-                {
-                    using (LinearGradientBrush sheen = new LinearGradientBrush(
-                        new RectangleF(bounds.X, bounds.Y, bounds.Width, bounds.Height * 0.55f),
-                        Color.FromArgb(34, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), LinearGradientMode.Vertical))
-                    {
-                        Region prev = g.Clip;
-                        g.SetClip(path, CombineMode.Intersect);
-                        g.FillRectangle(sheen, bounds.X, bounds.Y, bounds.Width, bounds.Height * 0.55f);
-                        g.Clip = prev;
-                    }
-                }
-
                 if (shownBorder.A > 0)
                 {
                     using (Pen pen = new Pen(shownBorder, 1f))
@@ -405,7 +394,7 @@ namespace Excel_Iterate
 
             bool hover = ClientRectangle.Contains(PointToClient(Cursor.Position));
             Color fill = !Enabled ? DisabledBackColor : (hover ? ApplePalette.TintBack : BaseColor);
-            Color border = !Enabled ? Color.FromArgb(226, 226, 232) : (hover ? ApplePalette.TintBorder : (BorderColor == Color.Empty ? ApplePalette.NeutralBorder : BorderColor));
+            Color border = !Enabled ? Color.FromArgb(211, 225, 248) : (hover ? ApplePalette.TintBorder : (BorderColor == Color.Empty ? ApplePalette.NeutralBorder : BorderColor));
             Color ink = !Enabled ? DisabledForeColor : (hover ? ApplePalette.TintInk : ForeColor);
 
             using (GraphicsPath path = Ui.RoundRect(bounds, radius))
@@ -580,7 +569,7 @@ namespace Excel_Iterate
             float trackY = Math.Max(1f, (Height - trackH) / 2f);
             RectangleF trackRect = new RectangleF(trackX, trackY, trackW, trackH);
 
-            Color activeColor = UseSuccessAccent ? ApplePalette.SwitchGreen : ApplePalette.Accent;
+            Color activeColor = UseSuccessAccent ? ApplePalette.SwitchOn : ApplePalette.Accent;
             Color offColor = hovered && Enabled ? ApplePalette.SwitchOffHover : ApplePalette.SwitchOff;
             Color trackColor = !Enabled
                 ? ApplePalette.Lerp(Color.FromArgb(236, 236, 240), Color.FromArgb(176, 210, 248), position)
@@ -605,7 +594,7 @@ namespace Excel_Iterate
 
             RectangleF knobRect = new RectangleF(knobX, knobY, knobW, knobBase);
             using (GraphicsPath knobPath = Ui.RoundRect(knobRect, knobBase / 2f))
-            using (SolidBrush knobBrush = new SolidBrush(Enabled ? Color.White : Color.FromArgb(250, 250, 252)))
+            using (SolidBrush knobBrush = new SolidBrush(Enabled ? Color.White : ApplePalette.SubtleFill))
                 g.FillPath(knobBrush, knobPath);
 
             if (Focused && ShowFocusCues)
@@ -809,7 +798,7 @@ namespace Excel_Iterate
         private readonly Timer focusAnim = new Timer { Interval = 20 };
         private float focusMix;
         private bool childFocused;
-        internal int CornerRadius = 12;
+        internal int CornerRadius = 9;
         internal Color SurfaceBorder = ApplePalette.Hairline;
 
         internal AppleSurface()
@@ -1112,13 +1101,21 @@ namespace Excel_Iterate
         internal AppleStepPills(params string[] labels)
         {
             steps = labels ?? new string[0];
+            AccessibleRole = AccessibleRole.Indicator;
+            TabStop = false;
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             Font = Ui.MakeFont(8.8f, FontStyle.Bold, null);
             BackColor = Color.White;
             Margin = new Padding(8, 0, 4, 0);
+            UpdateDescription();
             slideTimer.Tick += delegate { StepSlide(); };
             Disposed += delegate { slideTimer.Stop(); slideTimer.Dispose(); };
             MeasureSelf();
+        }
+
+        private void UpdateDescription()
+        {
+            if (steps.Length > 0) AccessibleName = "第 " + (activeIndex + 1) + " 步，共 " + steps.Length + " 步，" + steps[activeIndex];
         }
 
         internal int StepsCount
@@ -1134,6 +1131,7 @@ namespace Excel_Iterate
                 int clamped = steps.Length == 0 ? 0 : Math.Max(0, Math.Min(steps.Length - 1, value));
                 if (activeIndex == clamped && Math.Abs(slidePosition - clamped) < 0.01f) return;
                 activeIndex = clamped;
+                UpdateDescription();
                 if (ApplePalette.CanAnimate(this))
                 {
                     if (!slideTimer.Enabled) slideTimer.Start();
@@ -1154,7 +1152,7 @@ namespace Excel_Iterate
             for (int i = 0; i < steps.Length; i++)
             {
                 Size sz = TextRenderer.MeasureText((i + 1) + ". " + steps[i], Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
-                segWidth = Math.Max(segWidth, sz.Width + (int)Math.Round(24 * scale));
+                segWidth = Math.Max(segWidth, sz.Width + (int)Math.Round(32 * scale));
             }
             int w = segWidth * steps.Length + (int)Math.Round(8 * scale);
             int h = Math.Max((int)Math.Round(28 * scale), TextRenderer.MeasureText("测", Font).Height + (int)Math.Round(10 * scale));
@@ -1187,8 +1185,8 @@ namespace Excel_Iterate
 
         private int HitSegment(int x)
         {
-            if (steps.Length == 0 || Width <= 6) return -1;
-            int idx = (x - 3) * steps.Length / Math.Max(1, Width - 6);
+            if (steps.Length == 0 || x < 0 || x >= Width) return -1;
+            int idx = x * steps.Length / Width;
             return idx >= 0 && idx < steps.Length ? idx : -1;
         }
 
@@ -1227,47 +1225,38 @@ namespace Excel_Iterate
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float scale = ApplePalette.Scale(g);
 
-            RectangleF track = new RectangleF(0.5f, 1f, Math.Max(6f, Width - 1.5f), Math.Max(6f, Height - 2.5f));
-            using (GraphicsPath trackPath = Ui.RoundRect(track, track.Height / 2f))
-            using (SolidBrush trackFill = new SolidBrush(Color.FromArgb(240, 241, 246)))
-            using (Pen trackPen = new Pen(Color.FromArgb(228, 229, 236), 1f))
+            float width = Width / (float)steps.Length;
+            float diameter = Math.Min(Height - 4, 21f * scale);
+            if (diameter < 4) return;
+            int middle = Height / 2;
+            using (var line = new Pen(Color.FromArgb(102, 149, 221), Math.Max(1f, scale)))
+            using (var marker = new SolidBrush(ApplePalette.Ice))
             {
-                g.FillPath(trackFill, trackPath);
-                g.DrawPath(trackPen, trackPath);
-            }
-
-            float pad = 2.5f * scale;
-            float segW = (track.Width - pad * 2f) / steps.Length;
-            float segH = track.Height - pad * 2f;
-            float pillX = track.X + pad + segW * slidePosition;
-            RectangleF activePill = new RectangleF(pillX, track.Y + pad, Math.Max(6f, segW), Math.Max(6f, segH));
-
-            RectangleF shadowPill = new RectangleF(activePill.X, activePill.Y + 0.8f * scale, activePill.Width, activePill.Height);
-            using (GraphicsPath sp = Ui.RoundRect(shadowPill, segH / 2f))
-            using (SolidBrush sb = new SolidBrush(Color.FromArgb(22, 0, 0, 0)))
-                g.FillPath(sb, sp);
-
-            using (GraphicsPath ap = Ui.RoundRect(activePill, segH / 2f))
-            using (SolidBrush ab = new SolidBrush(Color.White))
-            using (Pen border = new Pen(Color.FromArgb(220, 224, 235), 1f))
-            {
-                g.FillPath(ab, ap);
-                g.DrawPath(border, ap);
-            }
-
-            for (int i = 0; i < steps.Length; i++)
-            {
-                Rectangle cell = new Rectangle(
-                    (int)Math.Round(track.X + pad + segW * i),
-                    (int)Math.Round(track.Y + pad),
-                    Math.Max(4, (int)Math.Round(segW)),
-                    Math.Max(4, (int)Math.Round(segH)));
-                bool isCurrent = i == activeIndex;
-                bool isCompleted = i < activeIndex;
-                string prefix = isCompleted ? "✓ " : (i + 1) + ". ";
-                Color ink = isCurrent ? ApplePalette.Accent : (isCompleted ? ApplePalette.ReadyInk : (i == hoverIndex && StepClicked != null ? ApplePalette.Ink : ApplePalette.InkSecondary));
-                TextRenderer.DrawText(g, prefix + steps[i], Font, cell, ink,
-                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                for (int i = 0; i < steps.Length; i++)
+                {
+                    bool done = i < activeIndex, active = i == activeIndex;
+                    bool hot = i == hoverIndex && StepClicked != null && (CanClickStep == null || CanClickStep(i));
+                    float left = width * i + 2 * scale;
+                    var disc = new RectangleF(left, middle - diameter / 2, diameter, diameter);
+                    if (active || done) g.FillEllipse(marker, disc);
+                    else g.DrawEllipse(line, disc);
+                    if (done)
+                    {
+                        using (var tick = new Pen(ApplePalette.Header, 1.8f * scale))
+                            g.DrawLines(tick, new[] { new PointF(left + diameter * .25f, middle),
+                                new PointF(left + diameter * .44f, middle + diameter * .19f),
+                                new PointF(left + diameter * .76f, middle - diameter * .17f) });
+                    }
+                    else TextRenderer.DrawText(g, (i + 1).ToString(), Font, Rectangle.Round(disc),
+                        active ? ApplePalette.Header : Color.White, TextFormatFlags.HorizontalCenter |
+                        TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                    int x = (int)(disc.Right + 6 * scale);
+                    var text = new Rectangle(x, 0, (int)Math.Max(1, width * (i+1) - x - 6 * scale), Height);
+                    Color ink = hot || done ? ApplePalette.Ice : active ? Color.White : Color.FromArgb(199, 219, 255);
+                    TextRenderer.DrawText(g, steps[i], Font, text, ink, TextFormatFlags.VerticalCenter |
+                        TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding | TextFormatFlags.EndEllipsis);
+                }
+                g.FillRectangle(marker, width * slidePosition + 4 * scale, Height - 2 * scale, diameter - 4 * scale, 2 * scale);
             }
         }
     }
@@ -1286,7 +1275,8 @@ namespace Excel_Iterate
         internal AppleBanner(string title, string subtitle, string iconGlyph, params string[] stepLabels)
         {
             glyphKind = iconGlyph ?? "workflow";
-            CornerRadius = 12;
+            CornerRadius = 10;
+            BackColor = SurfaceBorder = ApplePalette.Header;
             Margin = new Padding(0, 0, 0, 8);
             Dock = DockStyle.Top;
 
@@ -1295,7 +1285,7 @@ namespace Excel_Iterate
                 Dock = DockStyle.Fill,
                 ColumnCount = 2,
                 RowCount = 1,
-                BackColor = Color.White,
+                BackColor = ApplePalette.Header,
                 Margin = Padding.Empty
             };
             grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
@@ -1309,7 +1299,7 @@ namespace Excel_Iterate
                 AutoSizeMode = AutoSizeMode.GrowAndShrink,
                 ColumnCount = 1,
                 RowCount = 2,
-                BackColor = Color.White,
+                BackColor = ApplePalette.Header,
                 Anchor = AnchorStyles.Left | AnchorStyles.Right,
                 Margin = Padding.Empty
             };
@@ -1320,23 +1310,23 @@ namespace Excel_Iterate
             titleLabel = new Label
             {
                 Text = title ?? "",
-                Font = Ui.MakeFont(10.5f, FontStyle.Bold, null),
-                ForeColor = ApplePalette.Ink,
+                Font = Ui.MakeFont(13f, FontStyle.Bold, null),
+                ForeColor = Color.White,
                 AutoSize = true,
                 Dock = DockStyle.Top,
                 AutoEllipsis = true,
-                BackColor = Color.White,
-                Margin = new Padding(0, 0, 0, 1)
+                BackColor = ApplePalette.Header,
+                Margin = new Padding(0, 0, 0, 3)
             };
             subtitleLabel = new Label
             {
                 Text = subtitle ?? "",
-                Font = Ui.MakeFont(8.5f, FontStyle.Regular, null),
-                ForeColor = ApplePalette.InkSecondary,
+                Font = Ui.MakeFont(9f, FontStyle.Regular, null),
+                ForeColor = Color.FromArgb(213, 231, 255),
                 AutoSize = true,
                 Dock = DockStyle.Top,
                 AutoEllipsis = true,
-                BackColor = Color.White,
+                BackColor = ApplePalette.Header,
                 Margin = Padding.Empty
             };
             textStack.Controls.Add(titleLabel, 0, 0);
@@ -1349,7 +1339,7 @@ namespace Excel_Iterate
                 ColumnCount = 3,
                 RowCount = 1,
                 Anchor = AnchorStyles.Right,
-                BackColor = Color.White,
+                BackColor = ApplePalette.Header,
                 Margin = Padding.Empty
             };
             rightCluster.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -1369,6 +1359,9 @@ namespace Excel_Iterate
             Controls.Add(grid);
 
             ApplyBannerMetrics();
+            titleLabel.FontChanged += delegate { ApplyBannerMetrics(); };
+            subtitleLabel.FontChanged += delegate { ApplyBannerMetrics(); };
+            Status.SizeChanged += delegate { UpdateStepVisibility(); };
             HandleCreated += delegate { ApplyBannerMetrics(); };
             SizeChanged += delegate { UpdateStepVisibility(); };
         }
@@ -1376,7 +1369,7 @@ namespace Excel_Iterate
         private void ApplyBannerMetrics()
         {
             float s = ApplePalette.DeviceScale(this);
-            Padding = new Padding((int)Math.Round(46 * s), (int)Math.Round(6 * s), (int)Math.Round(12 * s), (int)Math.Round(6 * s));
+            Padding = new Padding((int)Math.Round(64 * s), (int)Math.Round(6 * s), (int)Math.Round(16 * s), (int)Math.Round(6 * s));
             Steps.Margin = new Padding((int)Math.Round(6 * s), 0, (int)Math.Round(8 * s), 0);
             Status.Margin = new Padding(0, 0, accessoryControl != null ? (int)Math.Round(8 * s) : (int)Math.Round(2 * s), 0);
             var presetBtn = accessoryControl as ApplePresetButton;
@@ -1384,8 +1377,8 @@ namespace Excel_Iterate
             if (accessoryControl != null) accessoryControl.Margin = new Padding(0, 0, (int)Math.Round(2 * s), 0);
             int textH = titleLabel.PreferredHeight + subtitleLabel.PreferredHeight + (int)Math.Round(14 * s);
             int rightH = Math.Max(Status.Height, accessoryControl != null ? accessoryControl.Height : 0) + (int)Math.Round(14 * s);
-            int minH = Math.Max((int)Math.Round(46 * s), Math.Max(textH, rightH));
-            if (Height < minH) Height = minH;
+            int minH = Math.Max((int)Math.Round(72 * s), Math.Max(textH + (int)(8 * s), rightH));
+            if (Height != minH) Height = minH;
             UpdateStepVisibility();
         }
 
@@ -1394,7 +1387,7 @@ namespace Excel_Iterate
             if (Steps != null && Steps.StepsCount > 0 && ClientSize.Width > 0)
             {
                 float s = ApplePalette.DeviceScale(this);
-                int neededWithoutSteps = Status.Width + (accessoryControl != null ? accessoryControl.Width + (int)Math.Round(12 * s) : 0) + (int)Math.Round(260 * s);
+                int neededWithoutSteps = Status.Width + (accessoryControl != null ? accessoryControl.Width + (int)Math.Round(12 * s) : 0) + (int)Math.Round(345 * s);
                 Steps.Visible = ClientSize.Width >= neededWithoutSteps + Steps.Width;
             }
             int textAvail = Math.Max(80, ClientSize.Width - Padding.Horizontal - rightCluster.PreferredSize.Width - 12);
@@ -1419,7 +1412,7 @@ namespace Excel_Iterate
             if (accessory == null) return;
             accessoryControl = accessory;
             accessory.Anchor = AnchorStyles.Right;
-            BatchFormStyle.Secondary(accessory as RoundedButton ?? new RoundedButton());
+            if (accessory is RoundedButton) BatchFormStyle.Secondary((RoundedButton)accessory);
             if (accessory is RoundedButton && !(accessory is ApplePresetButton))
             {
                 RoundedButton rb = (RoundedButton)accessory;
@@ -1439,22 +1432,19 @@ namespace Excel_Iterate
             Graphics g = e.Graphics;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             float scale = ApplePalette.Scale(g);
-            float box = 30f * scale;
-            float bx = 10f * scale;
+            float box = 38f * scale;
+            float bx = 15f * scale;
             float by = (Height - box) / 2f;
             RectangleF iconRect = new RectangleF(bx, by, box, box);
             using (GraphicsPath badgePath = Ui.RoundRect(iconRect, 8.5f * scale))
-            using (LinearGradientBrush grad = new LinearGradientBrush(
-                iconRect, Color.FromArgb(28, 142, 255), ApplePalette.Accent, LinearGradientMode.ForwardDiagonal))
-            {
-                g.FillPath(grad, badgePath);
-            }
-            DrawGlyph(g, iconRect, scale);
+            using (var tile = new SolidBrush(Color.FromArgb(33, 83, 169)))
+                g.FillPath(tile, badgePath);
+            DrawGlyph(g, iconRect, scale * 1.25f);
         }
 
         private void DrawGlyph(Graphics g, RectangleF r, float s)
         {
-            using (Pen pen = new Pen(Color.White, Math.Max(1.4f, 1.6f * s)))
+            using (Pen pen = new Pen(ApplePalette.Ice, Math.Max(1.4f, 1.5f * s)))
             {
                 pen.StartCap = LineCap.Round;
                 pen.EndCap = LineCap.Round;
@@ -1526,10 +1516,10 @@ namespace Excel_Iterate
 
             grid.ColumnHeadersDefaultCellStyle.BackColor = ApplePalette.GridHeader;
             grid.ColumnHeadersDefaultCellStyle.SelectionBackColor = ApplePalette.GridHeader;
-            grid.ColumnHeadersDefaultCellStyle.ForeColor = Color.FromArgb(81, 81, 86);
+            grid.ColumnHeadersDefaultCellStyle.ForeColor = ApplePalette.Ink;
             grid.DefaultCellStyle.SelectionBackColor = ApplePalette.GridSelectBack;
             grid.DefaultCellStyle.SelectionForeColor = ApplePalette.GridSelectInk;
-            grid.AlternatingRowsDefaultCellStyle.BackColor = Color.FromArgb(250, 250, 252);
+            grid.AlternatingRowsDefaultCellStyle.BackColor = ApplePalette.SubtleFill;
             grid.GridColor = ApplePalette.RowDivider;
 
             grid.CellMouseEnter += delegate(object sender, DataGridViewCellEventArgs e)
@@ -1563,7 +1553,7 @@ namespace Excel_Iterate
                 if (row.Selected) return;
                 Color target = e.RowIndex == state.HoveredRow
                     ? ApplePalette.GridHover
-                    : (e.RowIndex % 2 == 1 ? Color.FromArgb(250, 250, 252) : Color.White);
+                    : (e.RowIndex % 2 == 1 ? ApplePalette.SubtleFill : Color.White);
                 if (row.DefaultCellStyle.BackColor != target)
                     row.DefaultCellStyle.BackColor = target;
             };

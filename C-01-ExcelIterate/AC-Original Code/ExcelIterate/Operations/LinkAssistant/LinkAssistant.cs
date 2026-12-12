@@ -1155,18 +1155,20 @@ namespace Excel_Iterate
         internal readonly TextBox LocationBox=new TextBox {ReadOnly=true};
         internal readonly Label Status=Ui.Label("选择范围后扫描链接。",9,true),ScopeLabel=Ui.Label("扫描范围",10,false);
         internal readonly RichTextBox LogView=new RichTextBox {ReadOnly=true,WordWrap=true,ScrollBars=RichTextBoxScrollBars.Vertical,BorderStyle=BorderStyle.None,BackColor=Color.White,Dock=DockStyle.Fill};
-        internal readonly Button CopyLog = Ui.Button("复制日志", 96), ScanButton = Ui.Button("扫描链接", 116),
+        internal readonly RoundedButton CopyLog = Ui.Button("复制日志", 96), ScanButton = Ui.Button("扫描链接", 116),
             ExecuteButton = Ui.Button("执行替换", 116), Browse = Ui.Button("选择…", 96);
         internal readonly LinkOperationLog Operations;
         internal Action<string> CopyText=text=>Clipboard.SetDataObject(text,true);
         internal readonly string Guidance = "先扫描链接，在「外部链接」第三列填写完整新路径，或填写「断开链接」，再执行替换。\r\n" +
             "断链会将所选来源的公式转为当前值，并处理未使用的名称。名称仍被使用或无法安全核对时停止。结果自动保存，失败时会尝试回退。";
         private readonly UiCard scope=new UiCard(),logCard=new UiCard();
-        private readonly Label logTitle=Ui.Label("操作日志",10,true),help=Ui.Label("当前工作簿接收清单；文件夹只扫描本层.xlsx，跳过临时文件；单元格路径清单逐格读取工作簿完整路径。",9,false);
+        private readonly Label logTitle=Ui.Label("操作日志",10,true),help=Ui.Label("",9,false);
         private readonly FlowLayoutPanel options=new FlowLayoutPanel {WrapContents=true},actions=new FlowLayoutPanel {WrapContents=true};
         private readonly TableLayoutPanel layout=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(16)};
         private readonly LinkScanSelection selection;
         internal readonly LinkPathListView pathPanel;
+        private readonly Panel work = new Panel { Dock = DockStyle.Fill, Margin = Padding.Empty };
+        private readonly RoundedButton jump = Ui.Button("查看日志", 102);
         private bool panelShown;
         internal bool PathListPanelShown { get { return panelShown; } }
         private readonly LinkAssistantSession session;
@@ -1182,21 +1184,55 @@ namespace Excel_Iterate
             pathPanel=new LinkPathListView(
                 delegate { return session==null?null:new LinkPathWorkbook(session.App,pathPanel.BookPath); },
                 delegate { return session==null?null:session.App; });
-            pathPanel.Dock=DockStyle.Top;pathPanel.Height=268;pathPanel.Visible=false;
+            BackColor = ExcelTaskUi.Canvas;
+            layout.SuspendLayout();
+            pathPanel.Visible = false;
+            work.Controls.Add(pathPanel);
+            work.Controls.Add(logCard);
+            work.ClientSizeChanged += delegate { FitWorkArea(); };
+            work.Scroll += delegate { UpdateJump(); };
+            work.MouseWheel += delegate { UpdateJump(); };
+            jump.Name = "linkJumpLog";
+            jump.Click += delegate
+            {
+                work.AutoScrollPosition = new Point(0, AtLog ? 0 : pathPanel.Height);
+                UpdateJump();
+            };
             // 选中「单元格路径清单」即常驻显示面板；导入后仍保留，方便改区域重导。
             pathPanel.Accepted+=delegate(string summary,string[] paths){SelectPathsFromList(paths,summary);};
-            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder,PathList}){opt.Font=Ui.MakeFont(10,FontStyle.Bold,Font);opt.ForeColor=Ui.Blue;options.Controls.Add(opt);}
+            foreach (var opt in new[] { Current, CurrentWindow, Other, Folder, PathList })
+            {
+                opt.Appearance = Appearance.Button;
+                opt.FlatStyle = FlatStyle.Flat;
+                opt.FlatAppearance.CheckedBackColor = ExcelTaskUi.Header;
+                opt.AutoSize = true;
+                opt.TextAlign = ContentAlignment.MiddleCenter;
+                opt.Font = Ui.MakeFont(10, FontStyle.Bold, Font);
+                opt.Padding = new Padding(9, 3, 9, 3);
+                opt.Margin = new Padding(0, 0, 6, 4);
+                opt.Cursor = Cursors.Hand;
+                opt.AccessibleName = opt.Text;
+                opt.CheckedChanged += delegate { StyleScope(opt); };
+                StyleScope(opt);
+                options.Controls.Add(opt);
+            }
+            foreach (var action in new[] { CopyLog, Browse, jump }) ExcelTaskUi.Emphasize(action, false);
+            help.ForeColor = ExcelTaskUi.Muted;
+            logTitle.ForeColor = ScopeLabel.ForeColor = ExcelTaskUi.Header;
+            LocationBox.BackColor = ExcelTaskUi.Tint;
+            LocationBox.ForeColor = ExcelTaskUi.Header;
+            LogView.ForeColor = ExcelTaskUi.Header;
+            SetScopeHelp();
             foreach(var label in new[]{Status,ScopeLabel,help,logTitle}){label.AutoEllipsis=false;label.AutoSize=true;}Status.ForeColor=Ui.Blue;
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.Percent,100));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var scopeRows=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=4,Margin=Padding.Empty};
-            scopeRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<4;i++)scopeRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var scopeRows=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=3,Margin=Padding.Empty};
+            scopeRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));for(int i=0;i<3;i++)scopeRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             options.Dock=DockStyle.Top;options.AutoSize=true;options.AutoSizeMode=AutoSizeMode.GrowAndShrink;options.Margin=new Padding(0,0,0,8);
-            foreach(var opt in new[]{Current,CurrentWindow,Other,Folder,PathList})opt.Margin=new Padding(0,0,16,4);
             var pathRow=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,RowCount=1,Margin=new Padding(0,0,0,8)};
             pathRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             ScopeLabel.Dock=DockStyle.None;ScopeLabel.Anchor=AnchorStyles.Left;ScopeLabel.Margin=new Padding(0,0,8,0);LocationBox.Anchor=AnchorStyles.Left|AnchorStyles.Right;
             pathRow.Controls.Add(ScopeLabel,0,0);pathRow.Controls.Add(LocationBox,1,0);pathRow.Controls.Add(Browse,2,0);
-            scopeRows.Controls.Add(options,0,0);scopeRows.Controls.Add(pathRow,0,1);scopeRows.Controls.Add(help,0,2);scopeRows.Controls.Add(pathPanel,0,3);
+            scopeRows.Controls.Add(options,0,0);scopeRows.Controls.Add(pathRow,0,1);scopeRows.Controls.Add(help,0,2);
             scope.Dock = DockStyle.Top;
             scope.Controls.Add(scopeRows);
             Action fitScope = delegate
@@ -1207,12 +1243,18 @@ namespace Excel_Iterate
             scopeRows.SizeChanged += delegate { fitScope(); };
             var logRows=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Margin=Padding.Empty};logRows.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));logRows.RowStyles.Add(new RowStyle(SizeType.AutoSize));logRows.RowStyles.Add(new RowStyle(SizeType.Percent,100));
             var header=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=2,RowCount=1,Margin=new Padding(0,0,0,8)};header.RowStyles.Add(new RowStyle(SizeType.AutoSize));header.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));header.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));header.Controls.Add(logTitle,0,0);header.Controls.Add(CopyLog,1,0);
-            logRows.Controls.Add(header,0,0);logRows.Controls.Add(LogView,0,1);logCard.Dock=DockStyle.Fill;logCard.Controls.Add(logRows);
+            logRows.Controls.Add(header,0,0);logRows.Controls.Add(LogView,0,1);logCard.Controls.Add(logRows);
             actions.Controls.AddRange(new Control[] { ScanButton, ExecuteButton });
             actions.Dock=DockStyle.Top;actions.AutoSize=true;actions.AutoSizeMode=AutoSizeMode.GrowAndShrink;actions.Margin=Padding.Empty;
             foreach(Control button in actions.Controls)button.Margin=new Padding(0,0,8,4);
             Status.Margin=new Padding(0,0,0,8);Status.Dock=DockStyle.Top;
-            layout.Controls.Add(scope,0,0);layout.Controls.Add(logCard,0,1);layout.Controls.Add(Status,0,2);layout.Controls.Add(actions,0,3);Controls.Add(layout);
+            jump.Visible = false;
+            layout.Controls.Add(scope, 0, 0);
+            layout.Controls.Add(work, 0, 1);
+            layout.Controls.Add(Status, 0, 2);
+            layout.Controls.Add(ExcelTaskUi.SplitBar(jump, actions), 0, 3);
+            Controls.Add(layout);
+            layout.ResumeLayout(true);
             Action fitWidth = delegate
             {
                 int width = Math.Max(80, layout.ClientSize.Width - layout.Padding.Horizontal);
@@ -1257,7 +1299,7 @@ namespace Excel_Iterate
                 scopeDirty = false;
                 Status.Text = session.CanExecute ? "已加载扫描清单，可核对后执行替换。" : "可扫描下一批，上一批结果见操作日志。";
             }
-            Shown+=delegate {layout.PerformLayout();pathPanel.Initialize();LogView.SelectionStart=0;LogView.SelectionLength=0;LogView.ScrollToCaret();};RefreshActions();
+            Shown+=delegate {layout.PerformLayout();FitWorkArea();pathPanel.Initialize();LogView.SelectionStart=0;LogView.SelectionLength=0;LogView.ScrollToCaret();};RefreshActions();
         }
 
         [DllImport("user32.dll")]
@@ -1297,9 +1339,70 @@ namespace Excel_Iterate
             Close();
             return true;
         }
+        private static void StyleScope(RadioButton option)
+        {
+            option.FlatAppearance.BorderColor = option.Checked ? ExcelTaskUi.Header : ExcelTaskUi.Ice;
+            option.FlatAppearance.MouseOverBackColor = option.Checked ? ExcelTaskUi.Header : ExcelTaskUi.Ice;
+            option.FlatAppearance.MouseDownBackColor = option.Checked ? ExcelTaskUi.Accent : ExcelTaskUi.Ice;
+            option.BackColor = option.Checked ? ExcelTaskUi.Header : ExcelTaskUi.Tint;
+            option.ForeColor = option.Checked ? Color.White : ExcelTaskUi.Accent;
+        }
+
+        private void SetScopeHelp()
+        {
+            help.Text = Other.Checked ? "可一次选择多个工作簿，扫描结果写入当前工作簿。"
+                : Folder.Checked ? "只扫描所选文件夹本层的 .xlsx 文件，跳过临时文件。"
+                : CurrentWindow.Checked ? "扫描当前窗口中已保存的 .xlsx 工作簿，结果汇总到当前工作簿。"
+                : PathList.Checked ? "逐格核对路径，可在预览中改正或跳过异常项。"
+                : "扫描当前工作簿的外部链接，在「外部链接」工作表中核对替换路径。";
+        }
+
+        // Keep the list and log together in a scrollable area. The command bar stays
+        // outside it so scanning remains accessible on short displays.
+        private void FitWorkArea()
+        {
+            if (work.ClientSize.Width <= 0 || work.ClientSize.Height <= 0) return;
+            int width = work.ClientSize.Width;
+            int height = work.ClientSize.Height;
+            int list = panelShown ? Math.Max(Ui.Px(work, 410), height - Ui.Px(work, 128)) : 0;
+            int log = panelShown ? Math.Max(Ui.Px(work, 180), height / 2) : height;
+            var offset = work.AutoScrollPosition;
+            work.SuspendLayout();
+            try
+            {
+                pathPanel.SetBounds(offset.X, offset.Y, width, list);
+                logCard.SetBounds(offset.X, offset.Y + list, width, log);
+                work.AutoScrollMinSize = panelShown ? new Size(0, list + log) : Size.Empty;
+            }
+            finally { work.ResumeLayout(true); }
+            UpdateJump();
+        }
+
+        private bool AtLog
+        {
+            get { return work.VerticalScroll.Value > Math.Max(0, work.DisplayRectangle.Height - work.ClientSize.Height) / 2; }
+        }
+
+        private void UpdateJump()
+        {
+            jump.Text = AtLog ? "返回清单" : "查看日志";
+        }
+
         private void ResetLog(){LogView.Clear();LogView.SelectionFont=Ui.MakeFont(9,FontStyle.Regular,Font);}
         private void AppendLog(string line){LogView.AppendText(line);LogView.SelectionStart=LogView.TextLength;LogView.ScrollToCaret();}
-        internal void SelectPaths(string[] paths,bool accepted){selection.Choose(paths,accepted);if(accepted){LocationBox.Text=string.Join("；",selection.Picked);scopeDirty=true;RefreshActions();}}
+        internal void SelectPaths(string[] paths, bool accepted)
+        {
+            selection.Choose(paths, accepted);
+            if (!accepted)
+            {
+                Status.Text = selection.Picked.Length > 0 ? "已取消选择，保留原扫描范围。" : "已取消选择，请重新选择扫描范围。";
+                return;
+            }
+            LocationBox.Text = string.Join("；", selection.Picked);
+            scopeDirty = true;
+            Status.Text = Folder.Checked ? "已选择文件夹，可以扫描链接。" : "已选择 " + selection.Picked.Length + " 个工作簿，可以扫描链接。";
+            RefreshActions();
+        }
         internal void SelectPathsFromList(string[] paths,string summary)
         {
             if(paths.Length==0){Status.Text="没有可导入的工作簿，请核对清单路径。";return;}
@@ -1312,19 +1415,28 @@ namespace Excel_Iterate
         private void SyncPathPanel()
         {
             bool show=PathList.Checked;
+            work.AutoScrollPosition = Point.Empty;
             panelShown=show;
+            work.AutoScroll = show;
+            jump.Visible = show;
+            SetScopeHelp();
             pathPanel.Visible=show;
             Browse.Visible=!show;
             Browse.Text="选择…";
-            layout.PerformLayout();RefreshActions();
-            if(show)Status.Text="选择指定清单工作簿、指定清单工作表与路径区域；填写后自动读取核对，再点「导入链接清单」。";
+            layout.PerformLayout();FitWorkArea();RefreshActions();
+            Status.Text = show ? "先导入链接清单，再扫描链接。" : Other.Checked || Folder.Checked
+                ? "请点击「选择…」指定扫描范围。" : "范围已选好，点击「扫描链接」生成清单。";
         }
         private void RefreshActions()
         {
             ScanButton.Enabled = !running;
             ExecuteButton.Enabled = !running && !scopeDirty && session != null && session.CanExecute;
             Browse.Enabled = !running && (Other.Checked || Folder.Checked);
-            options.Enabled = !running;
+            options.Enabled = pathPanel.Enabled = !running;
+            bool choose = Browse.Enabled && selection.Picked.Length == 0;
+            ExcelTaskUi.Emphasize(Browse, choose);
+            ExcelTaskUi.Emphasize(ScanButton, !choose && !ExecuteButton.Enabled && (!panelShown || selection.Picked.Length > 0));
+            ExcelTaskUi.Emphasize(ExecuteButton, ExecuteButton.Enabled);
         }
         private void UpdateScope()
         {

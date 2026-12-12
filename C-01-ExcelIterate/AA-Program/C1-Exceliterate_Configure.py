@@ -429,7 +429,8 @@ BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
 BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
     "label": "检查更新", "size": "large", "builtin_icon": "update",
     "action": "feature", "callback": "OnCheckForUpdates",
-    "screentip": "检查 Excel-Iterate 是否有新版本"})
+    "screentip": "检查 Excel-Iterate 是否有新版本",
+    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。可开启启动时自动检查。"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -526,7 +527,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "0.9.9.8"
+INSTALLER_VERSION = "1.0.0.0"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

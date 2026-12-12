@@ -2,6 +2,7 @@ using System;
 using System.Diagnostics;
 using System.Globalization;
 using System.Drawing;
+using System.Drawing.Drawing2D;
 using System.IO;
 using System.Net.Http;
 using System.Runtime.Serialization;
@@ -17,62 +18,180 @@ namespace Excel_Iterate
         private readonly Version currentVersion;
         private readonly Func<CancellationToken, Task<UpdateRelease>> fetch;
         private CancellationTokenSource cancellation = new CancellationTokenSource();
+        private readonly Label status = Caption("updateStatus", "", 10f, false);
+        private readonly Label latest = Caption("latestVersion", "—", 13f, true);
+        private readonly Label installedDate = Caption("installedOn", "", 9f, false);
+        private readonly Label published = Caption("publishedOn", "", 9f, false);
+        private DateTime? currentDate;
+        private DateTime? latestDate;
+        private readonly Label heading = Caption("notesHeading", "更新说明", 11f, true);
         private readonly TextBox message = new TextBox
         {
-            AccessibleName = "更新信息", Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical,
-            BorderStyle = BorderStyle.None, Dock = DockStyle.Fill
+            Name = "releaseNotes", AccessibleName = "更新信息", Multiline = true, ReadOnly = true,
+            BorderStyle = BorderStyle.None, BackColor = Color.White, Dock = DockStyle.Fill, ScrollBars = ScrollBars.Vertical,
+            Margin = Padding.Empty, ForeColor = ExcelTaskUi.Header
         };
-        private readonly RoundedButton download = Ui.Button("前往下载", 115);
+        private readonly RoundedButton download = Ui.Button("下载更新", 98);
+        private readonly RoundedButton retry = Ui.Button("检查更新", 98);
         private readonly CheckBox autoCheck = new CheckBox { AutoSize = true, Text = "启动时自动检查更新" };
         private Uri downloadPage;
-        private bool autoCheckSaved;
+        private bool autoCheckSaved, checking;
 
-        internal UpdateCheckForm(Version version, Func<CancellationToken, Task<UpdateRelease>> fetchRelease)
+        private static Label Caption(string name, string text, float size, bool bold)
+        {
+            var label = Ui.Label(text, size, bold);
+            label.Name = name;
+            label.AutoSize = true;
+            label.Anchor = AnchorStyles.Left;
+            label.Margin = Padding.Empty;
+            label.UseMnemonic = false;
+            return label;
+        }
+
+        internal UpdateCheckForm(Version version, Func<CancellationToken, Task<UpdateRelease>> fetchRelease,
+            UpdateRelease initialRelease = null)
         {
             currentVersion = version;
+            currentDate = UpdateCheckClient.KnownPublishedOn(version);
             fetch = fetchRelease;
-            Text = "检查更新";
+            Text = "检查更新 - Excel-Iterate";
             DialogSizing.Prepare(this, "extension.updateCheck", "update", Ui.Blue);
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
-            layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 36));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            layout.Controls.Add(Ui.Label("Excel-Iterate", 11f, true), 0, 0);
-            message.BackColor = Ui.Canvas;
-            ShowRelease("正在检查更新…", null);
-            layout.Controls.Add(message, 0, 1);
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6 };
+            layout.SuspendLayout();
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 0; i < layout.RowCount; i++)
+                layout.RowStyles.Add(new RowStyle(i == 3 ? SizeType.Percent : SizeType.AutoSize, i == 3 ? 100 : 0));
+
+            BackColor = ExcelTaskUi.Canvas;
+            var brand = ExcelTaskUi.Heading("Excel-Iterate", status);
+            layout.Controls.Add(brand, 0, 0);
+            var card = new UiCard { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink };
+            var versions = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 3, RowCount = 3 };
+            versions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            versions.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 32));
+            versions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            var arrow = new Panel { Dock = DockStyle.Fill, Size = new Size(32, 32), Margin = Padding.Empty };
+            arrow.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                Graphics g = e.Graphics;
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                g.TranslateTransform(arrow.Width / 2f, arrow.Height / 2f);
+                float scale = g.DpiX / 96f;
+                g.ScaleTransform(scale, scale);
+                using (var brush = new SolidBrush(ExcelTaskUi.Tint)) g.FillEllipse(brush, -14, -14, 28, 28);
+                using (var pen = new Pen(ExcelTaskUi.Accent, 1.8f) { LineJoin = LineJoin.Round })
+                {
+                    g.DrawLine(pen, -7, 0, 7, 0);
+                    g.DrawLines(pen, new[] { new Point(2, -5), new Point(7, 0), new Point(2, 5) });
+                }
+            };
+            versions.Controls.Add(arrow, 1, 0);
+            versions.SetRowSpan(arrow, 3);
+            var fields = new[] { Caption("currentVersion", version.ToString(), 13f, true), latest };
+            var titles = new[] { "当前版本", "最新版本" };
+            for (int i = 0; i < fields.Length; i++)
+            {
+                var label = Caption("versionCaption" + i, titles[i], 9.5f, false);
+                label.Anchor = fields[i].Anchor = AnchorStyles.None;
+                label.ForeColor = ExcelTaskUi.Muted;
+                fields[i].AccessibleName = titles[i];
+                versions.Controls.Add(label, i * 2, 0);
+                fields[i].ForeColor = ExcelTaskUi.Header;
+                fields[i].Margin = new Padding(0, 2, 0, 2);
+                versions.Controls.Add(fields[i], i * 2, 1);
+                var date = i == 0 ? installedDate : published;
+                date.AccessibleName = titles[i] + "发布日期";
+                date.ForeColor = ExcelTaskUi.Muted;
+                date.Anchor = AnchorStyles.None;
+                date.TextAlign = ContentAlignment.MiddleCenter;
+                versions.Controls.Add(date, i * 2, 2);
+            }
+            card.Controls.Add(versions);
+            layout.Controls.Add(card, 0, 1);
+            versions.SizeChanged += delegate { FormatDates(versions); };
+            heading.ForeColor = ExcelTaskUi.Header;
+            layout.Controls.Add(heading, 0, 2);
+            var body = new UiCard { Dock = DockStyle.Fill, Margin = Padding.Empty };
+            body.Controls.Add(message);
+            body.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                if (!body.ContainsFocus || body.Width < 4 || body.Height < 4) return;
+                e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var border = Ui.RoundRect(new RectangleF(.5f, .5f, body.Width - 1, body.Height - 1), 12f * e.Graphics.DpiX / 96f))
+                using (var pen = new Pen(ExcelTaskUi.Accent)) e.Graphics.DrawPath(pen, border);
+            };
+            message.GotFocus += delegate { body.Invalidate(); };
+            message.LostFocus += delegate { body.Invalidate(); };
+            layout.Controls.Add(body, 0, 3);
+
+            var actions = new TableLayoutPanel { ColumnCount = 2, RowCount = 1, Dock = DockStyle.Top, AutoSize = true };
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            actions.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            retry.Name = "retry";
+            retry.Click += Check;
+            download.Name = "download";
+            download.Click += OpenDownload;
+            download.AccessibleDescription = "打开 Excel-Iterate 官网下载页，不会自动安装。";
+            var hint = new ToolTip();
+            hint.SetToolTip(download, download.AccessibleDescription);
+            Disposed += delegate { hint.Dispose(); };
+            foreach (var button in new[] { retry, download })
+                button.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            actions.Controls.Add(retry, 0, 0);
+            actions.Controls.Add(download, 1, 0);
+            layout.Controls.Add(actions, 0, 5);
+            autoCheck.Name = "autoCheck";
+            autoCheck.ForeColor = ExcelTaskUi.Header;
             autoCheck.Checked = autoCheckSaved = fetch != null && Connect.AutoCheckForUpdates;
             autoCheck.CheckedChanged += SaveAutoCheck;
-            layout.Controls.Add(autoCheck, 0, 2);
-            var actions = Ui.ActionBar();
-            var close = Ui.Button("关闭", 85);
-            close.Click += delegate { Close(); };
-            CancelButton = close;
-            Ui.StylePrimary(download);
-            download.Visible = false;
-            download.Click += OpenDownload;
-            actions.Controls.AddRange(new Control[] { download, close });
-            layout.Controls.Add(actions, 0, 3);
+            layout.Controls.Add(autoCheck, 0, 4);
             Controls.Add(layout);
-            Shown += Check;
+
+            // Previously saved 470 × 250 windows must still expose the details and both actions.
+            EventHandler fit = delegate
+            {
+                float scale = Math.Max(1f, Font.Height / 20f);
+                bool compact = ClientSize.Height < 410 * scale;
+                int gap = (int)Math.Round((compact ? 4 : 12) * scale);
+                layout.SuspendLayout();
+                int side = ClientSize.Width < 485 * scale ? 6 : 2 * gap;
+                layout.Padding = new Padding(side, compact ? gap : 2 * gap, side, gap);
+                brand.Padding = compact ? new Padding(5, 1, 5, 1) : new Padding(gap + 3, gap, gap + 3, gap);
+                brand.Margin = new Padding(0, 0, 0, gap);
+                card.Margin = new Padding(0, 0, 0, gap);
+                card.Padding = new Padding(gap, gap, gap, gap);
+                heading.Margin = new Padding(0, 0, 0, gap / 2);
+                body.Padding = compact ? new Padding(8, 3, 6, 3) : new Padding(gap + 6, gap + 2, gap, gap);
+                actions.Margin = new Padding(0, gap / 2, 0, 0);
+                retry.Margin = new Padding(0, 0, gap / 2, 0);
+                download.Margin = new Padding(gap / 2, 0, 0, 0);
+                autoCheck.Margin = new Padding(0, gap / 2, 0, 0);
+                layout.ResumeLayout(true);
+            };
+            SizeChanged += fit;
+            FontChanged += fit;
+            fit(this, EventArgs.Empty);
+            Present(initialRelease, null);
+            if (initialRelease == null && fetch != null) Shown += Check;
+            layout.ResumeLayout(true);
+        }
+
+        protected override bool ProcessDialogKey(Keys keyData)
+        {
+            if (keyData != Keys.Escape) return base.ProcessDialogKey(keyData);
+            Close();
+            return true;
         }
 
         private async void Check(object sender, EventArgs e)
         {
-            if (fetch == null)
-            {
-                ShowRelease("版本号和更新说明会显示在这里。", null);
-                return;
-            }
+            if (fetch == null || checking || cancellation == null) return;
+            checking = true;
+            Present(null, null);
             try
             {
                 var release = await fetch(cancellation.Token);
-                if (cancellation == null || IsDisposed || Disposing) return;
-                bool hasUpdate = release.Version > currentVersion;
-                ShowRelease(hasUpdate ? "发现新版本 " + release.Version : "当前版本已是最新。", release);
-                downloadPage = release.DownloadPage;
-                download.Visible = hasUpdate;
+                if (cancellation != null && !IsDisposed && !Disposing) Present(release, null);
             }
             catch (Exception error)
             {
@@ -80,22 +199,58 @@ namespace Excel_Iterate
                 Connect.Log("检查更新失败 [" + UpdateCheckClient.ManifestAddress + "]：" + error);
                 string detail;
                 if (error is InvalidDataException) detail = error.Message;
-                else if (error is OperationCanceledException) detail = "连接官网超时。请确认这台电脑能打开版本接口。";
-                else if (error is HttpRequestException) detail = "无法连接官网。请在这台电脑的浏览器中打开版本接口。";
+                else if (error is OperationCanceledException) detail = "连接官网超时。请检查网络后重试。";
+                else if (error is HttpRequestException) detail = "无法连接官网。请检查网络后重试。";
                 else if (error is SerializationException || error is XmlException) detail = "官网返回的版本清单格式无法识别。";
                 else detail = "暂时无法检查更新，请查看插件日志。";
-                ShowRelease(detail + "\r\n" + UpdateCheckClient.ManifestAddress, null);
+                Present(null, detail);
+            }
+            finally { checking = false; }
+        }
+
+        private void FormatDates(TableLayoutPanel versions)
+        {
+            int width = (versions.ClientSize.Width - (int)versions.ColumnStyles[1].Width) / 2;
+            foreach (var label in new[] { installedDate, published })
+            {
+                DateTime? date = label == installedDate ? currentDate : latestDate;
+                string value = date.HasValue ? date.Value.ToString("yyyy/M/d", CultureInfo.InvariantCulture)
+                    : label == published && latest.Text == "—" ? "—" : "未提供";
+                string title = label.AccessibleName + "：";
+                bool wrap = TextRenderer.MeasureText(title + "2026/12/28", label.Font).Width > width;
+                label.Text = title + (wrap ? Environment.NewLine : "") + value;
             }
         }
 
-        private void ShowRelease(string status, UpdateRelease release)
+        private void Present(UpdateRelease release, string error)
         {
-            string date = release == null ? "—" : release.PublishedOn.HasValue
-                ? release.PublishedOn.Value.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture) : "未提供";
-            string notes = release == null ? "—" : string.IsNullOrEmpty(release.Notes) ? "官网暂无更新说明。" : release.Notes;
-            message.Text = status + "\r\n\r\n版本信息\r\n当前版本：" + currentVersion
-                + "\r\n最新版本：" + (release == null ? "—" : release.Version.ToString())
-                + "\r\n发布日期：" + date + "\r\n\r\n更新说明\r\n" + notes;
+            bool available = release != null && release.Version > currentVersion;
+            bool failed = error != null;
+            downloadPage = available ? release.DownloadPage : null;
+            status.Text = failed ? "检查更新失败" : available ? "发现新版本，可前往官网下载" : release != null ? "当前版本已是最新"
+                : fetch == null ? "检查更新" : "正在检查更新…";
+            latest.Text = release != null ? release.Version.ToString() : "—";
+            latestDate = release == null ? null : release.PublishedOn;
+            if (release != null && release.Version == currentVersion && latestDate.HasValue) currentDate = latestDate;
+            FormatDates((TableLayoutPanel)published.Parent);
+            status.ForeColor = failed ? Color.FromArgb(255, 207, 216) : ExcelTaskUi.Ice;
+            ExcelTaskUi.Emphasize(download, available);
+            ExcelTaskUi.Emphasize(retry, !available);
+            latest.ForeColor = available ? ExcelTaskUi.Red : ExcelTaskUi.Header;
+            message.Text = failed ? error + "\r\n" + UpdateCheckClient.ManifestAddress
+                : release == null ? (fetch == null ? "版本号和更新说明会显示在这里。" : "正在获取官网版本信息…")
+                : string.IsNullOrWhiteSpace(release.Notes) ? "官网暂无更新说明。" : release.Notes.Replace("\r\n", "\n").Replace("\n", "\r\n");
+            message.Select(0, 0);
+            download.Enabled = available;
+            retry.Enabled = fetch != null && (failed || release != null);
+            retry.Text = failed ? "检查更新（重试）" : release == null && fetch != null ? "正在检查…" : "检查更新";
+        }
+
+        private void ShowProblem(string detail)
+        {
+            message.AppendText("\r\n\r\n" + detail);
+            message.SelectionStart = message.TextLength;
+            message.ScrollToCaret();
         }
 
         private void SaveAutoCheck(object sender, EventArgs e)
@@ -110,7 +265,7 @@ namespace Excel_Iterate
             {
                 autoCheck.Checked = autoCheckSaved;
                 Connect.Log("保存自动检查更新设置失败：" + error.Message);
-                message.AppendText("\r\n\r\n无法保存自动检查更新设置。");
+                ShowProblem("无法保存自动检查更新设置。");
             }
         }
 
@@ -130,13 +285,14 @@ namespace Excel_Iterate
         {
             try
             {
+                if (downloadPage == null || checking) return;
                 using (Process.Start(new ProcessStartInfo(downloadPage.AbsoluteUri) { UseShellExecute = true })) { }
                 Close();
             }
             catch (Exception error)
             {
                 Connect.Log("打开更新下载页失败：" + error.Message);
-                message.AppendText("\r\n\r\n无法打开浏览器。请复制这个下载页地址：\r\n" + downloadPage.AbsoluteUri);
+                ShowProblem("无法打开浏览器，请复制下载页地址。\r\n" + downloadPage.AbsoluteUri);
             }
         }
     }

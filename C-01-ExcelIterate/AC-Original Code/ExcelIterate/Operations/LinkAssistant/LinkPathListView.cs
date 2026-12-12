@@ -37,7 +37,7 @@ namespace Excel_Iterate
         {
             this.connect = connect;
             this.application = application;
-            Name = "linkPathList"; Dock = DockStyle.Fill; BackColor = Ui.Canvas;
+            Name = "linkPathList"; Dock = DockStyle.None; BackColor = Color.White;
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(12), ColumnCount = 1, RowCount = 4 };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
@@ -54,6 +54,8 @@ namespace Excel_Iterate
             AddField(fields, "路径单元格区域", address, pick);
             var heading = Ui.Label("从单元格导入工作簿 · 逐格识别路径", 12, true);
             heading.AutoSize = true;
+            heading.ForeColor = ExcelTaskUi.Header;
+            foreach (var button in new[] { browse, current, pick }) ExcelTaskUi.Emphasize(button, false);
             root.Controls.Add(heading, 0, 0); root.Controls.Add(fields, 0, 1);
 
             grid.Columns.Add("cell", "来源单元格");
@@ -65,6 +67,9 @@ namespace Excel_Iterate
             grid.Columns["path"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             foreach (DataGridViewColumn column in grid.Columns) column.SortMode = DataGridViewColumnSortMode.NotSortable;
             Ui.StyleGrid(grid);
+            grid.ColumnHeadersDefaultCellStyle.BackColor = ExcelTaskUi.Tint;
+            grid.Columns["path"].MinimumWidth = 155;
+            ExcelTaskUi.EmptyGrid(grid, "填写区域后自动读取，可双击修改路径。");
             root.Controls.Add(grid, 0, 2);
 
             var actions = Ui.ActionBar();
@@ -75,7 +80,15 @@ namespace Excel_Iterate
             browse.Name = "linkPathListBrowse";
             Ui.StylePrimary(accept);
             StyleWarning(skip);
+            ExcelTaskUi.Emphasize(retry, false);
+            actions.BackColor = Color.White;
             actions.Controls.AddRange(new Control[] { retry, skip, accept, status });
+            root.ClientSizeChanged += delegate
+            {
+                int width = Math.Max(120, root.ClientSize.Width - root.Padding.Horizontal - 16);
+                status.MaximumSize = new Size(width, 0);
+                actions.MaximumSize = new Size(width + 8, 0);
+            };
             root.Controls.Add(actions, 0, 3);
             Controls.Add(root);
 
@@ -189,7 +202,7 @@ namespace Excel_Iterate
         private void ResetPreview()
         {
             cells.Clear(); grid.Rows.Clear(); accept.Enabled = false; skip.Enabled = false;
-            status.Text = "选择指定清单工作簿、指定清单工作表并填写路径区域，例如 外部链接 的 A3:A79；填写后自动读取核对。";
+            status.Text = "填写路径区域（如 A3:A79）后将自动核对。";
         }
 
         private void LoadSheets()

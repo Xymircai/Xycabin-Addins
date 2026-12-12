@@ -1,10 +1,10 @@
 **三项目档案与版本**
 
-最后更新：2026-12-09 ｜ 当前版本：**0.9.9.8** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
+最后更新：2026-12-12 ｜ Excel-Iterate **1.0.0.0** ｜ WordUpdater **0.9.9.8** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
 
 # 一. Agent及开发者接手概览
 
-本仓库维护三个输出：WPS 文字加载项 WordUpdater、WPS 表格加载项 Excel-Iterate，以及两者共用的单文件离线网站 XyCabin。文档分为接手入口、使用说明、项目档案、开发经验、门禁、代码索引六类。加载项主选项卡的“扩展→Agent扩展”显示 Agent-Evo，提供概览/全文、网站和自定配置。当前源码与本地交付版本为 0.9.9.8。
+本仓库维护三个输出：WPS 文字加载项 WordUpdater、WPS 表格加载项 Excel-Iterate，以及两者共用的单文件离线网站 XyCabin。文档分为接手入口、使用说明、项目档案、开发经验、门禁、代码索引六类。加载项主选项卡的“扩展→Agent扩展”显示 Agent-Evo，提供概览/全文、网站和自定配置。本轮 Excel-Iterate 版本为 1.0.0.0，WordUpdater 版本为 0.9.9.8。
 
 ## 1. 目录与阅读顺序
 
@@ -47,7 +47,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ## 2. 版本摘要
 
-版本来源与归并规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 0.9.9.8，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
+版本来源与归并规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 1.0.0.0，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
 
 | 版本      | 重要变更                                                                                                                                                                                                 |
 | ------- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -55,11 +55,8 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 | 0.9.6.0 | 1. 完善引用与从属追踪；2. 统一窗口和图标；3. 增加运行库检查与固定证书签名，提升安装可靠性。                                                                                                                                                   |
 | 0.9.7.0 | 1. 新增公式封装与计算、筛选增强、链接助手和工作表目录；2. 改善选区兼容与目录显示；3. 新增Agent-Evo选项卡、离线文档预览及网站入口。                                                                                                                           |
 | 0.9.8.0 | 1. 新增文件整理与清单改名、链接清单保存替换，支持取消还原与确认清理；2. 改善筛选与反馈；3. Agent-Evo提供离线文档及树形尺寸设置；4. XyCabin提供离线下载、音乐和独立音量。                                                                                                   |
-| 0.9.9.0 | 1. 文件整理、清单命名及多前缀OCR，按行断链、整簿恢复与编辑保护；2. 六列预览、布局回缩，即时配置及控件缩放，表头单行居中；3. 追踪引用新增显示错误来源：沿引用链定位错误源头格，可跳转标黄；4. 审计工具箱新增合并抵消：往来按单位对冲、坏账按比例冲回，收入成本逐行算未实现利润，列映射+分录预览+备份还原；5. 修复追踪弹窗锁死宿主：去除工具窗样式并对齐链接助手，根治抢焦点/失激活。 |
-| 0.9.9.1 | 1. 合并抵消改净额法取数：资产端=债权方资产−负债、负债端=债务方负债−资产，债权方按净额较大方动态判定，净额保留真实符号；2. 公司对按实际往来自动配对，对方单位精确匹配，取消前缀匹配与别名归一；3. 差异表扩至15列，展示四类原始余额与净额过程，结果表跨表引用抵消金额；4. 修复未勾写数值时结果表金额引用错行。                                      |
-| 0.9.9.2 | 1. 文档收敛为 C-04-Devlog 五份（B0 入口、A 使用说明、B1 档案、B2 经验、B3 门禁），项目内不留副本；2. 目录重构为 AA-Program/AB-Graphic，配置器更名 C1；3. 内嵌文档改按 C-04-Devlog 新路径读取，Agent-Evo 概览按章节标题与首段生成；4. 业务功能无变更。                               |
-| 0.9.9.3 | 1. 开发/用户全文分别整份内嵌B2与A-UserGuide，导出文件名同源；2. 链接助手说明名称外链，按来源及作用域清理未使用名称后原生断链，保留整簿恢复；3. 断链指令改为“断开链接”，旧文本提示改填；4. 名称依赖预检区分A1地址与真实名称，保存后核对并准确报告失败状态；5. 名称外链状态改为“仅名称管理器定义引用（X 个名称）”。 |
-| 0.9.9.8 | 1. 链接助手支持替换到暂缺文件并保留外链公式，成功后直接保存，失败时尝试回退，扫描区按内容收缩；2. 工作表批量操作按同名表预览文字和数值替换，支持格式设置及窗口内撤销；3. 精简交接与开发经验，更新内嵌说明。 |
+| 0.9.9.0 | 1. 新增文件整理、OCR 清单、批量命名与合并抵消，改进追踪、预览和网格显示；2. 链接助手支持按来源断链和整簿恢复，允许替换到暂缺文件；3. 工作表批量操作支持预览、格式设置及撤销；4. 更新内嵌说明与开发文档。 |
+| 1.0.0.0 | 1. 检查更新分别显示两个版本的发布日期，支持重试和下载；2. 五个批量生成过程表窗口统一为蓝白红配色，支持定位参数、展开列表和查看日志；3. 批量复制数据移除底部关闭按钮，重新排列复制选项；4. 链接助手高亮扫描范围，可在路径清单和日志间跳转。 |
 
 
 ## 3. 当前命令按钮概览
@@ -94,7 +91,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 | 构建与验证 | 根目录构建脚本；src/installer、src/pdf、src/tools、src/testharness；父目录 verify_shared.py |
 | 依赖与证据 | lib 为必要编译依赖；build 为中间物、候选包、缓存与验证证据 |
 
-批量复制数据支持源、目标从文件管理器或工作表路径清单导入，按位置配对并显示清单异常。批量生成过程表分为四项报表生成子功能及独立的三步报表生成并链接流程。入口及专属实现位于 `C-01-ExcelIterate/AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/`，验证入口为 DataMigrationProbe 与 DataMigrationLiveProbe；详细规则见 A 与 B2。 内部分为配置快照/纯计划、文件名索引、预设编解码、工作表快照与恢复实现，窗体不再维护这些实现。
+批量复制数据在 `Data/AuditToolbox/DataMigration/` 下，支持源、目标从文件管理器或工作表路径清单导入，按位置配对并显示清单异常。批量生成过程表在 `Data/AuditToolbox/BatchProcessSheets/` 下，分为四项报表生成子功能及独立的三步报表生成并链接流程。检查更新位于 `Extensions/UpdateCheck/`，链接助手位于 `Operations/LinkAssistant/`。以上路径均相对于 `C-01-ExcelIterate/AC-Original Code/ExcelIterate/`。八个窗口共用 `_Shared/ExcelTaskUi.cs` 的蓝白红配色和布局辅助方法。
 
 
 单项目交付运行本产品 AA-Program 下的「一键重建并打包.bat」。源码诊断可运行 python rebuild.py --background --mode full，再运行 python validate.py --background --site-html build/site-embedded.snapshot.html。候选包使用 --installer-output 写入 build，并通过 validate.py 的 --installer 指定。
@@ -105,19 +102,19 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 #### a. 【现场基线】
 
-Excel-Iterate「链接助手」已完成全链路潜在缺陷加固与效率优化：支持经暂存重载提交的打开簿在后续工作簿失败时自动回退并重开，支持超深目录自适应短临时文件名防 260 字符路径溢出，覆盖图表与条件格式等对象外链核验、映射网络盘与 UNC 路径等价识别以及混合批次 WPS 超链接相对路径续配；扫描与执行全面升级为单次解包、流式读取、受控多簿并行、批内目标校验缓存及单次快照复用。版本 0.9.9.8，产物是 `AA-Program/Excel_Iterate_Setup.exe`。
+Excel-Iterate 当前版本为 1.0.0.0，基于 main 的 775d0e8。交付物为 `AA-Program/Excel_Iterate_Setup.exe`。本轮修改 Excel-Iterate 选项卡的检查更新、批量生成过程表五个窗口、批量复制数据和链接助手。入口、回调、预设与原有工作簿处理流程保持不变。检查更新按官网清单比较四段版本号，同版本优先显示清单日期。本地 1.0.0.0 的发布日为 12 月 12 日，旧版 0.9.9.8 沿用 12 月 1 日的发布记录。缺少版本记录时显示「未提供」。
 
 #### b. 【目标与验收】
 
-验证链接助手全部 6 项边界加固（打开簿重载自动回退、超深目录短名零残留、图表/条件格式外链语义核验、映射盘/UNC 等价识别、`HasMergingOwnerReplacements` 复核复用、混合批次超链接 URI 续配）与 5 项性能优化（流式 XML 跳过无公式部件与 `<sheetData>`、单次 `ZipArchive` 打开、多簿受控并行扫描、批内目标校验缓存、`CopyWithHash` 单备份复用与静态序列化缓存）在离线探针与真实 64 位 WPS COM 实机全部通过且原有功能零回归。
+八个窗口采用蓝白红配色。核对两个版本号下方的发布日期、更新说明、重试与下载状态。预检前后分别检查操作栏及参数定位，展开列表再恢复时保留输入。多文件 Notes 只显示一个读取预检入口。批量复制主窗口由右上角关闭，清单页的叉号只返回主窗口。链接助手切换范围后需要重新扫描，路径清单与日志可互相跳转。
 
 #### c. 【执行规范】
 
-在 `LinkWorkbookCheckpoint` 记录 `Reloaded` 标志以区分重载回退与原地断链语义；`LinkTempFileCleanup` 与 `OperationBatch.ManagedFile` 统一识别标准名与超深目录短名；`XlsxLinkPackage` 通过缓存 `WNetGetConnection` 提供逻辑等价判定并保留用户原路径；`LinkNameAnalysis` 与 `WorksheetHyperlinkPackage` 使用流式 `XmlReader` 提速并保持签名与校验语义完全一致；`CreateCheckpoint` 复用 `CreatePreReplaceSnapshots` 的 `CopyWithHash` 副本。固定非审计正文后按 R-17 运行 Excel 完整 BAT。
+功能源码位于 `AC-Original Code/ExcelIterate/`，共用样式集中在 `_Shared/ExcelTaskUi.cs`。保留主线程与独立界面的边界，预览禁止写入真实工作簿。链接助手离线探针使用系统临时目录下的独立工作簿，检查替换失败回滚和缓存一致性。真实工作簿操作仍按原有规则执行，现场验收应使用隔离副本。按 R-17 使用联合打包入口完整验证两份安装包与离线网站。
 
 #### d. 【起手动作】
 
-运行 `feature_index.py`、`verify_shared.py` 与 `verify_devlog.py` 核对源码分类与文档门禁，再通过 `WorkbookToolsProbe`（639 项）、`FileOperationsProbe`（267 项）、`Feature099Probe`（12019 项）及隔离 64 位 WPS 实机 5 组场景与 16 份大工作簿基准测试核验全功能与加速效果。流程见 [B3 工程规范](<B3-Spec Coding.md>) 及 [使用说明](A-UserGuide.md)。
+先读 B0、B3 和下方最新回执，再对照 B4 核对入口与实现。运行 `UpdateCheckProbe` 验证模拟清单、网络失败和重试，用 `SingleSummaryLiveProbe --report-layout-only` 检查五个过程表窗口的最小布局和 150% 缩放，使用 `DataMigrationProbe`、`WorkbookToolsProbe` 核对预检、清单与回滚。按需在隔离的 WPS 实例复核工作簿选择、保存和回退。
 
 ### (2). 最近十轮交付证据
 
@@ -253,7 +250,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 #### a. 【现场基线】
 
-在仓库根的 `C-02-WordUpdater` 工作。当前分支为 `main`，本轮基准为 `7ffb77c95fbe`，以交付提交及干净工作树为基线。核心产物是 `AA-Program/WordUpdater_Setup.exe`。必读文件为 [产品配置](../C-02-WordUpdater/AA-Program/C2-Wordupdater_Configure.py)、[链接粘贴入口](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Links/_Shared/LinkPasteEngine.cs>) 和下方最近十轮交付证据。按 Word 后台实际执行用例数、安装包有效载荷数和包摘要核对回执。链接操作以功能区按钮及保存重开后的字段表现为验收对象。
+在仓库根的 `C-02-WordUpdater` 工作。当前分支为 `main`，本轮以 `775d0e8` 为基准，包含本地界面和版本更新。核心产物是 `AA-Program/WordUpdater_Setup.exe`。必读文件为 [产品配置](../C-02-WordUpdater/AA-Program/C2-Wordupdater_Configure.py)、[链接粘贴入口](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Links/_Shared/LinkPasteEngine.cs>) 和下方最近十轮交付证据。按 Word 后台实际执行用例数、安装包有效载荷数和包摘要核对回执。链接操作以功能区按钮及保存重开后的字段表现为验收对象。
 
 #### b. 【目标与验收】
 
@@ -340,7 +337,7 @@ Word BAT 完整模式于北京时间 14:48:37 至 14:48:43 运行，标识 `3e8b
 
 #### a. 【现场基线】
 
-在仓库根的 `C-03-Website·Xycabin` 工作。当前分支为 `main`，本轮基准为 `7ffb77c95fbe`，以交付提交及干净工作树为基线。核心产物为 `AA-Program/XyCabin.html`，页面携带两款 0.9.9.8 安装包。必读文件为 [站点配置](../C-03-Website·Xycabin/AA-Program/C3-XycabinSite_Configure.py)、[下载实现](../C-03-Website·Xycabin/src/site_downloads.js) 和下方最近十轮交付证据。按完整重建通过关口数、联合收尾通过关口数及内嵌 EXE 字节一致包数核对回执。
+在仓库根的 `C-03-Website·Xycabin` 工作。当前分支为 `main`，本轮以 `775d0e8` 为基准，包含本地界面和版本更新。核心产物为 `AA-Program/XyCabin.html`，页面携带 Excel-Iterate 1.0.0.0 和 WordUpdater 0.9.9.8 安装包。必读文件为 [站点配置](../C-03-Website·Xycabin/AA-Program/C3-XycabinSite_Configure.py)、[下载实现](../C-03-Website·Xycabin/src/site_downloads.js) 和下方最近十轮交付证据。按完整重建通过关口数、联合收尾通过关口数及内嵌 EXE 字节一致包数核对回执。
 
 #### b. 【目标与验收】
 

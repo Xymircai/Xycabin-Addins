@@ -119,6 +119,9 @@ partial class WorkbookToolsProbe {
         using(var form=new LinkAssistantForm(null)) {
             Check(!form.PathListPanelShown&&form.Browse.Text=="选择…","path panel inactive before PathList scope");
             form.PathList.Checked=true;
+            Check(form.PathList.Appearance == System.Windows.Forms.Appearance.Button &&
+                form.PathList.BackColor == ExcelTaskUi.Header && form.Current.BackColor != form.PathList.BackColor,
+                "the selected range is distinguished from inactive scopes");
             Check(form.PathListPanelShown,"PathList scope shows the panel immediately, no setup click needed");
             Check(form.Browse.Text=="选择…"&&form.LocationBox.Text=="在下方选择清单工作簿、工作表与路径区域","no setup/collapse caption and no setup hint remain");
             bool forbidden=false;
@@ -1213,7 +1216,11 @@ partial class WorkbookToolsProbe {
         Check(source.State()==before&&book.SheetItems.Count==2&&!book.SheetItems.Any(s=>s.Name.StartsWith("_EI高筛条件")),"high-filter output formatting preserves source cells and removes the criteria-only sheet");
     }
     [STAThread] static int Main(){
-        string folder=Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"workbook-tools-probe-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(folder);
+        // Keep mutable workbook fixtures separate from the build output and its long parent path.
+        string fixtureRoot = Path.GetFullPath(Path.GetTempPath()).TrimEnd(Path.DirectorySeparatorChar);
+        string fixtureName = "workbook-tools-probe-" + Guid.NewGuid().ToString("N");
+        string folder = Path.Combine(fixtureRoot, fixtureName);
+        Directory.CreateDirectory(folder);
         try{
             // Isolate the recycle-bin subsystem from journal/diagnostic tests.
             // CleanupChecks turns it back on for the dedicated assertions.
@@ -1322,8 +1329,8 @@ partial class WorkbookToolsProbe {
             Console.WriteLine("WorkbookToolsProbe "+checks+" PASS, 0 FAIL");return 0;
         }catch(Exception ex){File.WriteAllText(Path.Combine(AppDomain.CurrentDomain.BaseDirectory,"workbook-tools-probe-failure.log"),ex.ToString(),new UTF8Encoding(false));Console.WriteLine("FAILED: "+ex);return 1;}
         finally {
-            string target=Path.GetFullPath(folder),expected=Path.GetFullPath(AppDomain.CurrentDomain.BaseDirectory).TrimEnd(Path.DirectorySeparatorChar);
-            if(Path.GetDirectoryName(target)!=expected||!Path.GetFileName(target).StartsWith("workbook-tools-probe-"))throw new InvalidOperationException("Unsafe fixture cleanup");
+            string target=Path.GetFullPath(folder);
+            if(Path.GetDirectoryName(target)!=fixtureRoot||Path.GetFileName(target)!=fixtureName)throw new InvalidOperationException("Unsafe fixture cleanup");
             if(Directory.Exists(target))Directory.Delete(target,true);
         }
     }

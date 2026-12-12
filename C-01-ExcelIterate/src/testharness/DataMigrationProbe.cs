@@ -951,6 +951,7 @@ namespace Excel_Iterate.TestHarness
             using (var form = new DataMigrationForm())
             {
                 var all = DialogFormatting.Walk(form).ToList();
+                Check(!all.OfType<System.Windows.Forms.Button>().Any(button => button.Text == "关闭"), "main migration window uses the title-bar close command");
                 var tabs = all.OfType<MigrationTabStrip>().Single(c => c.Name == "migrationTabs");
                 Check(tabs.TabCount == 3 && tabs.Title(0) == "源区域" && tabs.Title(1) == "目标区域" && tabs.Title(2) == "映射", "source, target and mapping are separate pages");
                 Check(!all.OfType<System.Windows.Forms.TabControl>().Any() && !all.OfType<System.Windows.Forms.LinkLabel>().Any(), "pages and add actions use the window's own controls");
@@ -1350,10 +1351,10 @@ namespace Excel_Iterate.TestHarness
                 board.SetItems(new[] { new MigrationMappingBoard.Entry { SourceUsed = true, TargetUsed = true, SourceTitle = "源区域", TargetTitle = "目标区域", Tone = 4, Status = summary.Text, StatusTip = summary.Text, Match = summary } }, 0, false);
                 bitmap.SetResolution(96 * factor, 96 * factor);
                 using (var graphics = Graphics.FromImage(bitmap)) typeof(MigrationMappingBoard).GetMethod("OnPaint", flags).Invoke(board, new object[] { new System.Windows.Forms.PaintEventArgs(graphics, new Rectangle(Point.Empty, bitmap.Size)) });
-                int green = 0, red = 0;
+                int blue = 0, red = 0;
                 for (int y = 0; y < bitmap.Height; y++) for (int x = 0; x < bitmap.Width; x++)
-                { int color = bitmap.GetPixel(x, y).ToArgb(); if (color == Ui.Green.ToArgb()) green++; if (color == Ui.Danger.ToArgb()) red++; }
-                Check(green > 0 && red > 0, "production mapping paints green matches and red missing counts at scale " + factor);
+                { int color = bitmap.GetPixel(x, y).ToArgb(); if (color == ExcelTaskUi.Accent.ToArgb()) blue++; if (color == Ui.Danger.ToArgb()) red++; }
+                Check(blue > 0 && red > 0, "production mapping paints blue matches and red missing counts at scale " + factor);
             }
         }
         private static void Render(string root, string path)

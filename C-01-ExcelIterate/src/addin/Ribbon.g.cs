@@ -127,7 +127,7 @@ namespace Excel_Iterate
         </group>
         <group id=""grpExtension"" label=""扩展"">
           <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" screentip=""显示或隐藏 Agent-Evo"" supertip=""包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
-          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 Excel-Iterate 是否有新版本"" onAction=""OnCheckForUpdates"" />
+          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 Excel-Iterate 是否有新版本"" supertip=""对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。可开启启动时自动检查。"" onAction=""OnCheckForUpdates"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">

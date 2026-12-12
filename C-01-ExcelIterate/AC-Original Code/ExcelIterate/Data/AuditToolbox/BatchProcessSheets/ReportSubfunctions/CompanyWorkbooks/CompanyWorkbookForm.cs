@@ -17,13 +17,15 @@ namespace Excel_Iterate
         internal readonly NumericUpDown RemoveTailCharacters = new NumericUpDown { Minimum = 0, Maximum = 32767, Width = 85, Name = "companyRemoveTailCharacters" };
         internal readonly ResultGrid NamePreview = new ResultGrid { Dock = DockStyle.Fill, ReadOnly = true, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false, Name = "companyNamePreview" };
         private readonly Action<bool> showLog;
+        private readonly AppleSurface progressCard;
+        private readonly RoundedButton namingJump, leadJump;
         private readonly RichTextBox log = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White };
         internal readonly ProgressBar Progress = new AppleMotionBar { Dock = DockStyle.Top, Style = ProgressBarStyle.Continuous, Height = 10, Name = "companyTaskProgress" };
         internal readonly Label ProgressCounts = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressCounts", ForeColor = ApplePalette.Ink, Font = Ui.MakeFont(9.2f, FontStyle.Bold, null) };
         internal readonly Label ProgressTiming = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressTiming", ForeColor = ApplePalette.InkSecondary };
         internal readonly Label CurrentTask = new Label { AutoSize = true, MinimumSize = new Size(0, 20), Dock = DockStyle.Top, Name = "companyCurrentTask", AutoEllipsis = true, ForeColor = ApplePalette.InkTertiary, Margin = new Padding(0, 2, 0, 0) };
         private readonly TableLayoutPanel progressArea = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 4, Padding = Padding.Empty, BackColor = Color.White };
-        private readonly AppleBanner banner = new AppleBanner("单体模板生成", "基于标准模板与公司名单批量生成单体工作簿，自动回填 Lead 指定字段", "template", "参数配置", "预览核对", "批量生成");
+        private readonly AppleBanner banner = new AppleBanner("单体模板生成", "按公司名单生成工作簿，逐份回填 Lead。", "template", "参数配置", "预览核对", "批量生成");
         private readonly CompanyWorkbookProgress taskProgress = new CompanyWorkbookProgress();
         private readonly Stopwatch elapsed = new Stopwatch();
         private readonly FlowLayoutPanel inputs = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.White };
@@ -80,9 +82,9 @@ namespace Excel_Iterate
             inputs.SuspendLayout();
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 53));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 47));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var browse = BatchFormStyle.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
             var current = BatchFormStyle.Button("使用当前工作簿", 145);
@@ -116,7 +118,7 @@ namespace Excel_Iterate
             for (int i = 0; i < 4; i++) progressArea.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             progressArea.Controls.Add(ProgressCounts, 0, 0); progressArea.Controls.Add(Progress, 0, 1);
             progressArea.Controls.Add(ProgressTiming, 0, 2); progressArea.Controls.Add(CurrentTask, 0, 3);
-            var progressCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 0, 0, 8) };
+            progressCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 0, 0, 8) };
             progressCard.Controls.Add(progressArea);
             NamePreview.Columns.Add("row", "来源行"); NamePreview.Columns.Add("company", "公司名称");
             NamePreview.Columns.Add("raw", "原命名字段"); NamePreview.Columns.Add("file", "将生成的文件名");
@@ -133,13 +135,21 @@ namespace Excel_Iterate
             details.RowStyles.Add(new RowStyle(SizeType.Percent, 68)); details.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
             details.Controls.Add(previewCard, 0, 0); details.Controls.Add(logCard, 0, 1);
             var parameterCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 0, 0, 8) };
-            parameterCard.Controls.Add(inputs);
+            var sections = new BatchSections(inputs);
+            sections.AddSection("模板与输出", browse, template, output, current, chooseOutput);
+            sections.AddSection("任务来源", StructureMode, structureSettings);
+            namingJump = sections.AddSection("名单与命名", source, header, first, last, naming, RemoveTailCharacters, StripExcelSuffix);
+            leadJump = sections.AddSection("Lead 写入", target, code, full, targetCode, targetName, leadHeader, leadRow);
+            parameterCard.Controls.Add(sections);
             root.Controls.Add(banner, 0, 0); root.Controls.Add(parameterCard, 0, 1); root.Controls.Add(progressCard, 0, 2); root.Controls.Add(details, 0, 3);
             var actions = Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas;
-            actions.Controls.Add(PreviewNames); actions.Controls.Add(start); actions.Controls.Add(cancel); showLog = BatchFormStyle.LogToggle(details, 1, logCard, actions);
+            showLog = BatchFormStyle.LogToggle(details, 1, logCard, actions);
+            var caption = BatchFormStyle.ResultHeader(previewCard, "文件名预览", BatchFormStyle.FocusList(root, parameterCard));
+            ExcelTaskUi.EmptyGrid(NamePreview, "选好模板和命名字段后，点击“预览文件名”核对输出文件。");
             Action syncButtons = delegate
             {
                 bool ready = NamePreview.Rows.Count > 0;
+                caption.Text = ready ? "文件名预览   ·   " + NamePreview.Rows.Count + " 家" : "文件名预览";
                 BatchFormStyle.Highlight(PreviewNames, start, ready);
                 if (!Running && !ticking && !preparing)
                 {
@@ -150,7 +160,7 @@ namespace Excel_Iterate
             };
             NamePreview.RowsAdded += delegate { syncButtons(); };
             NamePreview.RowsRemoved += delegate { syncButtons(); };
-            BatchFormStyle.Highlight(PreviewNames, start, false); root.Controls.Add(actions, 0, 4); Controls.Add(root);
+            BatchFormStyle.Highlight(PreviewNames, start, false); root.Controls.Add(BatchFormStyle.Footer(actions, cancel, PreviewNames, start), 0, 4); Controls.Add(root);
             PreviewNames.Click += delegate { PreviewFileNames(); };
             start.Click += delegate { Start(); }; cancel.Click += delegate { RequestCancel(); };
             cancel.Enabled = false;
@@ -276,6 +286,7 @@ namespace Excel_Iterate
         }
         private void RenderProgress(string state, bool running)
         {
+            progressCard.Visible = running || taskProgress.Total > 0;
             Progress.Maximum = Math.Max(1, taskProgress.Total); Progress.Value = taskProgress.Completed;
             var motion = Progress as AppleMotionBar; if (motion != null) motion.Active = running;
             ProgressCounts.Text = taskProgress.Counts(state);
@@ -326,6 +337,9 @@ namespace Excel_Iterate
         {
             if (Running || preparing) return;
             NamePreview.Rows.Clear();
+            progressCard.Visible = false;
+            banner.Steps.ActiveIndex = 0;
+            banner.Status.SetStatus(host == null ? "待选模板" : "待预览", AppleTone.Neutral);
         }
         private CompanyWorkbookRequest BuildRequest(bool namesOnly)
         {
@@ -359,7 +373,10 @@ namespace Excel_Iterate
                 if(title!=null&&setup.Contains(title))row.Visible=!StructureMode.Checked||showStructureSetup;
                 if(title=="目标字段")foreach(Control cell in row.Controls)if(cell is Label&&(cell.Text=="编码"||cell.Text=="简称"))cell.Text=StructureMode.Checked?"简称":"编码";
             }
-            InvalidateNames();FitInputRows();
+            namingJump.Visible = !StructureMode.Checked;
+            leadJump.Visible = !StructureMode.Checked || showStructureSetup;
+            InvalidateNames();
+            FitInputRows();
         }
         internal void ShowNamePreview(IList<CompanyWorkbookRecord> rows)
         {
@@ -494,6 +511,8 @@ namespace Excel_Iterate
             inputs.SuspendLayout();
             try
             {
+                int pathWidth = Math.Max(180, bodyMax - (int)Math.Round(288 * scale));
+                template.Width = output.Width = Math.Min((int)Math.Round(610 * scale), pathWidth);
                 foreach (Control row in inputs.Controls)
                 {
                     row.SuspendLayout();
@@ -572,7 +591,7 @@ namespace Excel_Iterate
                     Append("已读取模板快照，共 " + host.Sheets.Count + " 张表；如修改原模板，请重新选择以刷新快照。");
                     if ((!StructureMode.Checked && source.SelectedIndex < 0) || target.SelectedIndex < 0) Append(StructureMode.Checked?"请从实际模板中选择目标工作表；架构模式不要求公司汇总表。":"默认来源表或 lead 不存在，请从实际工作表中选择。");
                 }
-                catch (Exception error) { Append("读取模板失败 [" + (path ?? "当前工作簿") + "]：" + error); }
+                catch (Exception error) { showLog(true); Append("读取模板失败 [" + (path ?? "当前工作簿") + "]：" + error); }
                 finally { loading = false; SetBusy(false); RefreshFields(false); RefreshFields(true);SetStructureMode(); }
             }
         }
@@ -606,7 +625,7 @@ namespace Excel_Iterate
             foreach (string key in new[] { "targetHeader", "targetCode", "targetName", "leadRow", "code", "full" }) selectionButtons[key].Enabled = update.Checked; }
         private void SetBusy(bool busy)
         {
-            inputs.Enabled = !busy; start.Enabled = PreviewNames.Enabled = !busy; cancel.Enabled = busy;
+            inputs.Parent.Enabled = !busy; start.Enabled = PreviewNames.Enabled = !busy; cancel.Enabled = busy;
             presets.Gear.Enabled = !busy;
             if (!busy) SetLeadEnabled();
             if (BusyChanged != null) BusyChanged(busy);

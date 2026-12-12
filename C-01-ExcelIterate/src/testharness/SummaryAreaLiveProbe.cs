@@ -560,6 +560,18 @@ internal static class SingleSummaryLiveProbe
                 var grid = (DataGridView)Get(form, "grid");
                 Check(!scroll.HorizontalScroll.Visible && (oneClick ? !grid.Visible : grid.Visible && grid.Height > grid.ColumnHeadersHeight + grid.RowTemplate.Height),
                     "settings fit and the current page shows its expected content at width " + width);
+                if (!oneClick)
+                {
+                    var expand = (Button)form.Controls.Find("batchFocusList", true).Single();
+                    int prior = grid.Height;
+                    expand.PerformClick();
+                    Application.DoEvents();
+                    Check(grid.Height > prior && !scroll.Visible, "expanded list uses the parameter area");
+                    expand.PerformClick();
+                    Application.DoEvents();
+                    Check(scroll.Visible && grid.Height == prior && editors[2].Text == "A,B,D,E",
+                        "restoring settings preserves layout and inputs");
+                }
                 if (oneClick)
                 {
                     SaveReportFormPreview(form, session.Output("report-settings-" + width + ".png"));

@@ -70,6 +70,7 @@ namespace Excel_Iterate
         private readonly AppleBanner banner = new AppleBanner("单体汇总链接", "框选已编排模板区域与 Lead 名单，按公司与期间自动铺展跨表外链", "summary", "区域框选", "名单预检", "确认交付");
         private readonly TableLayoutPanel parameters;
         private readonly RoundedButton expandHeaders;
+        private readonly Action<bool> showLog;
         private BatchPresetActions presets;
         internal SummaryAreaView(bool keepFormattingTargets = false)
         {
@@ -99,11 +100,24 @@ namespace Excel_Iterate
             mainPickers.ResumeLayout(false);
             Folder.TextChanged += delegate { InvalidatePlan(); };
             CheckFiles.CheckedChanged += delegate { InvalidatePlan(); };
-            parameters.Controls.Add(CheckFiles);
+            var options = Ui.ActionBar();
+            options.BackColor = Color.White;
+            var browse = BatchFormStyle.Button("浏览文件夹…", 124);
+            browse.Name = "summaryBrowseFolder";
+            browse.Click += delegate
+            {
+                string path = HostDialogService.Folder(FindForm(), "选择项目文件夹", true);
+                if (!string.IsNullOrEmpty(path)) Folder.Text = path;
+            };
+            inputs.Add(browse);
+            options.Controls.Add(browse);
+            CheckFiles.Margin = new Padding(12, 7, 0, 0);
+            options.Controls.Add(CheckFiles);
+            parameters.Controls.Add(options);
             inputs.Add(CheckFiles);
             expandHeaders = BatchFormStyle.ActionButton("▸ 年度与重复变量", 180);
             expandHeaders.Margin = new Padding(0, 4, 0, 4);
-            parameters.Controls.Add(expandHeaders);
+            options.Controls.Add(expandHeaders);
             parameters.Controls.Add(headerBody);
             expandHeaders.Click += delegate
             {
@@ -128,7 +142,7 @@ namespace Excel_Iterate
                 EnsureHeaderRows();
             }
 
-            var card = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+            var card = new AppleSurface { Dock = DockStyle.Top,
                 Padding = new Padding(12, 10, 12, 8), Margin = Padding.Empty };
             card.Controls.Add(parameters);
             var parameterScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ApplePalette.Canvas, Margin = new Padding(0, 0, 0, 6) };
@@ -138,10 +152,21 @@ namespace Excel_Iterate
             parameterHeight.SizeType = SizeType.Absolute;
             Action fitHeight = delegate
             {
-                int height = Math.Min(card.Height + 6, Math.Max(160, (int)(ClientSize.Height * .48)));
+                if (root.Visible && !parameterScroll.Visible) return;
+                // Measure the laid-out rows, not the wider preferred size of the wrapping options bar.
+                int content = parameters.Height + card.Padding.Vertical;
+                if (card.Height != content) card.Height = content;
+                int height = Math.Min(content + parameterScroll.Margin.Vertical, Math.Max(160, (int)(ClientSize.Height * .48)));
                 if (parameterHeight.Height != height) parameterHeight.Height = height;
             };
-            card.SizeChanged += delegate { fitHeight(); };
+            parameterScroll.VisibleChanged += delegate { if (parameterScroll.Visible) fitHeight(); };
+            expandHeaders.Click += delegate
+            {
+                if (headerBody.Visible)
+                    parameterScroll.AutoScrollPosition = new Point(0, headerBody.Top + parameters.Top - expandHeaders.Height - 10);
+                else parameterScroll.AutoScrollPosition = Point.Empty;
+            };
+            parameters.SizeChanged += delegate { fitHeight(); };
             SizeChanged += delegate { fitHeight(); };
             parameters.ClientSizeChanged += delegate
             {
@@ -149,7 +174,6 @@ namespace Excel_Iterate
                 if (CheckFiles.MaximumSize != wrap) CheckFiles.MaximumSize = wrap;
             };
             fitHeight();
-            state.Text = "框选模板区域、粘贴起点和 Lead 公司列后，读取名单并预检。";
             var stateCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 6, 12, 6), Margin = new Padding(0, 0, 0, 6) };
             stateCard.Controls.Add(state);
             stateCard.ClientSizeChanged += delegate { state.MaximumSize = new Size(Math.Max(140, stateCard.ClientSize.Width - stateCard.Padding.Horizontal - 4), 0); };
@@ -162,6 +186,8 @@ namespace Excel_Iterate
             AppleGridEnhancer.Attach(Companies);
             var companiesCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6) };
             companiesCard.Controls.Add(Companies);
+            ExcelTaskUi.EmptyGrid(Companies, "读取 Lead 后，在这里勾选参与汇总的公司。");
+            BatchFormStyle.ResultHeader(companiesCard, "公司名单", BatchFormStyle.FocusList(root, parameterScroll));
             var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 0, 0, 6), BackColor = Color.White };
             logCard.Controls.Add(log);
             root.Controls.Add(companiesCard, 0, 3); root.Controls.Add(logCard, 0, 4);
@@ -169,9 +195,11 @@ namespace Excel_Iterate
             Companies.CellValueChanged += delegate(object sender, DataGridViewCellEventArgs e) { if (e.ColumnIndex == 0) InvalidatePlan(); };
             var batchFiles = BatchFormStyle.Button("多文件批量链接", 165); inputs.Add(batchFiles);
             batchFiles.Click += delegate { if (BatchFilesRequested != null) BatchFilesRequested(); };
-            var bar = Ui.ActionBar(); bar.BackColor = ApplePalette.Canvas; bar.Controls.AddRange(new Control[] { preview, execute, confirm, undo, batchFiles }); root.Controls.Add(bar, 0, 5);
+            var bar = Ui.ActionBar();
+            bar.Controls.Add(batchFiles);
             BatchFormStyle.Paths(this, Folder);
-            BatchFormStyle.LogToggle(root, 4, logCard, bar);
+            showLog = BatchFormStyle.LogToggle(root, 4, logCard, bar);
+            root.Controls.Add(BatchFormStyle.Footer(bar, preview, execute, confirm, undo), 0, 5);
             execute.EnabledChanged += delegate { BatchFormStyle.Highlight(preview, execute, execute.Enabled); };
             preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); }; undo.Click += delegate { if (UndoRequested != null) UndoRequested(); }; confirm.Click += delegate { if (ConfirmRequested != null) ConfirmRequested(); };
@@ -191,7 +219,7 @@ namespace Excel_Iterate
             var decision=new DataGridViewComboBoxColumn{Name="decision",HeaderText="处理方式",Width=145};decision.Items.AddRange("待确认","参与公司替换","保留原引用");referenceSources.Columns.Add(decision);Ui.StyleGrid(referenceSources);
             AppleGridEnhancer.Attach(referenceSources);
             parameters.Controls.Add(referenceSources);
-            parameters.Controls.SetChildIndex(referenceSources, parameters.Controls.IndexOf(expandHeaders));
+            parameters.Controls.SetChildIndex(referenceSources, parameters.Controls.IndexOf(expandHeaders.Parent));
             referenceSources.Enabled = Companies.Enabled;
             BatchFormStyle.PathColumn(referenceSources.Columns["source"]);
             referenceSources.CurrentCellDirtyStateChanged+=delegate {if(referenceSources.IsCurrentCellDirty)referenceSources.CommitEdit(DataGridViewDataErrorContexts.Commit);};
@@ -257,7 +285,9 @@ namespace Excel_Iterate
                 addresses.Add(kind, input);
             }
             table.Controls.Add(input, 1, row);
-            var pick = BatchFormStyle.Button("在 Excel 中选择…", 150);
+            string action = kind == "template" ? "框选模板区域" : kind == "paste" ? "选择粘贴起点"
+                : kind == "lead" ? "框选公司名单" : kind == "folder" ? "从单元格读取" : "在 Excel 中选择…";
+            var pick = BatchFormStyle.Button(action, 150);
             if (kind == "folder") pick.Name = "summaryPickFolderCell";
             pick.Click += delegate { if (Pick != null) Pick(kind, true); };
             table.Controls.Add(pick, 2, row);
@@ -291,7 +321,15 @@ namespace Excel_Iterate
             banner.AttachAccessory(actions.Gear);
         }
         internal void InvalidatePlan() { execute.Enabled = false; if (Changed != null) Changed(); }
-        internal void Message(string value) { if(LogSink!=null){LogSink(value);return;} log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + value + Environment.NewLine); log.SelectionStart = log.TextLength; log.ScrollToCaret(); if (LogSink != null) LogSink(value); }
+        internal void Message(string value)
+        {
+            if (LogSink != null) { LogSink(value); return; }
+            if (value != null && (value.Contains("失败") || value.Contains("阻断") || value.StartsWith("请先")))
+                showLog(true);
+            log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + value + Environment.NewLine);
+            log.SelectionStart = log.TextLength;
+            log.ScrollToCaret();
+        }
         internal void SetState(bool running, bool pending, bool ready)
         {
             foreach (var c in inputs) c.Enabled = !running && !pending;
@@ -313,6 +351,11 @@ namespace Excel_Iterate
                 BatchFormStyle.Secondary(undo);
                 BatchFormStyle.Highlight(preview, execute, execute.Enabled);
             }
+            state.ForeColor = pending ? ApplePalette.DangerInk : ApplePalette.TintInk;
+            state.Text = running ? "正在处理，请保持工作簿打开。"
+                : pending ? "请在工作簿中核对写入结果，选择确认或撤销。"
+                : ready ? "名单已通过预检。核对所选公司后，点击执行写入链接。"
+                : "选好模板区域、粘贴起点和 Lead 公司列后，读取名单并预检。";
             banner.Steps.ActiveIndex = running || pending ? 2 : (ready ? 1 : 0);
             if (running) banner.Status.SetStatus("正在写入", AppleTone.Active);
             else if (pending) banner.Status.SetStatus("待确认交付", AppleTone.Warning);

@@ -103,19 +103,98 @@ internal static class UpdateCheckProbe
             form.Opacity = 0;
             form.Show();
             Application.DoEvents();
-            var layout = form.Controls.OfType<TableLayoutPanel>().Single();
-            var status = layout.Controls.OfType<TextBox>().Single();
-            var download = layout.Controls.OfType<FlowLayoutPanel>().Single().Controls.Cast<Control>()
-                .Single(control => control.Text == "前往下载");
-            Check(status.Text.Contains(expectedStatus) && download.Visible == canDownload, "Unexpected update dialog state: " + status.Text);
-            Check(status.Text.Contains("当前版本：" + installed) && status.Text.Contains("最新版本：") && status.Text.Contains("发布日期：")
-                && status.Text.Contains("更新说明"), "The dialog always includes all version and notes labels.");
-            if (expectedStatus.StartsWith("发现新版本") || expectedStatus == "当前版本已是最新")
-                Check(status.Text.Contains("最新版本：0.9.9.10") && status.Text.Contains("发布日期：2026-12-10")
-                    && status.Text.Contains("表格更新详情"), "Metadata remains visible regardless of update availability.");
-            var autoCheck = layout.Controls.OfType<CheckBox>().Single();
+            Check(form.Controls.Find("download", true).Single().Text == "下载更新" &&
+                form.Controls.Find("retry", true).Single().Text.StartsWith("检查更新"), "Keep check and download actions distinct.");
+            form.Size = form.MinimumSize;
+            Application.DoEvents();
+            Func<string, Control> field = name => form.Controls.Find(name, true).Single();
+            var status = field("updateStatus");
+            var notes = field("releaseNotes");
+            var latest = field("latestVersion");
+            var date = field("publishedOn");
+            var currentDate = field("installedOn");
+            var download = field("download");
+            var retry = field("retry");
+            Check((status.Text + " " + notes.Text).Contains(expectedStatus) && download.Visible && download.Enabled == canDownload,
+                "Unexpected update dialog state: " + status.Text + " " + notes.Text);
+            Check(field("currentVersion").Text == installed.ToString() && latest.Visible && date.Visible &&
+                field("versionCaption0").Text == "当前版本" && field("versionCaption1").Text == "最新版本"
+                && currentDate.Visible && currentDate.Text.StartsWith("当前版本发布日期：") && date.Text.StartsWith("最新版本发布日期：")
+                && currentDate.Top >= field("currentVersion").Bottom && date.Top >= latest.Bottom,
+                "Each version has its own publication date below the number.");
+            if (installed == new Version(0, 9, 9, 8)) Check(currentDate.Text.EndsWith("2026/12/1"), "Use the documented release date.");
+            if (installed == new Version(1, 0, 0, 0))
+                Check(currentDate.Text.EndsWith("2026/12/12"), "An older remote version cannot replace the current release date.");
+            if (expectedStatus == "当前版本已是最新" && installed == new Version(0, 9, 9, 10))
+                Check(currentDate.Text.EndsWith("2026/12/10"), "Matching versions share the manifest date.");
+            if (fetch == null)
+                Check(currentDate.Text.EndsWith("未提供") && date.Text.EndsWith("—"), "Unknown dates are not inferred from the local clock.");
+            if (canDownload || expectedStatus == "当前版本已是最新")
+                Check(latest.Text == "0.9.9.10" && date.Text.EndsWith("2026/12/10") && field("notesHeading").Text == "更新说明"
+                    && notes.Text.Contains("表格更新详情"), "Metadata remains visible regardless of update availability.");
+            var autoCheck = (CheckBox)field("autoCheck");
             Check(autoCheck.Text == "启动时自动检查更新" && (fetch != null || !autoCheck.Checked), "The preview checkbox defaults to unchecked.");
+            Check(retry.Visible && retry.Enabled == (fetch != null) && (fetch != null || !download.Enabled), "Preview is inert and retry is separate from download.");
+            var bounds = form.RectangleToScreen(form.ClientRectangle);
+            foreach (var item in new[] { status, currentDate, date, latest, notes, autoCheck, retry, download })
+                if (item.Visible) Check(bounds.Contains(item.RectangleToScreen(item.ClientRectangle)), "Clipped field: " + item.Name);
             form.Close();
+        }
+    }
+
+    private static void CheckRetry(UpdateRelease release)
+    {
+        int calls = 0;
+        var response = new TaskCompletionSource<UpdateRelease>();
+        using (var form = new UpdateCheckForm(new Version(0, 9, 9, 8), token =>
+        {
+            if (++calls == 1) throw new HttpRequestException();
+            return response.Task;
+        }))
+        {
+            form.Opacity = 0;
+            form.Show();
+            Application.DoEvents();
+            var retry = (Button)form.Controls.Find("retry", true).Single();
+            var download = (Button)form.Controls.Find("download", true).Single();
+            Check(retry.Visible && retry.Enabled && !download.Enabled, "Network errors offer retry only.");
+            retry.PerformClick();
+            retry.PerformClick();
+            Check(calls == 2 && !retry.Enabled && !download.Enabled, "A pending check cannot be started twice.");
+            response.SetResult(release);
+            Application.DoEvents();
+            Check(retry.Enabled && download.Enabled && form.Controls.Find("latestVersion", true).Single().Text == release.Version.ToString(),
+                "A successful retry replaces the error with the new version.");
+            form.Close();
+        }
+        int refresh = 0;
+        using (var notice = new UpdateCheckForm(new Version(0, 9, 9, 8),
+            token => { refresh++; throw new HttpRequestException(); }, release))
+        {
+            notice.Opacity = 0;
+            notice.Show();
+            Application.DoEvents();
+            var download = (Button)notice.Controls.Find("download", true).Single();
+            Check(refresh == 0 && download.Enabled, "Startup uses the release already fetched.");
+            ((Button)notice.Controls.Find("retry", true).Single()).PerformClick();
+            Check(refresh == 1 && !download.Enabled && notice.Controls.Find("latestVersion", true).Single().Text == "—"
+                && notice.Controls.Find("publishedOn", true).Single().Text.EndsWith("—")
+                && notice.Controls.Find("installedOn", true).Single().Text.EndsWith("2026/12/1"),
+                "A failed recheck clears the cached version and disables the stale link.");
+            notice.Close();
+        }
+        var late = new TaskCompletionSource<UpdateRelease>();
+        CancellationToken pending = CancellationToken.None;
+        using (var form = new UpdateCheckForm(release.Version, token => { pending = token; return late.Task; }))
+        {
+            form.Opacity = 0;
+            form.Show();
+            Application.DoEvents();
+            form.Close();
+            Check(pending.IsCancellationRequested, "Close cancels the outstanding request.");
+            late.SetResult(release);
+            Application.DoEvents();
+            Check(form.IsDisposed, "Late completion must not reopen the form.");
         }
     }
 
@@ -173,8 +252,13 @@ internal static class UpdateCheckProbe
             Reject(@"{""schema"":1,""products"":{""word"":{""version"":""9.0.0.0"",""download_page"":""/#guide/word/downloads""}}}",
                 "Reject a manifest that lists only another add-in.");
             Reject(ManifestJson("0.9.9.10", schema: 2), "Reject an unsupported manifest schema.");
-            CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本 0.9.9.10", true);
+            CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本", true);
+            CheckRetry(release);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);
+            CheckDialog(new Version(1, 0, 0, 0), token => Task.FromResult(release), "当前版本已是最新", false);
+            Check(Read(ManifestJson("1.0.0.0")).PublishedOn == new DateTime(2026, 12, 12), "Use the 1.0 release date without a manifest date.");
+            Check(Read(ManifestJson("1.0.0.0", publishedOn: "2026-12-13")).PublishedOn == new DateTime(2026, 12, 13),
+                "An explicit publication date overrides the local release record.");
             CheckDialog(release.Version, token => { throw new IOException("模拟连接失败"); }, "暂时无法检查更新", false);
             CheckDialog(release.Version, token => { throw new HttpRequestException("模拟网络错误"); }, "无法连接官网", false);
             CheckDialog(release.Version, token => { throw new TaskCanceledException(); }, "连接官网超时", false);

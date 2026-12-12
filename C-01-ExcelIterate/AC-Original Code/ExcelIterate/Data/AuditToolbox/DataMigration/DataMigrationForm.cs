@@ -397,8 +397,8 @@ namespace Excel_Iterate
             // 方式: dropdown appearance, with one reusable native editor.
             var pill = Pill(c.Mode, top); bool values = item.ValuesOnly;
             bool hot = !dragging && !readOnly && i == hoverRow && hoverPart == Part.Mode;
-            Color pillBack = values ? Color.FromArgb(hot ? 253 : 255, hot ? 240 : 246, hot ? 214 : 229) : (hot ? Color.FromArgb(226, 235, 254) : Color.FromArgb(238, 243, 255));
-            Color pillInk = !item.Enabled ? Ui.InkDim : values ? Color.FromArgb(180, 110, 10) : Ui.Blue;
+            Color pillBack = values ? (hot ? ExcelTaskUi.Ice : ExcelTaskUi.Tint) : (hot ? Color.FromArgb(226, 235, 254) : Color.FromArgb(238, 243, 255));
+            Color pillInk = !item.Enabled ? Ui.InkDim : values ? ExcelTaskUi.Header : Ui.Blue;
             using (var path = Round(pill, P(4))) using (var brush = new SolidBrush(pillBack)) using (var pen = new Pen(Ui.GridFrame)) { g.FillPath(brush, path); g.DrawPath(pen, path); }
             var modeText = new Rectangle(pill.Left + P(5), pill.Top, pill.Width - P(27), pill.Height);
             TextRenderer.DrawText(g, MigrationPair.ModeText(values, item.KeepFormat, item.FormatOnly, item.PasteLinks), body, modeText, pillInk, Line | TextFormatFlags.HorizontalCenter);
@@ -407,7 +407,7 @@ namespace Excel_Iterate
             int mx = pill.Right - P(13), my = pill.Top + pill.Height / 2;
             using (var pen = new Pen(pillInk, Math.Max(1f, scale))) g.DrawLines(pen, new[] { new Point(mx - P(3), my - P(2)), new Point(mx, my + P(1)), new Point(mx + P(3), my - P(2)) });
             // 状态: coloured dot + text
-            Color dot = item.Tone == 1 ? Ui.Green : item.Tone == 2 ? Ui.Amber : item.Tone == 3 ? Ui.Danger : item.Tone == 4 ? Ui.Blue : Color.FromArgb(170, 178, 192);
+            Color dot = item.Tone == 1 ? ExcelTaskUi.Accent : item.Tone == 2 ? ExcelTaskUi.Red : item.Tone == 3 ? Ui.Danger : item.Tone == 4 ? Ui.Blue : Color.FromArgb(170, 178, 192);
             int d = P(8), sx = c.Status.Left + P(4);
             using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, sx, top + (height - d) / 2, d, d);
             var statusBounds = new Rectangle(sx + d + P(6), top, Math.Max(0, c.Status.Right - sx - d - P(6)), height);
@@ -434,7 +434,7 @@ namespace Excel_Iterate
             {
                 g.SetClip(new Rectangle(bounds.Left, bounds.Top, Math.Max(0, bounds.Width - dots), bounds.Height), CombineMode.Intersect);
                 string[] parts = { summary.MatchedText, "（", summary.MissingText, "）。" + summary.Additional };
-                Color[] colors = { Ui.Green, normal, Ui.Danger, normal }; int x = bounds.Left;
+                Color[] colors = { ExcelTaskUi.Accent, normal, Ui.Danger, normal }; int x = bounds.Left;
                 for (int i = 0; i < parts.Length; i++)
                 {
                     int width = TextRenderer.MeasureText(g, parts[i], body, Size.Empty, flags).Width;
@@ -645,7 +645,11 @@ namespace Excel_Iterate
         internal MigrationTabStrip()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Ui.Canvas; Height = font.Height + 22;
+            BackColor = Ui.Canvas;
+            Height = font.Height + 22;
+            AccessibleRole = AccessibleRole.PageTabList;
+            AccessibleName = "复制步骤";
+            TabStop = true;
         }
         internal int TabCount { get { return titles.Count; } }
         internal string Title(int index) { return titles[index]; }
@@ -672,15 +676,24 @@ namespace Excel_Iterate
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor);
-            using (var pen = new Pen(Ui.GridFrame)) g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             var tabs = Tabs(g);
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tab = tabs[i]; bool on = i == selected, hot = i == hover && !on;
                 var label = on ? bold : font;
+                var bounds = Rectangle.Inflate(tab, -P(2, g), -P(2, g));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Ui.RoundRect(bounds, P(8, g)))
+                using (var fill = new SolidBrush(on ? ExcelTaskUi.Header : hot ? ExcelTaskUi.Ice : Color.White))
+                using (var border = new Pen(on ? ExcelTaskUi.Header : ExcelTaskUi.Ice))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(border, path);
+                }
                 int textWidth = TextRenderer.MeasureText(g, titles[i], bold, Size.Empty, TextFormatFlags.NoPadding).Width;
                 int x = tab.Left + P(14, g);
-                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, 0, textWidth + P(4, g), Height - P(3, g)), on ? Ui.Ink : hot ? Ui.Blue : Ui.InkDim,
+                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, 0, textWidth + P(4, g), Height - P(3, g)), on ? Color.White : hot ? ExcelTaskUi.Accent : ExcelTaskUi.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 if (counts[i] >= 0)
                 {
@@ -688,19 +701,34 @@ namespace Excel_Iterate
                     int cw = TextRenderer.MeasureText(g, count, small, Size.Empty, TextFormatFlags.NoPadding).Width + P(12, g), ch = small.Height + P(4, g);
                     var badge = new Rectangle(x + textWidth + P(6, g), (Height - P(3, g) - ch) / 2, Math.Max(cw, ch), ch);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Ui.SelectBack : Color.FromArgb(234, 237, 243))) g.FillPath(brush, path);
+                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Color.White : ExcelTaskUi.Tint)) g.FillPath(brush, path);
                     g.SmoothingMode = SmoothingMode.Default;
                     TextRenderer.DrawText(g, count, small, badge, on ? Ui.Blue : Ui.InkDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }
-                if (on)
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    var bar = new Rectangle(tab.Left + P(10, g), Height - P(3, g), tab.Width - P(20, g), P(3, g));
-                    using (var path = Ui.RoundRect(bar, P(2, g))) using (var brush = new SolidBrush(Ui.Blue)) g.FillPath(brush, path);
-                    g.SmoothingMode = SmoothingMode.Default;
-                }
+                if (on && Focused && ShowFocusCues)
+                    ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(bounds, -4, -4), Color.White, ExcelTaskUi.Header);
             }
         }
+        protected override bool IsInputKey(Keys key)
+        {
+            return key == Keys.Left || key == Keys.Right || key == Keys.Home || key == Keys.End || base.IsInputKey(key);
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Modifiers != Keys.None) return;
+            switch (e.KeyCode)
+            {
+                case Keys.Left: SelectedIndex--; break;
+                case Keys.Right: SelectedIndex++; break;
+                case Keys.Home: SelectedIndex = 0; break;
+                case Keys.End: SelectedIndex = TabCount - 1; break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e); int index = -1;
@@ -709,7 +737,13 @@ namespace Excel_Iterate
             if (index != hover) { hover = index; Invalidate(); }
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (hover != -1) { hover = -1; Invalidate(); } }
-        protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left && hover >= 0) SelectedIndex = hover; }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left) return;
+            Focus();
+            using (var g = CreateGraphics()) SelectedIndex = Tabs(g).FindIndex(tab => tab.Contains(e.Location));
+        }
         protected override void Dispose(bool disposing) { if (disposing) { font.Dispose(); bold.Dispose(); small.Dispose(); } base.Dispose(disposing); }
     }
 
@@ -904,6 +938,13 @@ namespace Excel_Iterate
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 74)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 26)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             SetupSideGrid(Sources, false); SetupSideGrid(Targets, true); SetupMappingBoard();
+            foreach (var grid in new[] { Sources, Targets })
+            {
+                grid.ColumnHeadersDefaultCellStyle.BackColor = ExcelTaskUi.Tint;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = ExcelTaskUi.Header;
+            }
+            ExcelTaskUi.EmptyGrid(Sources, "添加源工作簿或从单元格导入路径，然后选择要复制的区域。");
+            ExcelTaskUi.EmptyGrid(Targets, "添加目标工作簿，选好粘贴区域后到“映射”页核对。");
             sourcesPage = Page(Sources, "＋ 新增源区域", delegate { AddSideFromUi(false); }, "添加源工作簿…", delegate { PickBooks(false, null); }, delegate { OpenPathList(false, null, false); });
             targetsPage = Page(Targets, "＋ 新增目标区域", delegate { AddSideFromUi(true); }, "添加目标工作簿…", delegate { PickBooks(true, null); }, delegate { OpenPathList(true, null, false); });
             mappingsPage = Page(Mappings, "＋ 新增映射", delegate { AddMappingRow(); }, null, null);
@@ -930,7 +971,23 @@ namespace Excel_Iterate
             rail.Controls.Add(gear, 0, 0); rail.Controls.Add(edge, 0, 1);
             main.Controls.Add(split, 0, 0); main.Controls.Add(rail, 1, 0);
             main.HandleCreated += delegate { main.ColumnStyles[1].Width = Ui.Px(main, 30); };
-            root.Controls.Add(main, 0, 0); root.Controls.Add(details, 0, 1);
+            root.Controls.Add(main, 0, 0);
+            var detailCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8),
+                Margin = new Padding(0, 8, 0, 6) };
+            details.BorderStyle = BorderStyle.None;
+            details.ForeColor = ExcelTaskUi.Header;
+            var heading = Ui.Label("预检与复制明细", 10, true);
+            heading.AutoSize = true;
+            heading.ForeColor = ExcelTaskUi.Header;
+            var options = Ui.ActionBar();
+            options.BackColor = Color.White;
+            replaceTargets.Margin = allowEmpty.Margin = new Padding(12, 0, 0, 0);
+            options.Controls.AddRange(new Control[] { replaceTargets, allowEmpty });
+            allowEmpty.CheckedChanged += delegate { allowEmpty.ForeColor = allowEmpty.Checked ? ExcelTaskUi.Red : ExcelTaskUi.Header; };
+            replaceTargets.ForeColor = allowEmpty.ForeColor = ExcelTaskUi.Header;
+            detailCard.Controls.Add(details);
+            detailCard.Controls.Add(ExcelTaskUi.SplitBar(heading, options));
+            root.Controls.Add(detailCard, 0, 1);
             details.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowTriggerChoices(e.Location); };
             details.MouseMove += delegate(object sender, MouseEventArgs e) { int at = DetailLineAt(e.Location); var cursor = detailLinks.ContainsKey(at) || unusedLinks.ContainsKey(at) ? Cursors.Hand : Cursors.IBeam; if (details.Cursor != cursor) details.Cursor = cursor; };
             status.ForeColor = Ui.Blue; status.AutoSize = true; status.AutoEllipsis = false;
@@ -954,7 +1011,8 @@ namespace Excel_Iterate
                 progressCaption.MaximumSize = new Size(width, 0);
                 progressTiming.MaximumSize = new Size(width, 0);
             };
-            var actions = Ui.ActionBar(); var close = Ui.Button("关闭", 90);
+            var actions = Ui.ActionBar();
+            var tools = Ui.ActionBar();
             preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); };
             restore.Name = "migrationRestore"; restore.Click += delegate { RestoreTargets(); };
@@ -966,11 +1024,22 @@ namespace Excel_Iterate
             foregroundRun.Visible = false;
             Ui.StyleSecondary(foregroundRun);
             foregroundRun.Click += delegate { if (!Running && foregroundAction != null) foregroundAction(); };
-            open.Click += delegate { OpenResult(); }; close.Click += delegate { Close(); };
-            actions.Controls.Add(preview); actions.Controls.Add(execute); actions.Controls.Add(foregroundRun); actions.Controls.Add(restore); actions.Controls.Add(clearBackups); actions.Controls.Add(open); actions.Controls.Add(close);
-            replaceTargets.Margin = new Padding(16, 0, 8, 0); allowEmpty.Margin = new Padding(8, 0, 8, 0);
-            actions.Controls.Add(replaceTargets); actions.Controls.Add(allowEmpty); CenterSourceRow(actions);
-            root.Controls.Add(actions, 0, 3); Controls.Add(root);
+            open.Click += delegate { OpenResult(); };
+            tools.Controls.AddRange(new Control[] { restore, clearBackups, open });
+            actions.Controls.AddRange(new Control[] { foregroundRun, preview, execute });
+            foreach (var tool in new[] { restore, clearBackups, open, foregroundRun })
+                ExcelTaskUi.Emphasize(tool, false);
+            clearBackups.ForeColor = ExcelTaskUi.Red;
+            clearBackups.BorderColor = Color.FromArgb(247, 192, 203);
+            clearBackups.HoverColor = Color.FromArgb(255, 238, 242);
+            clearBackups.DownColor = Color.FromArgb(255, 223, 230);
+            execute.EnabledChanged += delegate
+            {
+                ExcelTaskUi.Emphasize(preview, !execute.Enabled);
+                ExcelTaskUi.Emphasize(execute, execute.Enabled);
+            };
+            root.Controls.Add(ExcelTaskUi.SplitBar(tools, actions), 0, 3);
+            Controls.Add(root);
             inputs.AddRange(new Control[] { allowEmpty, replaceTargets });
             allowEmpty.CheckedChanged += delegate { Changed(); };
             replaceTargets.CheckedChanged += delegate { Changed(); Message(replaceTargets.Checked ? "校验通过后更新目标原文件；原版本保存在目标目录的“复制备份”子文件夹。请先保存并关闭目标。" : "另存“复制结果”副本，目标原文件不修改；请重新预检。"); };
@@ -997,15 +1066,15 @@ namespace Excel_Iterate
                 var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
                 if (booksText != null)
                 {
-                    var pick = Ui.Button(booksText, 150); Ui.StyleSecondary(pick); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
+                    var pick = Ui.Button(booksText, 150); ExcelTaskUi.Emphasize(pick, false); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
                     bar.Controls.Add(pick);
                     if (importPaths != null)
                     {
-                        var list = Ui.Button("从单元格导入…", 152); Ui.StyleSecondary(list); list.Name = "migrationImport" + content.Name;
+                        var list = Ui.Button("从单元格导入…", 152); ExcelTaskUi.Emphasize(list, false); list.Name = "migrationImport" + content.Name;
                         list.Click += delegate { importPaths(); }; bar.Controls.Add(list);
                     }
                 }
-                var button = Ui.Button(addText, 150); Ui.StyleSecondary(button); button.Margin = Padding.Empty; button.Click += delegate { add(); };
+                var button = Ui.Button(addText, 150); ExcelTaskUi.Emphasize(button, false); button.Margin = Padding.Empty; button.Click += delegate { add(); };
                 bar.Controls.Add(button);
                 layout.Controls.Add(bar, 0, 1);
             }
@@ -2088,8 +2157,8 @@ namespace Excel_Iterate
                 if (otherArea != null) used.Add(new KeyValuePair<MigrationArea, string>(otherArea, "映射第 " + (pairs.IndexOf(other) + 1) + " 行 " + otherArea.Address));
             }
             string hint = !target
-                ? "拖选要复制的区域（单击为单个单元格）。浅绿为同一工作表中其他源区域。勾选“作为新的源区域加入”可连续框选多块，每块新增一个源区域。"
-                : source != null ? "单击一个单元格作为起点，按源尺寸 " + source.Rows + " 行 × " + source.Columns + " 列放置；也可拖选完整区域。浅绿为其他映射已占用，红色为重叠。"
+                ? "拖选要复制的区域（单击为单个单元格）。浅蓝为同一工作表中其他源区域。勾选“作为新的源区域加入”可连续框选多块，每块新增一个源区域。"
+                : source != null ? "单击一个单元格作为起点，按源尺寸 " + source.Rows + " 行 × " + source.Columns + " 列放置；也可拖选完整区域。浅蓝为其他映射已占用，红色为重叠。"
                 : "这一行的源区域尚未设置：直接拖选完整的目标区域即可；单击只记下起点。";
             sheetPreview.ShowSheet(snapshot, area, source == null ? 1 : source.Rows, source == null ? 1 : source.Columns, used,
                 role + "：" + Path.GetFileName(path) + " · " + side.Sheet + "　｜　映射第 " + (pairs.IndexOf(pair) + 1) + " 行" + (area == null ? "（未设置区域）" : " " + area.Address), hint);
@@ -2781,37 +2850,6 @@ namespace Excel_Iterate
             var target = pair == null ? null : pair.Instances.Select(m => m.Result).FirstOrDefault(t => t != null && File.Exists(t.Output));
             if (target == null) target = AllInstances().Select(m => m.Result).FirstOrDefault(t => t != null && File.Exists(t.Output));
             if (target != null) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + target.Output + "\"") { UseShellExecute = true });
-        }
-        private static void CenterSourceRow(FlowLayoutPanel row)
-        {
-            // Every item is centered on one line: fields and buttons by margin,
-            // checkboxes by taking the full line height with centered text.
-            foreach (var box in row.Controls.OfType<CheckBox>())
-            { box.AutoSize = false; box.TextAlign = ContentAlignment.MiddleLeft; box.CheckAlign = ContentAlignment.MiddleLeft; box.Padding = Padding.Empty; }
-            bool aligning = false;
-            row.Layout += delegate
-            {
-                if (aligning || row.Controls.Count == 0) return;
-                aligning = true;
-                try
-                {
-                    var solid = row.Controls.Cast<Control>().Where(c => !(c is CheckBox)).ToList();
-                    int height = solid.Count > 0 ? solid.Max(c => c.Height) : row.Controls.Cast<Control>().Max(c => c.GetPreferredSize(Size.Empty).Height);
-                    foreach (Control control in row.Controls)
-                    {
-                        var box = control as CheckBox;
-                        if (box != null)
-                        {
-                            var size = new Size(box.GetPreferredSize(Size.Empty).Width, height);
-                            if (box.Size != size) box.Size = size;
-                        }
-                        int gap = height - control.Height;
-                        var margin = new Padding(control.Margin.Left, gap / 2, control.Margin.Right, gap - gap / 2);
-                        if (control.Margin != margin) control.Margin = margin;
-                    }
-                }
-                finally { aligning = false; }
-            };
         }
         internal const string FileFilter = "工作簿 (*.xlsx;*.xlsm;*.xls;*.et)|*.xlsx;*.xlsm;*.xls;*.et";
         private static void AddGridColumn(DataGridView grid, string name, string title, int width, bool readOnly)
@@ -3701,7 +3739,7 @@ namespace Excel_Iterate
             if (!mine && !taken) return;
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
             bool clash = mine && taken && OverlapConflict;
-            Color tint = clash ? Color.FromArgb(90, 220, 38, 38) : mine ? Color.FromArgb(70, 37, 99, 235) : Color.FromArgb(70, 22, 163, 74);
+            Color tint = clash ? Color.FromArgb(90, 220, 38, 38) : mine ? Color.FromArgb(70, 37, 99, 235) : Color.FromArgb(48, 114, 165, 255);
             using (var brush = new SolidBrush(tint)) e.Graphics.FillRectangle(brush, e.CellBounds);
             if (mine)
             {

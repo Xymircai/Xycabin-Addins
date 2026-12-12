@@ -61,7 +61,7 @@ namespace Excel_Iterate
                 {
                     if (!pending.IsCancellationRequested && release.Version > installedVersion)
                         startupNotice = HostDialogService.OpenModeless(() =>
-                            new UpdateCheckForm(installedVersion, token => Task.FromResult(release)));
+                            new UpdateCheckForm(installedVersion, token => UpdateCheckClient.ReadAsync(token), release));
                 }
             }
             catch (Exception error)

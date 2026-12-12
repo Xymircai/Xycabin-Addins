@@ -51,7 +51,8 @@ namespace Excel_Iterate
         private readonly AppleInsetScrollPanel settingsPane = new AppleInsetScrollPanel { Dock = DockStyle.Fill };
         private readonly AppleSurface gridCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6) };
         private readonly AppleBanner banner;
-        private readonly Label stepTitle = BatchFormStyle.Section("文件与预设");
+        private readonly Label resultTitle;
+        private readonly AppleSurface parameters;
         private readonly RoundedButton back = BatchFormStyle.ActionButton("返回修改", 108);
         private int step;
         private Action<bool> showLog;
@@ -132,16 +133,19 @@ namespace Excel_Iterate
             BatchFormStyle.Primary(start);
             BatchFormStyle.DangerSoft(stop);
             banner = oneClick
-                ? new AppleBanner("报表生成并链接", "按架构由下而上生成单体与合并报表，自动串联单体汇总与 Notes 外链", "workflow", "文件与预设", "预检公司与输出", "执行结果")
-                : new AppleBanner("报表模板生成", "解析股权架构母子层级，批量克隆单体及合并模板并回填 Lead 名单", "consolidated", "架构与模板", "预检队列", "批量生成");
+                ? new AppleBanner("报表生成并链接", "先生成单体，再合并报表并写入两类链接。", "workflow", "文件与预设", "预检公司与输出", "执行结果")
+                : new AppleBanner("报表模板生成", "按股权架构生成单体、合并报表和 Lead 名单。", "consolidated", "架构与模板", "预检队列", "批量生成");
             banner.Steps.CanClickStep = delegate(int idx) { return oneClick && !running && idx == 0 && step > 0; };
             banner.Steps.StepClicked = delegate(int idx) { if (oneClick && !running && idx == 0 && step > 0) { frozen = null; start.Enabled = false; SetStep(0); } };
-            int leftColW = Math.Max(155, (int)Math.Round(152 * ApplePalette.DeviceScale(this)));
+            int leftColW = Math.Max(122, (int)Math.Round(122 * ApplePalette.DeviceScale(this)));
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, leftColW));
             settings.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             settings.ClientSizeChanged += delegate
             {
                 int col1W = Math.Max(180, settings.ClientSize.Width - (int)settings.ColumnStyles[0].Width - 16);
+                foreach (var path in new[] { structure, single, group, output })
+                    path.Width = Math.Max(180, col1W - Ui.Px(settings, 142));
+                if (oneClick) summaryName.Width = Math.Max(110, col1W - Ui.Px(settings, 284));
                 foreach (Control child in settings.Controls)
                 {
                     var line = child as FlowLayoutPanel;
@@ -151,11 +155,11 @@ namespace Excel_Iterate
                 }
             };
             Row("股权架构工作簿",structure,Browse(structure, RefreshStructureSheets));Row("架构工作表",sheet);
-            Row("架构字段列",columns,new Label{AutoSize=true,Text="依次填写序号、简称、全称、文件名的列字母，用逗号隔开。"});
-            Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="依次：序号、简称、全称、文件名（四个单元格）"});
-            Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="填写四列或起点。第 2 行填写母公司，自动清除旧名单。"});
+            Row("架构字段列",columns,new Label{AutoSize=true,Text="依次填写序号、简称、全称、文件名所在列。"});
+            Row("单体模板",single,Browse(single));Row("单体 Lead 名称",singleSheet);Row("单体写入位置",singleMap,new Label{AutoSize=true,Text="按序号、简称、全称、文件名填写。"});
+            Row("合并模板",group,Browse(group));Row("合并 Lead 名称",groupSheet);Row("合并写入位置",groupMap,new Label{AutoSize=true,Text="第 2 行写母公司，子公司从第 3 行起。"});
             var folder=BatchFormStyle.Button("选择文件夹",120);folder.Click+=delegate{string path=HostDialogService.Folder(this,"报表输出文件夹",true);if(!string.IsNullOrEmpty(path))output.Text=path;};Row("输出文件夹",output,folder);
-            if (oneClick) Row("链接来源", new Label { AutoSize = true, Text = "直接使用这个输出文件夹里的明细。新生成的明细保留模板数据，可在生成后填写真实数据。" });
+            if (oneClick) Row("链接来源", new Label { AutoSize = true, Text = "链接到输出目录的明细，生成后可填写实际数据。" });
             Row("格式",new Label{AutoSize=true,Text="保留模板格式，序号、名称、文件名按文本写入。已有的同名文件会保留。"});
             grid.Columns.Add("kind","类型");grid.Columns.Add("company","公司");grid.Columns.Add("rows","Lead 行数");grid.Columns.Add("path","输出文件");grid.Columns.Add("status","状态");Ui.StyleGrid(grid);
             if (oneClick)
@@ -174,16 +178,33 @@ namespace Excel_Iterate
             settingsPane.TrackRows(settings);
             gridCard.Controls.Add(grid);
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,48));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent,52)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,58));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent,42)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
             layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 6, 0, 0), BackColor = Color.White };
             logCard.Controls.Add(log);
             log.AccessibleName = "运行日志";
-            layout.Controls.Add(banner,0,0); layout.Controls.Add(settingsPane,0,1); layout.Controls.Add(gridCard,0,2); layout.Controls.Add(logCard,0,3);
+            parameters = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8) };
+            var sections = new BatchSections(settingsPane);
+            sections.AddSection("股权架构", structure, sheet, columns);
+            sections.AddSection("单体模板", single, singleSheet, singleMap);
+            sections.AddSection("合并模板", group, groupSheet, groupMap);
+            sections.AddSection("输出文件夹", output);
+            if (oneClick)
+            {
+                sections.AddSection("汇总预设", summaryName);
+                sections.AddSection("Notes 链接", notesFrom, notesTo, notesRange, notesStart, notesSpacing);
+            }
+            settingsPane.Margin = Padding.Empty;
+            parameters.Controls.Add(sections);
+            layout.Controls.Add(banner,0,0); layout.Controls.Add(parameters,0,1); layout.Controls.Add(gridCard,0,2); layout.Controls.Add(logCard,0,3);
             AddProgressCard();
-            var actions=Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas; actions.Controls.AddRange(new Control[]{back,preview,start,stop});
-            showLog=BatchFormStyle.LogToggle(layout,3,logCard,actions); layout.Controls.Add(actions,0,5);
+            var actions = Ui.ActionBar();
+            showLog = BatchFormStyle.LogToggle(layout, 3, logCard, actions);
+            layout.Controls.Add(BatchFormStyle.Footer(actions, back, stop, preview, start), 0, 5);
+            resultTitle = oneClick ? BatchFormStyle.ResultHeader(gridCard, "公司与输出")
+                : BatchFormStyle.ResultHeader(gridCard, "生成队列", BatchFormStyle.FocusList(layout, parameters));
+            ExcelTaskUi.EmptyGrid(grid, "选择架构、单体和合并模板，预检后在此核对公司及同名文件。");
             Controls.Add(layout); start.Enabled=stop.Enabled=false;
             start.EnabledChanged += delegate
             {
@@ -198,7 +219,14 @@ namespace Excel_Iterate
             back.Click += delegate { if (!running) { frozen=null; start.Enabled=false; SetStep(0); } };
             SetStep(0);
             preview.Click+=delegate{Attempt(delegate { Preview(); if(oneClick) SetStep(1); });};start.Click+=delegate{Attempt(Begin);};stop.Click+=delegate{cancelled=true;};timer.Tick+=delegate{Tick();};
-            foreach(var field in Fields())field.TextChanged+=delegate{if(!running)start.Enabled=false;};
+            foreach (var field in Fields()) field.TextChanged += delegate
+            {
+                if (running) return;
+                start.Enabled = false;
+                if (grid.Rows.Count == 0) return;
+                resultTitle.Text = "参数已更改，请重新预检";
+                banner.Status.SetStatus("待重新预检", AppleTone.Warning);
+            };
             structure.TextChanged += delegate
             {
                 loadedStructurePath = null;
@@ -239,7 +267,7 @@ namespace Excel_Iterate
             step = next;
             if (!oneClick)
             {
-                stepTitle.Text = "模板与输出"; back.Visible = false;
+                back.Visible = false;
                 banner.Steps.ActiveIndex = running ? 2 : (start.Enabled ? 1 : 0);
                 banner.Status.SetStatus(running ? "正在生成" : (start.Enabled ? "预检就绪" : "待预检"),
                     running ? AppleTone.Active : (start.Enabled ? AppleTone.Ready : AppleTone.Neutral));
@@ -247,7 +275,7 @@ namespace Excel_Iterate
             }
             bool edit = step == 0;
             layout.SuspendLayout();
-            stepTitle.Text = new[] { "1 / 3　文件与预设", "2 / 3　预检公司与输出", "3 / 3　执行结果" }[step];
+            if (!edit) resultTitle.Text = (step == 1 ? "公司与输出" : "执行结果") + QueueSummary();
             banner.Steps.ActiveIndex = step;
             if (step == 0) banner.Status.SetStatus("配置参数", AppleTone.Neutral);
             else if (step == 1) banner.Status.SetStatus(start.Enabled ? "预检通过" : "请核对阻断项", start.Enabled ? AppleTone.Ready : AppleTone.Warning);
@@ -256,7 +284,7 @@ namespace Excel_Iterate
             layout.RowStyles[1].Height = edit ? 100 : 0;
             layout.RowStyles[2].SizeType = edit ? SizeType.Absolute : SizeType.Percent;
             layout.RowStyles[2].Height = edit ? 0 : 100;
-            settingsPane.Visible = edit; gridCard.Visible = !edit; grid.Visible = !edit;
+            parameters.Visible = edit; gridCard.Visible = !edit; grid.Visible = !edit;
             back.Visible = !edit; back.Enabled = !running;
             preview.Visible = step != 2; preview.Text = edit ? "读取并预检" : "重新预检";
             start.Visible = step == 1; stop.Visible = step == 2;
@@ -306,7 +334,7 @@ namespace Excel_Iterate
             notesSpacing.ValueChanged += delegate { if (!running) start.Enabled = false; };
             var presets = new BatchPresetActions(this, "report-workflow", CaptureWorkflowPreset, ApplyWorkflowPreset,
                 () => !running && (CanRun == null || CanRun()), Append);
-            Row("一键预设", presets.Gear, new Label { AutoSize = true, Text = "保存模板、单体汇总与 Notes 的设置，下次只选架构和输出文件夹。" });
+            Row("一键预设", presets.Gear, new Label { AutoSize = true, Text = "保存后下次只需选择架构和输出文件夹。" });
         }
         private void SetSummaryPreset(BatchPreset value)
         {
@@ -389,7 +417,27 @@ namespace Excel_Iterate
             log.AppendText(pendingLog.ToString());
             pendingLog.Clear();
         }
-        private void Attempt(Action action){try{if(running||CanRun!=null&&!CanRun())throw new InvalidOperationException("请等待当前任务结束。");action();}catch(Exception e){start.Enabled=false;Append("失败："+e.Message);}}
+        private void Attempt(Action action)
+        {
+            try
+            {
+                if (running || CanRun != null && !CanRun()) throw new InvalidOperationException("请等待当前任务结束。");
+                action();
+            }
+            catch (Exception error)
+            {
+                start.Enabled = false;
+                banner.Status.SetStatus("请核对参数", AppleTone.Warning);
+                showLog(true);
+                Append("失败：" + error.Message);
+            }
+        }
+
+        private string QueueSummary()
+        {
+            return "   ·   单体 " + jobs.Count(job => !job.Group) + "    合并 " + jobs.Count(job => job.Group)
+                + "    跳过或阻止 " + jobs.Count(job => job.Blocked != null);
+        }
         private void Release(){if(singleHost!=null)singleHost.Dispose();if(groupHost!=null)groupHost.Dispose();singleHost=groupHost=null;}
         internal static string SequenceKey(string text){string value=(text??"").Trim().TrimStart('！','!');if(!Regex.IsMatch(value,@"^\d+(?:-\d+)*-?$"))throw new InvalidOperationException("序号须为数字分段，可带前导！："+text);return string.Join("-",value.TrimEnd('-').Split('-').Select(v=>int.Parse(v).ToString()));}
         private static MigrationArea[] Areas(string text,int count,bool groupMode)
@@ -496,8 +544,10 @@ namespace Excel_Iterate
                     grid.Rows[index].Cells[6].Value = job.Group && job.Blocked == null ? "待处理" : "—";
                 }
             }
+            resultTitle.Text = "生成队列" + QueueSummary();
             frozen = duplicates.Count == 0 ? Key() : null;
             start.Enabled = frozen != null && jobs.Any(job => job.Blocked == null) && (oneClick || jobs.All(job => job.Blocked == null));
+            if (!oneClick && !start.Enabled) banner.Status.SetStatus("请核对队列", AppleTone.Warning);
             foreach (var job in jobs.Where(item => item.Blocked != null)) Append(job.Owner.Full + "｜" + job.Blocked);
             Append("预检：合并 "+jobs.Count(j=>j.Group)+" 个，单体 "+jobs.Count(j=>!j.Group)+" 个；跳过或阻止 "+
                 jobs.Count(job=>job.Blocked!=null)+" 个。预检未写入报表。");
@@ -509,7 +559,7 @@ namespace Excel_Iterate
             string action = oneClick ? "先生成明细，再按层级生成并链接合并报表。使用输出文件夹里的明细，只写链接，不主动刷新。" : "仅写副本中的 Lead，保留模板格式。";
             if (UiDialog.Show(this, "将处理 " + count + " 个工作簿。" + action + "是否继续？", Text,
                 MessageBoxButtons.OKCancel, MessageBoxIcon.Question) != DialogResult.OK) return;
-            position=0;cancelled=false;running=true;settings.Enabled=preview.Enabled=start.Enabled=false;
+            position=0;cancelled=false;running=true;parameters.Enabled=preview.Enabled=start.Enabled=false;
             stop.Enabled=true;progress.Value=0;progress.Active=true;
             banner.Steps.ActiveIndex = 2;
             banner.Status.SetStatus("正在处理", AppleTone.Active);
@@ -619,9 +669,13 @@ namespace Excel_Iterate
                 ReleaseWorkflow();
                 grid.Rows[position].Cells[4+workflowStage].Value = "已停止，未交付";
             }
-            running=false;progress.Active=false;settings.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
+            running=false;progress.Active=false;parameters.Enabled=preview.Enabled=true;stop.Enabled=false;back.Enabled=true;
             progressDetail.Text = cancelled ? "已停止" : "任务结束";
-            banner.Status.SetStatus(cancelled ? "已停止" : "已完成", cancelled ? AppleTone.Warning : AppleTone.Ready);
+            int incomplete = jobs.Count(job => job.Blocked == null && !job.Delivered);
+            banner.Status.SetStatus(cancelled ? "已停止" : incomplete > 0 ? "部分未完成" : "已完成",
+                cancelled || incomplete > 0 ? AppleTone.Warning : AppleTone.Ready);
+            resultTitle.Text = "执行结果   ·   已交付 " + jobs.Count(job => job.Delivered) + " / " + jobs.Count + " 份";
+            if (incomplete > 0) showLog(true);
             if(BusyChanged!=null)BusyChanged(false);
             Append(cancelled?"已停止，已经交付的文件保留。":"任务结束，请检查逐项状态；如需重试，请重新预检。");
             if(closePending)Close();

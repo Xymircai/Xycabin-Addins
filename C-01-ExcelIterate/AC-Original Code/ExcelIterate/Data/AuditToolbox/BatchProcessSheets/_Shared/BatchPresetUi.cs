@@ -101,9 +101,70 @@ namespace Excel_Iterate
             if (secondary.BaseColor != ApplePalette.SecondaryBack) Secondary(secondary);
         }
 
+        internal static TableLayoutPanel Footer(FlowLayoutPanel tools, params Control[] commands)
+        {
+            var main = Ui.ActionBar();
+            main.BackColor = tools.BackColor = ApplePalette.Canvas;
+            main.Controls.AddRange(commands);
+            foreach (Control command in commands) command.Margin = new Padding(7, 0, 0, 0);
+            foreach (Control tool in tools.Controls) tool.Margin = new Padding(0, 0, 7, 0);
+            return ExcelTaskUi.SplitBar(tools, main);
+        }
+
+        // A row is hidden by changing both its allocation and visibility. Keep the
+        // original width, scroll position, inputs and preflight state intact.
+        internal static RoundedButton FocusList(TableLayoutPanel layout, Control parameters)
+        {
+            var toggle = ActionButton("展开列表", 98);
+            toggle.Name = "batchFocusList";
+            var row = layout.RowStyles[layout.GetRow(parameters)];
+            bool expanded = false;
+            SizeType original = row.SizeType;
+            float height = row.Height;
+            toggle.Click += delegate
+            {
+                layout.SuspendLayout();
+                try
+                {
+                    if (!expanded) { original = row.SizeType; height = row.Height; }
+                    expanded = !expanded;
+                    parameters.Visible = !expanded;
+                    row.SizeType = expanded ? SizeType.Absolute : original;
+                    row.Height = expanded ? 0 : height;
+                    toggle.Text = expanded ? "显示参数" : "展开列表";
+                    if (expanded) Accent(toggle); else Secondary(toggle);
+                }
+                finally { layout.ResumeLayout(true); }
+            };
+            return toggle;
+        }
+
+        internal static Label ResultHeader(Control card, string title, params Control[] commands)
+        {
+            var caption = Ui.Label(title, 10f, true);
+            caption.Margin = new Padding(6, 3, 4, 3);
+            caption.AutoSize = true;
+            caption.ForeColor = ApplePalette.Header;
+            caption.Name = "batchResultTitle";
+            var tools = Ui.ActionBar();
+            tools.BackColor = Color.White;
+            tools.Padding = Padding.Empty;
+            foreach (Control command in commands)
+            {
+                command.Margin = new Padding(6, 0, 0, 0);
+                tools.Controls.Add(command);
+            }
+            var bar = ExcelTaskUi.SplitBar(caption, tools);
+            bar.Padding = new Padding(0, 0, 0, 5);
+            bar.BackColor = Color.White;
+            card.Controls.Add(bar);
+            return caption;
+        }
+
         internal static Action<bool> LogToggle(TableLayoutPanel layout, int row, Control log, FlowLayoutPanel actions)
         {
             var button = ActionButton("展开日志", 104);
+            button.Name = "batchLogToggle";
             bool expanded = false;
             Timer drawerTimer = new Timer { Interval = 16 };
             float currentPx = 0f;
@@ -221,6 +282,64 @@ namespace Excel_Iterate
             button.BorderColor = ApplePalette.TintBorder;
             var apple = button as AppleButton;
             if (apple != null) apple.SyncThemeTransition();
+        }
+    }
+
+    // Section shortcuts move to the real editor, so keyboard entry, native
+    // scrolling and validations continue to use the original controls.
+    internal sealed class BatchSections : TableLayoutPanel
+    {
+        private readonly FlowLayoutPanel menu = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
+            Margin = new Padding(0, 0, 10, 0), Dock = DockStyle.Fill, BackColor = ApplePalette.SubtleFill
+        };
+        private RoundedButton active;
+
+        internal BatchSections(Control fields)
+        {
+            Dock = DockStyle.Fill;
+            Margin = Padding.Empty;
+            BackColor = Color.White;
+            ColumnCount = 2;
+            RowCount = 1;
+            ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var label = Ui.Label("参数定位", 9f, true);
+            label.AutoSize = true;
+            label.ForeColor = ApplePalette.InkSecondary;
+            label.Margin = new Padding(14, 11, 0, 9);
+            menu.Controls.Add(label);
+            Controls.Add(menu, 0, 0);
+            Controls.Add(fields, 1, 0);
+        }
+
+        internal RoundedButton AddSection(string text, Control target, params Control[] group)
+        {
+            var button = BatchFormStyle.ActionButton(text, 111);
+            button.Name = "batchJump" + menu.Controls.Count;
+            button.AccessibleDescription = "定位到" + text;
+            button.Margin = new Padding(7, 1, 3, 4);
+            button.Click += delegate
+            {
+                if (!target.CanSelect) return;
+                target.Select();
+                SelectSection(button);
+            };
+            target.Enter += delegate { SelectSection(button); };
+            foreach (var field in group) field.Enter += delegate { SelectSection(button); };
+            menu.Controls.Add(button);
+            if (active == null) SelectSection(button);
+            return button;
+        }
+
+        private void SelectSection(RoundedButton button)
+        {
+            if (active == button) return;
+            if (active != null) BatchFormStyle.Secondary(active);
+            active = button;
+            BatchFormStyle.Accent(active);
         }
     }
 

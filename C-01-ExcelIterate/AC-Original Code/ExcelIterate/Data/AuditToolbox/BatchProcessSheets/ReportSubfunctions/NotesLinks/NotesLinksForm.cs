@@ -26,13 +26,17 @@ namespace Excel_Iterate
         private readonly DataGridView grid=new ResultGrid{Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false};
         private readonly RichTextBox log=new RichTextBox{Dock=DockStyle.Fill,ReadOnly=true,BackColor=Color.White};
         private readonly AppleMotionBar progress=new AppleMotionBar{Dock=DockStyle.Top,Height=10,Style=ProgressBarStyle.Continuous};
-        private readonly Label state=new Label{AutoSize=true,ForeColor=ApplePalette.InkSecondary,BackColor=Color.White,Text="选择父公司，读取名单，再预检。结束行0表示自动。"};
+        private readonly Label state=new Label{AutoSize=true,ForeColor=ApplePalette.InkSecondary,BackColor=Color.White,Text="选择汇总文件后读取公司名单，核对放置范围后预检。"};
         private readonly AppleBanner banner=new AppleBanner("Notes 批量链接","按父公司 Lead 直系名单固定列槽位，在后台进程安全写入真实附注外链","notes","读取名单","预检槽位","备份写入");
         private readonly RoundedButton read=BatchFormStyle.Button("读取公司",115),preview=BatchFormStyle.Button("预检查",100),execute=BatchFormStyle.ActionButton("备份后更新",132),cancel=BatchFormStyle.ActionButton("停止",90),undo=BatchFormStyle.ActionButton("还原本次更新",136);
         private readonly Timer timer=new Timer{Interval=25};
         private List<NotesLinkTask> tasks=new List<NotesLinkTask>();
         private readonly CheckBox batchMode=BatchFormStyle.Toggle("批量处理多个汇总文件", false);
         private readonly CheckBox batchConfirmed=BatchFormStyle.Toggle("已核对所有明细表的特殊格式（仅在预检要求时勾选）", false, null, true);
+        private readonly Action<bool> showLog;
+        private readonly RoundedButton chooseSource = BatchFormStyle.Button("指定所选来源文件", 170);
+        private readonly RoundedButton all = BatchFormStyle.ActionButton("全选", 78);
+        private readonly RoundedButton clear = BatchFormStyle.ActionButton("取消全选", 100);
         private readonly Panel data = new Panel { Dock = DockStyle.Fill, BackColor = Color.White };
         private DataGridView batchGrid;
         private Control[] advancedRows;
@@ -93,13 +97,26 @@ namespace Excel_Iterate
                 }
                 finally { settings.ResumeLayout(true); }
                 advanced.Text = advancedExpanded ? "高级设置 ▴" : "高级设置 ▾";
-                if (advancedExpanded) BatchFormStyle.Accent(advanced); else BatchFormStyle.Secondary(advanced);
+                if (advancedExpanded)
+                {
+                    BatchFormStyle.Accent(advanced);
+                    settings.AutoScrollPosition = new Point(0, advancedRows[0].Top - settings.AutoScrollPosition.Y);
+                }
+                else
+                {
+                    BatchFormStyle.Secondary(advanced);
+                    settings.AutoScrollPosition = Point.Empty;
+                }
             };
             grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="selected",HeaderText="执行",Width=48});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="code",HeaderText="编码",Width=85,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="company",HeaderText="公司",Width=160,ReadOnly=true});
             grid.Columns.Add(new DataGridViewTextBoxColumn{Name="file",HeaderText="来源文件（可修改）",Width=220});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="sheet",HeaderText="来源工作表",Width=140});grid.Columns.Add(new DataGridViewCheckBoxColumn{Name="confirmed",HeaderText="已核对特殊表格",Width=75});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="target",HeaderText="汇总文件放置范围",Width=160,ReadOnly=true});grid.Columns.Add(new DataGridViewTextBoxColumn{Name="status",HeaderText="状态",AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,ReadOnly=true});Ui.StyleGrid(grid);
             AppleGridEnhancer.Attach(grid, "status");
-            var chooseSource=BatchFormStyle.Button("指定所选来源文件",170);chooseSource.Click+=delegate{Attempt(ChangeFile);};var all=BatchFormStyle.ActionButton("全选",85);var clear=BatchFormStyle.ActionButton("取消全选",100);all.Click+=delegate{SelectAll(true);};clear.Click+=delegate{SelectAll(false);};
-            var actions=Ui.ActionBar();actions.BackColor=ApplePalette.Canvas;actions.Controls.AddRange(new Control[]{read,chooseSource,all,clear,preview,execute,cancel,undo});
+            ExcelTaskUi.EmptyGrid(grid, "读取公司后，核对来源文件、工作表和每家公司的放置范围。");
+            chooseSource.Click += delegate { Attempt(ChangeFile); };
+            all.Click += delegate { SelectAll(true); };
+            clear.Click += delegate { SelectAll(false); };
+            var actions = Ui.ActionBar();
+            actions.Controls.Add(undo);
             BatchFormStyle.PathColumn(grid.Columns["file"]);
             data.Controls.Add(grid);
             if (keepFormattingTargets) CreateBatchGrid();
@@ -113,11 +130,35 @@ namespace Excel_Iterate
             statusInner.ClientSizeChanged+=delegate{state.MaximumSize=new Size(Math.Max(140,statusInner.ClientSize.Width-4),0);};
             var statusCard=new AppleSurface{Dock=DockStyle.Top,AutoSize=true,Padding=new Padding(10,4,10,4),Margin=new Padding(0,0,0,4)};statusCard.Controls.Add(statusInner);
             var logCard=new AppleSurface{Dock=DockStyle.Fill,Padding=new Padding(10,6,10,6),Margin=new Padding(0,0,0,4),BackColor=Color.White};logCard.Controls.Add(log);
-            batchMode.CheckedChanged+=delegate{if(busy)return;parent.ReadOnly=batchMode.Checked;removeFiles.Enabled=batchMode.Checked;Text=batchMode.Checked?"Notes 批量链接 · 多文件":"Notes 批量链接";banner.TitleText=Text;if(batchMode.Checked && batchGrid == null) CreateBatchGrid();grid.Visible=!batchMode.Checked;if(batchGrid!=null)batchGrid.Visible=batchMode.Checked;chooseSource.Enabled=!batchMode.Checked;read.Text=batchMode.Checked?"读取并预检":"读取公司";execute.Text=batchMode.Checked?"批量粘贴链接":"备份后更新";undo.Text=batchMode.Checked?"还原所选文件":"还原本次更新";Changed();state.Text=batchMode.Checked?"所有汇总文件共用下方设置，各自读取公司名单；先勾选文件并统一预检。":"选择汇总文件，读取公司名单，再预检。";if(batchMode.Checked&&batchItems.Count==0&&File.Exists(parent.Text))AddBatchFiles(new[]{parent.Text});};
-            batchConfirmed.CheckedChanged+=delegate{Changed();};
-            root.Controls.Add(banner,0,0);root.Controls.Add(parametersCard,0,1);root.Controls.Add(dataCard,0,2);root.Controls.Add(statusCard,0,3);root.Controls.Add(logCard,0,4);root.Controls.Add(actions,0,5);Controls.Add(root);
-            BatchFormStyle.LogToggle(root,4,logCard,actions);
-            execute.EnabledChanged += delegate { BatchFormStyle.Highlight(preview,execute,execute.Enabled); };
+            root.Controls.Add(banner, 0, 0);
+            root.Controls.Add(parametersCard, 0, 1);
+            root.Controls.Add(dataCard, 0, 2);
+            root.Controls.Add(statusCard, 0, 3);
+            root.Controls.Add(logCard, 0, 4);
+            var title = BatchFormStyle.ResultHeader(dataCard, "公司与放置范围", chooseSource, all, clear,
+                BatchFormStyle.FocusList(root, parametersCard));
+            showLog = BatchFormStyle.LogToggle(root, 4, logCard, actions);
+            root.Controls.Add(BatchFormStyle.Footer(actions, read, preview, execute, cancel), 0, 5);
+            Controls.Add(root);
+            batchMode.CheckedChanged += delegate
+            {
+                if (busy) return;
+                bool multi = batchMode.Checked;
+                parent.ReadOnly = removeFiles.Enabled = multi;
+                banner.TitleText = Text = multi ? "Notes 批量链接 · 多文件" : "Notes 批量链接";
+                if (multi && batchGrid == null) CreateBatchGrid();
+                grid.Visible = chooseSource.Visible = preview.Visible = !multi;
+                if (batchGrid != null) batchGrid.Visible = multi;
+                title.Text = multi ? "汇总文件清单" : "公司与放置范围";
+                read.Text = multi ? "读取并预检" : "读取公司";
+                execute.Text = multi ? "批量粘贴链接" : "备份后更新";
+                undo.Text = multi ? "还原所选文件" : "还原本次更新";
+                Changed();
+                if (multi && batchItems.Count == 0 && File.Exists(parent.Text)) AddBatchFiles(new[] { parent.Text });
+                state.Text = multi ? "勾选汇总文件后，按同一组设置分别读取名单并预检。" : "选择汇总文件，读取公司名单，再预检。";
+            };
+            batchConfirmed.CheckedChanged += delegate { Changed(); };
+            execute.EnabledChanged += delegate { HighlightNext(); };
             parent.Leave+=delegate{if(!busy&&!batchMode.Checked&&File.Exists(parent.Text)&&parent.Text!=sheetsPath)Attempt(RefreshSheets);};
             read.Click+=delegate{if(batchMode.Checked)Preview();else Attempt(ReadCompanies);};preview.Click+=delegate{Preview();};execute.Click+=delegate{Attempt(Begin);};cancel.Click+=delegate{stop=true;if(execution!=null)execution.Cancelled=true;if(batchRun!=null)batchRun.Cancelled=true;Append("已请求停止；提交前取消将丢弃临时修改。");};undo.Click+=delegate{Attempt(Restore);};execute.Enabled=cancel.Enabled=undo.Enabled=false;
             foreach(Control control in new Control[]{parent,folder,leadSheet,sourceSheet,targetSheet,parentCode,codeColumn,nameColumn,fileColumn,firstRow,lastRow,sourceRange,firstStart,columnSpacing})
@@ -149,6 +190,7 @@ namespace Excel_Iterate
             root.ResumeLayout(true);
             FitNotesRows();
             PlacementPreview();
+            banner.Status.SetStatus("待读取", AppleTone.Neutral);
             Disposed += delegate
             {
                 timer.Stop();
@@ -179,12 +221,13 @@ namespace Excel_Iterate
         {
             batchGrid = new ResultGrid { Dock = DockStyle.Fill, AllowUserToAddRows = false,
                 AllowUserToDeleteRows = false, RowHeadersVisible = false, Visible = false };
-            batchGrid.Columns.Add(new DataGridViewCheckBoxColumn{Name="batchSelected",HeaderText="处理",Width=50});
-            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchPath",HeaderText="汇总文件完整路径",Width=340,ReadOnly=true});
-            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchCount",HeaderText="公司数量",Width=85,ReadOnly=true});
+            batchGrid.Columns.Add(new DataGridViewCheckBoxColumn{Name="batchSelected",HeaderText="处理",Width=76});
+            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchPath",HeaderText="汇总文件完整路径",Width=300,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=180,ReadOnly=true});
+            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchCount",HeaderText="公司数量",Width=112,ReadOnly=true});
             batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchStatus",HeaderText="预检及处理结果",Width=260,ReadOnly=true});
-            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchBackup",HeaderText="恢复备份位置",Width=300,ReadOnly=true});Ui.StyleGrid(batchGrid);
+            batchGrid.Columns.Add(new DataGridViewTextBoxColumn{Name="batchBackup",HeaderText="恢复备份位置",Width=270,AutoSizeMode=DataGridViewAutoSizeColumnMode.Fill,MinimumWidth=160,ReadOnly=true});Ui.StyleGrid(batchGrid);
             AppleGridEnhancer.Attach(batchGrid, "batchStatus");
+            ExcelTaskUi.EmptyGrid(batchGrid, "选择多个汇总文件或从文件夹添加，再勾选需要处理的文件。");
             BatchFormStyle.PathColumn(batchGrid.Columns["batchPath"]);
             BatchFormStyle.PathColumn(batchGrid.Columns["batchBackup"]);
             data.Controls.Add(batchGrid);
@@ -262,6 +305,12 @@ namespace Excel_Iterate
                     {
                         line.MaximumSize = new Size(avail, 0);
                         int bodyMax = Math.Max(140, avail - headingW - (int)Math.Round(20 * scale));
+                        if (line.Controls.Contains(parent) || line.Controls.Contains(folder))
+                        {
+                            var path = line.Controls.Contains(parent) ? parent : folder;
+                            int used = line.Controls.Cast<Control>().Where(c => c != path).Sum(c => c.Width + c.Margin.Horizontal);
+                            path.Width = Math.Max(160, avail - used - path.Margin.Horizontal - 4);
+                        }
                         foreach (Control child in line.Controls)
                         {
                             if (Equals(child.Tag, "notesRowHeading")) continue;
@@ -343,6 +392,8 @@ namespace Excel_Iterate
                 label.Anchor = AnchorStyles.Top | AnchorStyles.Left;
                 label.Margin = new Padding(0, 4, 3, 4);
             }
+            placementHint.Padding = new Padding(6, 3, 6, 3);
+            placementHint.BackColor = ApplePalette.TintBack;
             rules.ForeColor = ApplePalette.InkSecondary;
             help.Controls.Add(previewHeading, 0, 0);
             help.Controls.Add(placementHint, 1, 0);
@@ -451,19 +502,51 @@ namespace Excel_Iterate
             field.SizeChanged += delegate { panel.Size = field.Size; };
             return panel;
         }
-        private void Append(string text){if(IsDisposed)return;log.AppendText(DateTime.Now.ToString("HH:mm:ss")+"  "+text+Environment.NewLine);log.SelectionStart=log.TextLength;log.ScrollToCaret();log.Update();}
+        private void Append(string text)
+        {
+            if (IsDisposed) return;
+            if (text.Contains("失败") || text.Contains("中止") || text.Contains("警告"))
+            {
+                showLog(true);
+                state.Text = "本次操作遇到问题，请查看日志。";
+            }
+            log.AppendText(DateTime.Now.ToString("HH:mm:ss") + "  " + text + Environment.NewLine);
+            log.SelectionStart = log.TextLength;
+            log.ScrollToCaret();
+            log.Update();
+        }
         private void Attempt(Action action){try{if(busy||CanRun!=null&&!CanRun())throw new InvalidOperationException("请等待当前任务结束。");action();}catch(OperationCanceledException error){Append(error.Message);}catch(Exception error){Append("失败："+error.Message);UiDialog.Show(this,error.Message,"Notes 批量链接",MessageBoxButtons.OK,MessageBoxIcon.Warning);}}
-        private void Changed(){if(loading)return;PlacementPreview();batchPreparedKey=null;plan=null;execute.Enabled=false;state.Text="参数或名单已改变，请重新预检。";}
+        private void HighlightNext()
+        {
+            bool needsRead = batchMode.Checked || tasks.Count == 0;
+            BatchFormStyle.Secondary(needsRead ? preview : read);
+            BatchFormStyle.Highlight(needsRead ? read : preview, execute, execute.Enabled);
+        }
+
+        private void Changed()
+        {
+            if (loading) return;
+            bool invalidated = plan != null || batchPreparedKey != null;
+            PlacementPreview();
+            batchPreparedKey = null;
+            plan = null;
+            execute.Enabled = false;
+            HighlightNext();
+            banner.Steps.ActiveIndex = (batchMode.Checked ? batchItems.Count : tasks.Count) > 0 ? 1 : 0;
+            banner.Status.SetStatus(invalidated ? "需重新预检" : "待预检", invalidated ? AppleTone.Warning : AppleTone.Neutral);
+            state.Text = "参数或名单已改变，请重新预检。";
+        }
         private void PlacementPreview()
         {
             try
             {
                 var area = MigrationArea.Parse(sourceRange.Text);
+                placementHint.ForeColor = ApplePalette.TintInk;
                 var starts = new List<string>();
                 for (int slot = 0; slot < Math.Min(3, tasks.Count == 0 ? 3 : tasks.Count); slot++)
                 {
                     try { starts.Add("第" + (slot + 1) + "家 " + NotesLinkRules.Target(area, firstStart.Text, (int)columnSpacing.Value, slot).Address); }
-                    catch (InvalidOperationException error) { starts.Add(error.Message); break; }
+                    catch (InvalidOperationException error) { placementHint.ForeColor = ApplePalette.DangerInk; starts.Add(error.Message); break; }
                 }
                 placementHint.Text = string.Join("　", starts);
                 foreach (DataGridViewRow row in grid.Rows)
@@ -476,6 +559,7 @@ namespace Excel_Iterate
             }
             catch (Exception error)
             {
+                placementHint.ForeColor = ApplePalette.DangerInk;
                 placementHint.Text = error.Message;
                 foreach (DataGridViewRow row in grid.Rows) row.Cells["target"].Value = "待核对";
             }
@@ -486,6 +570,7 @@ namespace Excel_Iterate
             progress.Active=value;
             parameters.Enabled = grid.Enabled = read.Enabled = preview.Enabled = !value;
             if (batchGrid != null) batchGrid.Enabled = !value;
+            all.Enabled = clear.Enabled = chooseSource.Enabled = !value;
             cancel.Enabled=value;
             execute.Enabled=!value&&(batchMode.Checked?batchPreparedKey==BatchKey()&&batchItems.Any(i=>i.Selected&&i.Ready):plan!=null&&plan.Tasks.All(t=>t.Status.StartsWith("通过",StringComparison.Ordinal)));
             var item=SelectedBatchItem();
@@ -525,6 +610,7 @@ namespace Excel_Iterate
         {
             var cfg=Config();NotesLinkExecution.CheckOpenWorkbooks(Application,new string[0],cfg.Parent,false);tasks=NotesLinkRules.ReadLead(cfg);leadKey=cfg.LeadKey;leadHash=DataMigrationHost.Digest(cfg.Parent);Changed();
             var sample=tasks.FirstOrDefault(t=>File.Exists(t.File));if(sample!=null){loading=true;try{SetChoices(sourceSheet,DataMigrationHost.PackageSheets(sample.File),sourceSheet.Text);}finally{loading=false;}}
+            state.Text = "已读取 " + tasks.Count + " 家公司，请核对放置范围后预检。";
             Render();Append("已读取直系公司 "+tasks.Count+" 家，包含名单中的本部，按Lead顺序固定槽位；父编码来源："+cfg.LeadSheet+"!"+cfg.ParentCodeCell);
         }
         private void Render()

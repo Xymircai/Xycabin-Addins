@@ -112,6 +112,14 @@ namespace Excel_Iterate
             }
         }
 
+        // Local release dates by exact version. Manifest dates take precedence when available.
+        internal static DateTime? KnownPublishedOn(Version version)
+        {
+            if (version == new Version(1, 0, 0, 0)) return new DateTime(2026, 12, 12);
+            if (version == new Version(0, 9, 9, 8)) return new DateTime(2026, 12, 1);
+            return null;
+        }
+
         internal static UpdateRelease ReadManifest(Stream stream, Uri source = null)
         {
             var manifest = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
@@ -133,9 +141,7 @@ namespace Excel_Iterate
             DateTime? publishedOn = null;
             if (DateTime.TryParseExact(data.PublishedOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
                 publishedOn = date;
-            else if (version == new Version(0, 9, 9, 8))
-                // The official v0.9.9.8 release predates publication dates in the website manifest.
-                publishedOn = new DateTime(2026, 12, 1);
+            else publishedOn = KnownPublishedOn(version);
             return new UpdateRelease(version, page, (data.Notes ?? "").Trim(), publishedOn);
         }
 

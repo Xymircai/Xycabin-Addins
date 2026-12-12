@@ -140,6 +140,7 @@
     "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/FormulaRequest.cs",
     "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/FormulaWrapper.cs",
     "AC-Original Code/ExcelIterate/Operations/OneClickFormula/WrapFormula/CustomFunction/CustomFunctionForm.cs",
+    "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
     "AC-Original Code/ExcelIterate/_Shared/FormulaRefParser.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/FormulaRefRewriter.cs",
     "AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs",
@@ -812,6 +813,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/Connect.SingleSummary.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/Connect.SingleSummary.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/SingleSummaryForm.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/SingleSummaryEngine.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/SingleSummaryHost.cs",
@@ -1052,6 +1054,7 @@
       "entry": "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistant.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistantBackground.cs",
         "AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs",
         "AC-Original Code/ExcelIterate/_Shared/WpsBackgroundSession.cs",
@@ -1109,6 +1112,7 @@
       "entry": "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs"
       ],
       "tests": ["src/testharness/UpdateCheckProbe.cs"]
@@ -1352,6 +1356,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/Connect.DataMigration.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationEngine.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationForm.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationHost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/MigrationBackgroundSession.cs",
@@ -1393,6 +1398,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/Connect.CompanyWorkbooks.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookEngine.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookHost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookForm.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/_Shared/BatchProgress.cs",
@@ -1585,6 +1591,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/ConsolidatedWorkbooks/Connect.ConsolidatedWorkbooks.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookEngine.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookHost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/_Shared/BatchProgress.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/BatchPresets.cs",
@@ -1604,6 +1611,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/Connect.NotesLinks.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinkModel.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesSheetFacts.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinkExecution.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinksForm.cs",
@@ -1632,6 +1640,7 @@
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
       "implementation": [
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookHost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/SummaryAreaHost.cs",

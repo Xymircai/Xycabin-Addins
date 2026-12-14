@@ -9,25 +9,395 @@ using System.Windows.Forms;
 
 namespace Excel_Iterate
 {
+    internal static class BatchFormStyle
+    {
+        internal static void ApplyCanvas(Form form)
+        {
+            if (form != null) form.BackColor = ApplePalette.Canvas;
+        }
+
+        internal static Label Section(string text)
+        {
+            var title = Ui.Label("▎ " + text, 9.8f, true);
+            title.AutoSize = true;
+            title.ForeColor = ApplePalette.Accent;
+            title.Margin = new Padding(2, 9, 0, 3);
+            return title;
+        }
+
+        internal static AppleToggle Toggle(string text, bool isChecked = false, string name = null, bool successAccent = false)
+        {
+            var toggle = new AppleToggle
+            {
+                Text = text,
+                Checked = isChecked,
+                AutoSize = true,
+                UseSuccessAccent = successAccent
+            };
+            if (!string.IsNullOrEmpty(name)) toggle.Name = name;
+            return toggle;
+        }
+
+        internal static RoundedButton ActionButton(string text, int width)
+        {
+            var button = SizedButton(text, width);
+            Secondary(button);
+            return button;
+        }
+
+        private static AppleButton SizedButton(string text, int width)
+        {
+            var button = new AppleButton { Text = text };
+            float scale = ApplePalette.DeviceScale(null);
+            Size measured = TextRenderer.MeasureText(button.Text, button.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            button.Size = new Size(Math.Max(width, measured.Width + (int)Math.Round(22 * scale)),
+                Math.Max(36, measured.Height + (int)Math.Round(12 * scale)));
+            return button;
+        }
+
+        internal static void Primary(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.Accent;
+            button.HoverColor = ApplePalette.AccentHover;
+            button.DownColor = ApplePalette.AccentDown;
+            button.ForeColor = Color.White;
+            button.BorderColor = Color.Empty;
+            button.Font = Ui.MakeFont(9.5f, FontStyle.Bold, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
+        internal static void Secondary(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.SecondaryBack;
+            button.HoverColor = ApplePalette.SecondaryHover;
+            button.DownColor = ApplePalette.SecondaryDown;
+            button.ForeColor = ApplePalette.Ink;
+            button.BorderColor = ApplePalette.SecondaryBorder;
+            if (button.Font.SizeInPoints != 9.5f || button.Font.Style != FontStyle.Regular)
+                button.Font = Ui.MakeFont(9.5f, FontStyle.Regular, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
+        internal static void DangerSoft(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.DangerBack;
+            button.HoverColor = Color.FromArgb(254, 224, 222);
+            button.DownColor = Color.FromArgb(250, 206, 203);
+            button.ForeColor = ApplePalette.DangerInk;
+            button.BorderColor = ApplePalette.DangerBorder;
+            button.Font = Ui.MakeFont(9.5f, FontStyle.Bold, button.Font);
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+
+        internal static void Highlight(RoundedButton preview, RoundedButton execute, bool ready)
+        {
+            var primary = ready ? execute : preview;
+            var secondary = ready ? preview : execute;
+            if (primary.BaseColor != ApplePalette.Accent) Primary(primary);
+            if (secondary.BaseColor != ApplePalette.SecondaryBack) Secondary(secondary);
+        }
+
+        internal static TableLayoutPanel Footer(FlowLayoutPanel tools, params Control[] commands)
+        {
+            var main = Ui.ActionBar();
+            main.BackColor = tools.BackColor = ApplePalette.Canvas;
+            main.Controls.AddRange(commands);
+            foreach (Control command in commands) command.Margin = new Padding(7, 0, 0, 0);
+            foreach (Control tool in tools.Controls) tool.Margin = new Padding(0, 0, 7, 0);
+            return ExcelTaskUi.SplitBar(tools, main);
+        }
+
+        // A row is hidden by changing both its allocation and visibility. Keep the
+        // original width, scroll position, inputs and preflight state intact.
+        internal static RoundedButton FocusList(TableLayoutPanel layout, Control parameters)
+        {
+            var toggle = ActionButton("展开列表", 98);
+            toggle.Name = "batchFocusList";
+            var row = layout.RowStyles[layout.GetRow(parameters)];
+            bool expanded = false;
+            SizeType original = row.SizeType;
+            float height = row.Height;
+            toggle.Click += delegate
+            {
+                layout.SuspendLayout();
+                try
+                {
+                    if (!expanded) { original = row.SizeType; height = row.Height; }
+                    expanded = !expanded;
+                    parameters.Visible = !expanded;
+                    row.SizeType = expanded ? SizeType.Absolute : original;
+                    row.Height = expanded ? 0 : height;
+                    toggle.Text = expanded ? "显示参数" : "展开列表";
+                    if (expanded) Accent(toggle); else Secondary(toggle);
+                }
+                finally { layout.ResumeLayout(true); }
+            };
+            return toggle;
+        }
+
+        internal static Label ResultHeader(Control card, string title, params Control[] commands)
+        {
+            var caption = Ui.Label(title, 10f, true);
+            caption.Margin = new Padding(6, 3, 4, 3);
+            caption.AutoSize = true;
+            caption.ForeColor = ApplePalette.Header;
+            caption.Name = "batchResultTitle";
+            var tools = Ui.ActionBar();
+            tools.BackColor = Color.White;
+            tools.Padding = Padding.Empty;
+            foreach (Control command in commands)
+            {
+                command.Margin = new Padding(6, 0, 0, 0);
+                tools.Controls.Add(command);
+            }
+            var bar = ExcelTaskUi.SplitBar(caption, tools);
+            bar.Padding = new Padding(0, 0, 0, 5);
+            bar.BackColor = Color.White;
+            card.Controls.Add(bar);
+            return caption;
+        }
+
+        internal static Action<bool> LogToggle(TableLayoutPanel layout, int row, Control log, FlowLayoutPanel actions)
+        {
+            var button = ActionButton("展开日志", 104);
+            button.Name = "batchLogToggle";
+            bool expanded = false;
+            Timer drawerTimer = new Timer { Interval = 16 };
+            float currentPx = 0f;
+            float targetPx = 0f;
+            bool opening = false;
+
+            Action<bool> applyImmediate = delegate(bool open)
+            {
+                drawerTimer.Stop();
+                expanded = open;
+                layout.SuspendLayout();
+                layout.RowStyles[row].SizeType = open ? SizeType.Percent : SizeType.Absolute;
+                layout.RowStyles[row].Height = open ? 32 : 0;
+                log.Visible = open;
+                button.Text = open ? "收起日志" : "展开日志";
+                if (open) Accent(button); else Secondary(button);
+                layout.ResumeLayout(true);
+            };
+
+            drawerTimer.Tick += delegate
+            {
+                if (layout.IsDisposed || !ApplePalette.CanAnimate(layout))
+                {
+                    applyImmediate(opening);
+                    return;
+                }
+                currentPx += (targetPx - currentPx) * 0.34f;
+                if (Math.Abs(targetPx - currentPx) < 2.5f)
+                {
+                    applyImmediate(opening);
+                    return;
+                }
+                layout.RowStyles[row].SizeType = SizeType.Absolute;
+                layout.RowStyles[row].Height = Math.Max(0f, currentPx);
+            };
+
+            layout.Disposed += delegate { drawerTimer.Stop(); drawerTimer.Dispose(); };
+
+            button.Click += delegate
+            {
+                bool next = !expanded;
+                if (!ApplePalette.CanAnimate(layout))
+                {
+                    applyImmediate(next);
+                    return;
+                }
+                int fullH = Math.Max(90, (int)Math.Round(layout.ClientSize.Height * 0.26f));
+                opening = next;
+                expanded = next;
+                button.Text = next ? "收起日志" : "展开日志";
+                if (next) Accent(button); else Secondary(button);
+                if (next)
+                {
+                    currentPx = Math.Max(4f, log.Visible ? log.Height : 0f);
+                    targetPx = fullH;
+                    layout.RowStyles[row].SizeType = SizeType.Absolute;
+                    layout.RowStyles[row].Height = currentPx;
+                    log.Visible = true;
+                }
+                else
+                {
+                    currentPx = Math.Max(8f, log.Height);
+                    targetPx = 0f;
+                    layout.RowStyles[row].SizeType = SizeType.Absolute;
+                    layout.RowStyles[row].Height = currentPx;
+                }
+                if (!drawerTimer.Enabled) drawerTimer.Start();
+            };
+
+            actions.Controls.Add(button);
+            applyImmediate(false);
+            return applyImmediate;
+        }
+
+        internal static string CleanPath(string text)
+        {
+            string path = (text ?? "").Trim().Trim('"');
+            if (!Path.IsPathRooted(path) || (path.Length > 1 && path[1] == ':' && (path.Length < 3 || (path[2] != '\\' && path[2] != '/'))))
+                throw new InvalidOperationException("请粘贴完整路径。");
+            return Path.GetFullPath(path);
+        }
+
+        internal static void PathKeys(TextBox box, Action confirm, Func<string> previous)
+        {
+            box.ReadOnly = false;
+            box.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.KeyCode != Keys.Enter && e.KeyCode != Keys.Escape) return;
+                e.SuppressKeyPress = true;
+                if (e.KeyCode == Keys.Enter) confirm();
+                else { box.Text = previous(); box.SelectAll(); }
+            };
+        }
+
+        internal static void Paths(Control owner, params TextBox[] fields)
+        {
+            var tips = new ToolTip();
+            owner.Disposed += delegate { tips.Dispose(); };
+            foreach (var field in fields)
+            {
+                field.BackColor = Color.White;
+                field.ForeColor = ApplePalette.TintInk;
+                field.TextChanged += delegate { tips.SetToolTip(field, field.Text); };
+                tips.SetToolTip(field, field.Text);
+            }
+        }
+
+        internal static void StyleLog(RichTextBox log)
+        {
+            if (log == null) return;
+            log.BorderStyle = BorderStyle.None;
+            log.BackColor = Color.White;
+            log.ForeColor = ApplePalette.Ink;
+            log.Font = Ui.MakeFont(9.2f, FontStyle.Regular, log.Font);
+        }
+
+        internal static void PathColumn(DataGridViewColumn column)
+        {
+            column.DefaultCellStyle.ForeColor = ApplePalette.TintInk;
+        }
+
+        internal static RoundedButton Button(string text, int width)
+        {
+            var button = SizedButton(text, width);
+            Accent(button);
+            return button;
+        }
+
+        internal static void Accent(RoundedButton button)
+        {
+            button.BaseColor = ApplePalette.TintBack;
+            button.HoverColor = ApplePalette.TintHover;
+            button.DownColor = ApplePalette.TintDown;
+            button.ForeColor = ApplePalette.TintInk;
+            button.BorderColor = ApplePalette.TintBorder;
+            var apple = button as AppleButton;
+            if (apple != null) apple.SyncThemeTransition();
+        }
+    }
+
+    // Section shortcuts move to the real editor, so keyboard entry, native
+    // scrolling and validations continue to use the original controls.
+    internal sealed class BatchSections : TableLayoutPanel
+    {
+        private readonly FlowLayoutPanel menu = new FlowLayoutPanel
+        {
+            FlowDirection = FlowDirection.TopDown, WrapContents = false, AutoScroll = true,
+            Margin = new Padding(0, 0, 10, 0), Dock = DockStyle.Fill, BackColor = ApplePalette.SubtleFill
+        };
+        private RoundedButton active;
+
+        internal BatchSections(Control fields)
+        {
+            Dock = DockStyle.Fill;
+            Margin = Padding.Empty;
+            BackColor = Color.White;
+            ColumnCount = 2;
+            RowCount = 1;
+            ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 154));
+            ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            var label = Ui.Label("参数定位", 9f, true);
+            label.AutoSize = true;
+            label.ForeColor = ApplePalette.InkSecondary;
+            label.Margin = new Padding(14, 11, 0, 9);
+            menu.Controls.Add(label);
+            Controls.Add(menu, 0, 0);
+            Controls.Add(fields, 1, 0);
+        }
+
+        internal RoundedButton AddSection(string text, Control target, params Control[] group)
+        {
+            return AddSection(text, delegate { return target; }, new[] { target }.Concat(group).ToArray());
+        }
+
+        internal RoundedButton AddSection(string text, Func<Control> resolve, params Control[] group)
+        {
+            var button = BatchFormStyle.ActionButton(text, 111);
+            button.Name = "batchJump" + menu.Controls.Count;
+            button.AccessibleDescription = "定位到" + text;
+            button.Margin = new Padding(7, 1, 3, 4);
+            button.Click += delegate
+            {
+                Control target = resolve();
+                if (target == null || !target.CanSelect) target = group.FirstOrDefault(item => item.CanSelect);
+                if (target == null) return;
+                for (Control p = target.Parent; p != null && p != this; p = p.Parent)
+                {
+                    var pane = p as ScrollableControl;
+                    if (pane != null && pane.AutoScroll) pane.ScrollControlIntoView(target);
+                }
+                target.Focus();
+                var box = target as TextBox;
+                if (box != null) box.SelectAll();
+                SelectSection(button);
+            };
+            foreach (var field in group) field.Enter += delegate { SelectSection(button); };
+            menu.Controls.Add(button);
+            if (active == null) SelectSection(button);
+            return button;
+        }
+
+        private void SelectSection(RoundedButton button)
+        {
+            if (active == button) return;
+            if (active != null) BatchFormStyle.Secondary(active);
+            active = button;
+            BatchFormStyle.Accent(active);
+        }
+    }
+
     // Only the controller runs on the host STA. Isolated dialogs receive
     // strings/JSON and return strings/JSON, never a host Form or COM object.
     internal sealed class BatchPresetActions
     {
-        internal readonly RoundedButton Gear = Ui.Button("⚙", 44);
+        internal readonly RoundedButton Gear = new ApplePresetButton();
         private readonly Form owner;
         private readonly string feature;
         private readonly Func<BatchPreset> capture;
         private readonly Action<BatchPreset> apply;
         private readonly Func<bool> available;
         private readonly Action<string> message;
+        private readonly Func<string, bool> contextAvailable;
         private ToolStripDropDown menu;
         private string savedState;
-        internal BatchPresetActions(Form owner, string feature, Func<BatchPreset> capture, Action<BatchPreset> apply, Func<bool> available, Action<string> message)
+        internal BatchPresetActions(Form owner, string feature, Func<BatchPreset> capture, Action<BatchPreset> apply, Func<bool> available, Action<string> message, Func<string, bool> contextAvailable = null)
         {
             this.owner = owner; this.feature = feature; this.capture = capture; this.apply = apply; this.available = available; this.message = message;
+            this.contextAvailable = contextAvailable;
+            BatchFormStyle.Secondary(Gear);
             Gear.Name = "batchPresetSettings"; Gear.AccessibleName = "预设设置"; Gear.AccessibleDescription = "保存为预设或打开预设管理";
-            var gearFont = Ui.MakeFont(15, FontStyle.Regular, Gear.Font); var menuFont = Ui.MakeFont(10, FontStyle.Regular, owner.Font);
-            Gear.Font = gearFont; Gear.Margin = new Padding(8, 0, 0, 0);
+            var menuFont = Ui.MakeFont(10, FontStyle.Regular, owner.Font);
+            Gear.Margin = new Padding(8, 0, 0, 0);
             var tooltip = new ToolTip(); tooltip.SetToolTip(Gear, "保存为预设 / 预设管理");
             Gear.Click += delegate {
                 if(!available()) return;
@@ -39,7 +409,7 @@ namespace Excel_Iterate
                 popup.Items.Add(new ToolStripControlHost(panel) { AutoSize=false,Size=panel.PreferredSize,Margin=Padding.Empty,Padding=Padding.Empty });
                 popup.Show(Gear.PointToScreen(new Point(Gear.Width,Gear.Height)),ToolStripDropDownDirection.BelowLeft);
             };
-            owner.Disposed += delegate { if(menu!=null) menu.Dispose(); tooltip.Dispose(); gearFont.Dispose(); menuFont.Dispose(); };
+            owner.Disposed += delegate { if(menu!=null) menu.Dispose(); tooltip.Dispose(); menuFont.Dispose(); };
         }
         internal Control Header(Control content)
         {
@@ -107,7 +477,7 @@ namespace Excel_Iterate
         }
         private bool ResolveFiles(BatchPreset value)
         {
-            if (string.IsNullOrEmpty(value.Context) || !File.Exists(value.Context))
+            if (string.IsNullOrEmpty(value.Context) || (!File.Exists(value.Context) && (contextAvailable == null || !contextAvailable(value.Context))))
             {
                 if (UiDialog.Show(owner, "找不到预设中的文件：\n" + value.Context + "\n是否选择替代文件？取消将保留当前设置。", "重新定位文件", MessageBoxButtons.YesNo, MessageBoxIcon.Question, MessageBoxDefaultButton.Button2) != DialogResult.Yes) return false;
                 string filter = feature == "company" ? "模板 (*.xlsx;*.xls)|*.xlsx;*.xls" : "表格工作簿 (*.xlsx;*.xls;*.xlsm;*.et)|*.xlsx;*.xls;*.xlsm;*.et";
@@ -159,15 +529,14 @@ namespace Excel_Iterate
             DialogSizing.Prepare(this, "batch.preset.manager", "table", Ui.Blue);
             view = new PresetManagerView(this,list,detail,search,apply,rename,remove,export,
                 item => ((Entry)item).Value.Name,
-                item => { var p=((Entry)item).Value; DateTime saved; return (DateTime.TryParse(p.Saved,out saved) ? saved.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+"　·　" : "")+(p.Feature=="company" ? "单体模板生成" : "单体汇总批量链接"); });
-            var import=view.Import; var close=view.Close; status=view.Hint; status.Name="batchPresetStatus";
-            detail.HandleCreated += delegate { BeginInvoke(new Action(ShowDetail)); };
+                item => { var p=((Entry)item).Value; DateTime saved; return (DateTime.TryParse(p.Saved,out saved) ? saved.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+"　·　" : "")+(p.Feature=="company" ? "单体模板生成" : "单体汇总链接"); });
+            var import=view.Import; status=view.Hint; status.Name="batchPresetStatus";
+            view.OnDetailReady(ShowDetail);
             list.DoubleClick += delegate { apply.PerformClick(); };
             list.KeyDown += delegate(object sender,KeyEventArgs e) { if(e.KeyCode==Keys.Delete) Safe(Remove); else if(e.KeyCode==Keys.F2) Safe(Rename); };
             search.TextChanged += delegate { Fill(null); }; list.SelectedIndexChanged += delegate { ShowDetail(); };
             import.Click += delegate { Safe(Import); }; export.Click += delegate { Safe(Export); }; rename.Click += delegate { Safe(Rename); }; remove.Click += delegate { Safe(Remove); };
             apply.Click += delegate { if (Current != null) { Chosen = Current.Value; DialogResult = DialogResult.OK; } };
-            close.DialogResult = DialogResult.Cancel; CancelButton = close;
             if (DialogPreviewFactory.IsConstructing)
             {
                 all.Add(new Entry { File = "", Value = new BatchPreset { Feature = feature, Name = "示例年度预设", Context = "示例模板.xlsx", Saved = "2026-01-01T10:00:00", Values = new Dictionary<string, string> { { "source", "公司主题汇总" }, { "target", "Lead" }, { "header", "1" } } } }); Fill(null);
@@ -207,8 +576,13 @@ namespace Excel_Iterate
             lines.Add(new PresetDetailLine().Add(PresetDetailKind.Meta,"保存于 "+(value.Saved ?? "未知")));
             lines.Add(new PresetDetailLine { Space=true }.Add(PresetDetailKind.Heading,"文件位置"));
             lines.Add(new PresetDetailLine { Indent=1 }.Add(PresetDetailKind.Text,value.Context ?? "（未记录）"));
-            string[][] groups = feature == "company" ? new[] {
-                new[] { "命名", "naming|命名名称", "removeTail|末尾去除字符数", "stripSuffix|去除 Excel 后缀" },
+            bool areaMode = feature == "summary" && value.Values.ContainsKey("mode") && value.Values["mode"] == "area-mvp";
+            string[][] groups = areaMode ? new[] {
+                new[] { "模板与粘贴", "templateSheet|模板工作表", "templateAreas|模板区域（行,列,行数,列数）", "pasteSheet|目标工作表", "pasteArea|粘贴起点（行,列,行数,列数）" },
+                new[] { "Lead 与项目", "leadSheet|Lead 工作表", "leadAreas|公司字段选区（行,列,行数,列数）", "projectFolder|项目文件夹", "checkFiles|检查来源文件" }
+            } : feature == "company" ? new[] {
+                new[] { "架构任务", "structureMode|使用架构表任务", "structureSheet|架构工作表", "structureFirst|数据起始行", "structureSequence|序号列", "structureShort|简称列", "structureFull|全称列", "structureFile|过程表文件名列", "structureLevel|级次列" },
+                new[] { "命名", "naming|命名名称", "removeTail|末尾去除字符数" },
                 new[] { "来源", "source|工作表", "header|表头行", "first|数据起始行", "last|数据结束行", "code|替换字段的编码来源", "full|替换字段的全称来源" },
                 new[] { "目标", "update|更新 Lead", "target|工作表", "targetHeader|表头行", "targetRow|写入行", "targetCode|编码字段", "targetName|全称字段", "output|输出文件夹" }
             } : new[] {

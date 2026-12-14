@@ -20,11 +20,11 @@ set "PYTHONDONTWRITEBYTECODE=1"
 set "PYTHONIOENCODING=utf-8"
 set "PYTHONUTF8=1"
 
-"%WPS_TASK_PYTHON%" rebuild.py --background %*
+"%WPS_TASK_PYTHON%" "AC-Original Code\rebuild.py" --background %*
 
 if errorlevel 1 goto fail
 
-"%WPS_TASK_PYTHON%" validate.py --background %*
+"%WPS_TASK_PYTHON%" "AC-Original Code\validate.py" --background --site-html "AD-Temporary Space\build\site-embedded.snapshot.html" %*
 
 if errorlevel 1 goto validatefail
 
@@ -36,7 +36,7 @@ set "WPS_TASK_ANSWER="
 
 set /p "WPS_TASK_ANSWER=现在打开安装器？[Y/N] "
 
-if /i "%WPS_TASK_ANSWER%"=="Y" "%WPS_TASK_PYTHON%" rebuild.py --open-installer-only
+if /i "%WPS_TASK_ANSWER%"=="Y" "%WPS_TASK_PYTHON%" "AC-Original Code\rebuild.py" --open-installer-only
 
 pause
 

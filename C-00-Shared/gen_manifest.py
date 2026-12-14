@@ -5,11 +5,8 @@ import hashlib
 import os
 import sys
 sys.dont_write_bytecode = True
-from project_support import PROJECT, CONFIGURE_NAME, assembly_metadata
+from project_support import ROOT, BUILD, PROJECT, CONFIGURE_NAME, assembly_metadata
 from xml.sax.saxutils import escape
-
-ROOT = os.path.dirname(os.path.abspath(__file__))
-BUILD = os.path.join(ROOT, "build")
 
 # 版本号不在这里维护 —— 唯一准绳是 AA-Program 配置器的 INSTALLER_VERSION
 # （四段式）。改版本只改那里，此处自动跟随。

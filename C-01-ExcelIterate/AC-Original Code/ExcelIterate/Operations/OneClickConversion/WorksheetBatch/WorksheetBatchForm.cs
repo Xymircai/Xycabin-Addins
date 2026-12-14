@@ -542,10 +542,10 @@ namespace Excel_Iterate
         private readonly BatchChoice number = Choice("batchNumberFormat", "数字格式", "保持原样", "常规格式", "文本格式", "千分位 · 两位小数", "百分比 · 两位小数", "日期 · 年-月-日");
         private readonly BatchChoice font = Choice("batchFontColor", "字体颜色", "保持原样", "设置颜色");
         private readonly BatchChoice fill = Choice("batchFillColor", "填充颜色", "保持原样", "设置颜色", "无填充");
-        private readonly CheckBox replaceText = new CheckBox { Name = "batchReplaceText", Text = "替换文字", AutoSize = true };
-        private readonly CheckBox matchCase = new CheckBox { Name = "batchMatchCase", Text = "区分大小写", AutoSize = true };
-        private readonly CheckBox wholeCell = new CheckBox { Name = "batchWholeCell", Text = "匹配整个单元格", AutoSize = true };
-        private readonly CheckBox clearFormatting = new CheckBox
+        private readonly CheckBox replaceText = new UiCheckOption { Name = "batchReplaceText", Text = "替换文字", AutoSize = true };
+        private readonly CheckBox matchCase = new UiCheckOption { Name = "batchMatchCase", Text = "区分大小写", AutoSize = true };
+        private readonly CheckBox wholeCell = new UiCheckOption { Name = "batchWholeCell", Text = "匹配整个单元格", AutoSize = true };
+        private readonly CheckBox clearFormatting = new UiCheckOption
         {
             Name = "batchClearFormatting", Text = "清除格式（重置常用格式，保留字号、边框、条件格式）", AutoSize = true,
             AccessibleDescription = "重置字体名称、文本样式、字体颜色、填充、数字格式和对齐。保留保护设置。"

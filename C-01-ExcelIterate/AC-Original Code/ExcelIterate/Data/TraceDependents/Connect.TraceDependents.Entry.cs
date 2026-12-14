@@ -15,6 +15,8 @@ namespace Excel_Iterate
     {
         public void OnTraceDependents(object control)
         {
+            if (_trackerForm != null && !_trackerForm.IsDisposed && _trackerForm.Mode == TrackerMode.Dependents)
+            { Ui.Raise(_trackerForm); return; }
             if (_busy) return;
             _busy = true;
             try
@@ -42,6 +44,6 @@ namespace Excel_Iterate
         }
 
         public IPictureDisp GetImage_btnTraceDependents(object control)
-        { return GetTraceImage("btnTraceDependents", true); }
+        { return GetButtonImageCore("btnTraceDependents"); }
     }
 }

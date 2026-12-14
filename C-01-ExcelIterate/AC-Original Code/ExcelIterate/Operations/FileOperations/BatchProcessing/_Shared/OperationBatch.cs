@@ -226,6 +226,6 @@ namespace Excel_Iterate
             {string dir=pending.Pop();FilePaths.CheckAncestors(dir);foreach(string item in Directory.EnumerateFileSystemEntries(dir)){var attributes=File.GetAttributes(item);if((attributes&FileAttributes.ReparsePoint)!=0)throw new IOException("原目录含联接或符号链接，保留并暂停回收："+item);if((attributes&FileAttributes.Directory)!=0)pending.Push(item);}}
         }
         internal static bool ManagedFile(string path)
-        {return System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),@"^\.EI_(?:Operation_[a-f0-9]{32}\.(?:xml|log)(?:\.tmp)?|(?:Restore|Rename)_[a-f0-9]{32}\.tmp|LinkBatch_[a-f0-9]{24,32}\.(?:xml|log)(?:\.tmp)?|LinkBackup_[a-f0-9]{32}_[a-f0-9]{32}\.xlsx|LinkStage_[a-f0-9]+\.xlsx)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);}
+        {return System.Text.RegularExpressions.Regex.IsMatch(Path.GetFileName(path),@"^\.EI_(?:Operation_[a-f0-9]{32}\.(?:xml|log)(?:\.tmp)?|(?:Restore|Rename)_[a-f0-9]{32}\.tmp|LinkBatch_(?:[a-f0-9]{24,32}\.xml(?:\.tmp)?|[a-f0-9]{8,32}\.(?:log|xml\.tmp))|LinkBackup_[a-f0-9]{8,32}_[a-f0-9]{6,32}\.xlsx|LinkStage_[a-f0-9]+\.xlsx)$",System.Text.RegularExpressions.RegexOptions.IgnoreCase);}
     }
 }

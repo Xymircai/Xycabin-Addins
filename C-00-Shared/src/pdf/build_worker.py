@@ -12,13 +12,13 @@ ROOT = Path(PROJECT_ROOT).resolve()
 
 
 def build():
-    out = ROOT / 'build/pdf-worker'
+    out = ROOT / 'AD-Temporary Space/build/pdf-worker'
     out.mkdir(parents=True, exist_ok=True)
     lock = json.loads((source_path('src/pdf/packages.lock.json')).read_text(encoding='utf-8'))
     notices = {}
     for item in lock:
         name, version = item['id'].lower(), item['version']
-        cached = ROOT / 'build/pdf-packages' / (name + '.' + version + '.nupkg')
+        cached = ROOT / 'AD-Temporary Space/build/pdf-packages' / (name + '.' + version + '.nupkg')
         cached.parent.mkdir(parents=True, exist_ok=True)
         if not cached.exists():
             url = 'https://api.nuget.org/v3-flatcontainer/{0}/{1}/{0}.{1}.nupkg'.format(name, version)
@@ -44,7 +44,7 @@ def build():
                     str(source_path('src/pdf/PdfWorker.cs'))], check=True)
     (out / 'PdfWorker.exe.config').write_bytes((source_path('src/pdf/PdfWorker.exe.config')).read_bytes())
     notice = source_path('src/pdf/THIRD-PARTY-NOTICES.txt')
-    bundle = ROOT / 'build/PdfWorker.zip'
+    bundle = ROOT / 'AD-Temporary Space/build/PdfWorker.zip'
     with zipfile.ZipFile(bundle, 'w', zipfile.ZIP_DEFLATED) as archive:
         # Select from the lock, never include stale DLLs from a previous build.
         names = {Path(member).name for item in lock for member in item['files']}

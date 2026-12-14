@@ -15,22 +15,22 @@ def build(output):
     root = Path(PROJECT_ROOT).resolve()
     output = Path(output).resolve()
     output.mkdir(parents=True, exist_ok=True)
-    spec = importlib.util.spec_from_file_location('_pdf_trial_identity', root / 'project_support.py')
+    spec = importlib.util.spec_from_file_location('_pdf_trial_identity', root / 'AC-Original Code/project_support.py')
     project = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(project)
     project.write_project_info()
-    run_process([sys.executable, str(root / 'src/pdf/build_worker.py')], check=True)
-    scratch = root / 'build/pdf-trial-compile'
+    run_process([sys.executable, str(root / 'AC-Original Code/src/pdf/build_worker.py')], check=True)
+    scratch = root / 'AD-Temporary Space/build/pdf-trial-compile'
     scratch.mkdir(parents=True, exist_ok=True)
     stub = scratch / 'OfficeCoreCompileFixture.cs'
     stub.write_text('namespace Microsoft.Office.Core { public interface IRibbonExtensibility { string GetCustomUI(string id); } '
                     'public interface IRibbonUI { void Invalidate(); void InvalidateControl(string id); } }', encoding='utf-8')
     sources = [project.source_path(source, addin=True) for source in project.PROJECT['sources'] if source != 'ThisAddIn.cs']
-    sources += [root / 'src/shared/ProjectInfo.g.cs', stub]
+    sources += [root / 'AC-Original Code/src/shared/ProjectInfo.g.cs', stub]
     library = output / (project.PROJECT['assembly'] + '.dll')
     run_process([str(project.CSC), '/nologo', '/target:library', '/codepage:65001', '/out:' + str(library)]
                    + project.DEFINES + project.COMMON_REF + ['/r:System.Windows.Forms.dll',
-                   '/resource:' + str(root / 'build/PdfWorker.zip') + ',WpsShared.PdfWorker.zip']
+                   '/resource:' + str(root / 'AD-Temporary Space/build/PdfWorker.zip') + ',WpsShared.PdfWorker.zip']
                    + list(map(str, sources)), check=True)
     executable = output / ('Word-PDF验证版.exe' if project.PROJECT['host'] == 'Word' else 'Excel-PDF验证版.exe')
     run_process([str(project.CSC), '/nologo', '/target:winexe', '/codepage:65001', '/out:' + str(executable)]

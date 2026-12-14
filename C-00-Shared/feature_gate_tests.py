@@ -37,7 +37,7 @@ def run(repository):
     try:
         with tempfile.TemporaryDirectory(prefix='r30-中文 空格-') as temporary:
             fixture = Path(temporary)
-            excluded = {'build', 'lib', 'AB-Graphic', '__pycache__', '.workbuddy', '.ai-memory'}
+            excluded = {'build', 'AD-Temporary Space', 'lib', 'AB-Graphic', '__pycache__', '.workbuddy', '.ai-memory'}
             suffixes = {'.py', '.cs', '.json', '.md', '.bat', '.html', '.js', '.txt'}
             for directory in ['C-00-Shared', 'C-01-ExcelIterate', 'C-02-WordUpdater',
                               'C-03-Website·Xycabin', 'C-04-Devlog']:
@@ -70,7 +70,7 @@ def run(repository):
                     reject(root, missing, '节点英文目录映射缺失')
                     misplaced = copy.deepcopy(project)
                     misplaced['sources'].append('src/addin/R30Misplaced.cs')
-                    bad_source = root / 'src/addin/R30Misplaced.cs'
+                    bad_source = root / 'AC-Original Code/src/addin/R30Misplaced.cs'
                     bad_source.write_text('class R30Misplaced {}', encoding='utf-8')
                     try:
                         reject(root, misplaced, '基础设施白名单外')
@@ -159,7 +159,7 @@ def run(repository):
             # Only the rebuild and product validation entry points run R-30.
             # The website's closing validator verifies published artifacts (G-23).
             for directory, _, _ in index.PRODUCTS:
-                config = fixture / directory / 'project.json'
+                config = fixture / directory / 'AC-Original Code/project.json'
                 data = json.loads(config.read_text(encoding='utf-8-sig'))
                 first = next(iter(data['features'].values()))
                 first['directory'] += '/InvalidDepth'
@@ -169,7 +169,7 @@ def run(repository):
                 entries = ('rebuild.py', 'build.py', 'validate.py') if directory != 'C-03-Website·Xycabin' else ('rebuild.py',)
                 for entry in entries:
                     for mode in ('full', 'incremental'):
-                        args = [sys.executable, '-B', str(fixture / directory / entry), '--mode', mode]
+                        args = [sys.executable, '-B', str(fixture / directory / 'AC-Original Code' / entry), '--mode', mode]
                         if entry != 'build.py':
                             args.append('--background')
                         result = run_process(args, cwd=fixture, env=environment, capture_output=True,

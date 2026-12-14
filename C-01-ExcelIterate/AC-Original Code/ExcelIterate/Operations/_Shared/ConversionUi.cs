@@ -5,7 +5,7 @@ using System.Windows.Forms;
 
 namespace Excel_Iterate
 {
-    internal sealed class RoundedEditor : Panel
+    internal sealed class RoundedEditor : Panel, IInlineEditorFrame
     {
         private readonly Control editor;
         private readonly bool multiline;
@@ -111,22 +111,69 @@ namespace Excel_Iterate
             return button;
         }
 
-        internal static void DrawTab(TabControl tabs, DrawItemEventArgs e)
+        internal sealed class EditTabs : TabControl
+        {
+            private int hover = -1;
+            private bool keyboard;
+            protected override void OnMouseMove(MouseEventArgs e)
+            {
+                base.OnMouseMove(e);
+                int next = -1;
+                for (int i = 0; i < TabCount; i++)
+                    if (GetTabRect(i).Contains(e.Location)) { next = i; break; }
+                if (hover != next) { hover = next; Invalidate(); }
+            }
+            protected override void OnMouseLeave(EventArgs e) { hover = -1; Invalidate(); base.OnMouseLeave(e); }
+            protected override void OnMouseDown(MouseEventArgs e) { keyboard = false; base.OnMouseDown(e); Invalidate(); }
+            protected override void OnEnter(EventArgs e) { keyboard = MouseButtons == MouseButtons.None; base.OnEnter(e); Invalidate(); }
+            protected override void OnLeave(EventArgs e) { keyboard = false; base.OnLeave(e); Invalidate(); }
+            protected override void OnKeyDown(KeyEventArgs e) { keyboard = true; base.OnKeyDown(e); Invalidate(); }
+            internal EditTabs()
+            {
+                SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                    ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            }
+            protected override void OnSelectedIndexChanged(EventArgs e) { base.OnSelectedIndexChanged(e); Invalidate(); }
+            protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+            protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
+            protected override void OnPaint(PaintEventArgs e)
+            {
+                bool contrast = SystemInformation.HighContrast;
+                e.Graphics.Clear(contrast ? SystemColors.Window : Ui.Canvas);
+                var body = DisplayRectangle;
+                body.Inflate(2, 2);
+                using (var fill = new SolidBrush(contrast ? SystemColors.Window : Color.White))
+                    e.Graphics.FillRectangle(fill, body);
+                using (var border = new Pen(contrast ? SystemColors.WindowText : Ui.GridFrame))
+                    e.Graphics.DrawRectangle(border, body);
+                for (int i = 0; i < TabCount; i++)
+                {
+                    var bounds = GetTabRect(i);
+                    if (bounds.Width <= 0) continue;
+                    DrawTab(this, new DrawItemEventArgs(e.Graphics, Font, bounds, i, DrawItemState.None),
+                        i == hover, Focused && (keyboard || contrast));
+                }
+            }
+        }
+
+        private static void DrawTab(TabControl tabs, DrawItemEventArgs e, bool hovered, bool focus)
         {
             Rectangle bounds = e.Bounds;
             bounds.Inflate(-2, -2);
             if (bounds.Width < 5 || bounds.Height < 5) return;
             bool selected = e.Index == tabs.SelectedIndex;
             e.Graphics.SmoothingMode = SmoothingMode.AntiAlias;
-            Color back = selected ? Ui.SelectBack : Color.White;
-            Color ink = selected ? Ui.SelectInk : Ui.InkDim;
+            Color back = selected ? Ui.Blue : hovered ? Ui.SelectBack : Color.White;
+            Color ink = selected ? Color.White : hovered ? Ui.BlueDown : Ui.InkDim;
             if (SystemInformation.HighContrast)
             { back = selected ? SystemColors.Highlight : SystemColors.Window; ink = selected ? SystemColors.HighlightText : SystemColors.WindowText; }
             using (var path = Ui.RoundRect(bounds, 7 * e.Graphics.DpiX / 96f))
             using (var brush = new SolidBrush(back)) e.Graphics.FillPath(brush, path);
             TextRenderer.DrawText(e.Graphics, tabs.TabPages[e.Index].Text, tabs.Font, bounds, ink,
                 TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.NoPrefix);
-            if (selected && tabs.Focused) ControlPaint.DrawFocusRectangle(e.Graphics, Rectangle.Inflate(bounds, -3, -3), ink, back);
+            if (selected && focus && bounds.Width > 9 && bounds.Height > 9)
+                using (var ring = Ui.RoundRect(Rectangle.Inflate(bounds, -3, -3), 4 * e.Graphics.DpiX / 96f))
+                using (var pen = new Pen(ink, Math.Max(1, e.Graphics.DpiX / 96f))) e.Graphics.DrawPath(pen, ring);
         }
     }
 }

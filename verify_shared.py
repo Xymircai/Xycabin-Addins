@@ -20,7 +20,7 @@ def check_entry(project, relative):
         return
     if not (ROOT / 'C-00-Shared' / relative).is_file():
         raise ValueError('缺少公共脚本实现：' + relative)
-    depth = len(Path(relative).parts) - 1
+    depth = len(Path(relative).parts)
     expected = '''"""Product entry point; implementation is compiled/executed from C-00-Shared."""
 from pathlib import Path as _Path
 import sys as _sys
@@ -31,7 +31,7 @@ _sys.path.insert(1, str(_root.parent / "C-00-Shared"))
 from source_layout import run_entry as _run_entry
 _run_entry(globals(), %r, _root)
 ''' % (depth, relative)
-    path = project / relative
+    path = project / 'AC-Original Code' / relative
     if not path.is_file() or ast.dump(ast.parse(path.read_text(encoding='utf-8-sig'))) != ast.dump(ast.parse(expected)):
         raise ValueError('公共脚本产品入口只能保留显式产品根目录的薄封装：' + str(path))
 
@@ -93,7 +93,7 @@ def main():
         for relative in layout['entries']:
             try: check_entry(project, relative)
             except (OSError, ValueError, SyntaxError) as error: errors.append(str(error))
-        data = json.loads((project / 'project.json').read_text(encoding='utf-8-sig'))
+        data = json.loads((project / 'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
         for value in data['sources']:
             try: resolve_source(project, value, addin=True)
             except ValueError as error: errors.append(str(error))
@@ -102,7 +102,7 @@ def main():
                 try: resolve_source(project, value)
                 except ValueError as error: errors.append(str(error))
     for relative in layout['binary_checks']:
-        if (left / relative).read_bytes() != (right / relative).read_bytes():
+        if (left / 'AC-Original Code' / relative).read_bytes() != (right / 'AC-Original Code' / relative).read_bytes():
             errors.append('公共依赖不同：' + relative)
     try:
         check_documents()
@@ -112,8 +112,8 @@ def main():
         check_shared_signing()
     except (OSError, ValueError) as error:
         errors.append(str(error))
-    for relative in ('src/document_assets.py', 'src/site_core.py', 'src/site_template.html',
-                     'AA-Program/C3-XycabinSite_Configure.py'):
+    for relative in ('AC-Original Code/src/document_assets.py', 'AC-Original Code/src/site_core.py',
+                     'AC-Original Code/src/site_template.html', 'AA-Program/C3-XycabinSite_Configure.py'):
         path = ROOT / 'C-03-Website·Xycabin' / relative
         if not path.is_file():
             errors.append('缺少集中网站接入文件：' + str(path))

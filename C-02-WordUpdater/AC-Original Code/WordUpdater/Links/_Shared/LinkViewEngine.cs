@@ -99,7 +99,9 @@ namespace WordUpdater
         //                              扫描
         // ==================================================================
 
-        public static LinkViewResult Scan(object application)
+        public static LinkViewResult Scan(object application) { return ScanWithProgress(application, null); }
+
+        internal static LinkViewResult ScanWithProgress(object application, Action<string,int,int,string> progress)
         {
             LinkViewResult r = new LinkViewResult();
             if (application == null)
@@ -123,7 +125,7 @@ namespace WordUpdater
                 try { r.DocumentName = (string)doc.Name; }
                 catch { }
 
-                List<RawLink> links = CollectAllLinks(doc);
+                List<RawLink> links = CollectAllLinks((object)doc, progress);
                 r.TotalLinks = links.Count;
                 if (links.Count == 0)
                 {
@@ -164,13 +166,13 @@ namespace WordUpdater
         /// </summary>
         public static LinkActionResult UpdateAll(object application) { return RunAll(application, false); }
         public static LinkActionResult BreakAll(object application) { return RunAll(application, true); }
-        private static LinkActionResult RunAll(object application, bool unlink)
+        internal static LinkActionResult RunAll(object application, bool unlink, Action<string,int,int,string> progress = null)
         {
             var result = new LinkActionResult();
             try
             {
                 dynamic app = application;
-                List<RawLink> links = CollectAllLinks(app.ActiveDocument);
+                List<RawLink> links = CollectAllLinks((object)app.ActiveDocument, progress);
                 result.Total = links.Count;
                 if (links.Count == 0) { result.Executed = true; return result; }
                 var state = WordHostStateScope.Enter(application);
@@ -180,6 +182,7 @@ namespace WordUpdater
                     for (int step = 0; step < links.Count; step++)
                     {
                         int index = unlink ? links.Count - 1 - step : step;
+                        if (progress != null) progress(unlink ? "中断链接" : "更新链接", step, links.Count, "第 " + (index + 1) + " 条");
                         var link = links[index];
                         try
                         {
@@ -339,7 +342,7 @@ namespace WordUpdater
             public LinkItemInfo Info;
         }
 
-        private static List<RawLink> CollectAllLinks(dynamic doc)
+        private static List<RawLink> CollectAllLinks(dynamic doc, Action<string,int,int,string> progress = null)
         {
             List<RawLink> list = new List<RawLink>();
             HashSet<string> seen = new HashSet<string>(StringComparer.Ordinal);
@@ -349,10 +352,10 @@ namespace WordUpdater
             {
                 string key = "S" + s.ToString();
                 dynamic range = stories[s];
-                CollectFields(range, key, list, seen);
-                CollectInlineShapes(range, key, list, seen);
+                CollectFields(range, key, list, seen, progress);
+                CollectInlineShapes(range, key, list, seen, progress);
             }
-            CollectDocShapes(doc, list, seen);
+            CollectDocShapes(doc, list, seen, progress);
             return list;
         }
 
@@ -397,7 +400,7 @@ namespace WordUpdater
             return list;
         }
 
-        private static void CollectFields(dynamic range, string storyKey, List<RawLink> list, HashSet<string> seen)
+        private static void CollectFields(dynamic range, string storyKey, List<RawLink> list, HashSet<string> seen, Action<string,int,int,string> progress)
         {
             dynamic fields = null;
             int count = 0;
@@ -410,6 +413,7 @@ namespace WordUpdater
 
             for (int i = 1; i <= count; i++)
             {
+                if (progress != null) progress("检查文档域", i - 1, count, "");
                 try
                 {
                     object of = null;
@@ -439,7 +443,7 @@ namespace WordUpdater
             }
         }
 
-        private static void CollectInlineShapes(dynamic range, string storyKey, List<RawLink> list, HashSet<string> seen)
+        private static void CollectInlineShapes(dynamic range, string storyKey, List<RawLink> list, HashSet<string> seen, Action<string,int,int,string> progress)
         {
             dynamic shapes = null;
             int count = 0;
@@ -452,6 +456,7 @@ namespace WordUpdater
 
             for (int i = 1; i <= count; i++)
             {
+                if (progress != null) progress("检查嵌入对象", i - 1, count, "");
                 try
                 {
                     object os = null;
@@ -471,7 +476,7 @@ namespace WordUpdater
         }
 
         /// <summary>浮动形状不挂在 story range 上，直接看 Document.Shapes。</summary>
-        private static void CollectDocShapes(dynamic doc, List<RawLink> list, HashSet<string> seen)
+        private static void CollectDocShapes(dynamic doc, List<RawLink> list, HashSet<string> seen, Action<string,int,int,string> progress)
         {
             dynamic shapes = null;
             int count = 0;
@@ -484,6 +489,7 @@ namespace WordUpdater
 
             for (int i = 1; i <= count; i++)
             {
+                if (progress != null) progress("检查浮动对象", i - 1, count, "");
                 try
                 {
                     object os = null;

@@ -184,7 +184,7 @@ if(!EnsureApplication())throw new InvalidOperationException("请先打开对应 
         private static IPictureDisp GetAgentImage(string id)
         {
             IPictureDisp custom = RibbonConfig.GetImage(id);
-            return custom ?? MakeRibbonIcon(RibbonConfig.BuiltinIconKind(id) ?? "agent", Ui.Blue, RibbonConfig.GetImageSize(id));
+            return custom ?? MakeRibbonIcon(id, RibbonConfig.BuiltinIconKind(id) ?? "agent", RibbonConfig.GetImageSize(id));
         }
 
     }

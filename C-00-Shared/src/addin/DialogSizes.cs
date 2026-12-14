@@ -62,6 +62,8 @@ namespace Excel_Iterate
             new DialogDefinition("batch.preset.name", "单体预设名称", "数据 / 审计工具箱 / 批量生成过程表 / 预设",460,170,380,170),
             new DialogDefinition("batch.preset.manager", "单体预设管理", "数据 / 审计工具箱 / 批量生成过程表 / 预设",980,600,720,440),
             new DialogDefinition("company.workbooks", "单体模板生成", "数据 / 审计工具箱 / 批量生成过程表 / 单体模板生成",1180,900,950,680),
+            new DialogDefinition("notes.links", "Notes 批量链接", "数据 / 审计工具箱 / 批量生成过程表 / Notes 批量链接",1280,860,1050,660),
+            new DialogDefinition("company.consolidated", "合并模板生成", "数据 / 审计工具箱 / 批量生成过程表 / 合并模板生成",1180,820,950,680),
             new DialogDefinition("summary.single", "单体汇总批量链接", "数据 / 审计工具箱 / 批量生成过程表 / 单体汇总批量链接",1180,760,900,600),
             new DialogDefinition("migration.data", "批量复制数据", "数据 / 审计工具箱 / 批量复制数据",1180,760,900,560),
             new DialogDefinition("migration.preset.name", "预设名称", "数据 / 审计工具箱 / 批量复制数据 / 预设",460,170,380,170),
@@ -69,12 +71,13 @@ namespace Excel_Iterate
             new DialogDefinition("migration.preset.relocate", "定位缺失的工作簿", "数据 / 审计工具箱 / 批量复制数据 / 预设",860,460,620,360),
             new DialogDefinition("elimination.receivable", "往来抵消", "数据 / 合并抵消 / 往来抵消",1180,700,900,580),
             new DialogDefinition("elimination.revenuecost", "收入成本抵消", "数据 / 合并抵消 / 收入成本抵消",1180,700,900,580),
+            new DialogDefinition("extension.updateCheck", "检查更新", "扩展 / 检查更新",500,640,400,320),
 #endif
-            new DialogDefinition("file.pdf.current", "当前文档转 PDF", "操作 / 文件操作 / 文件转换与 PDF 工具",960,700,800,600),
-            new DialogDefinition("file.pdf.convert", "批量文件转 PDF", "操作 / 文件操作 / 文件转换与 PDF 工具",960,700,800,600),
-            new DialogDefinition("file.pdf.watermark", "PDF 添加水印", "操作 / 文件操作 / 文件转换与 PDF 工具",960,700,800,600),
-            new DialogDefinition("file.pdf.split", "PDF 拆分", "操作 / 文件操作 / 文件转换与 PDF 工具",960,700,800,600),
-            new DialogDefinition("file.pdf.merge", "PDF 合并", "操作 / 文件操作 / 文件转换与 PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.current", "当前文档转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.convert", "批量文件转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.watermark", "PDF 添加水印", "操作 / 文件操作 / PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.split", "PDF 拆分", "操作 / 文件操作 / PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.merge", "PDF 合并", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("agent.developer", "开发预览", "Agent-Evo / 开发流程",920,680,720,480),
             new DialogDefinition("agent.developerpassword", "开发全文验证", "Agent-Evo / 开发流程 / 开发预览 / 全文",420,230,380,210),
             new DialogDefinition("agent.user", "用户预览", "Agent-Evo / 开发流程",920,680,720,480),
@@ -136,6 +139,26 @@ namespace Excel_Iterate
             }
             return result;
         }
+        // ReplaceFile still fails while a reader, indexer or antivirus holds the replaced
+        // file; retry only the failures that leave both names intact.
+        private static void Commit(string temp,string path)
+        {
+            for(int attempt=1;;attempt++)
+            {
+                try
+                {
+                    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                    return;
+                }
+                catch(IOException ex)
+                {
+                    bool transient=ex.HResult==unchecked((int)0x80070020)||ex.HResult==unchecked((int)0x80070021)
+                        ||ex.HResult==unchecked((int)0x80070497)||ex.HResult==unchecked((int)0x800700B7);
+                    if(!transient||attempt>=5||!File.Exists(temp))throw;
+                    Thread.Sleep(50<<(attempt-1));
+                }
+            }
+        }
         internal static void Save(DialogSizeSnapshot original, Dictionary<string,Size> values)
         {
             if(!original.Writable)throw new InvalidOperationException(original.Warning);
@@ -154,7 +177,7 @@ namespace Excel_Iterate
                         foreach(string key in keys) {writer.WriteStartElement("Window");writer.WriteAttributeString("id",key);writer.WriteAttributeString("width",values[key].Width.ToString(CultureInfo.InvariantCulture));writer.WriteAttributeString("height",values[key].Height.ToString(CultureInfo.InvariantCulture));writer.WriteEndElement();}
                         writer.WriteEndElement();
                     }
-                    if(File.Exists(path))File.Replace(temp,path,null);else File.Move(temp,path);
+                    Commit(temp,path);
                 }
                 finally {if(File.Exists(temp))File.Delete(temp);}
             }
@@ -179,9 +202,11 @@ namespace Excel_Iterate
         }
         private static Size DefaultFor(Form context,DialogDefinition definition)
         {
-            // The batch window has a flexible preview viewport and lays out its actual
-            // controls on load. Avoid constructing a second copy just to measure it.
-            if (definition.Id == "conversion.worksheetBatch") return definition.BaseDefault;
+            // Fixed default sizes are already in the catalog. Their preview
+            // constructors would enumerate fonts or populate a second grid.
+            if (definition.Id == "conversion.worksheetBatch" || definition.Id == "file.names"
+                || definition.Id == "file.ocrfields" || definition.Id == "file.ocrprefixes"
+                || definition.Id.StartsWith("file.pdf.", StringComparison.Ordinal)) return definition.BaseDefault;
             if(resolving || !(definition.Id.StartsWith("formula.",StringComparison.Ordinal)||definition.Id.StartsWith("file.",StringComparison.Ordinal)||definition.Id.StartsWith("conversion.",StringComparison.Ordinal))) return definition.BaseDefault;
             string fontName;using(var font=Ui.MakeFont(10f,FontStyle.Regular,null))fontName=font.Name;
             string key=definition.Id+"|"+Scale(context).ToString("R",CultureInfo.InvariantCulture)+"|"+fontName;
@@ -227,7 +252,7 @@ namespace Excel_Iterate
             if (center) form.Top = area.Top + (area.Height - form.Height) / 2;
             else if (form.Bottom > area.Bottom) form.Top = Math.Max(area.Top, area.Bottom - form.Height);
         }
-        internal static float Scale(Form form) {using(var g=form.CreateGraphics())return g.DpiX/96f;}
+        internal static float Scale(Form form) {return Ui.ScaleOf(form);}
         internal static Size LogicalClient(Form form)
         {float scale=Scale(form);return new Size((int)Math.Round(form.ClientSize.Width/scale),(int)Math.Round(form.ClientSize.Height/scale));}
         internal static bool WasClamped(Form form)
@@ -235,6 +260,15 @@ namespace Excel_Iterate
         internal static void Prepare(Form form,string id,string icon,Color accent,FormWindowState initialState=FormWindowState.Normal)
         {
             Initialize();var d=DialogCatalog.Find(id);if(d==null)throw new ArgumentException("未登记的弹窗："+id);
+            // Category colour is local to the caption, never the primary action.
+            if (id.StartsWith("agent.") || id.StartsWith("formula.")) accent = Ui.Indigo;
+            else if (id.StartsWith("file.pdf.")) accent = Ui.Danger;
+            else if (id.StartsWith("file.")) accent = Ui.Amber;
+            else if (id.StartsWith("migration.") || id.StartsWith("conversion.")) accent = Ui.Lake;
+            else if (id.StartsWith("company.") || id.StartsWith("batch.") || id == "notes.links"
+                || id == "audit.batch.progress" || id == "summary.single" || id == "extension.updateCheck") accent = Ui.Green;
+            else if (id.StartsWith("elimination.")) accent = Color.FromArgb(193, 65, 34);
+            else if (id == "merge.headers") accent = Ui.Violet;
             Ui.PrepareForm(form,DefaultFor(form,d),d.Minimum,icon,accent,id);
             if(initialState!=FormWindowState.Normal)form.Load+=delegate {
                 if(form.TopLevel&&!Ui.IsInertPreview(form)&&!DialogPreviewFactory.IsPreview(form)&&!DialogPreviewFactory.IsConstructing)form.WindowState=initialState;
@@ -256,7 +290,7 @@ int[] user;var values=FormatSession.Capture(form).WindowSizes;if(values!=null&&v
             // Seed in logical units; apply the same physical conversion after autoscaling
             // for defaults and overrides. The host owns process DPI awareness.
             Size frame=new Size(Math.Max(0,form.Width-form.ClientSize.Width),Math.Max(0,form.Height-form.ClientSize.Height));
-            Rectangle area=Screen.FromControl(form).WorkingArea;float scale=Scale(form);
+            Rectangle area=(form.IsHandleCreated?Screen.FromControl(form):Screen.FromRectangle(form.Bounds)).WorkingArea;float scale=Scale(form);
             form.MinimumSize=new Size(d.Minimum.Width+frame.Width,d.Minimum.Height+frame.Height);
             form.ClientSize=measure?saved:new Size(Math.Min(saved.Width,Math.Max(1,(int)((area.Width-24-frame.Width)/scale))),Math.Min(saved.Height,Math.Max(1,(int)((area.Height-24-frame.Height)/scale))));
             if(!measure)

@@ -9,6 +9,55 @@ using Timer = System.Windows.Forms.Timer;
 
 namespace Excel_Iterate
 {
+    // Only content occupies space. The native caption already identifies the command.
+    internal static class TraceLayout
+    {
+        internal static void AddSummary(TableLayoutPanel root, Label summary, Label hint, Color accent)
+        {
+            var card = new UiCard { Name = "traceSummary", Dock = DockStyle.Fill, Padding = new Padding(15, 10, 12, 10) };
+            var lines = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = hint == null ? 1 : 2 };
+            lines.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            lines.RowStyles.Add(new RowStyle(SizeType.Absolute));
+            lines.Controls.Add(summary, 0, 0);
+            if (hint != null)
+            {
+                lines.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+                lines.Controls.Add(hint, 0, 1);
+            }
+            card.Controls.Add(lines);
+            root.Controls.Add(card, 0, 0);
+            card.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                int unit = Math.Max(1, card.Padding.Left / 5);
+                using (var mark = new SolidBrush(accent))
+                    e.Graphics.FillRectangle(mark, unit * 2, card.Padding.Top + unit, unit, Math.Max(1, lines.Height - unit * 2));
+            };
+            EventHandler fit = delegate
+            {
+                int gap = Math.Max(3, card.Padding.Top / 2);
+                int first = Math.Max(summary.Font.Height, 2 * card.Padding.Top) + gap;
+                int second = hint == null ? 0 : Math.Max(hint.Font.Height, 2 * card.Padding.Top);
+                lines.RowStyles[0].Height = first;
+                root.RowStyles[0].Height = card.Margin.Vertical + card.Padding.Vertical + first + second;
+            };
+            summary.FontChanged += fit;
+            if (hint != null) hint.FontChanged += fit;
+            card.PaddingChanged += fit;
+            card.HandleCreated += fit;
+            fit(null, EventArgs.Empty);
+        }
+
+        internal static Label AddTip(TableLayoutPanel root, int index)
+        {
+            var tip = Ui.Label("", 9f, false);
+            tip.Visible = false;
+            tip.ForeColor = Ui.Green;
+            tip.TextChanged += delegate { tip.Visible = !string.IsNullOrEmpty(tip.Text); };
+            root.Controls.Add(tip, 0, index);
+            return tip;
+        }
+    }
+
     /// <summary>追踪模式：引用（前向）或从属（反向）。</summary>
     public enum TrackerMode { Precedents, Dependents }
 
@@ -37,7 +86,6 @@ namespace Excel_Iterate
         private RoundedButton _btnErrorSource;
         private RoundedButton _btnCopy;
         private RoundedButton _btnRefresh;
-        private RoundedButton _btnClose;
         private RoundedButton _btnCancel;
         private ProgressBar _progress;
         private ContextMenuStrip _menu;
@@ -118,28 +166,18 @@ namespace Excel_Iterate
             _root.Dock = DockStyle.Fill; _root.Padding = new Padding(16);
             _root.ColumnCount = 1; _root.RowCount = 5;
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute));
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, green ? 28 : 0));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            UiCard header = new UiCard(); header.Dock = DockStyle.Fill;
-            TableLayoutPanel heading = new TableLayoutPanel(); heading.Dock = DockStyle.Fill;
-            heading.ColumnCount = 1; heading.RowCount = 3;
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
-            heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Label title = Ui.Label(green ? "追踪从属" : "追踪引用", 16f, true);
-            title.ForeColor = green ? Ui.Green : Ui.Blue; heading.Controls.Add(title, 0, 0);
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _lblSummary = Ui.Label(green ? "正在扫描所有已打开工作簿…" : "正在解析…", 10f, false);
             ToolTip summaryTip = new ToolTip();
             _lblSummary.TextChanged += delegate { summaryTip.SetToolTip(_lblSummary, _lblSummary.Text); UpdateEmptyState(); };
             Disposed += delegate { summaryTip.Dispose(); };
-            heading.Controls.Add(_lblSummary, 0, 1);
             Label hint = Ui.Label("双击记录可跳转并临时标黄 · 右键可复制更多信息", 9f, false);
-            hint.ForeColor = Ui.InkDim; heading.Controls.Add(hint, 0, 2);
-            header.Controls.Add(heading); _root.Controls.Add(header, 0, 0);
+            hint.ForeColor = Ui.InkDim;
+            TraceLayout.AddSummary(_root, _lblSummary, hint, green ? Ui.Green : Ui.Blue);
             // 结果表格
             _grid = new DataGridView();
             _grid.Dock = DockStyle.Fill;
@@ -244,17 +282,16 @@ namespace Excel_Iterate
             body.Controls.Add(_grid); body.Controls.Add(_lblEmpty);
             _grid.RowsAdded += delegate { UpdateEmptyState(); };
             _grid.RowsRemoved += delegate { UpdateEmptyState(); };
-            _root.Controls.Add(Ui.Card(body, "追踪结果"), 0, 1);
+            _root.Controls.Add(Ui.Card(body, "追踪结果", green ? Ui.Green : Ui.Blue), 0, 1);
             if (green)
             {
-                _progress = new UiProgressBar(); _progress.Dock = DockStyle.Fill;
+                _progress = new UiProgressBar { Visible = false, Height = 18, Dock = DockStyle.Top };
                 _progress.Style = ProgressBarStyle.Continuous; _progress.Minimum = 0; _progress.Maximum = 100;
                 _progress.Margin = new Padding(0, 4, 0, 4); _root.Controls.Add(_progress, 0, 2);
             }
-            _lblTip = Ui.Label("", 9f, false); _lblTip.ForeColor = Ui.Green;
-            _root.Controls.Add(_lblTip, 0, 3);
+            _lblTip = TraceLayout.AddTip(_root, 3);
             FlowLayoutPanel bar = Ui.ActionBar();
-            _btnJump = Ui.Button("跳转", 96); Ui.StylePrimary(_btnJump, green);
+            _btnJump = Ui.Button("跳转", 96); Ui.StylePrimary(_btnJump);
             _btnJump.Click += delegate { JumpToSelectedItem(); }; bar.Controls.Add(_btnJump);
             if (!green)
             {
@@ -275,7 +312,6 @@ namespace Excel_Iterate
             { _btnRefresh = Ui.Button("刷新", 96); _btnRefresh.Click += delegate { RefreshPrecedents(); }; bar.Controls.Add(_btnRefresh); }
             else
             { _btnCancel = Ui.Button("取消扫描", 110); _btnCancel.Click += delegate { _cancelRequested = true; if(_scanSession!=null)_scanSession.Cancel(); }; bar.Controls.Add(_btnCancel); }
-            _btnClose = Ui.Button("关闭", 96); _btnClose.Click += delegate { Close(); }; bar.Controls.Add(_btnClose);
             _root.Controls.Add(bar, 0, 4); Controls.Add(_root);
             UpdateEmptyState();
         }
@@ -381,7 +417,7 @@ namespace Excel_Iterate
 
             if (_errorForm != null && !_errorForm.IsDisposed) _errorForm.Close();
             _errorForm = new ErrorSourceForm(_app, result, it.CellAddressA1);
-            _errorForm.Show(this);   // owned 窗：本窗关闭时联动关闭
+            Ui.Present(_errorForm, this);   // owned 窗：本窗关闭时联动关闭
         }
 
         private void MakeCol(string header, int width, int maxWidth = 0)

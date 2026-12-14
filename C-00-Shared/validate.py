@@ -9,9 +9,9 @@ import sys
 import time
 import json
 sys.dont_write_bytecode = True
-from project_support import ROOT, BUILD, OUT, PROJECT, SITE_ROOT, load_site, DESIGN_OUT, verify_features
+from project_support import ROOT, CODE, SRC, BUILD, OUT, PROJECT, SITE_ROOT, load_site, DESIGN_OUT, verify_features
 from verify_package import verify
-sys.path.insert(0, str(SITE_ROOT / "src"))
+sys.path.insert(0, str(SITE_ROOT / "AC-Original Code/src"))
 from build_cache import inputs, key, digest, receipt, save
 from build_report import BuildReport, relay_omissions, write_json
 from tool_catalog import tools, validation
@@ -44,13 +44,13 @@ def validate(args, report):
     load_site().validate_snapshot(args.site_html, ROOT)
     verify()
     dll = BUILD / (PROJECT['assembly'] + '.dll')
-    tests = [(Path(sys.executable), [ROOT / 'src/tools/devlog_probe.py']), (Path(sys.executable), [ROOT / 'src/tools/configure_probe.py']),
+    tests = [(Path(sys.executable), [SRC / 'tools/devlog_probe.py']), (Path(sys.executable), [SRC / 'tools/configure_probe.py']),
              (Path(sys.executable), [source_path('@shared/src/tools/source_layout_probe.py'), '--project-root', ROOT]),
              (Path(sys.executable), [source_path('@shared/src/tools/package_identity_probe.py'), '--project-root', ROOT]),
-             (Path(sys.executable), [ROOT / 'src/tools/dialog_catalog_probe.py']),
-             (Path(sys.executable), [ROOT / 'src/tools/window_thread_probe.py']),
-             (Path(sys.executable), [SITE_ROOT / 'src/tools/document_assets_probe.py', '--root', ROOT]),
-             (Path(sys.executable), [SITE_ROOT / 'src/tools/site_probe.py', '--html', args.site_html])]
+             (Path(sys.executable), [SRC / 'tools/dialog_catalog_probe.py']),
+             (Path(sys.executable), [SRC / 'tools/window_thread_probe.py']),
+             (Path(sys.executable), [SITE_ROOT / 'AC-Original Code/src/tools/document_assets_probe.py', '--root', ROOT]),
+             (Path(sys.executable), [SITE_ROOT / 'AC-Original Code/src/tools/site_probe.py', '--html', args.site_html])]
     render_ui = not (args.skip_ui or args.background)
     rendered = BUILD / 'ui-preview-current'
     if render_ui:

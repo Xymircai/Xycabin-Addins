@@ -14,9 +14,11 @@ import sys
 # Compile-time-only constant: build.py runs before any certificate or
 # signing.json exists, so the shared subject must not depend on runtime data.
 from signing_config import SHARED_CERT_SUBJECT
+from source_layout import code_root, build_root, project_data
 
 ROOT = Path(PROJECT_ROOT).resolve()
-BUILD = ROOT / 'build'
+CODE = code_root(ROOT)
+BUILD = build_root(ROOT)
 PROGRAM_OUT = ROOT / 'AA-Program'
 DESIGN_OUT = ROOT / 'AB-Graphic'
 OUT = PROGRAM_OUT
@@ -26,9 +28,9 @@ DOC_FILES = ('B0-Entry.md', 'A-UserGuide.md', 'B1-Project-Files.md',
 CONFIGURE_NAME = {'C-01-ExcelIterate': 'C1-Exceliterate_Configure.py',
                   'C-02-WordUpdater': 'C2-Wordupdater_Configure.py'}[ROOT.name]
 DOC_OUT = DOCS
-SRC = ROOT / 'src'
-LIB = ROOT / 'lib'
-PROJECT = json.loads((ROOT / 'project.json').read_text(encoding='utf-8-sig'))
+SRC = CODE / 'src'
+LIB = CODE / 'lib'
+PROJECT = project_data(ROOT)
 if PROJECT['host'] not in ('Word', 'Excel'):
     raise ValueError('project.json host must be Word or Excel')
 for key in ('assembly', 'namespace', 'addin_key'):
@@ -115,16 +117,17 @@ SITE_ROOT = ROOT.parent / 'C-03-Website·Xycabin'
 
 def load_site():
     """The website source must exist; generated previews are never a fallback."""
-    for rel in ('AA-Program/C3-XycabinSite_Configure.py', 'src/site_core.py', 'src/site_template.html',
-                'src/tools/site_probe.py', 'src/tools/layout_probe.py'):
+    for rel in ('AA-Program/C3-XycabinSite_Configure.py', 'AC-Original Code/src/site_core.py',
+                'AC-Original Code/src/site_template.html', 'AC-Original Code/src/tools/site_probe.py',
+                'AC-Original Code/src/tools/layout_probe.py'):
         if not (SITE_ROOT / rel).is_file():
             raise FileNotFoundError('缺少集中网站目录文件，请与加载项一起携带 C-03-Website·Xycabin：' + str(SITE_ROOT / rel))
     for name in DOC_FILES:
         if not (DOCS / name).is_file():
             raise FileNotFoundError('缺少集中文档，请携带仓库根 C-04-Devlog：' + str(DOCS / name))
-    spec = importlib.util.spec_from_file_location('_xy_site_core', SITE_ROOT / 'src/site_core.py')
+    spec = importlib.util.spec_from_file_location('_xy_site_core', SITE_ROOT / 'AC-Original Code/src/site_core.py')
     module = importlib.util.module_from_spec(spec)
-    site_src = str(SITE_ROOT / 'src')
+    site_src = str(SITE_ROOT / 'AC-Original Code/src')
     if site_src not in sys.path:
         sys.path.insert(0, site_src)
     spec.loader.exec_module(module)
@@ -140,7 +143,7 @@ def verify_features():
 def verify_layout(source_only=True):
     """Source checks allow absent generated artifacts; completed deliveries require them."""
     load_site()
-    spec = importlib.util.spec_from_file_location('_xy_layout_probe', SITE_ROOT / 'src/tools/layout_probe.py')
+    spec = importlib.util.spec_from_file_location('_xy_layout_probe', SITE_ROOT / 'AC-Original Code/src/tools/layout_probe.py')
     module = importlib.util.module_from_spec(spec)
     spec.loader.exec_module(module)
     module.verify(ROOT.parent, source_only=source_only, folders=(ROOT.name, SITE_ROOT.name))

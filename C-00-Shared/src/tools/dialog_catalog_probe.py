@@ -9,7 +9,7 @@ ROOT=Path(PROJECT_ROOT).resolve()
 
 def verify_developer_entries(text):
     """Require maintained implementation entries in B2 rather than one table layout."""
-    text = re.sub(r'(?ms)^###\s+\(\d+\)\.\s*本轮交付证据\s*\n.*?(?=^#{1,2}\s)', '', text)
+    text = re.sub(r'(?ms)^###\s+\(\d+\)\.\s*(?:本轮|最近十轮)交付证据\s*\n.*?(?=^#{1,2}\s)', '', text)
     shared = '\n'.join(authored_lines(text))
     # Markdown editors may escape punctuation inside visible implementation names.
     # Remove ordinary text escapes only after fenced code has been excluded.
@@ -17,7 +17,7 @@ def verify_developer_entries(text):
     topic = re.search(r'^## \d+\. Agent-Evo、内嵌文档与网站\s*\n(.*?)(?=^#{1,2}\s|\Z)', shared, re.M | re.S)
     if topic is None:
         raise ValueError('B2-DevExperience.md 缺少Agent-Evo/内嵌文档/网站开发入口')
-    required = ('EXTRA_TABS', '概览', '本轮交付证据', 'WpsShared.Agent.Home.html', 'RequirementsForm')
+    required = ('EXTRA_TABS', '概览', '最近十轮交付证据', 'WpsShared.Agent.Home.html', 'RequirementsForm')
     missing = [token for token in required if token not in topic[1]]
     lifecycle = ('DialogCatalog', 'DialogSizing.Prepare', 'DialogPreviewFactory', 'DialogTree', 'ThisAddIn', 'DialogSizes.xml')
     missing.extend(token for token in lifecycle if token not in shared)
@@ -26,7 +26,7 @@ def verify_developer_entries(text):
 
 
 def self_test():
-    agent = ('EXTRA_TABS', '概览', '本轮交付证据', 'WpsShared.Agent.Home.html', 'RequirementsForm')
+    agent = ('EXTRA_TABS', '概览', '最近十轮交付证据', 'WpsShared.Agent.Home.html', 'RequirementsForm')
     lifecycle = ('DialogCatalog', 'DialogSizing.Prepare', 'DialogPreviewFactory', 'DialogTree', 'ThisAddIn', 'DialogSizes.xml')
     fixture = ('## 2. 弹窗接线\n' + ' '.join(lifecycle)
                + '\n## 6. Agent-Evo、内嵌文档与网站\n' + ' '.join(agent) + '\n')
@@ -36,7 +36,7 @@ def self_test():
     invalid = [fixture.replace(token, '', 1) for token in agent + lifecycle]
     invalid += [fixture.replace('## 6. Agent-Evo、内嵌文档与网站', '## 6. 其他经验'),
                 '```md\n' + fixture + '\n```\n',
-                '## 6. Agent-Evo、内嵌文档与网站\n\n### (2). 本轮交付证据\n' + ' '.join(agent) + '\n\n## 7. 其他\n']
+                '## 6. Agent-Evo、内嵌文档与网站\n\n### (2). 最近十轮交付证据\n' + ' '.join(agent) + '\n\n## 7. 其他\n']
     for example in invalid:
         try:
             verify_developer_entries(example)
@@ -46,10 +46,11 @@ def self_test():
 
 # rule=R-26
 def main():
- project=json.loads((ROOT/'project.json').read_text(encoding='utf-8-sig'))
+ project=json.loads((ROOT/'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
  expected={'AgentDocumentForm','DeveloperPasswordForm','UiMessageForm','DialogSizesForm','CommandCustomizationForm','RequirementsForm','PdfToolsForm'}
- expected |= {'LinkViewForm'} if project['host']=='Word' else {'TrackerForm','ErrorSourceForm','ColumnFilterForm','FormulaOptionsForm','CustomFunctionForm','CellConversionForm','WorksheetBatchForm','LinkAssistantForm','OrganizeFilesForm','RenameFilesForm','FileNamesForm','OcrPrefixesForm','OcrFieldsForm','MergeHeadersForm','SingleSummaryForm','CompanyWorkbookForm','BatchProgressForm','BatchPresetNameForm','BatchPresetManagerForm','DataMigrationForm','MigrationNameDialog','MigrationRelocateDialog','MigrationPresetManager','EliminationForm'}
+ expected |= {'LinkViewForm'} if project['host']=='Word' else {'TrackerForm','ErrorSourceForm','ColumnFilterForm','FormulaOptionsForm','CustomFunctionForm','CellConversionForm','WorksheetBatchForm','LinkAssistantForm','OrganizeFilesForm','RenameFilesForm','FileNamesForm','OcrPrefixesForm','OcrFieldsForm','MergeHeadersForm','SingleSummaryForm','CompanyWorkbookForm','ConsolidatedWorkbookForm','NotesLinksForm','BatchProgressForm','BatchPresetNameForm','BatchPresetManagerForm','DataMigrationForm','MigrationNameDialog','MigrationRelocateDialog','MigrationPresetManager','EliminationForm'}
  found=set()
+ if project['host']=='Excel':expected.add('UpdateCheckForm')
  for name in project['sources']:
   text=source_path(name, addin=True).read_text(encoding='utf-8-sig')
   found.update(re.findall(r'class\s+(\w+Form)\s*:\s*(?:Form|FileToolForm)\b',text))
@@ -59,6 +60,7 @@ def main():
  checks={'AgentDocumentForm.cs':['agent.user','agent.developer','agent.developerpassword'],'UiKit.cs':['message.ok','message.yesno','message.okcancel'], 'DialogSizeEditor.cs':['agent.dialogsizes','agent.developerpassword'], 'AgentCustomization.cs':['agent.notes','agent.'], 'DialogFormatting.cs':['agent.format'],'PdfToolsForm.cs':['file.pdf.']}
  if project['host']=='Word':checks['LinkViewForm.cs']=['word.links']
  else:checks.update({'TrackerForm.cs':['trace.precedents','trace.dependents'],'ErrorSourceForm.cs':['trace.errorsources'],'ColumnFilterForm.cs':['columns.filter'],'FormulaOptionsForm.cs':['"formula." + operation.ToString().ToLowerInvariant()'],'CustomFunctionForm.cs':['formula.custom'],'CellConversionForm.cs':['conversion.text','formula.references','conversion.batchInsertTrimDelete'],'WorksheetBatchForm.cs':['conversion.worksheetBatch'],'LinkAssistant.cs':['links.assistant'],'FileToolForms.cs':['file.organize','file.rename'],'Connect.FileNames.cs':['file.names'],'MergeHeadersForm.cs':['merge.headers'],'SingleSummaryForm.cs':['summary.single'],'CompanyWorkbookForm.cs':['company.workbooks'],'BatchProgress.cs':['audit.batch.progress'],'BatchPresetUi.cs':['batch.preset.name','batch.preset.manager'],'DataMigrationForm.cs':['migration.data','migration.preset.name','migration.preset.manager','migration.preset.relocate'],'EliminationForm.cs':['elimination.receivable','elimination.revenuecost']})
+ if project['host']=='Excel':checks['UpdateCheckForm.cs']=['extension.updateCheck']
  for name,tokens in checks.items():
   text=source_text(name)
   if any(token not in text for token in tokens):raise ValueError('缺少稳定尺寸标识：'+name)

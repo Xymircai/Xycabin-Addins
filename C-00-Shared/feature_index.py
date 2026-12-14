@@ -118,6 +118,9 @@ def _verify_product(root, project=None):
         raise ValueError('缺少功能源码目录：' + str(root_directory))
     actual = set()
     for file in root_directory.rglob('*'):
+        relative_to_code = file.relative_to(root_directory)
+        if relative_to_code.parts[0] in ('src', 'lib') or len(relative_to_code.parts) == 1:
+            continue
         if file.is_symlink() or not file.resolve().is_relative_to(root_directory.resolve()):
             raise ValueError('功能目录不得包含越界路径或链接：' + str(file))
         if file.is_file():
@@ -259,8 +262,8 @@ def render(repository, project_root=None):
               '本文件按两个加载项的默认菜单结构定位功能源码。先在树中找到中文功能，再打开表中的英文目录、按钮入口和核心实现；文件内的方法名可直接搜索。', '',
               '路径以仓库根目录为基准，链接相对于本文件，可随整个仓库移动。界面自定名称、排序或隐藏状态不改变源码目录，稳定控件 ID 用于核对身份。', '',
               '按钮入口负责接线；专属算法和弹窗位于对应末级目录，产品内部共用业务代码位于就近的 _Shared，跨产品实现只在 C-00-Shared 维护。'
-              '加载框架、生成文件、测试、安装器、依赖及构建产物分别保留在 src、lib、build 等工程位置。复现需同时携带表列依赖及工程底座，不将末级目录视为独立项目。', '',
-              '内容由配置器菜单、各产品 project.json 的 code_layout 英文节点名及 features 功能映射生成。更新命令：' + literal('python C-00-Shared/feature_index.py --write') + '；'
+              '加载框架、生成文件、测试、安装器及依赖保留在 AC-Original Code，构建产物保留在 AD-Temporary Space/build。复现需同时携带表列依赖及工程底座，不将末级目录视为独立项目。', '',
+              '内容由配置器菜单、各产品 AC-Original Code/project.json 的 code_layout 英文节点名及 features 功能映射生成。更新命令：' + literal('python C-00-Shared/feature_index.py --write') + '；'
               '只读检查：' + literal('python C-00-Shared/feature_index.py') + '；验证入口另记录于各功能的 tests。', '',
               '构建与签名入口不在本功能索引内：项目统一发布者与共享 PFX 见 ' + literal('C-00-Shared/signing/signing.json') + '，'
               '配置校验见 ' + literal('C-00-Shared/signing_config.py') + '、自动导入见 ' + literal('C-00-Shared/resign.py') + '；'

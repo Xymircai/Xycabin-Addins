@@ -15,6 +15,8 @@ namespace Excel_Iterate
     {
         public void OnTracePrecedents(object control)
         {
+            if (_trackerForm != null && !_trackerForm.IsDisposed && _trackerForm.Mode == TrackerMode.Precedents)
+            { Ui.Raise(_trackerForm); return; }
             if (_busy) return;
             _busy = true;
             try
@@ -42,6 +44,6 @@ namespace Excel_Iterate
         }
 
         public IPictureDisp GetImage_btnTracePrecedents(object control)
-        { return GetTraceImage("btnTracePrecedents", false); }
+        { return GetButtonImageCore("btnTracePrecedents"); }
     }
 }

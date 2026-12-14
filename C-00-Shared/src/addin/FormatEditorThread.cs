@@ -11,7 +11,7 @@ namespace Excel_Iterate
     internal static class FormatEditorThread
     {
         private static readonly object sync=new object();
-        private static Thread thread;private static DialogFormatEditor editor;private static bool closing;
+        private static Thread thread;private static DialogFormatEditor editor;private static bool closing, activationRequested;
         internal static bool HiddenForProbe;
         internal static Action CreatedForProbe;
         internal static IntPtr EditorHandle {get{lock(sync)return editor==null||!editor.IsHandleCreated?IntPtr.Zero:editor.Handle;}}
@@ -22,7 +22,12 @@ namespace Excel_Iterate
         {
             lock(sync)
             {
-                if(thread!=null){var active=editor;if(active!=null&&active.IsHandleCreated&&!closing)try{active.BeginInvoke((MethodInvoker)delegate{if(!active.IsDisposed&&!HiddenForProbe)active.Activate();});}catch(InvalidOperationException){}return;}
+                if(thread!=null){
+                    if(closing||HiddenForProbe)return;
+                    var active=editor;
+                    if(active==null||!active.IsHandleCreated)activationRequested=true;
+                    else try{active.BeginInvoke((MethodInvoker)delegate{if(!closing)Ui.Raise(active);});}catch(InvalidOperationException){}
+                    return;}
                 closing=false;thread=new Thread(delegate()
                 {
                     DialogFormatEditor window=null;Panel parking=null;
@@ -36,10 +41,16 @@ namespace Excel_Iterate
                         if(CreatedForProbe!=null)CreatedForProbe();
                         if(HiddenForProbe){parking=new Panel {Size=window.Size};window.TopLevel=false;window.FormBorderStyle=FormBorderStyle.None;parking.Controls.Add(window);window.Show();}
                         using(var context=new ApplicationContext(window))
-                        {if(!HiddenForProbe&&owner!=IntPtr.Zero)window.Show(new Owner(owner));Application.Run(context);}
+                        {
+                            if(!HiddenForProbe)Ui.Present(window,owner==IntPtr.Zero?null:new Owner(owner));
+                            bool pending;
+                            lock(sync){pending=activationRequested&&!closing;activationRequested=false;}
+                            if(pending&&!HiddenForProbe)Ui.Raise(window);
+                            Application.Run(context);
+                        }
                     }
                     catch(Exception error){Connect.Log("格式编辑线程失败："+error.GetType().Name+" HRESULT="+error.HResult.ToString("X8"));}
-                    finally{if(window!=null)window.Dispose();if(parking!=null)parking.Dispose();lock(sync){editor=null;thread=null;closing=false;}}
+                    finally{if(window!=null)window.Dispose();if(parking!=null)parking.Dispose();lock(sync){editor=null;thread=null;closing=activationRequested=false;}}
                 });thread.IsBackground=true;thread.Name="Addin format editor";thread.SetApartmentState(ApartmentState.STA);thread.Start();
             }
         }

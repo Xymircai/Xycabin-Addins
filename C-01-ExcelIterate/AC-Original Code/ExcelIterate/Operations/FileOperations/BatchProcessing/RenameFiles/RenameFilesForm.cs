@@ -119,7 +119,7 @@ namespace Excel_Iterate
             Scan.Click+=delegate {if(!Ready())return;string root;try{root=FilePaths.Folder(FolderPath.Text);}catch(Exception ex){Status.Text=ex.Message;return;}
                 Run(delegate {var notes=new List<string>();return FilePaths.Scan(root,false,notes);},delegate(List<FileSnapshot> files){if(CancelRequested){Status.Text="已取消，未生成清单。";return;}if(session==null){Status.Text="预览窗口不连接工作簿。";return;}Status.Text=session.Create(root,files);SetLog(Status.Text);});};
             Execute.Click+=delegate {if(!Ready())return;RenamePlan plan;try {if(session==null)throw new InvalidOperationException("预览窗口不连接工作簿。");plan=session.Read();}catch(Exception ex){Status.Text=ex.Message;LogView.AppendText("\r\n"+ex.Message);return;}
-                Run(()=>FileRenamer.Execute(plan,()=>CancelRequested,Progress,null),delegate(FileOperationResult result){WriteStatus(result);Result(result);});};
+                Run(()=>FileRenamer.Execute(plan,()=>CancelRequested,Steps("批量改名", 2 * plan.Items.Count(i=>i.Target!=null)),null),delegate(FileOperationResult result){WriteStatus(result);Result(result);});};
         }
         protected override void RestoreBatch(OperationBatch batch){if(session!=null)session.Restore(batch);}
         protected override void UndoFinished(FileOperationResult result){WriteStatus(result);Result(result);}

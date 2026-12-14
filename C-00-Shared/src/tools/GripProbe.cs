@@ -23,6 +23,7 @@ internal static class GripProbe
     static Point Start(Control grip) { return grip.PointToScreen(new Point(2, 2)); }
     static Point Delta(Point start, int x, int y) { return new Point(start.X + x, start.Y + y); }
     static bool Dragging(Control grip) { return (bool)grip.GetType().GetField("dragging", All).GetValue(grip); }
+    static int Pending(Control grip, string axis) { return (int)grip.GetType().GetProperty("Pending" + axis, All).GetValue(grip, null); }
     static float Scale(Control control) { using (Graphics g = control.CreateGraphics()) return g.DpiX / 96f; }
 
     static void WidthTests(Assembly asm, string ns)
@@ -41,7 +42,7 @@ internal static class GripProbe
                 Mouse(grip, "OnMouseDown", MouseButtons.Left, start);
                 Check(grip.Capture && Dragging(grip), "width starts with real capture");
                 Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 37, 0));
-                Check(input.Width == 190, "width screen delta is independent of a moving floating grip");
+                Check(input.Width == 153 && Pending(grip, "Width") == 190, "width screen delta is independent of a moving floating grip");
                 grip.Capture = false;
                 Check(!Dragging(grip) && input.Width == 153 && saved == 0, "lost width capture restores the user's starting width without saving");
                 Mouse(grip, "OnMouseMove", MouseButtons.None, Delta(start, 90, 0)); Mouse(grip, "OnMouseUp", MouseButtons.Left, Delta(start, 90, 0));
@@ -61,7 +62,7 @@ internal static class GripProbe
                 start = Start(grip); Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.None, Delta(start, 50, 0));
                 Check(input.Width == 180 && saved == 1 && !grip.Capture, "width move without a left button cancels rather than resizing");
                 start = Start(grip); Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, -500, 0));
-                Check(input.Width == 40, "width retains its minimum"); Mouse(grip, "OnMouseUp", MouseButtons.Right, start);
+                Check(input.Width == 180 && Pending(grip, "Width") == 40, "width retains its minimum"); Mouse(grip, "OnMouseUp", MouseButtons.Right, start);
                 Check(input.Width == 180 && saved == 1, "non-left width release restores without saving");
                 start = Start(grip); Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 20, 0)); grip.Dispose();
                 Check(input.Width == 180 && saved == 1, "disposing a width grip restores without saving");
@@ -75,7 +76,7 @@ internal static class GripProbe
                 form.Controls.Add(flow); flow.Controls.Add(input); var grip = (Control)Make(asm.GetType(ns + "WidthGrip", true), input); flow.Controls.Add(grip);
                 IntPtr handle = form.Handle; handle = grip.Handle; flow.PerformLayout(); Point start = Start(grip);
                 Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 19, 0));
-                Check(input.Width == 136, "embedded width grip accepts the same screen delta"); grip.Capture = false;
+                Check(input.Width == 117 && Pending(grip, "Width") == 136, "embedded width grip accepts the same screen delta"); grip.Capture = false;
                 Check(input.Width == 117 && saved == 1, "embedded width cancellation preserves the original width");
             }
         }
@@ -98,7 +99,7 @@ internal static class GripProbe
                 int minimumAbove = (int)Math.Round(40 * Scale(grip)), minimumBelow = (int)Math.Round(35 * Scale(grip));
                 int[] original = host.GetRowHeights(); Point start = Start(grip);
                 Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 0, 29));
-                Check(host.RowStyles[0].SizeType == SizeType.Absolute && host.RowStyles[0].Height >= minimumAbove, "row drag converts measured height into a DPI-bounded preview");
+                Check(host.RowStyles[0].SizeType == SizeType.Percent && Equal(original, host.GetRowHeights()) && Pending(grip, "Height") >= minimumAbove, "row drag converts measured height into a DPI-bounded preview");
                 Check(!fixedBelow || (host.RowStyles[2].SizeType == SizeType.AutoSize && host.RowStyles[2].Height == 23), "fixed lower row retains its AutoSize style during dragging");
                 grip.Capture = false;
                 Check(host.RowStyles[0].SizeType == SizeType.Percent && host.RowStyles[0].Height == 37 && host.RowStyles[2].SizeType == SizeType.AutoSize && host.RowStyles[2].Height == 23 && saved == 0, "row capture loss restores both original styles without saving");
@@ -119,21 +120,21 @@ internal static class GripProbe
                     start = Start(grip); Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 0, amount));
                     if (fixedBelow)
                     {
-                        Check(host.RowStyles[0].Height == (amount > 0 ? before[0] + amount : minimumAbove), "fixed lower row allows above growth and enforces its DPI minimum");
+                        Check(Pending(grip, "Height") == (amount > 0 ? (int)Math.Round(4096 * Scale(grip)) : minimumAbove) && Equal(before, host.GetRowHeights()), "fixed lower row allows above growth and enforces its DPI minimum");
                         Check(host.RowStyles[2].SizeType == SizeType.AutoSize && host.RowStyles[2].Height == 23, "large fixed-row drag leaves lower style unchanged");
                     }
                     else
                     {
-                        Check(host.RowStyles[0].Height == (amount > 0 ? total - minimumBelow : minimumAbove) && host.RowStyles[2].Height == (amount > 0 ? minimumBelow : total - minimumAbove), "large paired-row drag clamps at both DPI minimum boundaries");
+                        Check(Pending(grip, "Height") == (amount > 0 ? total - minimumBelow : minimumAbove) && total - Pending(grip, "Height") >= minimumBelow, "large paired-row drag clamps at both DPI minimum boundaries");
                         int[] after = host.GetRowHeights();
-                        Check(host.RowStyles[0].Height + host.RowStyles[2].Height == total && after[0] + after[2] == total, "paired-row preview preserves original total styles and geometry");
+                        Check(host.RowStyles[0].Height == 37 && host.RowStyles[2].Height == 23 && Equal(before, after) && after[0] + after[2] == total, "paired-row preview preserves original total styles and geometry");
                     }
                     grip.Capture = false;
                     Check(saved == 0 && !Dragging(grip) && Equal(before, host.GetRowHeights()), "large drag rollback restores original geometry without persistence");
                 }
                 start = Start(grip); Mouse(grip, "OnMouseDown", MouseButtons.Left, start); Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, 0, -1000));
-                Check(host.RowStyles[0].Height == minimumAbove && (fixedBelow || host.RowStyles[2].Height >= minimumBelow), "row drag keeps both DPI minimum limits");
-                Mouse(grip, "OnMouseUp", MouseButtons.Left, start); float completed = host.RowStyles[0].Height;
+                Check(Pending(grip, "Height") == minimumAbove && Equal(original, host.GetRowHeights()), "row drag keeps both DPI minimum limits");
+                Mouse(grip, "OnMouseUp", MouseButtons.Left, Delta(start, 0, -1000)); float completed = host.RowStyles[0].Height;
                 Check(saved == 1 && completed == minimumAbove && !grip.Capture && !Dragging(grip), "normal row release commits once without undoing preview");
                 Check(savedHeight == (int)Math.Round(completed / Scale(form)), "row persistence converts physical pixels to current logical DPI");
                 Check(savedHeight >= 40 && (int)Math.Round(savedHeight * Scale(form)) >= minimumAbove, "persisted row minimum reads back at or above its 96-DPI logical minimum");
@@ -158,6 +159,56 @@ internal static class GripProbe
         }
         finally { callback.SetValue(null, previous); }
     }
+    [DllImport("user32.dll")] static extern IntPtr GetParent(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern IntPtr GetWindow(IntPtr hwnd, int command);
+    [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr hwnd);
+    [DllImport("user32.dll")] static extern bool IsWindow(IntPtr hwnd);
+    static void PreviewTests(Assembly asm, string ns)
+    {
+        using (var owner = new Form())
+        using (var form = new Form { ClientSize = new Size(550, 320) })
+        {
+            var ui = asm.GetType(ns + "Ui", true);
+            var input = new TextBox { Left = 20, Top = 20, Width = 128 };
+            form.Controls.Add(input);
+            var grip = (Control)Make(asm.GetType(ns + "WidthGrip", true), input);
+            var split = (SplitContainer)Make(asm.GetType(ns + "GuidedSplitContainer", true));
+            split.Bounds = new Rectangle(20, 80, 440, 180); form.Controls.Add(split);
+            owner.Show();
+            ui.GetMethod("Present", All).Invoke(null, new object[] { form, owner });
+            Application.DoEvents();
+            Check(form.Visible && !form.TopMost && form.WindowState==FormWindowState.Normal && GetWindow(form.Handle, 4)==owner.Handle, "single invocation shows an owned non-topmost window " + form.Visible + " topmost=" + form.TopMost + " state=" + form.WindowState + " parent=" + GetWindow(form.Handle, 4) + " expected=" + owner.Handle);
+            form.WindowState = FormWindowState.Minimized;
+            ui.GetMethod("Raise", All).Invoke(null, new object[] { form });
+            Application.DoEvents();
+            Check(form.Visible && form.WindowState==FormWindowState.Normal && Application.OpenForms.Count==2, "single invocation restores the existing minimized window");
+            Point start = Start(grip);
+            Mouse(grip, "OnMouseDown", MouseButtons.Left, start);
+            for (int i=1;i<=40;i++) Mouse(grip, "OnMouseMove", MouseButtons.Left, Delta(start, i, 0));
+            var guide = (IMessageFilter)grip.GetType().GetField("guide", All).GetValue(grip);
+            var line = (Control)guide.GetType().GetField("vertical", All).GetValue(guide);
+            IntPtr handle = line.Handle;
+            Check(input.Width==128 && GetParent(handle)==form.Handle && IsWindowVisible(handle), "guide on private desktop is an actual child and input remains stationary");
+            var esc = Message.Create(grip.Handle, 0x100, (IntPtr)Keys.Escape, IntPtr.Zero);
+            Check(guide.PreFilterMessage(ref esc) && !grip.Capture && !IsWindow(handle) && input.Width==128, "Esc consumes drag, destroys guide and keeps window open");
+            foreach (Orientation orientation in new[] { Orientation.Horizontal, Orientation.Vertical })
+            {
+                split.Orientation=orientation; split.SplitterDistance=70;
+                int distance=split.SplitterDistance;
+                Point p=split.PointToScreen(split.SplitterRectangle.Location);
+                Mouse(split, "OnMouseDown", MouseButtons.Left, p);
+                Mouse(split, "OnMouseMove", MouseButtons.Left, Delta(p, 15, 15));
+                Check(split.Capture && split.SplitterDistance==distance, "splitter preview is inert "+orientation);
+                Mouse(split, "OnMouseUp", MouseButtons.Left, Delta(p, 15, 15));
+                Check(!split.Capture && split.SplitterDistance==distance+15, "splitter commits on release "+orientation+" capture="+split.Capture+" base="+distance+" result="+split.SplitterDistance+" size="+split.Size);
+                p=split.PointToScreen(split.SplitterRectangle.Location);
+                Mouse(split, "OnMouseDown", MouseButtons.Left, p);
+                Mouse(split, "OnMouseMove", MouseButtons.Left, Delta(p, 16, 16));
+                split.Capture=false;
+                Check(split.SplitterDistance==distance+15 && split.GetType().GetField("guide",All).GetValue(split)==null,"lost splitter capture discards preview "+orientation);
+            }
+        }
+    }
     static bool Equal(int[] a, int[] b) { if (a.Length != b.Length) return false; for (int i = 0; i < a.Length; i++) if (a[i] != b[i]) return false; return true; }
 
     [DllImport("user32.dll", CharSet = CharSet.Unicode, SetLastError = true)] static extern IntPtr CreateDesktop(string name, IntPtr device, IntPtr mode, uint flags, uint access, IntPtr attributes);
@@ -180,7 +231,7 @@ internal static class GripProbe
                     if (!SetThreadDesktop(desktop)) throw new System.ComponentModel.Win32Exception(Marshal.GetLastWin32Error(), "Private desktop attachment failed");
                     Check(GetThreadDesktop(GetCurrentThreadId()) == desktop, "fixture capture belongs to its isolated desktop");
                     var asm = Assembly.LoadFrom(System.IO.Path.GetFullPath(args[0])); string ns = asm.GetName().Name + ".";
-                    WidthTests(asm, ns); RowTests(asm, ns, false); RowTests(asm, ns, true);
+                    WidthTests(asm, ns); RowTests(asm, ns, false); RowTests(asm, ns, true); PreviewTests(asm, ns);
                     Check(Application.OpenForms.Count == 0, "all hidden fixtures are disposed");
                 }
                 catch (Exception e) { failure = e; }

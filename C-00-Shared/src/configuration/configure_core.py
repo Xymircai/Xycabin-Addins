@@ -17,8 +17,8 @@ def _find_project_root(start):
     """
     d = start
     for _ in range(5):
-        if (os.path.isfile(os.path.join(d, "build.py"))
-                and os.path.isdir(os.path.join(d, "src", "addin"))):
+        if (os.path.isfile(os.path.join(d, "AC-Original Code", "build.py"))
+                and os.path.isdir(os.path.join(d, "AC-Original Code", "src", "addin"))):
             return d
         parent = os.path.dirname(d)
         if parent == d:
@@ -28,14 +28,14 @@ def _find_project_root(start):
 
 
 ROOT = str(PROJECT_ROOT) if 'PROJECT_ROOT' in globals() else _find_project_root(_HERE)
-OUT_CS = os.path.join(ROOT, "src", "addin", "Ribbon.g.cs")
-OUT_INSTALLER_CS = os.path.join(ROOT, "src", "installer", "InstallerText.g.cs")
-OUT_PLATFORMS_CS = os.path.join(ROOT, "src", "addin", "ApiPlatforms.g.cs")
-CONNECT_CS = os.path.join(ROOT, "src", "addin", "Connect.cs")
+OUT_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "Ribbon.g.cs")
+OUT_INSTALLER_CS = os.path.join(ROOT, "AC-Original Code", "src", "installer", "InstallerText.g.cs")
+OUT_PLATFORMS_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "ApiPlatforms.g.cs")
+CONNECT_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "Connect.cs")
 
 
 def _connect_parts():
-    if Path(CONNECT_CS).resolve() == (Path(ROOT) / 'src/addin/Connect.cs').resolve():
+    if Path(CONNECT_CS).resolve() == (Path(ROOT) / 'AC-Original Code/src/addin/Connect.cs').resolve():
         return sorted(p for p in source_files() if p.name.startswith('Connect.') and p.suffix == '.cs')
     return sorted(Path(CONNECT_CS).parent.glob('Connect.*.cs'))
 
@@ -48,9 +48,6 @@ ICON_TARGET_SIZE = {"large": 32, "normal": 16}
 _VALID_ACTION = ("feature", "url")
 _ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
-
-# 安装器底部那一行的固定前缀（不可配置：大写 V + 全角冒号）
-_INSTALLER_VERSION_PREFIX = "Version："
 
 # 结果弹窗文案模板：占位符按【回调】区分（回调决定用哪个引擎的结果对象填空）
 _CALLBACK_PLACEHOLDERS = {
@@ -560,27 +557,21 @@ namespace %(namespace)s
 
 
 def build_installer_text():
-    """安装程序界面配置区校验；返回 (功能说明, 底部版权行, 窗口标题, 主标题, 副标题)。
-
-    版权行 = （INSTALLER_VERSION_LINE_PREFIX + " "） + "Version："
-           + INSTALLER_VERSION + （"，" + INSTALLER_COPYRIGHT）
-    前缀可留空（未定义或空串时省略），用 globals().get 读取以免未注入方报错。
-    """
+    """生成操作栏的显示版本，顶部署名独立配置，安装元数据仍使用完整版本。"""
+    prefix = globals().get("INSTALLER_VERSION_LINE_PREFIX", "")
     for name, val in (("INSTALLER_FEATURE_TEXT", INSTALLER_FEATURE_TEXT),
                       ("INSTALLER_VERSION", INSTALLER_VERSION),
                       ("INSTALLER_COPYRIGHT", INSTALLER_COPYRIGHT),
+                      ("INSTALLER_VERSION_LINE_PREFIX", prefix),
                       ("INSTALLER_WINDOW_TITLE", INSTALLER_WINDOW_TITLE),
                       ("INSTALLER_TITLE", INSTALLER_TITLE),
                       ("INSTALLER_SUBTITLE", INSTALLER_SUBTITLE)):
         if not isinstance(val, str):
             die(name + " 必须是字符串（留空请写 \"\"），当前是：" + repr(val))
     ver = check_installer_version(INSTALLER_VERSION)
-    line = _INSTALLER_VERSION_PREFIX + ver
-    prefix = globals().get("INSTALLER_VERSION_LINE_PREFIX", "")
-    if prefix:
-        line = prefix + " " + line
-    if INSTALLER_COPYRIGHT:
-        line += "，" + INSTALLER_COPYRIGHT
+    # 只省略值为 0 的修订号，保留非零修订号以便区分补丁。
+    base, revision = ver.rsplit(".", 1)
+    line = (prefix + " " if prefix else "") + "Version: " + (base if int(revision) == 0 else ver)
     return (INSTALLER_FEATURE_TEXT, line,
             INSTALLER_WINDOW_TITLE, INSTALLER_TITLE, INSTALLER_SUBTITLE)
 
@@ -595,7 +586,7 @@ def build_installer_text():
 # 读 get_version()）。本函数不补零、不推导 —— 配置写什么就是什么；
 # 版本变更只按用户明确指定的新版本修改，本配置器不自动递增。
 #
-ASSEMBLY_INFO_CS = os.path.join(ROOT, "src", "addin", "AssemblyInfo.cs")
+ASSEMBLY_INFO_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "AssemblyInfo.cs")
 
 
 def _read_text_file(path):
@@ -1014,7 +1005,7 @@ namespace %(namespace)s
 INSTALLER_TEXT_HEADER = """// =====================================================================
 // 本文件由 AA-Program 配置器自动生成，请勿手改。
 //
-//   改安装器顶部色带的功能说明 / 底部版权行 -> 编辑 配置器脚本
+//   改安装器顶部的功能说明、署名和操作栏版本前缀 -> 编辑 配置器脚本
 //   的「安装程序界面配置区」，然后重跑配置脚本并重新打包安装器。
 //
 // 生成时间：%(stamp)s
@@ -1037,7 +1028,10 @@ namespace %(installer_namespace)s
         /// <summary>顶部色带里的功能说明；空串 = 不显示该 label。</summary>
         internal const string FeatureText = %(feature)s;
 
-        /// <summary>窗口底部居中的版权行（Version：版本，文案）；空串 = 不显示。</summary>
+        /// <summary>底部操作栏左侧的产品名和显示版本。</summary>
+        internal const string VersionLabel = %(version_label)s;
+
+        /// <summary>顶部功能说明左侧的署名，留空即隐藏。</summary>
         internal const string Copyright = %(copyright)s;
     }
 }
@@ -1046,7 +1040,7 @@ namespace %(installer_namespace)s
 
 def main():
     groups, model, tab, result_texts = build_model()
-    feature_text, copyright_line, window_title, title_text, subtitle_text = build_installer_text()
+    feature_text, version_label, window_title, title_text, subtitle_text = build_installer_text()
 
     icon_dir = ICON_DIR if os.path.isabs(ICON_DIR) else os.path.join(ROOT, ICON_DIR)
     os.makedirs(icon_dir, exist_ok=True)
@@ -1101,7 +1095,7 @@ def main():
         f.write(body)
 
     # Dedicated callback names remain reliable in WPS proxy dispatch.
-    callbacks = ['// Generated; canonical command identities are never renamed.', 'namespace ' + __import__('json').loads(Path(os.path.join(ROOT, 'project.json')).read_text(encoding='utf-8-sig'))['namespace'], '{', '    public partial class Connect', '    {']
+    callbacks = ['// Generated; canonical command identities are never renamed.', 'namespace ' + __import__('json').loads(Path(os.path.join(ROOT, 'AC-Original Code', 'project.json')).read_text(encoding='utf-8-sig'))['namespace'], '{', '    public partial class Connect', '    {']
     for command in model:
         callbacks.append('        public string GetLabel_%s(object control) { return RibbonCustomization.Label("%s"); }' % (command['id'], command['id']))
         if command['type'] == 'menu' and command['parent'] is None:
@@ -1114,7 +1108,8 @@ def main():
     installer_body = INSTALLER_TEXT_HEADER % {
         "stamp": stamp,
         "feature": cs_string_literal(feature_text),
-        "copyright": cs_string_literal(copyright_line),
+        "version_label": cs_string_literal(version_label),
+        "copyright": cs_string_literal(INSTALLER_COPYRIGHT),
         "window_title": cs_string_literal(window_title),
         "title": cs_string_literal(title_text),
         "subtitle": cs_string_literal(subtitle_text),
@@ -1128,7 +1123,7 @@ def main():
     if platforms is not None:
         platform_names, platform_urls = platforms
         namespace = __import__('json').loads(
-            Path(os.path.join(ROOT, 'project.json')).read_text(encoding='utf-8-sig'))['namespace']
+            Path(os.path.join(ROOT, 'AC-Original Code', 'project.json')).read_text(encoding='utf-8-sig'))['namespace']
         platforms_body = API_PLATFORMS_HEADER % {
             "stamp": stamp,
             "namespace": namespace,
@@ -1187,12 +1182,12 @@ def main():
         print("        （失败明细、后台进程释放说明仍会自动附加在文案后面）")
 
     print("OK -> " + os.path.relpath(OUT_INSTALLER_CS, ROOT))
-    print("    安装器界面：功能说明 %d 字%s / 版本号 %s / 版权文案 %s"
+    print("    安装器界面：功能说明 %d 字%s / 版本号 %s / 顶部署名 %s"
           % (len(feature_text),
              "" if feature_text else "（已隐藏）",
              INSTALLER_VERSION,
              ("「" + INSTALLER_COPYRIGHT + "」") if INSTALLER_COPYRIGHT else "（留空）"))
-    print("        （底部整行显示：" + copyright_line + "）")
+    print("        （操作栏左侧显示：" + version_label + "）")
 
     # 版本号下发到程序集（build.py 也会做一次，这里是让"跑完配置脚本"就一致）
     changed, ver = sync_assembly_info()
@@ -1208,13 +1203,13 @@ def bind(settings, config_file):
     globals().update({k: v for k, v in settings.items() if k.isupper()})
     global ROOT, OUT_CS, OUT_INSTALLER_CS, OUT_PLATFORMS_CS, CONNECT_CS, ASSEMBLY_INFO_CS, HEADER, INSTALLER_TEXT_HEADER
     ROOT = _find_project_root(os.path.dirname(os.path.abspath(config_file)))
-    OUT_CS = os.path.join(ROOT, "src", "addin", "Ribbon.g.cs")
-    OUT_INSTALLER_CS = os.path.join(ROOT, "src", "installer", "InstallerText.g.cs")
-    OUT_PLATFORMS_CS = os.path.join(ROOT, "src", "addin", "ApiPlatforms.g.cs")
-    CONNECT_CS = os.path.join(ROOT, "src", "addin", "Connect.cs")
-    ASSEMBLY_INFO_CS = os.path.join(ROOT, "src", "addin", "AssemblyInfo.cs")
+    OUT_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "Ribbon.g.cs")
+    OUT_INSTALLER_CS = os.path.join(ROOT, "AC-Original Code", "src", "installer", "InstallerText.g.cs")
+    OUT_PLATFORMS_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "ApiPlatforms.g.cs")
+    CONNECT_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "Connect.cs")
+    ASSEMBLY_INFO_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "AssemblyInfo.cs")
     import json
-    with open(os.path.join(ROOT, "project.json"), encoding="utf-8-sig") as stream:
+    with open(os.path.join(ROOT, "AC-Original Code", "project.json"), encoding="utf-8-sig") as stream:
         project = json.load(stream)
     HEADER = HEADER.replace("%(namespace)s", project["namespace"])
     INSTALLER_TEXT_HEADER = INSTALLER_TEXT_HEADER.replace("%(installer_namespace)s", project["namespace"] + "Setup")

@@ -1,0 +1,362 @@
+<!doctype html>
+<html lang="zh-CN" class="sidebar-collapsed" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue" data-page="welcome" data-role="guest">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="description" content="__SITE_DESCRIPTION__">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<title>__SITE_TITLE__</title>
+<style>__SITE_CSS__
+:root{__SITE_THEME__}</style>
+<script>
+function cabinRouteParts(hash) {
+ const aliases = {products: "addins/projects", versions: "guide/word/downloads/versions", workflow: "team/workflow", future: "team/future"};
+ const legacy = hash.startsWith("welcome/") ? hash.slice(8) : hash;
+ const parts = (Object.hasOwn(aliases, legacy) ? aliases[legacy] : hash).split("/");
+ if (parts[0] === "guide" && !parts[1]) parts[0] = "addins";
+ return parts;
+}
+(function () {
+ const root = document.documentElement;
+ const page = cabinRouteParts(location.hash.slice(1))[0];
+ const category = ["addins", "skills", "tools", "category"].includes(page);
+ if (new URLSearchParams(location.search).get("preview") === "sidebar") {
+  root.dataset.preview = "sidebar";
+  root.classList.remove("sidebar-collapsed");
+ }
+ if (category || ["feedback", "guide", "upload", "learning", "team"].includes(page) ||
+     (page === "admin" && root.dataset.role === "admin" && !root.dataset.preview)) {
+  root.dataset.page = category ? "category" : page;
+  root.dataset.initialRoute = "";
+ }
+ try {
+  const theme = localStorage.getItem("xy-home-theme"), palette = localStorage.getItem("xy-home-palette");
+  root.dataset.standardTheme = /^(light|dark)$/.test(theme) ? theme : root.dataset.theme;
+  root.dataset.monoTheme = localStorage.getItem("xy-home-theme-mono") === "light" ? "light" : "dark";
+  if (/^(blue|warm|green|purple|mono)$/.test(palette)) root.dataset.palette = palette;
+  root.dataset.theme = root.dataset.palette === "mono" ? root.dataset.monoTheme : root.dataset.standardTheme;
+ } catch (error) {}
+})();
+</script>
+</head>
+<body>
+<a class="skip" href="#main"><span data-text="skip_content"></span></a>
+<header class="top"><div class="wrap top-inner">
+<div class="brand-area">
+<button id="sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_open" aria-controls="resource-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button>
+<a class="brand" href="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
+</div>
+<nav class="nav" data-label-text="main_navigation">
+  <a href="#welcome" data-page="welcome" class="active" aria-current="page"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
+  <a href="#addins" data-page="addins"><span class="nav-icon" data-site-icon="addins" data-category-icon="addins" aria-hidden="true"></span><span data-text="nav_addins"></span></a>
+  <a href="#skills" data-page="skills"><span class="nav-icon" data-site-icon="skills" data-category-icon="skills" aria-hidden="true"></span><span data-text="nav_skills"></span></a>
+  <a href="#tools" data-page="tools"><span class="nav-icon" data-site-icon="tools" data-category-icon="tools" aria-hidden="true"></span><span data-text="nav_tools"></span></a>
+  <a href="#learning" data-page="learning"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false"><path d="M12 5a8 8 0 0 0-9-1v14a8 8 0 0 1 9 1 8 8 0 0 1 9-1V4a8 8 0 0 0-9 1Zm0 0v14"/></svg></span><span data-text="nav_learning"></span></a>
+  <a href="#upload" data-page="upload"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span data-text="nav_upload"></span></a>
+  <a href="#team" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-3.9"/></svg></span><span data-text="nav_team"></span></a>
+  <a href="#feedback" data-page="feedback"><span class="nav-icon" data-site-icon="feedback" aria-hidden="true">✉</span><span data-text="nav_feedback"></span></a>
+  <a id="admin-nav" href="#admin/users" data-page="admin" hidden><span class="nav-icon" data-site-icon="admin" aria-hidden="true"></span> <span data-text="admin_page"></span></a>
+</nav>
+<div class="header-actions"><button id="search-open" class="search-trigger" type="button" data-label-text="search_all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6.5"/><path d="m16 16 5 5"/></svg><span class="label"><span data-text="search_trigger"></span></span><kbd class="kbd">Ctrl K</kbd></button>
+<div class="theme-palette-wrap">
+<button id="palette-toggle" class="icon-btn" type="button" data-title-text="palette" data-label-text="palette" aria-controls="palette-panel" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true"><path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.7 1.7 0 0 1 1.2-2.9h1.6a3.6 3.6 0 0 0 3.6-3.6C21 6.6 17 3 12 3Z"/><path d="M7.4 10h.1m3-3h.1m4.3.7h.1m2.6 3.3h.1" stroke-width="2.6"/></svg></button>
+<div id="palette-panel" class="theme-palette" hidden>
+<fieldset>
+<legend><span data-text="palette"></span></legend>
+<div class="theme-palette-options">
+<label class="theme-choice"><input type="radio" name="site-palette" value="blue" checked><span class="theme-samples blue" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_blue"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="warm"><span class="theme-samples warm" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_warm"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="green"><span class="theme-samples green" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_green"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="purple"><span class="theme-samples purple" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_purple"></span></span></label>
+<label class="theme-choice"><input type="radio" name="site-palette" value="mono"><span class="theme-samples mono" aria-hidden="true"><i></i><i></i><i></i></span><span><span data-text="palette_mono"></span></span></label>
+</div>
+</fieldset>
+</div>
+</div>
+<div class="audio-wrap"><button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel"><span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span><span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span></button><section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title"><div class="audio-heading"><strong id="audio-title" data-text="audio_title"></strong><button id="audio-close" class="audio-close" type="button" data-text="audio_close"></button></div><p class="audio-hint" data-text="audio_hint"></p><fieldset class="audio-fieldset"><legend data-text="audio_scenes"></legend><div id="audio-scenes" class="audio-scenes"></div></fieldset><div class="audio-playback"><button id="music-play" class="button primary" type="button"></button><button id="audio-mute" class="button" type="button"></button></div><div class="audio-slider"><label for="background-volume" data-text="audio_background"></label><output id="background-value" for="background-volume"></output><input id="background-volume" type="range" min="0" max="100" step="any"></div><label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label><div class="audio-slider"><label for="effects-volume" data-text="audio_volume"></label><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="any"></div><p id="audio-status" class="audio-status" role="status" aria-live="polite"></p></section></div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="toolbar-icon" data-site-icon="theme" aria-hidden="true">☾</span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
+<div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><div class="sidebar-home"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></div><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
+<div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-label-text="sidebar_resize" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" data-title-text="sidebar_resize_hint"></div>
+<div class="shell-main"><main id="main">
+<p id="route-loading" role="status" data-text="route_loading"></p>
+<div id="welcome-page" data-view="welcome">
+<section id="welcome-view" aria-labelledby="welcome-title">
+  <div id="welcome-intro" class="welcome-intro">
+    <h1 id="welcome-title">__SITE_HEADLINE__</h1>
+    <p data-site="intro"></p>
+    <div class="welcome-actions">
+      <a class="button welcome-primary" href="#welcome/downloads"><span aria-hidden="true">↓</span><span data-text="hero_immediate"></span></a>
+      <a class="button welcome-secondary" href="#addins" data-text="hero_primary"></a>
+    </div>
+    <div id="hero-stats" class="hero-meta">__SITE_HERO_STATS__</div><!--hero-stats-->
+  </div>
+  <figure class="welcome-preview">
+    <figcaption><span class="welcome-preview-dot" aria-hidden="true"></span><span data-text="demo_title"></span></figcaption>
+    <div id="welcome-demo" class="welcome-demo">
+<div id="live-demo" class="stage" data-label-text="demo_title"><div id="demo-stage" class="stage-inner"><div class="glow g1"></div><div class="glow g2"></div>
+<div class="win sheet"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_sheet"></span></b><span class="app">Excel-Iterate</span></div><div class="fxbar"><span id="demo-ref" class="ref">B4</span><span class="fx">fx</span><code id="demo-formula">=B2-B3</code></div>
+<div class="cells num"><div class="ax"></div><div class="ax">A</div><div class="ax">B</div><div class="ax">C</div><div class="ax">1</div><div class="b"><span data-text="demo_item"></span></div><div class="r b"><span data-text="demo_this_year"></span></div><div class="r b"><span data-text="demo_last_year"></span></div><div class="ax">2</div><div><span data-text="demo_sales"></span></div><div id="demo-b2" class="cell r dep" data-cell="B2"><input id="demo-revenue" type="number" min="0" max="99999" step="10" value="560" data-label-text="demo_input"></div><div class="r">500</div><div class="ax">3</div><div><span data-text="demo_cost"></span></div><button id="demo-b3" class="cell r dep" data-cell="B3" type="button">350</button><div class="r">320</div><div class="ax">4</div><div class="b total"><span data-text="demo_profit"></span></div><button id="demo-b4" class="cell r total b sel" data-cell="B4" type="button">210</button><div class="r total">180</div></div><div class="sheet-foot"><label for="rev-range"><span data-text="demo_adjust"></span></label><input id="rev-range" type="range" min="300" max="900" step="10" value="560"></div></div>
+<div class="win doc"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_doc"></span></b><span class="app">WordUpdater</span></div><div class="doc-body"><h4><span data-text="demo_doc_heading"></span></h4><p><span data-text="demo_report_sales"></span><span id="demo-doc-revenue" class="linked num">560</span><span data-text="demo_report_profit"></span><span id="demo-doc-profit" class="linked num">210</span><span data-text="demo_report_growth"></span><span id="demo-direction"><span data-text="demo_growth"></span></span> <span id="demo-doc-growth" class="linked num">16.7%</span>。</p><div class="doc-status" role="status"><i></i><span id="demo-status"><span data-text="demo_synced"></span></span></div></div></div>
+<svg id="demo-overlay" class="overlay" aria-hidden="true"><g id="trace-lines"><path id="trace-one" class="trace"/><path id="trace-two" class="trace"/><circle id="trace-origin-one" class="tip" r="3.5"/><circle id="trace-origin-two" class="tip" r="3.5"/><path id="trace-tip" class="tip"/></g><g id="link-lines"><path id="doc-link" class="link"/><circle id="link-start" class="knob" r="4"/><circle id="link-end" class="knob" r="4"/></g></svg>
+</div><div class="stage-legend"><button id="demo-trace" class="chip" type="button" aria-pressed="true"><i class="amber-dot"></i><span data-text="demo_trace"></span></button><button id="demo-link" class="chip" type="button" aria-pressed="true"><i class="word-dot"></i><span data-text="demo_link"></span></button><span class="demo-caption"><span data-text="demo_interactive"></span></span><button id="demo-reset" class="chip" type="button"><span data-text="demo_reset"></span></button></div></div>
+    </div>
+  </figure>
+  <div class="site-media welcome-media" data-media="welcome" hidden></div>
+</section>
+<section id="welcome-downloads" class="section" aria-labelledby="welcome-downloads-title">
+  <div class="wrap">
+    <div class="sec-head"><div><h2 id="welcome-downloads-title"><span data-text="home_downloads"></span></h2></div></div>
+    <div id="welcome-download-list" class="welcome-download-list"></div>
+  </div>
+</section>
+<section id="welcome-visits" class="section" aria-labelledby="welcome-visits-title" hidden>
+  <div class="wrap"><div class="visit-card">
+    <header id="welcome-visits-heading"><h2 id="welcome-visits-title" data-text="visits_title"></h2><p data-text="visits_public_note"></p></header>
+    <p id="welcome-visits-status" class="visit-status" role="status"></p>
+    <div id="welcome-visits-result"></div>
+  </div></div>
+</section>
+</div>
+<section id="versions" class="article-section" aria-labelledby="versions-title" hidden>
+  <div class="version-heading"><div><h2 id="versions-title" data-text="versions_title"></h2><p data-text="versions_intro"></p></div><button id="copy-versions" class="button btn" type="button" data-text="copy_versions"></button></div>
+  <div id="version-lanes" class="lanes"></div>
+  <div id="timeline" class="release"></div>
+  <div class="download-toolbar">
+    <button id="download-main" class="button btn primary" type="button" aria-haspopup="dialog" data-text="download"></button>
+    <p data-text="version_help"></p>
+  </div>
+</section>
+<section id="guide" class="guide-page" data-view="guide" hidden><div class="guide-main"><nav id="guide-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav><div class="guide-page-head"><div><div class="eyebrow" data-text="guide_kicker"></div><h1 id="resource-title"></h1><p id="resource-summary"></p></div><span id="resource-version" class="resource-version num"></span></div><div class="guide-toolbar"><div class="local-search"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" autocomplete="off" data-label-text="guide_search_label"><button id="clear-search" class="icon-btn" type="button" data-label-text="clear_search" hidden>×</button></div><button id="print-guide" class="button btn" type="button" data-text="guide_print"></button></div><article id="guide-content" class="article" aria-live="polite"></article></div><aside class="article-toc" data-label-text="guide_toc_label"><div><span data-text="guide_toc_title"></span></div><nav id="article-toc"></nav><p><span data-text="guide_toc_hint"></span></p></aside></section>
+<section id="category-page" class="category-page" data-view="category" aria-labelledby="category-heading" hidden>
+  <nav id="category-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav>
+  <div class="guide-page-head"><div><h1 id="category-heading"></h1><p id="category-caption"></p></div></div>
+  <section id="products" aria-labelledby="products-title" hidden>
+    <div class="sec-head"><div><h2 id="products-title" data-text="products_title"></h2><p data-text="products_intro"></p></div></div>
+    <div id="product-cards" class="products"></div>
+  </section>
+  <div id="category-resources" class="category-resources"></div>
+  <div id="category-media" class="site-media" hidden></div>
+</section>
+<section id="upload-page" class="section upload-page" data-view="upload" aria-labelledby="upload-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><h1 id="upload-title"><span data-text="nav_upload"></span></h1><p><span data-text="upload_intro"></span></p></div></div>
+    <div id="upload-gate" class="upload-panel">
+      <p id="upload-gate-text"><span data-text="upload_login_required"></span></p>
+      <button id="upload-login" class="button btn primary" type="button"><span data-text="auth_go_login"></span></button>
+    </div>
+    <div class="site-media upload-media" data-media="upload" hidden></div>
+    <div id="upload-workspace" class="upload-workspace" hidden>
+      <form id="upload-form" class="upload-panel upload-form">
+        <h2><span data-text="upload_form_title"></span></h2>
+        <div class="upload-fields">
+          <label><span data-text="upload_category_label"></span><select name="category" id="upload-category" required></select></label>
+          <label><span data-text="upload_type_label"></span><select name="file_type" id="upload-type" required></select></label>
+          <label><span data-text="upload_name_label"></span><input name="title" required maxlength="100" data-placeholder-text="upload_name_placeholder"></label>
+          <label><span data-text="upload_version_label"></span><input name="version" maxlength="40" data-placeholder-text="upload_version_placeholder"></label>
+        </div>
+        <label><span data-text="upload_summary_label"></span><textarea name="description" rows="4" maxlength="400" required data-placeholder-text="upload_summary_placeholder"></textarea></label>
+        <label><span data-text="upload_file_label"></span><input name="file" id="upload-file" type="file" aria-describedby="upload-file-hint" required></label>
+        <p id="upload-file-hint" class="upload-hint"></p>
+        <div class="upload-submit-row"><button id="upload-submit" class="button btn primary" type="submit" disabled><span data-text="upload_submit_button"></span></button><p id="upload-status" role="status"></p></div>
+      </form>
+      <section class="upload-panel" aria-labelledby="upload-history-title">
+        <h2 id="upload-history-title"><span data-text="upload_history_title"></span></h2>
+        <div id="upload-history" class="submission-list" aria-live="polite"></div>
+        <div id="upload-history-pages" class="submission-pages" hidden>
+          <button id="upload-history-prev" class="button btn sm" type="button"><span data-text="previous_page"></span></button>
+          <span id="upload-history-page"></span>
+          <button id="upload-history-next" class="button btn sm" type="button"><span data-text="next_page"></span></button>
+        </div>
+      </section>
+    </div>
+  </div>
+</section>
+<section id="learning-page" class="section upload-page learning-page" data-view="learning" aria-labelledby="learning-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><h1 id="learning-title" data-text="nav_learning"></h1></div>
+    <div id="learning-gate" class="upload-panel">
+      <p id="learning-gate-text" data-text="learning_offline"></p>
+      <button id="learning-login" class="button btn primary" type="button" data-text="auth_go_login" hidden></button>
+    </div>
+    <div id="learning-workspace" class="upload-panel learning-workspace" hidden>
+      <div class="learning-toolbar">
+        <nav id="learning-trail" class="learning-trail breadcrumb" data-label-text="learning_location"></nav>
+        <div class="learning-actions">
+          <button id="learning-new" class="button btn" type="button" data-text="learning_new_folder" disabled></button>
+          <button id="learning-upload" class="button btn primary" type="button" data-text="learning_upload" disabled></button>
+          <input id="learning-files" type="file" multiple hidden>
+        </div>
+      </div>
+      <div class="learning-filter">
+        <input id="learning-search" type="search" data-label-text="learning_search" data-placeholder-text="learning_search">
+        <div class="learning-group-controls">
+          <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组</button>
+          <label id="learning-group-filter" hidden>定位分组 <select id="learning-group-value"></select></label>
+        </div>
+      </div>
+      <div id="learning-group-panel" class="learning-group-panel" hidden>
+        <ol id="learning-group-fields" class="learning-group-fields" aria-label="分组顺序"></ol>
+        <div class="learning-group-controls">
+          <select id="learning-group-add" aria-label="添加分组条件"></select>
+          <button id="learning-group-clear" class="button btn sm" type="button" hidden>清除分组</button>
+        </div>
+      </div>
+      <p id="learning-status" role="status" hidden></p>
+      <div id="learning-transfer" class="learning-transfer" hidden>
+        <span id="learning-transfer-label" aria-live="polite"></span>
+        <button id="learning-transfer-apply" type="button" class="button btn primary sm">移动到此处</button>
+        <button id="learning-transfer-cancel" type="button" class="button btn sm">取消</button>
+      </div>
+      <div id="learning-list-controls" class="learning-list-controls">
+        <a id="learning-up" class="button btn" href="#learning" hidden>上一级</a>
+      </div>
+      <div id="learning-listing" class="learning-listing" tabindex="0" aria-label="资料库文件列表">
+        <table class="learning-table" aria-label="当前文件夹">
+          <thead><tr id="learning-columns"></tr></thead>
+          <tbody id="learning-list" aria-live="polite"></tbody>
+        </table>
+      </div>
+      <div id="learning-pager" class="submission-pages" hidden>
+        <button id="learning-prev" class="button btn sm" type="button" data-text="previous_page"></button>
+        <span id="learning-page-count"></span>
+        <button id="learning-next" class="button btn sm" type="button" data-text="next_page"></button>
+      </div>
+    </div>
+  </div>
+</section>
+<section id="team-page" class="section team-page" data-view="team" aria-labelledby="team-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><h1 id="team-title" data-text="nav_team"></h1><p data-text="team_intro"></p></div></div>
+    <div id="team-members" class="team-members"></div>
+    <div class="site-media" data-media="team" hidden></div>
+    <section id="workflow" class="team-section" aria-labelledby="workflow-title">
+      <div class="sec-head"><div><h2 id="workflow-title" data-text="workflow_title"></h2><p data-text="workflow_intro"></p></div></div>
+      <div id="workflow-steps" class="flow"></div>
+    </section>
+    <section id="future" class="team-section" aria-labelledby="future-title">
+      <div class="sec-head"><div><h2 id="future-title" data-text="future_title"></h2><p data-text="future_intro"></p></div></div>
+      <div id="future-items" class="plans"></div>
+    </section>
+  </div>
+</section>
+<section id="feedback" class="section feedback-page" data-view="feedback" hidden>
+  <div class="wrap">
+    <div class="sec-head"><div><div class="eyebrow" data-text="feedback_kicker"></div><h1 data-feedback="title"></h1><p data-feedback="intro"></p></div></div>
+    <div class="site-media feedback-media" data-media="feedback" hidden></div>
+    <div class="feedback">
+      <form id="feedback-form" class="composer" data-label-text="feedback_form_label">
+        <div class="feedback-field-row">
+          <label class="field"><span><span data-text="feedback_resource_label"></span></span><select id="feedback-resource"></select></label>
+          <label class="field"><span><span data-text="feedback_kind_label"></span></span><select id="feedback-kind"><option data-text="feedback_issue"></option><option data-text="feedback_suggestion"></option></select></label>
+        </div>
+        <label class="field"><span><span data-text="feedback_environment_label"></span></span><input id="feedback-environment" data-placeholder-text="feedback_environment_placeholder"></label>
+        <label class="field"><span><span data-text="feedback_message_label"></span></span><textarea id="feedback-message" data-placeholder-text="feedback_message_placeholder"></textarea></label>
+        <div class="feedback-actions"><button class="button btn primary" type="submit"><span data-text="feedback_draft"></span></button><button id="feedback-copy" class="button" type="button"><span data-text="feedback_copy"></span></button></div>
+        <p class="form-hint"><span data-text="feedback_draft_hint"></span></p>
+      </form>
+      <aside class="feedback-contact" data-label-text="feedback_contact_label">
+        <section class="feedback-preview-card" aria-labelledby="feedback-preview-title">
+          <h2 id="feedback-preview-title"><span data-text="feedback_preview"></span></h2>
+          <pre id="feedback-preview" class="preview" tabindex="0" aria-labelledby="feedback-preview-title"></pre>
+        </section>
+        <div id="feedback-emails" class="mails"></div>
+        <p class="hint" data-feedback="hint"></p>
+      </aside>
+    </div>
+  </div>
+</section>
+<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a><span id="footer-versions"></span></div></footer></div></div>
+<button id="back-top" class="icon-btn to-top" type="button" data-label-text="back_top" hidden>↑</button>
+<dialog id="search-dialog" aria-labelledby="search-title"><div class="palette"><div class="palette-in"><span aria-hidden="true">⌕</span><label id="search-title" class="sr" for="site-search"><span data-text="search_all"></span></label><input id="site-search" type="search" data-placeholder-text="search_placeholder" autocomplete="off" aria-controls="search-results"><button id="search-close" class="icon-btn" type="button" data-label-text="search_close">×</button></div><div id="search-results" class="search-results"></div><div class="palette-foot"><span><span data-text="search_keys_select"></span></span><span><span data-text="search_keys_open"></span></span><span><span data-text="search_keys_close"></span></span></div></div></dialog>
+<dialog id="download-options" aria-labelledby="download-options-title" aria-describedby="download-resource-name">
+  <div class="download-options-head">
+    <div><h2 id="download-options-title" data-text="download_options_title"></h2><p id="download-resource-name"></p></div>
+    <button id="download-options-close" class="icon-btn" type="button" aria-label="关闭下载选项">×</button>
+  </div>
+  <div class="download-methods">
+    <section class="download-method download-method-direct"><h3 data-text="download_direct"></h3><p data-text="download_direct_description"></p><button id="download-direct" class="button btn primary" type="button" data-text="download_direct"></button><small id="download-direct-status" data-text="download_missing"></small></section>
+    <section class="download-method"><h3 data-text="download_baidu_choice"></h3><p data-text="download_baidu_description"></p><button id="download-baidu" class="button btn" type="button" data-text="download_baidu_choice"></button><small id="download-baidu-status" data-text="download_missing"></small></section>
+  </div>
+</dialog>
+<dialog id="copy-dialog" aria-labelledby="copy-label"><p id="copy-label" data-text="copy_fallback"></p><textarea id="copy-value" readonly data-label-text="copy_value_label"></textarea><button id="close-copy" class="button" type="button" data-text="close"></button></dialog>
+<dialog id="admin-editor" aria-labelledby="admin-editor-title"><div class="admin-editor-head"><h2 id="admin-editor-title"></h2><button id="admin-editor-close" type="button" class="icon-btn" data-label-text="admin_edit_close">×</button></div><form id="admin-editor-form" novalidate><div id="admin-editor-fields"></div><p id="admin-editor-error" role="alert" hidden></p><div class="admin-editor-actions"><button id="admin-editor-save" class="auth-button" type="submit">保存</button><button id="admin-editor-cancel" class="button" type="button">取消</button></div></form></dialog>
+<dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-disclaimer">
+<div class="auth-dialog-head"><div><span class="auth-preview-badge" data-text="auth_preview"></span><h2 id="auth-title"></h2><p id="auth-intro"></p></div><button id="auth-close" class="auth-dialog-close" type="button" aria-label="关闭登录注册窗口">×</button></div>
+<div class="auth-dialog-body">
+<section id="register-panel">
+<form id="register-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="register-username" data-text="auth_username"></label><input id="register-username" name="username" autocomplete="username" required maxlength="20" data-auth-placeholder="auth_username_placeholder" aria-describedby="register-username-hint register-username-error"><small id="register-username-hint" class="auth-field-hint" data-text="auth_username_hint"></small><small id="register-username-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="register-password-error"><button class="auth-password-toggle" type="button" data-password-target="register-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-confirm" data-text="auth_confirm"></label><div class="auth-password-wrap"><input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="register-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="register-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-email" data-text="auth_email"></label><input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="register-email-error"><small id="register-email-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="register-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="register"><img id="register-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<div id="register-email-code-field" class="auth-field" hidden><label for="register-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="register-email-code-error register-email-preview"><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<p id="register-status" class="auth-form-status" role="status" hidden></p><button id="register-submit" class="auth-button auth-submit" type="submit" data-text="auth_submit_register"></button>
+</form><div class="auth-switch"><span data-text="auth_have_account"></span><button type="button" data-auth-mode="login" data-text="auth_go_login"></button></div>
+</section>
+<section id="login-panel" hidden>
+<form id="login-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="login-username" data-text="auth_username"></label><input id="login-username" name="username" autocomplete="username" required maxlength="64" data-auth-placeholder="auth_username_placeholder" aria-describedby="login-username-error"><small id="login-username-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="login-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="64" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error"><button class="auth-password-toggle" type="button" data-password-target="login-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="login-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="login-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="login-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="login-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="login"><img id="login-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="login-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<p id="login-status" class="auth-form-status" role="status" hidden></p><button id="login-submit" class="auth-button auth-submit" type="submit" data-text="auth_login"></button>
+</form><div class="auth-forgot"><button id="auth-forgot" type="button" data-auth-mode="reset" data-text="auth_forgot"></button></div><div class="auth-switch"><span data-text="auth_no_account"></span><button type="button" data-auth-mode="register" data-text="auth_go_register"></button></div>
+</section>
+<section id="reset-panel" hidden>
+<form id="reset-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><label for="reset-email" data-text="auth_email"></label><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="reset-email-error"><small id="reset-email-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="reset-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="reset-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="reset"><img id="reset-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="reset-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="reset-email-code-error reset-email-preview"><button id="reset-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="reset-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<div class="auth-field"><label for="reset-password" data-text="auth_reset_password"></label><div class="auth-password-wrap"><input id="reset-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="reset-password-error"><button class="auth-password-toggle" type="button" data-password-target="reset-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-confirm" data-text="auth_reset_confirm"></label><div class="auth-password-wrap"><input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="reset-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="reset-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<p id="reset-status" class="auth-form-status" role="status" hidden></p>
+<button id="reset-submit" class="auth-button auth-submit" type="submit" data-text="auth_reset_submit"></button>
+</form><div class="auth-switch"><button type="button" data-auth-mode="login" data-text="auth_reset_back"></button></div>
+</section>
+<p id="auth-disclaimer" class="auth-disclaimer" data-text="auth_disclaimer"></p>
+</div></dialog>
+<dialog id="mail-help-dialog" class="mail-help-dialog" aria-labelledby="mail-help-title"><header class="admin-editor-head"><div><h2 id="mail-help-title"><span data-text="admin_mail_help"></span></h2></div><button id="mail-help-close" class="icon-btn" type="button" data-label-text="admin_mail_help_close">×</button></header><div id="mail-help-content" class="mail-help-content"></div><footer class="mail-help-actions"><button id="mail-help-done" class="auth-button" type="button"><span data-text="admin_mail_help_done"></span></button></footer></dialog>
+<dialog id="upload-guide-editor" class="learning-dialog upload-guide-dialog" aria-labelledby="upload-guide-title">
+  <header class="admin-editor-head">
+    <div><h2 id="upload-guide-title" data-text="upload_guide_editor"></h2><p id="upload-guide-resource" class="admin-hint"></p></div>
+    <button id="upload-guide-close" class="icon-btn" type="button" data-label-text="upload_guide_close">×</button>
+  </header>
+  <form id="upload-guide-form" class="upload-form">
+    <fieldset id="upload-guide-fields"></fieldset>
+    <p id="upload-guide-status" role="status" hidden></p>
+    <button id="upload-guide-save" class="button btn primary" type="submit" data-text="upload_guide_save" disabled></button>
+  </form>
+</dialog>
+<dialog id="learning-edit" class="learning-dialog" aria-labelledby="learning-edit-title">
+  <form id="learning-edit-form" class="upload-form">
+    <h2 id="learning-edit-title"></h2>
+    <p id="learning-edit-prompt" hidden></p>
+    <label id="learning-name-label"><span data-text="learning_name"></span><input id="learning-name" required maxlength="160"></label>
+    <label id="learning-new-index-label"><span>索引号（选填）</span><input id="learning-new-index" maxlength="64"></label>
+    <p id="learning-edit-error" class="submission-error" role="alert" hidden></p>
+    <div class="learning-actions">
+      <button id="learning-edit-save" class="button btn primary" type="submit" data-text="learning_save"></button>
+      <button id="learning-edit-cancel" class="button btn" type="button" data-text="learning_cancel"></button>
+    </div>
+  </form>
+</dialog>
+<dialog id="learning-preview" class="learning-dialog learning-preview" aria-labelledby="learning-preview-title">
+  <header class="admin-editor-head"><h2 id="learning-preview-title"></h2><button id="learning-preview-close" class="icon-btn" type="button" data-label-text="learning_close">×</button></header>
+  <div id="learning-preview-content"></div>
+</dialog>
+<div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<script id="site-data" type="application/json">__SITE_DATA__</script>
+<script id="installer-assets" type="application/json">{"packages":{}}</script>
+<script>__SITE_MOTION__
+__SITE_API__
+__SITE_DOWNLOADS__
+__SITE_AUDIO__
+__SITE_AUTH__
+__SITE_GUIDE_EDITOR__
+__SITE_UPLOADS__
+__SITE_BATCH__
+__SITE_LEARNING__
+__SITE_VISITS__
+__SITE_ADMIN__
+__SITE_APP__</script>
+</body>
+</html>

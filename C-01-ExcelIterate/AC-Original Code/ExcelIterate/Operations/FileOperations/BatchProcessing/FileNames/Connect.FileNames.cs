@@ -164,10 +164,11 @@ namespace Excel_Iterate
     }
     internal sealed partial class FileNamesForm:Form,IDialogDefaultLayout {
         private readonly FileNameWorksheet target;
+        private readonly UiTaskProgress meter=new UiTaskProgress {Name="fileNamesProgress"};
         private readonly TextBox folder=new TextBox {Dock=DockStyle.Fill,Name="folderInput"},prefix=new TextBox {Width=120,Name="ocrPrefix"},api=new TextBox {Width=150,Name="apiKey"},secret=new TextBox {Width=150,UseSystemPasswordChar=true,Name="secretKey"},pdfPage=new TextBox {Width=92,Name="pdfPageInput"};
         private readonly ComboBox depth=new ComboBox {DropDownStyle=ComboBoxStyle.DropDown,Width=75,Name="scanDepth"},column=new ComboBox {DropDownStyle=ComboBoxStyle.DropDown,Width=90,Name="startColumn"};
         private readonly ComboBox extraction=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Width=110,Name="nameExtraction"},provider=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Width=130,Name="ocrProvider"},precision=new ComboBox {DropDownStyle=ComboBoxStyle.DropDownList,Width=170,Name="cloudPrecision"};
-        private readonly CheckBox features=new CheckBox {Text="是否开启文件OCR识别",AutoSize=true,Name="useOcr",Margin=new Padding(12,8,6,6)},remember=new CheckBox {Text="记住凭据（本机加密）",AutoSize=true,Name="rememberCredentials"};
+        private readonly CheckBox features=new UiCheckOption {Text="是否开启文件OCR识别",AutoSize=true,Name="useOcr",Margin=new Padding(12,8,6,6)},remember=new UiCheckOption {Text="记住凭据（本机加密）",AutoSize=true,Name="rememberCredentials"};
         private readonly ResultGrid grid=new ResultGrid {Dock=DockStyle.Fill,AllowUserToAddRows=false,AllowUserToDeleteRows=false,RowHeadersVisible=false,AutoSizeColumnsMode=DataGridViewAutoSizeColumnsMode.None};
         private readonly Label status=new Label {AutoSize=true,Name="operationStatus",Text="选择文件夹并扫描，预览后再写入。"};
         private readonly TableLayoutPanel options=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=1,RowCount=6,Name="fileOptions"};
@@ -189,7 +190,8 @@ namespace Excel_Iterate
             this.target=target;preview=target==null||DialogPreviewFactory.IsConstructing;Text="文件提取名称";DialogSizing.Prepare(this,"file.names","document",Ui.Blue);
             for(int i=1;i<=256;i++)depth.Items.Add(i.ToString());for(int i=1;i<=32;i++)column.Items.Add(i.ToString());depth.Text="1";column.Text="1";pdfPage.Text="1";
             extraction.Items.AddRange(new object[]{"全部字符","仅中文","非中文","仅数字","仅字母"});extraction.SelectedIndex=0;provider.Items.AddRange(new object[]{"百度云OCR","阿里云OCR"});provider.SelectedIndex=0;
-            var root=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=4,Padding=new Padding(14)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var root=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=5,Padding=new Padding(14)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.SuspendLayout(); options.SuspendLayout();
             options.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             for(int i=0;i<6;i++)options.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var pathRow=new TableLayoutPanel {Dock=DockStyle.Top,AutoSize=true,AutoSizeMode=AutoSizeMode.GrowAndShrink,ColumnCount=3,Name="folderRow"};pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));pathRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));pathRow.Controls.Add(LabelFor("文件夹"),0,0);pathRow.Controls.Add(folder,1,0);CommandCustomizationForm.AddButton(pathRow,"浏览",()=>{string selected=HostDialogService.Folder(this,"选择需要扫描的文件夹",true);if(selected!=null)folder.Text=selected;});options.Controls.Add(pathRow,0,0);
@@ -202,8 +204,11 @@ namespace Excel_Iterate
             explanation=LabelFor("");explanation.Name="targetSummary";explanation.ForeColor=Color.Firebrick;explanation.Font=BoldFont();options.Controls.Add(explanation,0,5);root.Controls.Add(options);
             grid.ColumnFitOverride=FitResultColumns;
             Ui.StyleGrid(grid);grid.Columns.Add("name","文件提取名称");grid.Columns.Add("extension","文件后缀");grid.Columns.Add("path","文件路径");grid.Columns.Add("feature","文件OCR识别");grid.Columns.Add(new DataGridViewButtonColumn {Name="candidates",HeaderText="候选",Text="核对 / 留空",UseColumnTextForButtonValue=false});grid.Columns.Add("status","识别状态");foreach(DataGridViewColumn c in grid.Columns)c.ReadOnly=true;root.Controls.Add(grid);
-            root.Controls.Add(status);var bar=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true};bar.Controls.Add(scan);bar.Controls.Add(retry);bar.Controls.Add(write);bar.Controls.Add(cancel);CommandCustomizationForm.AddButton(bar,"关闭",()=>Close());root.Controls.Add(bar);Controls.Add(root);
+            root.Controls.Add(status);root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.Controls.Add(meter);var bar=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true};bar.Controls.Add(scan);bar.Controls.Add(retry);bar.Controls.Add(write);bar.Controls.Add(cancel);Ui.CloseOnEscape(this);root.Controls.Add(bar);
             CommandCustomizationForm.AddButton(bar,"复制诊断",()=>{Clipboard.SetText(string.IsNullOrEmpty(UiDiagnostics.Text)?"当前窗口没有记录界面异常。":UiDiagnostics.Text);});
+            options.ResumeLayout(false);
+            root.ResumeLayout(false);
+            Controls.Add(root);
             ConfigureFileNamesLayout(root);
             grid.PaintFailure=delegate {status.Text="结果显示失败，识别结果已保留；请复制诊断后重试。";};
             scan.Click+=async delegate {await Run(false);};retry.Click+=async delegate {await Run(true);};write.Click+=delegate {Write();};cancel.Click+=delegate {if(cancellation!=null)cancellation.Cancel();};jump.Click+=delegate {ShowApiPlatforms();};
@@ -321,7 +326,7 @@ namespace Excel_Iterate
             }catch(Exception error){status.Text=error.Message;return;}
             if(!retryOnly)BeginColumnFitCycle();
             if(cancellation!=null)cancellation.Dispose();cancellation=new CancellationTokenSource();var token=cancellation.Token;
-            SetBusy(true);status.Text="正在扫描…";Action ending=null;
+            SetBusy(true);meter.Begin("扫描文件");status.Text="正在扫描…";Action ending=null;bool paused=false;
             try {
                 if(!retryOnly){
                     var result=await Task.Run(()=>FileNameEngine.Scan(root,level,nameMode,token),token).ConfigureAwait(false);
@@ -347,9 +352,9 @@ namespace Excel_Iterate
                     bool approved=await OnUi(()=>ConfirmUpload!=null?ConfirmUpload(message):UiDialog.Show(this,message,service+"OCR",MessageBoxButtons.YesNo,MessageBoxIcon.Question)==DialogResult.Yes).ConfigureAwait(false);
                     if(!approved)throw new OperationCanceledException();
                     string temporary=System.IO.Path.Combine(System.IO.Path.GetTempPath(),"ExcelIterate-Ocr-"+Guid.NewGuid().ToString("N"));Directory.CreateDirectory(temporary);
-                    bool paused=false;
                     try{for(int i=0;i<work.Count;i++){
                         token.ThrowIfCancellationRequested();var entry=work[i];
+                        meter.Report("识别文件",i,work.Count,System.IO.Path.GetFileName(entry.Path));
                         if(!OcrImages.Supported(entry.Path)){entry.Status="不支持识别，保留文件行";continue;}
                         bool pdf=OcrImages.IsPdf(entry.Path);
                         if(pdf&&aliyun){entry.Status="阿里云不支持 PDF，请改用百度云";continue;}
@@ -382,7 +387,7 @@ namespace Excel_Iterate
             catch(Exception error){UiDiagnostics.Record("file.names-workflow",error);ending=()=>{status.Text=error.Message;UiDialog.Show(this,error.Message,"文件提取名称",MessageBoxButtons.OK,MessageBoxIcon.Warning);};}
             finally{if(ocr!=null){ocr.Dispose();ocr=null;}}
             if(!lifetime.IsCancellationRequested){
-                try{if(ending!=null)await OnUi(ending).ConfigureAwait(false);await OnUi(()=>{SetBusy(false);if(closeRequested)BeginInvoke((MethodInvoker)delegate{if(!IsDisposed)Close();});}).ConfigureAwait(false);}
+                try{if(ending!=null)await OnUi(ending).ConfigureAwait(false);await OnUi(()=>{meter.End(paused?"已暂停":ending!=null?"扫描已停止":"处理完成",paused||ending!=null);SetBusy(false);if(closeRequested)BeginInvoke((MethodInvoker)delegate{if(!IsDisposed)Close();});}).ConfigureAwait(false);}
                 catch(OperationCanceledException){}
             }
         }
@@ -408,7 +413,7 @@ namespace Excel_Iterate
                 button.Click+=delegate {OpenPlatform(url);Close();};
                 layout.Controls.Add(button);
             }
-            var close=Ui.Button("关闭",320);close.Click+=delegate {Close();};layout.Controls.Add(close);
+            Ui.CloseOnEscape(this);
             Controls.Add(layout);
         }
         internal static void OpenPlatform(string url) {

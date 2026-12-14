@@ -129,7 +129,7 @@ namespace WpsUiChecks
                         RichTextBox content = null;
                         foreach (Control control in Descendants(reader)) if (control is RichTextBox) content = (RichTextBox)control;
                         Check("Agent reader readable body " + factor, content != null && content.ReadOnly && content.Width >= 400 * factor && content.Height >= 220 * factor);
-                        Check("Agent reader focus and Esc " + factor, content.TabStop && reader.CancelButton != null);
+                        Check("Agent reader focus and native close " + factor, content.TabStop && reader.ControlBox && reader.CancelButton == null);
                         Check("Agent reader Chinese and no marker " + factor, content.Text.Contains("加载项") && !content.Text.Contains("<!--"));
                         CheckOverviewFormatting(reader, content, factor);
                         content.Select(0, 0); content.ScrollToCaret();
@@ -170,7 +170,7 @@ namespace WpsUiChecks
                             CheckLayout(parameters, "formula parameters " + mode + " " + factor);
                             CheckFormulaSpacing(parameters, mode, factor);
                             Check("no implicit Enter formula commit " + mode, parameters.AcceptButton == null);
-                            Check("parameter cancel is keyboard accessible " + mode, parameters.CancelButton != null);
+                            Check("parameter cancel is keyboard accessible " + mode, parameters.KeyPreview && parameters.ControlBox && parameters.CancelButton == null);
                             Check("parameter preview is copyable " + mode, ((TextBox)Get(parameters, "Preview")).ReadOnly);
                             TextBox preview = (TextBox)Get(parameters, "Preview");
                             Check("parameter preview has a visible text row " + mode + " " + factor,
@@ -206,10 +206,12 @@ namespace WpsUiChecks
                             DataGridView grid=(DataGridView)Get(filter,"Grid");
                             Check("column filter has checkboxes "+factor,grid.Columns[0] is DataGridViewCheckBoxColumn && grid.Rows.Count==30);
                             Check("column header full hover text "+factor,grid.Rows[0].Cells[2].ToolTipText.Length>80);
-                            Check("no implicit Enter column commit "+factor,filter.AcceptButton==null && filter.CancelButton!=null);
+                            Check("no implicit Enter column commit "+factor,filter.AcceptButton==null && filter.CancelButton==null && filter.KeyPreview);
                             grid.Rows[0].Cells[0].Value=false;
                             TextBox search = (TextBox)Get(filter, "Search");
                             search.Text = "数据";
+                            Check("exact match excludes partial headers "+factor,!grid.Rows[4].Visible && !((Button)Get(filter,"OnlyMatches")).Enabled);
+                            ((ComboBox)Get(filter, "Mode")).SelectedIndex = 1;
                             Check("keyword finds both related titles " + factor, grid.Rows[4].Visible && grid.Rows[5].Visible && !grid.Rows[0].Visible);
                             Check("search preserves unmatched choices " + factor, !Convert.ToBoolean(grid.Rows[0].Cells[0].Value));
                             ((Button)Get(filter,"SelectAll")).PerformClick();
@@ -226,7 +228,7 @@ namespace WpsUiChecks
                             FillAssistantLog(assistant);
                             Render(assistant, factor, false, Path.Combine(output, "链接助手"));
                             CheckLayout(assistant, "link assistant " + factor);
-                            Check("link assistant starts without implicit commit " + factor, !((Button)Get(assistant, "ExecuteButton")).Enabled && assistant.AcceptButton == null && assistant.CancelButton != null);
+                            Check("link assistant starts without implicit commit " + factor, !((Button)Get(assistant, "ExecuteButton")).Enabled && assistant.AcceptButton == null && assistant.CancelButton == null);
                             Check("link assistant path is readable " + factor, ((TextBox)Get(assistant, "LocationBox")).ClientSize.Height >= ((TextBox)Get(assistant, "LocationBox")).Font.Height);
                             CheckLinkAssistant(assistant, factor, true);
                             foreach(string mode in new[]{"Other","Folder","Current"})
@@ -235,7 +237,7 @@ namespace WpsUiChecks
                         using (Form assistant = (Form)Activator.CreateInstance(addin.GetType(ns + ".LinkAssistantForm"), All, null, new object[] { null }, null))
                         {
                             ((TextBox)Get(assistant, "LocationBox")).Text = @"E:\项目资料\" + new string('长', 120) + "\\链接来源.xlsx";
-                            ((Label)Get(assistant, "Status")).Text = "已更新 128 条链接至「外部链接」，填写新链接后点击执行替换，程序自动保存。已打开目标保持打开，处理结果会写入清单；可取消还原或确认清理。";
+                            ((Label)Get(assistant, "Status")).Text = "已更新 128 条链接至「外部链接」，填写新链接后点击执行替换，程序自动保存。已打开目标保持打开，处理结果会写入清单。";
                             FillAssistantLog(assistant);
                             Render(assistant, factor, true, Path.Combine(output, "链接助手-最小窗口"));
                             CheckLayout(assistant, "link assistant minimum " + factor);
@@ -246,7 +248,7 @@ namespace WpsUiChecks
                             Check("journal can receive focus and select complete copyable text " + factor, journal.Focused && journal.SelectedText == journal.Text && journal.TextLength > 0);
                             ((Button)Get(assistant, "CopyLog")).Focus();
                             Check("copy journal button receives keyboard focus " + factor, ((Button)Get(assistant, "CopyLog")).Focused);
-                            InvokeBase(assistant, "ProcessDialogKey", Keys.Escape);
+                            assistant.GetType().GetMethod("ProcessDialogKey", Private).Invoke(assistant, new object[] { Keys.Escape });
                             Check("link assistant Esc closes without executing " + factor, assistant.IsDisposed || !assistant.Visible);
                         }
                         // A smaller work area can reduce the usual minimum. Verify
@@ -259,7 +261,10 @@ namespace WpsUiChecks
                             CheckLayout(assistant, "link assistant narrow " + factor);
                             CheckLinkAssistant(assistant, factor, false);
                             Control actions = (Control)Get(assistant, "actions");
-                            Check("narrow actions actually wrap " + factor, actions.Height > ((Button)Get(assistant, "ScanButton")).Height);
+                            Check("narrow footer keeps both actions visible " + factor, new[] {"ScanButton","ExecuteButton"}.All(key => {
+                                var action=(Control)Get(assistant,key);
+                                return action.Visible && actions.ClientRectangle.Contains(action.Bounds);
+                            }));
                         }
                         using (Form form = CreateDependent(addin, ns))
                         {
@@ -319,7 +324,12 @@ namespace WpsUiChecks
                     System.Diagnostics.FileVersionInfo setupVersion = System.Diagnostics.FileVersionInfo.GetVersionInfo(Path.GetFullPath(args[1]));
                     Check("installer file version matches addin", setupVersion.FileVersion == version && setupVersion.ProductVersion == version);
                     string setupNs = word ? "WordUpdaterSetup" : "Excel_IterateSetup";
-                    Check("installer visible version matches addin", ((string)setup.GetType(setupNs + ".InstallerText").GetField("Copyright", BindingFlags.Static | BindingFlags.NonPublic).GetRawConstantValue()).Contains("Version：" + version));
+                    Type copy = setup.GetType(setupNs + ".InstallerText");
+                    var fileVersion = addin.GetName().Version;
+                    string displayVersion = fileVersion.ToString(fileVersion.Revision == 0 ? 3 : 4);
+                    string versionLabel = (string)copy.GetField("VersionLabel", BindingFlags.Static | BindingFlags.NonPublic).GetRawConstantValue();
+                    string credit = (string)copy.GetField("Copyright", BindingFlags.Static | BindingFlags.NonPublic).GetRawConstantValue();
+                    Check("installer visible version matches addin", versionLabel.EndsWith("Version: " + displayVersion, StringComparison.Ordinal));
                     Type main = setup.GetType(setupNs + ".MainForm");
                     if (main == null) main = setup.GetType("ExcelIterateSetup.MainForm");
                     Check("installer form can be reflected", main != null);
@@ -329,10 +339,20 @@ namespace WpsUiChecks
                         {
                             Render(form, factor, true, Path.Combine(output, "安装器"));
                             CheckLayout(form, "installer " + factor);
+                            CheckInstaller(form, word, versionLabel, credit, "minimum " + factor);
+                        }
+                        using (Form form = (Form)Activator.CreateInstance(main, All, null, new object[] { true }, null))
+                        {
+                            Render(form, factor, true, Path.Combine(output, "安装器-卸载"));
+                            CheckInstaller(form, word, versionLabel, credit, "maintenance " + factor);
+                            Check("install hidden in maintenance " + factor, !((Button)Get(form, "_btnInstall")).Visible);
                         }
                     }
                     if (main != null) using (Form full = (Form)Activator.CreateInstance(main, true))
+                    {
                         Render(full, 1f, false, Path.Combine(output, "安装器-默认尺寸"));
+                        CheckInstaller(full, word, versionLabel, credit, "default");
+                    }
                     if (main != null) using (Form form = (Form)Activator.CreateInstance(main, true))
                         RenderNativeFrame(form, ns, Path.Combine(output, "安装器-原生标题栏"), true);
                     // Render the actual shared prerequisite guidance without invoking installation.
@@ -391,6 +411,7 @@ namespace WpsUiChecks
             if (scanning)
             {
                 ((Label)Get(form, "_lblSummary")).Text = "正在扫描：工作簿 2/4 · 工作表 3/6 · 现金流量表 · 已找到 5 处";
+                ((ProgressBar)Get(form, "_progress")).Visible = true;
                 ((ProgressBar)Get(form, "_progress")).Value = 45;
                 return form;
             }
@@ -422,7 +443,7 @@ namespace WpsUiChecks
             Label status = (Label)Get(form, "Status"), scope = (Label)Get(form, "ScopeLabel");
             RichTextBox log=(RichTextBox)Get(form,"LogView");Button copy=(Button)Get(form,"CopyLog");Control card=(Control)Get(form,"logCard");
             Control scopeCard=(Control)Get(form,"scope");
-            Check("journal below scope and above footer "+factor,card.Top>=scopeCard.Bottom&&card.Bottom<=status.Top);
+            Check("journal below scope and above footer "+factor,card.PointToScreen(Point.Empty).Y >= scopeCard.PointToScreen(new Point(0,scopeCard.Height)).Y && card.PointToScreen(new Point(0,card.Height)).Y <= status.PointToScreen(Point.Empty).Y);
             Check("rich journal selectable scrollable "+factor,log.ReadOnly&&log.WordWrap&&log.ScrollBars==RichTextBoxScrollBars.Vertical&&log.TabStop);
             Check("journal readable rows "+factor,log.ClientSize.Height>=log.Font.Height*3);
             if(full && form.ClientSize.Height >= (int)(630*factor)) {
@@ -432,16 +453,30 @@ namespace WpsUiChecks
             string guide=(string)Get(form,"Guidance");string history=(string)Get(form,"Operations").GetType().GetProperty("Text",Private).GetValue(Get(form,"Operations"),null);
             Check("guidance merged with complete accumulated log "+factor,log.Text.Replace("\n","\r\n").Contains(guide)||log.Text.StartsWith("1. 选择范围"));
             Check("all operation records retained "+factor,log.Text.EndsWith(history)||log.Text.Replace("\n","\r\n").EndsWith(history));
-            Check("instructions describe save without close "+factor,guide.Contains("保存而不关闭")&&guide.Contains("取消操作还原"));
-            Color blue=Color.FromArgb(37,99,235);
-            foreach(string field in new[]{"Current","Other","Folder"}){var opt=(RadioButton)Get(form,field);Check("blue bold scope "+field+factor,opt.ForeColor==blue&&opt.Font.Bold);Check("scope complete "+field+factor,opt.Width>=opt.GetPreferredSize(Size.Empty).Width);}
+            Check("instructions describe saved results and automatic rollback " + factor,
+                guide.Contains("结果自动保存") && guide.Contains("失败时会尝试回退"));
+            var help = (Label)Get(form, "help");
+            int gap = scopeCard.ClientSize.Height - help.Parent.Top - help.Bottom;
+            Check("scope card ends at its bottom padding " + factor, Math.Abs(gap - scopeCard.Padding.Bottom) <= 1);
+            Color blue=Color.FromArgb(29, 88, 205);
+            foreach (string field in new[] { "Current", "CurrentWindow", "Other", "Folder", "PathList" })
+            {
+                var opt = (RadioButton)Get(form, field);
+                Check("scope selection palette " + field + factor,
+                    opt.Font.Bold && opt.ForeColor == (opt.Checked ? Color.White : blue) &&
+                    opt.BackColor == (opt.Checked ? Color.FromArgb(18, 56, 123) : Color.FromArgb(237, 244, 255)));
+                Check("scope complete " + field + factor, opt.Width >= opt.GetPreferredSize(Size.Empty).Width);
+            }
             int sh=TextRenderer.MeasureText(scope.Text,scope.Font).Width;Check("scope single line "+factor,scope.Width>=sh);
             Check("status blue left "+factor,status.ForeColor==blue&&status.Font.Bold&&status.Left==scopeCard.Left);
             Check("status complete "+factor,status.Height>=TextRenderer.MeasureText(status.Text,status.Font,new Size(status.Width,int.MaxValue),TextFormatFlags.WordBreak|TextFormatFlags.NoPrefix|TextFormatFlags.TextBoxControl).Height);
             Check("status actions separate "+factor,!status.Bounds.IntersectsWith(((Button)Get(form,"ScanButton")).Parent.Bounds));
-            var actions=(Control)Get(form,"actions");Check("undo followed by confirm "+factor,actions.Controls.IndexOf((Control)Get(form,"Confirm"))==actions.Controls.IndexOf((Control)Get(form,"Stop"))+1);
+            var actions = (Control)Get(form, "actions");
+            Check("idle footer offers scan and execute, stop reserved for active batch " + factor,
+                actions.Controls.Count == 3 && actions.Controls[0] == Get(form, "stop") && !actions.Controls[0].Visible &&
+                actions.Controls[1] == Get(form, "ScanButton") && actions.Controls[2] == Get(form, "ExecuteButton"));
             foreach(Control control in new Control[]{scope,status,(Control)Get(form,"options"),actions,card,log,copy})Check("assistant inside parent "+control.GetType().Name+factor,control.Left>=0&&control.Top>=0&&control.Right<=control.Parent.ClientSize.Width&&control.Bottom<=control.Parent.ClientSize.Height);
-            CheckSurfaces(form,new[]{"Current","Other","Folder","ScopeLabel","LocationBox","Browse","logTitle","CopyLog","LogView","Status","ScanButton","ExecuteButton","Stop","Confirm","close"},"assistant "+factor);
+            CheckSurfaces(form,new[]{"Current","Other","Folder","ScopeLabel","LocationBox","Browse","help","logTitle","CopyLog","LogView","Status","ScanButton","ExecuteButton"},"assistant "+factor);
         }
         private static void CheckSurfaces(Form form,string[] names,string scenario)
         {
@@ -472,7 +507,7 @@ namespace WpsUiChecks
             else
             {
                 var title=(Label)Get(form,"CustomTitle");var types=(FlowLayoutPanel)Get(form,"Types");
-                Check("blue custom title "+factor,title.Text=="自定义文件批量整理选项"&&title.Font.Bold&&title.ForeColor==Color.FromArgb(37,99,235));
+                Check("blue custom title "+factor,title.Text=="自定义文件批量整理选项"&&title.Font.Bold&&title.ForeColor==Color.FromArgb(29, 88, 205));
                 Check("single row extensions "+factor,!types.WrapContents&&types.Controls.Cast<Control>().Select(c=>c.Top).Distinct().Count()==1);
                 Check("extension height content-sized "+factor,types.Height<=types.Controls.Cast<Control>().Max(c=>c.Height+c.Margin.Vertical)+SystemInformation.HorizontalScrollBarHeight+2);
                 // Many types must retain one row and expose horizontal scrolling.
@@ -509,7 +544,7 @@ namespace WpsUiChecks
             for(int i=1;i<=30;i++)
             {
                 object item=Activator.CreateInstance(choice,true);
-                Set(item,"Number",i); Set(item,"Letter",(string)assembly.GetType(ns+".ComFormulaHost").GetMethod("Address",BindingFlags.Static | BindingFlags.NonPublic).Invoke(null,new object[]{1,i}).ToString().TrimEnd('1')); Set(item,"Header",i==1?new string('长',120):i==3?"（空标题）":i==4?"日期 [合并 $D$1:$E$1]":"数据列 "+i);
+                Set(item,"Number",i); Set(item,"Letter",(string)assembly.GetType(ns+".CellAddress").GetMethod("Name",BindingFlags.Static | BindingFlags.NonPublic).Invoke(null,new object[]{1,i}).ToString().TrimEnd('1')); Set(item,"Header",i==1?new string('长',120):i==3?"（空标题）":i==4?"日期 [合并 $D$1:$E$1]":"数据列 "+i);
                 Set(item,"OriginalHidden",i==2); Set(item,"Visible",i!=2); items.Add(item);
             }
             return (Form)Activator.CreateInstance(assembly.GetType(ns+".ColumnFilterForm"),All,null,new object[]{items},null);
@@ -548,7 +583,7 @@ namespace WpsUiChecks
             Check("Agent actual overview body is rendered " + factor, start >= 0);
             if (start < 0) return;
             content.Select(start, Math.Min(body.Length, 4));
-            Check("Agent actual body at scale " + factor, content.SelectionFont != null && !content.SelectionFont.Bold && Math.Abs(content.SelectionFont.Size - 10f * factor) < 0.1f && content.SelectionColor == Color.FromArgb(36,50,71));
+            Check("Agent actual body at scale " + factor, content.SelectionFont != null && !content.SelectionFont.Bold && Math.Abs(content.SelectionFont.Size - 10f * factor) < 0.1f && content.SelectionColor == Color.FromArgb(21, 48, 94));
             // A hidden sample checks heading styling even when the overview is plain prose.
             using (Form sample = (Form)Activator.CreateInstance(reader.GetType(), All, null, new object[] { false }, null))
             {
@@ -557,9 +592,9 @@ namespace WpsUiChecks
                 if (factor != 1f) ScaleFonts(sample, factor);
                 RichTextBox text = (RichTextBox)Get(sample, "document");
                 text.Select(text.Text.IndexOf("样例标题", StringComparison.Ordinal), 2);
-                Check("Agent explicit Markdown heading at scale " + factor, text.SelectionFont != null && text.SelectionFont.Bold && Math.Abs(text.SelectionFont.Size - 13f * factor) < 0.1f && text.SelectionColor == Color.FromArgb(37,99,235));
+                Check("Agent explicit Markdown heading at scale " + factor, text.SelectionFont != null && text.SelectionFont.Bold && Math.Abs(text.SelectionFont.Size - 13f * factor) < 0.1f && text.SelectionColor == Color.FromArgb(29, 88, 205));
                 text.Select(text.Text.IndexOf("样例正文", StringComparison.Ordinal), 2);
-                Check("Agent explicit Markdown body at scale " + factor, text.SelectionFont != null && !text.SelectionFont.Bold && Math.Abs(text.SelectionFont.Size - 10f * factor) < 0.1f && text.SelectionColor == Color.FromArgb(36,50,71));
+                Check("Agent explicit Markdown body at scale " + factor, text.SelectionFont != null && !text.SelectionFont.Bold && Math.Abs(text.SelectionFont.Size - 10f * factor) < 0.1f && text.SelectionColor == Color.FromArgb(21, 48, 94));
             }
         }
 
@@ -747,7 +782,7 @@ namespace WpsUiChecks
                         graphics.CopyFromScreen(bounds.Location, Point.Empty, bounds.Size, CopyPixelOperation.SourceCopy);
                         if (!SystemInformation.HighContrast && PaletteSupported(form, ns, false))
                         {
-                            bool opaque = bitmap.GetPixel(bitmap.Width / 2, Math.Min(14, bitmap.Height - 1)).ToArgb() == Color.FromArgb(245, 247, 251).ToArgb();
+                            bool opaque = bitmap.GetPixel(bitmap.Width / 2, Math.Min(14, bitmap.Height - 1)).ToArgb() == ExpectedCanvas(form).ToArgb();
                             Check("native caption visibly matches canvas " + form.Text, opaque);
                             if (!opaque)
                             {
@@ -813,6 +848,12 @@ namespace WpsUiChecks
             }
         }
 
+        private static bool IsExcelSetup(Form form) { return form.GetType().Namespace == "Excel_IterateSetup"; }
+        private static Color ExpectedCanvas(Form form)
+        {
+            return IsExcelSetup(form) ? Color.FromArgb(242, 248, 245) : Color.FromArgb(243, 247, 255);
+        }
+
         private static bool CheckCaptionPalette(Form form, bool highContrast, string scenario)
         {
             int border, caption, text;
@@ -825,9 +866,9 @@ namespace WpsUiChecks
                 Skip("DWM caption colors unsupported; system frame fallback " + scenario);
                 return false;
             }
-            Check("native border palette " + scenario, border == (highContrast ? -1 : ColorRef(Color.FromArgb(228, 233, 242))));
-            Check("native caption palette " + scenario, caption == (highContrast ? -1 : ColorRef(Color.FromArgb(245, 247, 251))));
-            Check("native caption text palette " + scenario, text == (highContrast ? -1 : ColorRef(Color.FromArgb(36, 50, 71))));
+            Check("native border palette " + scenario, border == (highContrast ? -1 : ColorRef(IsExcelSetup(form) ? Color.FromArgb(193, 222, 206) : Color.FromArgb(199, 217, 244))));
+            Check("native caption palette " + scenario, caption == (highContrast ? -1 : ColorRef(ExpectedCanvas(form))));
+            Check("native caption text palette " + scenario, text == (highContrast ? -1 : ColorRef(IsExcelSetup(form) ? Color.FromArgb(20, 57, 42) : Color.FromArgb(21, 48, 94))));
             return true;
         }
 
@@ -979,6 +1020,37 @@ namespace WpsUiChecks
             }
         }
 
+        private static void CheckInstaller(Form form, bool word, string versionLabel, string credit, string scenario)
+        {
+            Control[] controls = Descendants(form).Where(c => c.Visible).ToArray();
+            Control version = controls.Single(c => c.Name == "setupVersion");
+            Control signature = controls.SingleOrDefault(c => c.Name == "setupCredit");
+            LinkLabel details = controls.OfType<LinkLabel>().SingleOrDefault(c => c.Text == "功能说明");
+            Check("installer version in action bar " + scenario, version.Text == versionLabel);
+            Check("installer header credit " + scenario, string.IsNullOrWhiteSpace(credit) ? signature == null :
+                signature != null && signature.Text == credit && signature.PointToScreen(Point.Empty).Y < version.PointToScreen(Point.Empty).Y);
+            if (signature != null && details != null)
+                Check("credit left of details " + scenario, SameRowBefore(signature, details));
+            foreach (Button action in controls.OfType<Button>().Where(b => b.Text != "浏览…"))
+                Check("version left of " + action.Text + " " + scenario, SameRowBefore(version, action));
+            foreach (Label label in controls.OfType<Label>())
+            {
+                Size text = TextRenderer.MeasureText(label.Text, label.Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
+                Check("installer label fits " + label.Text + " " + scenario, label.Width >= text.Width && label.Height >= text.Height);
+            }
+            Button install = (Button)Get(form, "_btnInstall");
+            Color primary = (Color)install.GetType().GetProperty("BaseColor").GetValue(install, null);
+            Check("installer brand " + scenario, form.BackColor == ExpectedCanvas(form) &&
+                primary == (word ? Color.FromArgb(29, 88, 205) : Color.FromArgb(16, 119, 71)));
+        }
+
+        private static bool SameRowBefore(Control left, Control right)
+        {
+            Point a = left.PointToScreen(new Point(left.Width, left.Height / 2));
+            Point b = right.PointToScreen(new Point(0, right.Height / 2));
+            return a.X <= b.X && Math.Abs(a.Y - b.Y) <= 1;
+        }
+
         private static void CheckLayout(Form form, string scenario)
         {
             foreach (Control control in Descendants(form))
@@ -988,12 +1060,14 @@ namespace WpsUiChecks
                     Check(scenario + " full header " + column.HeaderText,
                         column.Width >= TextRenderer.MeasureText(column.HeaderText, grid.ColumnHeadersDefaultCellStyle.Font).Width + grid.ColumnHeadersDefaultCellStyle.Padding.Horizontal);
                 Button button = control as Button;
-                if (button == null) continue;
+                if (button == null || !button.Visible) continue;
                 Size needed = TextRenderer.MeasureText(button.Text, button.Font, Size.Empty, TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine);
-                Check(scenario + " button text " + button.Text, button.Width >= needed.Width + 8 && button.Height >= needed.Height + 6);
+                var inline = button.GetType().GetProperty("InlineEditor", Private);
+                bool paired = inline != null && (bool)inline.GetValue(button, null);
+                Check(scenario + " button text " + button.Text, button.Width >= needed.Width + 8 && button.Height >= needed.Height + (paired ? 4 : 6));
                 Check(scenario + " button stays inside parent " + button.Text, button.Left >= 0 && button.Top >= 0 && button.Right <= button.Parent.ClientSize.Width && button.Bottom <= button.Parent.ClientSize.Height);
                 foreach (Control other in button.Parent.Controls)
-                    if (other is Button && other != button) Check(scenario + " no button overlap", !button.Bounds.IntersectsWith(other.Bounds));
+                    if (other is Button && other.Visible && other != button) Check(scenario + " no button overlap", !button.Bounds.IntersectsWith(other.Bounds));
             }
         }
 
@@ -1001,6 +1075,8 @@ namespace WpsUiChecks
         {
             Type icons = assembly.GetType(ns + ".UiIcons");
             MethodInfo legacy = icons.GetMethod("Create", BindingFlags.Static | BindingFlags.Public);
+            MethodInfo artwork = icons.GetMethod("CreateCommandRibbon");
+            string[] ids = { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks", "btnSelectAllTables", "btnFeedback", "btnTracePrecedents", "btnTraceDependents", "menuOneClickFormula", "menuFilterEnhanced", "btnLinkAssistant", "btnGenerateDirectory" };
             MethodInfo create = icons.GetMethod("CreateRibbon", BindingFlags.Static | BindingFlags.Public);
             MethodInfo window = icons.GetMethod("CreateWindowIcon", BindingFlags.Static | BindingFlags.Public);
             string[] kinds = { "update", "paste", "view", "table", "mail", "precedents", "dependents", "formula", "filter", "link", "directory" };
@@ -1010,7 +1086,7 @@ namespace WpsUiChecks
             using (Font title = new Font("Microsoft YaHei UI", 14f))
             using (Font font = new Font("Microsoft YaHei UI", 9f))
             {
-                g.Clear(Color.FromArgb(245, 247, 251));
+                g.Clear(Color.FromArgb(243, 247, 255));
                 g.DrawString("功能区图标 · 尺寸校准与图形主体对照", title, Brushes.DarkSlateGray, 20, 16);
                 g.DrawString("代码渲染预览；WPS 按钮留白与文字宽度由宿主控制", font, Brushes.SlateGray, 20, 48);
                 g.DrawString("原图形 / 32 画布", font, Brushes.SlateGray, 20, 112);
@@ -1020,15 +1096,16 @@ namespace WpsUiChecks
                 g.DrawString("标题栏 16 / 32", font, Brushes.SlateGray, 20, 332);
                 for (int i = 0; i < kinds.Length; i++)
                 {
-                    Color accent = i == 4 ? Color.FromArgb(245,158,11) : i == 6 ? Color.FromArgb(22, 135, 111) : Color.FromArgb(37, 99, 235);
+                    Color accent = Color.FromArgb(29, 88, 205);
                     int x = 176 + i * 113;
                     g.DrawString(labels[i], font, Brushes.DarkSlateGray, x - 10, 80);
                     if (kinds[i] == "formula") g.DrawString("新增组件", font, Brushes.SlateGray, x, 112);
                     else using (Bitmap old = (Bitmap)legacy.Invoke(null, new object[] { kinds[i], accent, 32 }))
                     { g.DrawImageUnscaled(old, x + 16, 108); g.DrawImageUnscaled(old, x - 4, 242); }
-                    using (Bitmap current = (Bitmap)create.Invoke(null, new object[] { kinds[i], accent, 32, 32 }))
+                    string commandKind = i == 5 || i == 6 ? "view" : kinds[i];
+                    using (Bitmap current = (Bitmap)artwork.Invoke(null, new object[] { ids[i], commandKind, 32, 32 }))
                         g.DrawImageUnscaled(current, x + 16, 168);
-                    using (Bitmap current = (Bitmap)create.Invoke(null, new object[] { kinds[i], accent, 48, 48 }))
+                    using (Bitmap current = (Bitmap)artwork.Invoke(null, new object[] { ids[i], commandKind, 48, 48 }))
                         g.DrawImageUnscaled(current, x + 36, 234);
                     foreach (int size in new int[] { 16, 32, 40, 48, 64 })
                     using (Bitmap icon = (Bitmap)create.Invoke(null, new object[] { kinds[i], accent, size, size }))
@@ -1089,22 +1166,31 @@ namespace WpsUiChecks
                 }
         }
 
+        private static int RibbonItemWidth(XmlElement item, Font text)
+        {
+            return item.LocalName == "box" ? 172 : Math.Max(108, TextRenderer.MeasureText(item.GetAttribute("label"), text).Width + 32);
+        }
+
         private static void RenderRibbonLayout(Assembly assembly, string ns, string output)
         {
             string xml = (string)assembly.GetType(ns + ".RibbonConfig").GetProperty("RibbonXml").GetValue(null, null);
             XmlDocument doc = new XmlDocument(); doc.LoadXml(xml);
-            MethodInfo create = assembly.GetType(ns + ".UiIcons").GetMethod("CreateRibbon");
-            using (Bitmap bitmap = new Bitmap(1240, 320))
-            using (Graphics g = Graphics.FromImage(bitmap))
+            MethodInfo create = assembly.GetType(ns + ".UiIcons").GetMethod("CreateCommandRibbon");
+            XmlElement tab = (XmlElement)doc.GetElementsByTagName("tab")[0];
+            var groups = tab.ChildNodes.Cast<XmlElement>().ToArray();
             using (Font title = new Font("Microsoft YaHei UI", 16))
             using (Font text = new Font("Microsoft YaHei UI", 10))
             using (Font note = new Font("Microsoft YaHei UI", 9))
+            using (Bitmap bitmap = new Bitmap(48 + groups.Sum(group => 24 +
+                (((XmlElement)group.FirstChild).GetAttribute("size") == "normal" ? 184 :
+                 group.ChildNodes.Cast<XmlElement>().Sum(item => RibbonItemWidth(item, text) + 4))), 320))
+            using (Graphics g = Graphics.FromImage(bitmap))
             {
-                g.Clear(Color.FromArgb(245, 247, 251));
-                g.DrawString(ns + " · 0.9.7.0 功能区布局", title, Brushes.DarkSlateGray, 24, 22);
-                g.DrawString("来自生成的 Ribbon XML；三行图文横排 + 大图标；16/32 逻辑像素（示意按 1.5 倍绘制）", note, Brushes.SlateGray, 24, 62);
+                g.Clear(Color.FromArgb(243, 247, 255));
+                g.DrawString(tab.GetAttribute("label") + " · " + assembly.GetName().Version + " 功能区布局", title, Brushes.DarkSlateGray, 24, 22);
+                g.DrawString("主命令并排显示，图标在上，名称在下。按生成的 Ribbon XML 放大至 150% 预览。", note, Brushes.SlateGray, 24, 62);
                 int x = 24;
-                foreach (XmlElement group in doc.GetElementsByTagName("tab")[0].ChildNodes)
+                foreach (XmlElement group in groups)
                 {
                     int groupLeft = x;
                     if (((XmlElement)group.FirstChild).GetAttribute("size") == "normal")
@@ -1120,7 +1206,7 @@ namespace WpsUiChecks
                     foreach (XmlElement entrance in group.ChildNodes)
                     {
                         bool column = entrance.LocalName == "box";
-                        int width = column ? 172 : Math.Max(140, (int)g.MeasureString(entrance.GetAttribute("label"), text).Width + 56);
+                        int width = RibbonItemWidth(entrance, text);
                         g.FillRectangle(Brushes.White, x, 106, width, 132);
                         if (column)
                         {
@@ -1132,9 +1218,8 @@ namespace WpsUiChecks
                             DrawRibbonItem(g, create, entrance, text, x + 12, 124, 24);
                         else
                         {
-                            Color accent = entrance.GetAttribute("id") == "btnFeedback" ? Color.FromArgb(245,158,11) : Color.FromArgb(37, 99, 235);
                             string kind = (string)assembly.GetType(ns + ".RibbonConfig").GetMethod("BuiltinIconKind", All | BindingFlags.Static).Invoke(null, new object[] { entrance.GetAttribute("id") });
-                            using (Bitmap icon = (Bitmap)create.Invoke(null, new object[] { kind, accent, 48, 48 })) g.DrawImageUnscaled(icon, x + (width - 48) / 2, 124);
+                            using (Bitmap icon = (Bitmap)create.Invoke(null, new object[] { entrance.GetAttribute("id"), kind, 48, 48 })) g.DrawImageUnscaled(icon, x + (width - 48) / 2, 124);
                             string label = entrance.GetAttribute("label") + (entrance.LocalName == "menu" ? " ▾" : "");
                             g.DrawString(label, text, Brushes.DarkSlateGray, x + (width - g.MeasureString(label, text).Width) / 2, 186);
                         }
@@ -1143,7 +1228,7 @@ namespace WpsUiChecks
                     g.DrawString(group.GetAttribute("label"), note, Brushes.SlateGray, groupLeft, 244);
                     g.DrawLine(Pens.LightGray, x + 8, 110, x + 8, 238); x += 24;
                 }
-                g.DrawString("布局示意；WPS 控制整体高度，实际排列和点击需用户重装后验收", note, Brushes.SlateGray, 24, 282);
+                g.DrawString("此图为离线预览，实际间距取决于 WPS 窗口宽度和系统缩放。", note, Brushes.SlateGray, 24, 282);
                 bitmap.Save(Path.Combine(output, "功能区-紧凑布局-100.png"), ImageFormat.Png);
             }
         }
@@ -1156,7 +1241,7 @@ namespace WpsUiChecks
             using (Font title = new Font("Microsoft YaHei UI", 18, FontStyle.Bold))
             using (Font text = new Font("Microsoft YaHei UI", 11))
             {
-                g.Clear(Color.FromArgb(245,247,251));
+                g.Clear(Color.FromArgb(243, 247, 255));
                 g.DrawString("Agent-Evo · 原生菜单结构示意", title, Brushes.RoyalBlue, 24, 18);
                 g.DrawString("主选项卡 → 扩展 → Agent扩展：点击显示，再次点击隐藏", text, Brushes.DimGray, 24, 60);
                 int x = 24;
@@ -1176,11 +1261,9 @@ namespace WpsUiChecks
         private static void DrawRibbonItem(Graphics g, MethodInfo create, XmlElement row, Font text, int x, int y, int size)
         {
             string id = row.GetAttribute("id");
-            string kind = id == "btnUpdateLinks" ? "update" : id == "btnLinkToExcel" ? "paste" : id == "btnTracePrecedents" ? "precedents" :
-                id == "btnTraceDependents" ? "dependents" : id == "btnViewLinks" ? "view" : id == "btnSelectAllTables" ? "table" :
-                id == "menuFilterEnhanced" || id == "btnFilterColumns" || id == "btnQuickAdvancedFilter" ? "filter" : row.LocalName == "menu" ? "formula" : "mail";
-            Color accent = id == "btnFeedback" ? Color.FromArgb(245,158,11) : id == "btnTraceDependents" ? Color.FromArgb(22, 135, 111) : Color.FromArgb(37, 99, 235);
-            using (Bitmap icon = (Bitmap)create.Invoke(null, new object[] { kind, accent, size, size })) g.DrawImageUnscaled(icon, x, y);
+            Type cfg = create.DeclaringType.Assembly.GetType(create.DeclaringType.Namespace + ".RibbonConfig");
+            var kind = (string)cfg.GetMethod("BuiltinIconKind", All | BindingFlags.Static).Invoke(null, new object[] { id });
+            using (Bitmap icon = (Bitmap)create.Invoke(null, new object[] { id, kind, size, size })) g.DrawImageUnscaled(icon, x, y);
             g.DrawString(row.GetAttribute("label") + (row.LocalName == "menu" ? " ▾" : ""), text, Brushes.DarkSlateGray, x + size + 8, y + 1);
         }
         private static void RenderFormulaMenu(Assembly assembly, string ns, string output)
@@ -1195,7 +1278,7 @@ namespace WpsUiChecks
             using (Font title = new Font("Microsoft YaHei UI", 16))
             using (Font text = new Font("Microsoft YaHei UI", 11))
             {
-                g.Clear(Color.FromArgb(245,247,251)); g.DrawString("一键公式 · 配置生成的完整菜单树", title, Brushes.DarkSlateGray, 24, 20);
+                g.Clear(Color.FromArgb(243, 247, 255)); g.DrawString("一键公式 · 配置生成的完整菜单树", title, Brushes.DarkSlateGray, 24, 20);
                 g.DrawString("大图标入口 32，嵌套图标 16；实际悬停与 Esc 由用户重装验收", text, Brushes.SlateGray, 24, 60);
                 for(int i=0;i<lines.Count;i++) g.DrawString(lines[i], text, Brushes.DarkSlateGray, 32, 104+i*30);
                 bitmap.Save(Path.Combine(output, "一键公式-菜单结构-100.png"), ImageFormat.Png);

@@ -397,8 +397,8 @@ namespace Excel_Iterate
             // 方式: dropdown appearance, with one reusable native editor.
             var pill = Pill(c.Mode, top); bool values = item.ValuesOnly;
             bool hot = !dragging && !readOnly && i == hoverRow && hoverPart == Part.Mode;
-            Color pillBack = values ? Color.FromArgb(hot ? 253 : 255, hot ? 240 : 246, hot ? 214 : 229) : (hot ? Color.FromArgb(226, 235, 254) : Color.FromArgb(238, 243, 255));
-            Color pillInk = !item.Enabled ? Ui.InkDim : values ? Color.FromArgb(180, 110, 10) : Ui.Blue;
+            Color pillBack = values ? (hot ? ExcelTaskUi.Ice : ExcelTaskUi.Tint) : (hot ? Color.FromArgb(226, 235, 254) : Color.FromArgb(238, 243, 255));
+            Color pillInk = !item.Enabled ? Ui.InkDim : values ? ExcelTaskUi.Header : Ui.Blue;
             using (var path = Round(pill, P(4))) using (var brush = new SolidBrush(pillBack)) using (var pen = new Pen(Ui.GridFrame)) { g.FillPath(brush, path); g.DrawPath(pen, path); }
             var modeText = new Rectangle(pill.Left + P(5), pill.Top, pill.Width - P(27), pill.Height);
             TextRenderer.DrawText(g, MigrationPair.ModeText(values, item.KeepFormat, item.FormatOnly, item.PasteLinks), body, modeText, pillInk, Line | TextFormatFlags.HorizontalCenter);
@@ -407,7 +407,7 @@ namespace Excel_Iterate
             int mx = pill.Right - P(13), my = pill.Top + pill.Height / 2;
             using (var pen = new Pen(pillInk, Math.Max(1f, scale))) g.DrawLines(pen, new[] { new Point(mx - P(3), my - P(2)), new Point(mx, my + P(1)), new Point(mx + P(3), my - P(2)) });
             // 状态: coloured dot + text
-            Color dot = item.Tone == 1 ? Ui.Green : item.Tone == 2 ? Ui.Amber : item.Tone == 3 ? Ui.Danger : item.Tone == 4 ? Ui.Blue : Color.FromArgb(170, 178, 192);
+            Color dot = item.Tone == 1 ? ExcelTaskUi.Accent : item.Tone == 2 ? ExcelTaskUi.Red : item.Tone == 3 ? Ui.Danger : item.Tone == 4 ? Ui.Blue : Color.FromArgb(170, 178, 192);
             int d = P(8), sx = c.Status.Left + P(4);
             using (var brush = new SolidBrush(dot)) g.FillEllipse(brush, sx, top + (height - d) / 2, d, d);
             var statusBounds = new Rectangle(sx + d + P(6), top, Math.Max(0, c.Status.Right - sx - d - P(6)), height);
@@ -434,7 +434,7 @@ namespace Excel_Iterate
             {
                 g.SetClip(new Rectangle(bounds.Left, bounds.Top, Math.Max(0, bounds.Width - dots), bounds.Height), CombineMode.Intersect);
                 string[] parts = { summary.MatchedText, "（", summary.MissingText, "）。" + summary.Additional };
-                Color[] colors = { Ui.Green, normal, Ui.Danger, normal }; int x = bounds.Left;
+                Color[] colors = { ExcelTaskUi.Accent, normal, Ui.Danger, normal }; int x = bounds.Left;
                 for (int i = 0; i < parts.Length; i++)
                 {
                     int width = TextRenderer.MeasureText(g, parts[i], body, Size.Empty, flags).Width;
@@ -645,7 +645,11 @@ namespace Excel_Iterate
         internal MigrationTabStrip()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            BackColor = Ui.Canvas; Height = font.Height + 22;
+            BackColor = Ui.Canvas;
+            Height = font.Height + 22;
+            AccessibleRole = AccessibleRole.PageTabList;
+            AccessibleName = "复制步骤";
+            TabStop = true;
         }
         internal int TabCount { get { return titles.Count; } }
         internal string Title(int index) { return titles[index]; }
@@ -672,15 +676,24 @@ namespace Excel_Iterate
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor);
-            using (var pen = new Pen(Ui.GridFrame)) g.DrawLine(pen, 0, Height - 1, Width, Height - 1);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
             var tabs = Tabs(g);
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tab = tabs[i]; bool on = i == selected, hot = i == hover && !on;
                 var label = on ? bold : font;
+                var bounds = Rectangle.Inflate(tab, -P(2, g), -P(2, g));
+                g.SmoothingMode = SmoothingMode.AntiAlias;
+                using (var path = Ui.RoundRect(bounds, P(8, g)))
+                using (var fill = new SolidBrush(on ? ExcelTaskUi.Header : hot ? ExcelTaskUi.Ice : Color.White))
+                using (var border = new Pen(on ? ExcelTaskUi.Header : ExcelTaskUi.Ice))
+                {
+                    g.FillPath(fill, path);
+                    g.DrawPath(border, path);
+                }
                 int textWidth = TextRenderer.MeasureText(g, titles[i], bold, Size.Empty, TextFormatFlags.NoPadding).Width;
                 int x = tab.Left + P(14, g);
-                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, 0, textWidth + P(4, g), Height - P(3, g)), on ? Ui.Ink : hot ? Ui.Blue : Ui.InkDim,
+                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, 0, textWidth + P(4, g), Height - P(3, g)), on ? Color.White : hot ? ExcelTaskUi.Accent : ExcelTaskUi.Muted,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 if (counts[i] >= 0)
                 {
@@ -688,19 +701,34 @@ namespace Excel_Iterate
                     int cw = TextRenderer.MeasureText(g, count, small, Size.Empty, TextFormatFlags.NoPadding).Width + P(12, g), ch = small.Height + P(4, g);
                     var badge = new Rectangle(x + textWidth + P(6, g), (Height - P(3, g) - ch) / 2, Math.Max(cw, ch), ch);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Ui.SelectBack : Color.FromArgb(234, 237, 243))) g.FillPath(brush, path);
+                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Color.White : ExcelTaskUi.Tint)) g.FillPath(brush, path);
                     g.SmoothingMode = SmoothingMode.Default;
                     TextRenderer.DrawText(g, count, small, badge, on ? Ui.Blue : Ui.InkDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }
-                if (on)
-                {
-                    g.SmoothingMode = SmoothingMode.AntiAlias;
-                    var bar = new Rectangle(tab.Left + P(10, g), Height - P(3, g), tab.Width - P(20, g), P(3, g));
-                    using (var path = Ui.RoundRect(bar, P(2, g))) using (var brush = new SolidBrush(Ui.Blue)) g.FillPath(brush, path);
-                    g.SmoothingMode = SmoothingMode.Default;
-                }
+                if (on && Focused && ShowFocusCues)
+                    ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(bounds, -4, -4), Color.White, ExcelTaskUi.Header);
             }
         }
+        protected override bool IsInputKey(Keys key)
+        {
+            return key == Keys.Left || key == Keys.Right || key == Keys.Home || key == Keys.End || base.IsInputKey(key);
+        }
+        protected override void OnKeyDown(KeyEventArgs e)
+        {
+            base.OnKeyDown(e);
+            if (e.Modifiers != Keys.None) return;
+            switch (e.KeyCode)
+            {
+                case Keys.Left: SelectedIndex--; break;
+                case Keys.Right: SelectedIndex++; break;
+                case Keys.Home: SelectedIndex = 0; break;
+                case Keys.End: SelectedIndex = TabCount - 1; break;
+                default: return;
+            }
+            e.Handled = true;
+        }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { base.OnLostFocus(e); Invalidate(); }
         protected override void OnMouseMove(MouseEventArgs e)
         {
             base.OnMouseMove(e); int index = -1;
@@ -709,7 +737,13 @@ namespace Excel_Iterate
             if (index != hover) { hover = index; Invalidate(); }
         }
         protected override void OnMouseLeave(EventArgs e) { base.OnMouseLeave(e); if (hover != -1) { hover = -1; Invalidate(); } }
-        protected override void OnMouseClick(MouseEventArgs e) { base.OnMouseClick(e); if (e.Button == MouseButtons.Left && hover >= 0) SelectedIndex = hover; }
+        protected override void OnMouseClick(MouseEventArgs e)
+        {
+            base.OnMouseClick(e);
+            if (e.Button != MouseButtons.Left) return;
+            Focus();
+            using (var g = CreateGraphics()) SelectedIndex = Tabs(g).FindIndex(tab => tab.Contains(e.Location));
+        }
         protected override void Dispose(bool disposing) { if (disposing) { font.Dispose(); bold.Dispose(); small.Dispose(); } base.Dispose(disposing); }
     }
 
@@ -792,8 +826,8 @@ namespace Excel_Iterate
     // (opened from the window edge) shows the sheet so ranges are dragged.
     internal sealed class DataMigrationForm : Form, IDialogDefaultLayout
     {
-        private readonly CheckBox allowEmpty = new CheckBox { Name = "migrationAllowEmpty", Text = "允许全空白源区域（清空目标）", AutoSize = true };
-        private readonly CheckBox replaceTargets = new CheckBox { Name = "migrationReplaceTargets", Text = "更新目标原文件（自动备份）", AutoSize = true, Checked = true };
+        private readonly CheckBox allowEmpty = new UiCheckOption { Name = "migrationAllowEmpty", Text = "允许全空白源区域（清空目标）", AutoSize = true };
+        private readonly CheckBox replaceTargets = new UiCheckOption { Name = "migrationReplaceTargets", Text = "更新目标原文件（自动备份）", AutoSize = true, Checked = true };
         internal readonly ResultGrid Sources = new ResultGrid { Name = "migrationSources", Dock = DockStyle.Fill };
         internal readonly ResultGrid Targets = new ResultGrid { Name = "migrationTargets", Dock = DockStyle.Fill };
         internal readonly MigrationMappingBoard Mappings = new MigrationMappingBoard { Name = "migrationMappings", Dock = DockStyle.Fill };
@@ -813,8 +847,8 @@ namespace Excel_Iterate
         private readonly MigrationEdgeToggle edge = new MigrationEdgeToggle { Name = "migrationSidebarToggle", Dock = DockStyle.Fill };
         private readonly MigrationSheetPreview sheetPreview = new MigrationSheetPreview { Name = "migrationPreview", Dock = DockStyle.Fill };
         private readonly FlowLayoutPanel sideSwitch = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty };
-        private readonly RadioButton showSource = new RadioButton { Name = "migrationShowSource", Text = "源", AutoSize = true, Checked = true };
-        private readonly RadioButton showTarget = new RadioButton { Name = "migrationShowTarget", Text = "目标", AutoSize = true };
+        private readonly RadioButton showSource = new UiRadioOption { Name = "migrationShowSource", Text = "源", AutoSize = true, Checked = true };
+        private readonly RadioButton showTarget = new UiRadioOption { Name = "migrationShowTarget", Text = "目标", AutoSize = true };
         private readonly ComboBox previewBook = new ComboBox { Name = "migrationPreviewBook", DropDownStyle = ComboBoxStyle.DropDownList, Width = 200 };
         private sealed class BookItem { internal string Path; public override string ToString() { return System.IO.Path.GetFileName(Path); } }
         private readonly Dictionary<string, MigrationSheetSnapshot> snapshots = new Dictionary<string, MigrationSheetSnapshot>(StringComparer.OrdinalIgnoreCase);
@@ -866,6 +900,20 @@ namespace Excel_Iterate
         // cell repainted and re-measured the dialog dozens of times a second.
         private readonly Stopwatch statusClock = new Stopwatch();
         private const int StatusIntervalMilliseconds = 200;
+        // Execution progress: the plan and its mappings share the very same
+        // MigrationTarget objects with the host, so their terminal status is
+        // an exact count of finished writes. Embedded (no new Form subclass).
+        private readonly Stopwatch runClock = new Stopwatch();
+        private readonly Stopwatch progressClock = new Stopwatch();
+        private MigrationPlan runPlan;
+        private bool prechecking;
+        private double runEstimate;
+        private readonly TableLayoutPanel progressCard = new TableLayoutPanel
+        { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 3, Margin = Padding.Empty, Visible = false, Name = "migrationRunProgressCard" };
+        private readonly Label progressCaption = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Ui.Ink, Name = "migrationRunProgressCaption" };
+        private readonly Label progressTiming = new Label { AutoSize = true, Anchor = AnchorStyles.Left, ForeColor = Ui.InkDim, Name = "migrationRunProgressTiming" };
+        private readonly UiProgressBar progressBar = new UiProgressBar
+        { Dock = DockStyle.Fill, Minimum = 0, Maximum = 1000, ForeColor = Ui.Blue, Margin = new Padding(0, 3, 0, 3), Name = "migrationRunProgress" };
         private IEnumerator<MigrationProgress> steps;
         private Action finished;
         private Action<Exception> failed;
@@ -874,6 +922,11 @@ namespace Excel_Iterate
         internal event Action PreviewRequested, ExecuteRequested, CancelRequested, InputsChanged;
         // true = target workbooks, false = source workbooks.
         internal event Action<bool, string[]> BooksPicked;
+        internal Func<DataMigrationHost> PathListHost;
+        private MigrationPathListView pathListView;
+        private List<Control> pathListContent;
+        private MigrationPair defaultSourceRow;
+        private string defaultSourcePath, defaultSourceSheet;
         // Pick a range in the real workbook (opened read-only by the host):
         // target side?, workbook path, sheet, current range, callback with the
         // chosen address (not called when cancelled).
@@ -886,8 +939,15 @@ namespace Excel_Iterate
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 74)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 26)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             SetupSideGrid(Sources, false); SetupSideGrid(Targets, true); SetupMappingBoard();
-            sourcesPage = Page(Sources, "＋ 新增源区域", delegate { AddSideFromUi(false); }, "添加源工作簿…", delegate { PickBooks(false, null); });
-            targetsPage = Page(Targets, "＋ 新增目标区域", delegate { AddSideFromUi(true); }, "添加目标工作簿…", delegate { PickBooks(true, null); });
+            foreach (var grid in new[] { Sources, Targets })
+            {
+                grid.ColumnHeadersDefaultCellStyle.BackColor = ExcelTaskUi.Tint;
+                grid.ColumnHeadersDefaultCellStyle.ForeColor = ExcelTaskUi.Header;
+            }
+            ExcelTaskUi.EmptyGrid(Sources, "添加源工作簿或从单元格导入路径，然后选择要复制的区域。");
+            ExcelTaskUi.EmptyGrid(Targets, "添加目标工作簿，选好粘贴区域后到“映射”页核对。");
+            sourcesPage = Page(Sources, "＋ 新增源区域", delegate { AddSideFromUi(false); }, "添加源工作簿…", delegate { PickBooks(false, null); }, delegate { OpenPathList(false, null, false); });
+            targetsPage = Page(Targets, "＋ 新增目标区域", delegate { AddSideFromUi(true); }, "添加目标工作簿…", delegate { PickBooks(true, null); }, delegate { OpenPathList(true, null, false); });
             mappingsPage = Page(Mappings, "＋ 新增映射", delegate { AddMappingRow(); }, null, null);
             tabs.Add("源区域"); tabs.Add("目标区域"); tabs.Add("映射");
             foreach (var page in new Control[] { mappingsPage, targetsPage, sourcesPage }) pageHost.Controls.Add(page);
@@ -897,7 +957,7 @@ namespace Excel_Iterate
             pagesColumn.RowStyles.Add(new RowStyle(SizeType.AutoSize)); pagesColumn.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             pagesColumn.Controls.Add(tabs, 0, 0); pagesColumn.Controls.Add(pageHost, 0, 1);
             // Pages on the left, range panel on the right, edge toggle beyond.
-            split = new SplitContainer { Name = "migrationSplit", Dock = DockStyle.Fill, Orientation = Orientation.Vertical, BackColor = Ui.Canvas, SplitterWidth = 6, Margin = Padding.Empty };
+            split = new GuidedSplitContainer { Name = "migrationSplit", Dock = DockStyle.Fill, Orientation = Orientation.Vertical, BackColor = Ui.Canvas, SplitterWidth = 6, Margin = Padding.Empty };
             split.Panel1.Controls.Add(pagesColumn); split.Panel2.Controls.Add(BuildSidebar()); split.Panel2.Padding = new Padding(8, 0, 0, 0);
             split.Layout += delegate { if (split.Width > 300 && !splitPlaced && !split.Panel2Collapsed) { splitPlaced = true; split.SplitterDistance = Math.Max(200, split.Width * 62 / 100); } };
             var main = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, Margin = Padding.Empty, BackColor = Ui.Canvas };
@@ -912,13 +972,48 @@ namespace Excel_Iterate
             rail.Controls.Add(gear, 0, 0); rail.Controls.Add(edge, 0, 1);
             main.Controls.Add(split, 0, 0); main.Controls.Add(rail, 1, 0);
             main.HandleCreated += delegate { main.ColumnStyles[1].Width = Ui.Px(main, 30); };
-            root.Controls.Add(main, 0, 0); root.Controls.Add(details, 0, 1);
+            root.Controls.Add(main, 0, 0);
+            var detailCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8),
+                Margin = new Padding(0, 8, 0, 6) };
+            details.BorderStyle = BorderStyle.None;
+            details.ForeColor = ExcelTaskUi.Header;
+            var heading = Ui.Label("预检与复制明细", 10, true);
+            heading.AutoSize = true;
+            Ui.SectionMark(heading, Ui.Lake);
+            var options = Ui.ActionBar();
+            options.BackColor = Color.White;
+            replaceTargets.Margin = allowEmpty.Margin = new Padding(12, 0, 0, 0);
+            options.Controls.AddRange(new Control[] { replaceTargets, allowEmpty });
+            allowEmpty.CheckedChanged += delegate { allowEmpty.ForeColor = allowEmpty.Checked ? ExcelTaskUi.Red : ExcelTaskUi.Header; };
+            replaceTargets.ForeColor = allowEmpty.ForeColor = ExcelTaskUi.Header;
+            detailCard.Controls.Add(details);
+            detailCard.Controls.Add(ExcelTaskUi.SplitBar(heading, options));
+            root.Controls.Add(detailCard, 0, 1);
             details.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowTriggerChoices(e.Location); };
             details.MouseMove += delegate(object sender, MouseEventArgs e) { int at = DetailLineAt(e.Location); var cursor = detailLinks.ContainsKey(at) || unusedLinks.ContainsKey(at) ? Cursors.Hand : Cursors.IBeam; if (details.Cursor != cursor) details.Cursor = cursor; };
             status.ForeColor = Ui.Blue; status.AutoSize = true; status.AutoEllipsis = false;
-            root.Controls.Add(status, 0, 2);
-            root.SizeChanged += delegate { status.MaximumSize = new Size(Math.Max(100, root.ClientSize.Width - root.Padding.Horizontal), 0); };
-            var actions = Ui.ActionBar(); var close = Ui.Button("关闭", 90);
+            progressCard.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.Absolute, 20));
+            progressCard.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            progressCard.Controls.Add(progressCaption, 0, 0); progressCard.Controls.Add(progressBar, 0, 1); progressCard.Controls.Add(progressTiming, 0, 2);
+            var statusRow = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty };
+            statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize)); statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            statusRow.Controls.Add(status, 0, 0); statusRow.Controls.Add(progressCard, 0, 1);
+            statusRow.BackColor = progressCard.BackColor = Ui.Canvas;
+            progressCaption.BackColor = progressTiming.BackColor = Ui.Canvas;
+            progressCaption.Font = new Font(progressCaption.Font, FontStyle.Bold);
+            root.Controls.Add(statusRow, 0, 2);
+            root.SizeChanged += delegate
+            {
+                int width = Math.Max(100, root.ClientSize.Width - root.Padding.Horizontal);
+                status.MaximumSize = new Size(width, 0);
+                progressCaption.MaximumSize = new Size(width, 0);
+                progressTiming.MaximumSize = new Size(width, 0);
+            };
+            var actions = Ui.ActionBar();
+            var tools = Ui.ActionBar();
             preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); };
             restore.Name = "migrationRestore"; restore.Click += delegate { RestoreTargets(); };
@@ -930,20 +1025,37 @@ namespace Excel_Iterate
             foregroundRun.Visible = false;
             Ui.StyleSecondary(foregroundRun);
             foregroundRun.Click += delegate { if (!Running && foregroundAction != null) foregroundAction(); };
-            open.Click += delegate { OpenResult(); }; close.Click += delegate { Close(); };
-            actions.Controls.Add(preview); actions.Controls.Add(execute); actions.Controls.Add(foregroundRun); actions.Controls.Add(restore); actions.Controls.Add(clearBackups); actions.Controls.Add(open); actions.Controls.Add(close);
-            replaceTargets.Margin = new Padding(16, 0, 8, 0); allowEmpty.Margin = new Padding(8, 0, 8, 0);
-            actions.Controls.Add(replaceTargets); actions.Controls.Add(allowEmpty); CenterSourceRow(actions);
-            root.Controls.Add(actions, 0, 3); Controls.Add(root);
+            open.Click += delegate { OpenResult(); };
+            tools.Controls.AddRange(new Control[] { restore, clearBackups, open });
+            actions.Controls.AddRange(new Control[] { foregroundRun, preview, execute });
+            foreach (var tool in new[] { restore, clearBackups, open, foregroundRun })
+                ExcelTaskUi.Emphasize(tool, false);
+            clearBackups.ForeColor = ExcelTaskUi.Red;
+            clearBackups.BorderColor = Color.FromArgb(247, 192, 203);
+            clearBackups.HoverColor = Color.FromArgb(255, 238, 242);
+            clearBackups.DownColor = Color.FromArgb(255, 223, 230);
+            execute.EnabledChanged += delegate
+            {
+                ExcelTaskUi.Emphasize(preview, !execute.Enabled);
+                ExcelTaskUi.Emphasize(execute, execute.Enabled);
+            };
+            root.Controls.Add(ExcelTaskUi.SplitBar(tools, actions), 0, 3);
+            Controls.Add(root);
             inputs.AddRange(new Control[] { allowEmpty, replaceTargets });
             allowEmpty.CheckedChanged += delegate { Changed(); };
             replaceTargets.CheckedChanged += delegate { Changed(); Message(replaceTargets.Checked ? "校验通过后更新目标原文件；原版本保存在目标目录的“复制备份”子文件夹。请先保存并关闭目标。" : "另存“复制结果”副本，目标原文件不修改；请重新预检。"); };
             pump.Tick += delegate { Tick(); }; execute.Enabled = false; restore.Enabled = false; clearBackups.Enabled = false; open.Enabled = false;
-            FormClosing += delegate(object sender, FormClosingEventArgs e) { if (Running && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; closeWhenDone = true; if (CancelRequested != null) CancelRequested(); } };
+            FormClosing += delegate(object sender, FormClosingEventArgs e)
+            {
+                // 「从单元格导入」面板占满窗口时，右上角 × 返回主界面并保留已配置内容；
+                // 面板不再显示「取消」按钮，也不另设关闭整个窗口的按钮。
+                if (pathListView != null) { e.Cancel = true; ClosePathList(); return; }
+                if (Running && e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; closeWhenDone = true; if (CancelRequested != null) CancelRequested(); }
+            };
             Disposed += delegate { ClosePopups(); restoreTip.Dispose(); pump.Stop(); if (steps != null) { steps.Dispose(); steps = null; } pump.Dispose(); };
             split.Panel2Collapsed = true; edge.Open = false; ShowPage(0); UpdateTabTitles();
         }
-        private static Panel Page(Control content, string addText, Action add, string booksText, Action books)
+        private static Panel Page(Control content, string addText, Action add, string booksText, Action books, Action importPaths = null)
         {
             var page = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Canvas, Padding = new Padding(0, 8, 0, 0), Visible = false };
             var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, BackColor = Ui.Canvas };
@@ -952,13 +1064,18 @@ namespace Excel_Iterate
             content.Margin = Padding.Empty; layout.Controls.Add(content, 0, 0);
             if (addText != null)
             {
-                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
+                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
                 if (booksText != null)
                 {
-                    var pick = Ui.Button(booksText, 150); Ui.StyleSecondary(pick); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
+                    var pick = Ui.Button(booksText, 150); ExcelTaskUi.Emphasize(pick, false); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
                     bar.Controls.Add(pick);
+                    if (importPaths != null)
+                    {
+                        var list = Ui.Button("从单元格导入…", 152); ExcelTaskUi.Emphasize(list, false); list.Name = "migrationImport" + content.Name;
+                        list.Click += delegate { importPaths(); }; bar.Controls.Add(list);
+                    }
                 }
-                var button = Ui.Button(addText, 150); Ui.StyleSecondary(button); button.Margin = Padding.Empty; button.Click += delegate { add(); };
+                var button = Ui.Button(addText, 150); ExcelTaskUi.Emphasize(button, false); button.Margin = Padding.Empty; button.Click += delegate { add(); };
                 bar.Controls.Add(button);
                 layout.Controls.Add(bar, 0, 1);
             }
@@ -1227,11 +1344,11 @@ namespace Excel_Iterate
             {
                 if (Running) return;
                 if (chosen.Count == 0) { Message("至少选择一个工作簿。"); return; }
-                foreach (var side in sides) { side.Books.Clear(); side.Books.AddRange(chosen); }
+                foreach (var side in sides) side.SelectBooks(chosen);
                 foreach (var pair in pairs) if (sides.Contains(SideOf(pair, target))) pair.Instances.Clear();
                 RefreshRows(); Changed(); UpdatePreview(); ShowPairDetails();
                 Message("已将 " + sides.Count + " 行" + role + "区域的工作簿替换为：" + string.Join("、", chosen.Select(f => Path.GetFileName(f)).ToArray()) + "。");
-            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, null); })); });
+            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, null); })); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(target, null, false); })); });
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, -1, true);
             bookPopup.Show(grid, new Point(cell.Left, cell.Bottom));
             MigrationDropDownWatch.Attach(bookPopup);
@@ -1452,6 +1569,12 @@ namespace Excel_Iterate
                 if (!target) row.Cells["trigger"].Value = side.Trigger != null ? "on" : "";
                 row.Cells["book"].ToolTipText = byName ? (matched.Count > 0 ? "由逐行重算按文件名匹配：" + Environment.NewLine + string.Join(Environment.NewLine, matched.ToArray()) : "逐行重算没有匹配到已添加的目标工作簿")
                     : side.Books.Count == 0 ? "点击选择" + (target ? "目标" : "源") + "工作簿（可多选）" : string.Join(Environment.NewLine, side.Books.ToArray());
+                if (side.ListOrigin.Length > 0) row.Cells["book"].ToolTipText = side.ListOrigin + Environment.NewLine + row.Cells["book"].ToolTipText;
+                if (side.SkippedSlots.Count > 0)
+                {
+                    row.Cells["book"].Value = (side.Books.Count == 0 ? "" : BooksText(side.Books) + " · ") + "已跳过 " + side.SkippedSlots.Count + " 格";
+                    row.Cells["book"].ToolTipText += Environment.NewLine + string.Join(Environment.NewLine, side.SkippedSlots.Values);
+                }
                 row.Cells["sheet"].Value = side.Sheet.Length == 0 ? "（选择工作表）" : side.Sheet;
                 row.Cells["sheet"].ToolTipText = side.Books.Count == 0 ? "请先选择工作簿" : "点击选择" + (target ? "目标" : "源") + "工作表";
                 if (Convert.ToString(row.Cells["range"].Value) != side.Range) row.Cells["range"].Value = side.Range;
@@ -1725,15 +1848,16 @@ namespace Excel_Iterate
         }
         // Add or refresh a workbook in the list. Ranges are not changed: each
         // range picks its own workbooks.
-        internal MigrationBook AddBook(bool target, string path, IEnumerable<string> sheets, string error = "")
+        internal MigrationBook AddBook(bool target, string path, IEnumerable<string> sheets, string error = "", bool refresh = true)
         {
             path = Path.GetFullPath(path); var pool = Pool(target);
             var book = FindBook(target, path);
             if (book == null) { book = new MigrationBook { Path = path }; pool.Add(book); }
             book.Sheets.Clear(); book.Sheets.AddRange(sheets ?? new string[0]); book.Error = error ?? "";
-            RefreshRows(); Changed(); UpdatePreview();
+            if (refresh) RefreshBookPool();
             return book;
         }
+        internal void RefreshBookPool() { RefreshRows(); Changed(); UpdatePreview(); }
         // Opening the window: the active workbook becomes the first source range.
         internal void AddDefaultSource(string path, IEnumerable<string> sheets, string sheet)
         {
@@ -1741,6 +1865,7 @@ namespace Excel_Iterate
             if (pairs.Any(p => p.Source.Used)) return;
             var side = new MigrationSide { Sheet = sheet ?? "" }; side.Books.Add(Path.GetFullPath(path));
             var pair = AddSide(false, side);
+            defaultSourceRow = pair; defaultSourcePath = Path.GetFullPath(path); defaultSourceSheet = side.Sheet;
             SelectRow(Sources, pair);
         }
         internal MigrationBookPopup CreateBookPopup(MigrationPair pair, bool target)
@@ -1752,15 +1877,14 @@ namespace Excel_Iterate
                 if (Running || !pairs.Contains(pair)) return;
                 var now = target ? pair.Target : pair.Source;
                 if (now.Books.SequenceEqual(chosen, StringComparer.OrdinalIgnoreCase)) return;
-                now.Books.Clear(); now.Books.AddRange(chosen);
+                now.SelectBooks(chosen);
                 pair.Instances.Clear(); RefreshRows(); Changed(); UpdatePreview();
-            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, pair); })); });
+            }, delegate { BeginInvoke(new Action(delegate { PickBooks(target, pair); })); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(target, pair, false); })); });
         }
         private void ShowBookPopup(DataGridView grid, DataGridViewRow row, bool target)
         {
             if (Running || grid.ReadOnly) return;
             if (target && IsByName(((MigrationPair)row.Tag).Target)) { ShowMatchedBookMenu(grid, row); return; }
-            if (Pool(target).Count == 0) { PickBooks(target, (MigrationPair)row.Tag); return; }
             bool wasOpen = bookPopup != null && bookPopup.Visible; ClosePopups(); if (wasOpen) return;
             bookPopup = CreateBookPopup((MigrationPair)row.Tag, target);
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, row.Index, true);
@@ -1777,7 +1901,6 @@ namespace Excel_Iterate
             var pair = (MigrationPair)gridRow.Tag; var side = pair.Target;
             var triggers = pairs.Where(x => x.Target == side && x.Source.Used && x.Source.Trigger != null).Select(x => x.Source).Distinct().ToList();
             foreach (var source in triggers) RefreshTrigger(source);
-            if (TargetBooks.Count == 0) { PickTargetPool(); return; }
             bool wasOpen = bookPopup != null && bookPopup.Visible; ClosePopups(); if (wasOpen) return;
             var before = MatchedFiles(side);
             bookPopup = new MigrationBookPopup(grid, TargetBooks, before, "目标工作簿", delegate(IList<string> chosen)
@@ -1808,7 +1931,7 @@ namespace Excel_Iterate
                 RefreshRows(); Changed(); ShowPairDetails();
                 Message((skipped > 0 ? "不写入 " + skipped + " 个触发行。" : "") + (assigned > 0 ? "新增写入 " + assigned + " 个工作簿。" : "")
                     + (unplaced.Count > 0 ? "没有空着的触发行可写入：" + string.Join("、", unplaced.ToArray()) + "。" : "") + (skipped + assigned + unplaced.Count == 0 ? "未改变。" : ""));
-            }, delegate { BeginInvoke(new Action(PickTargetPool)); });
+            }, delegate { BeginInvoke(new Action(PickTargetPool)); }, delegate { BeginInvoke(new Action(delegate { OpenPathList(true, null, true); })); });
             var cell = grid.GetCellDisplayRectangle(grid.Columns["book"].Index, gridRow.Index, true);
             bookPopup.Show(grid, new Point(cell.Left, cell.Bottom));
             MigrationDropDownWatch.Attach(bookPopup);
@@ -1822,14 +1945,92 @@ namespace Excel_Iterate
                 string[] selections = MigrationTargetPicker.Show(this); if (selections.Length == 0) return;
                 var scan = MigrationTargetScan.Expand(selections, "");
                 if (scan.Files.Count > 0 && BooksPicked != null) BooksPicked(true, scan.Files.ToArray());
-                foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) side.Trigger.Signature = "";
-                foreach (var p in pairs) if (p.Source.Trigger != null) p.Instances.Clear();
-                foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) SplitByFile(side);
-                RebuildViews(); Changed(); ShowPairDetails();
+                RefreshMatchedPool();
                 Message("已添加 " + scan.Files.Count + " 个目标工作簿，逐行重算按文件名重新匹配。" + string.Join("；", scan.Errors.ToArray()));
             }
             catch (Exception error) { Message("添加工作簿失败：" + error.Message); }
         }
+        private void RefreshMatchedPool()
+        {
+            foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) side.Trigger.Signature = "";
+            foreach (var pair in pairs.Where(p => p.Source.Trigger != null)) pair.Instances.Clear();
+            foreach (var side in DistinctSides(false).Where(x => x.Trigger != null)) SplitByFile(side);
+            RebuildViews(); Changed(); ShowPairDetails();
+        }
+
+        internal void OpenPathList(bool target, MigrationPair group, bool matchPool)
+        {
+            if (Running || pathListView != null || PathListHost == null) return;
+            ClosePopups(); EndEdits();
+            var content = Controls.Cast<Control>().Where(control => control.Visible).ToList();
+            var view = new MigrationPathListView(PathListHost, target ? "目标" : "源");
+            pathListView = view;
+            pathListContent = content;
+            view.Accepted += delegate(string workbook, List<MigrationPathCell> cells)
+            { ApplyPathList(target, group, matchPool, workbook, cells); ClosePathList(); };
+            foreach (var control in content) control.Hide();
+            Controls.Add(view); view.BringToFront(); view.Initialize(); view.Focus();
+        }
+        // 右上角 × 的返回动作：移除清单面板、还原主界面控件，已配置的源/目标/映射全部保留。
+        internal void ClosePathList()
+        {
+            if (pathListView == null) return;
+            var view = pathListView;
+            Controls.Remove(view);
+            pathListView = null;
+            if (pathListContent != null) { foreach (var control in pathListContent) control.Show(); pathListContent = null; }
+            view.Dispose();
+        }
+
+        internal void ApplyPathList(bool target, MigrationPair group, bool matchPool, string manifest, IList<MigrationPathCell> cells)
+        {
+            if (Running || cells.Count == 0 || group != null && !pairs.Contains(group)) return;
+            if (cells.Any(c => !c.Ready && !c.Skipped)) throw new InvalidOperationException("请先修正异常路径或勾选跳过本对。");
+            if (!target && defaultSourceRow != null && pairs.Contains(defaultSourceRow) && string.Equals(manifest, defaultSourcePath, StringComparison.OrdinalIgnoreCase))
+            {
+                var side = defaultSourceRow.Source;
+                if (defaultSourceRow.Enabled && defaultSourceRow.Mode == MigrationPair.ModeValues && side.Books.Count == 1 && string.Equals(side.Books[0], defaultSourcePath, StringComparison.OrdinalIgnoreCase)
+                    && side.Sheet == defaultSourceSheet && side.Range.Length == 0 && side.Trigger == null && side.ListOrigin.Length == 0
+                    && pairs.Count(p => p.Source == side) == 1)
+                {
+                    defaultSourceRow.Source = new MigrationSide();
+                    if (!pairs.Any(p => p.Source.Books.Contains(defaultSourcePath, StringComparer.OrdinalIgnoreCase)))
+                        SourceBooks.RemoveAll(book => string.Equals(book.Path, defaultSourcePath, StringComparison.OrdinalIgnoreCase));
+                }
+                defaultSourceRow = null;
+            }
+            var pool = Pool(target);
+            foreach (var book in cells.Where(c => !c.Skipped).Select(c => c.Book).GroupBy(b => b.Path, StringComparer.OrdinalIgnoreCase).Select(g => g.First()))
+            {
+                var existing = FindBook(target, book.Path);
+                if (existing == null) pool.Add(book);
+                else { existing.Sheets.Clear(); existing.Sheets.AddRange(book.Sheets); existing.Error = ""; }
+            }
+            if (matchPool) RefreshMatchedPool();
+            else
+            {
+                var gaps = new Queue<MigrationPair>(pairs.Where(p => !SideOf(p, target).Used));
+                foreach (var cell in cells)
+                {
+                    var pair = group ?? (gaps.Count > 0 ? gaps.Dequeue() : null);
+                    if (pair == null) { pair = NewPair(); pairs.Add(pair); }
+                    var side = SideOf(pair, target); side.Used = true;
+                    if (side.ListOrigin.Length == 0) side.ListOrigin = manifest + " · " + cell.Address;
+                    if (cell.Skipped)
+                        side.SkippedSlots.Add(side.SlotCount, cell.Address + " · " + cell.Text + (cell.Error.Length == 0 ? "" : " · " + cell.Error));
+                    else
+                    {
+                        side.Books.Add(cell.Book.Path);
+                        if (side.Sheet.Length == 0) side.Sheet = cell.Book.Sheets[0];
+                    }
+                    pair.Instances.Clear();
+                }
+                RebuildViews(); Changed(); ShowPage(target ? 1 : 0); UpdatePreview();
+            }
+            Message("清单 " + cells.Count + " 格，已加入 " + cells.Count(c => !c.Skipped) + " 项，跳过 " + cells.Count(c => c.Skipped)
+                + (matchPool ? " 项；已按文件名重新匹配。" : " 项；按清单位置配对。"));
+        }
+
         private void ClosePopups()
         {
             Mappings.CloseModeSelection();
@@ -1875,7 +2076,7 @@ namespace Excel_Iterate
         internal int ApplySheet(MigrationPair pair, bool target, string sheet)
         {
             var side = target ? pair.Target : pair.Source; string old = side.Sheet;
-            if (target && IsByName(side)) { side.Sheet = sheet; pair.Instances.Clear(); return 0; }
+            if (target && IsByName(side) || side.SkippedSlots.Count > 0) { side.Sheet = sheet; pair.Instances.Clear(); return 0; }
             var lacking = side.Books.Where(path => { var book = FindBook(target, path); return book != null && book.Sheets.Count > 0 && !book.Sheets.Contains(sheet, StringComparer.OrdinalIgnoreCase); }).ToList();
             pair.Instances.Clear();
             if (lacking.Count == side.Books.Count) return 0;
@@ -1899,6 +2100,8 @@ namespace Excel_Iterate
         {
             if (syncing || Running) return;
             lastPlan = null; execute.Enabled = false;
+            progressCard.Visible = false;
+            runPlan = null;
             foreach (var pair in pairs) if (pair.Instances.Any(m => m.Result != null && m.Result.Status != "成功")) { pair.Instances.Clear(); UpdateMappingRow(pair); }
             UpdateTabTitles();
             status.Text = "源区域 " + DistinctSides(false).Count + " 个，目标区域 " + DistinctSides(true).Count + " 个，映射 " + pairs.Count + " 行。设置好后点“预检与预览”。";
@@ -1958,8 +2161,8 @@ namespace Excel_Iterate
                 if (otherArea != null) used.Add(new KeyValuePair<MigrationArea, string>(otherArea, "映射第 " + (pairs.IndexOf(other) + 1) + " 行 " + otherArea.Address));
             }
             string hint = !target
-                ? "拖选要复制的区域（单击为单个单元格）。浅绿为同一工作表中其他源区域。勾选“作为新的源区域加入”可连续框选多块，每块新增一个源区域。"
-                : source != null ? "单击一个单元格作为起点，按源尺寸 " + source.Rows + " 行 × " + source.Columns + " 列放置；也可拖选完整区域。浅绿为其他映射已占用，红色为重叠。"
+                ? "拖选要复制的区域（单击为单个单元格）。浅蓝为同一工作表中其他源区域。勾选“作为新的源区域加入”可连续框选多块，每块新增一个源区域。"
+                : source != null ? "单击一个单元格作为起点，按源尺寸 " + source.Rows + " 行 × " + source.Columns + " 列放置；也可拖选完整区域。浅蓝为其他映射已占用，红色为重叠。"
                 : "这一行的源区域尚未设置：直接拖选完整的目标区域即可；单击只记下起点。";
             sheetPreview.ShowSheet(snapshot, area, source == null ? 1 : source.Rows, source == null ? 1 : source.Columns, used,
                 role + "：" + Path.GetFileName(path) + " · " + side.Sheet + "　｜　映射第 " + (pairs.IndexOf(pair) + 1) + " 行" + (area == null ? "（未设置区域）" : " " + area.Address), hint);
@@ -2036,7 +2239,7 @@ namespace Excel_Iterate
                 // with the sheet and range it had, if remembered.
                 template = pairs.FirstOrDefault(p => p.Source == source && !p.Target.Used); if (template == null) return 0;
                 if (pairs.Any(p => p.Target == template.Target && p != template)) template.Target = Remembered(template.Target);
-                template.Target.Used = true; template.Target.Books.Clear(); template.Instances.Clear();
+                template.Target.Used = true; template.Target.ResetBooks(new string[0]); template.Instances.Clear();
                 mine.Add(template);
             }
             var covered = new HashSet<string>(mine.Where(p => p.Target != template.Target).SelectMany(p => p.Target.Books), StringComparer.OrdinalIgnoreCase);
@@ -2045,7 +2248,7 @@ namespace Excel_Iterate
             if (files.Count == 0) return 0;
             template.Target.Recalc = true;
             if (files.Count == template.Target.Books.Count && files.All(f => template.Target.Books.Contains(f, StringComparer.OrdinalIgnoreCase))) return 0;
-            template.Target.Books.Clear(); template.Target.Books.AddRange(files);
+            template.Target.ResetBooks(files);
             foreach (var p in pairs.Where(x => x.Target == template.Target)) p.Instances.Clear();
             return files.Count;
         }
@@ -2625,7 +2828,7 @@ namespace Excel_Iterate
             int ok = results.Count(t => t.Status == "成功"), failed = results.Count(t => t.Status == "失败" || t.Status == "冲突"), ready = results.Count(t => t.Ready && t.Status == "可执行");
             int rows = plan.Mappings.Select(m => m.Pair).Distinct().Count(), skipped = plan.Skipped.Count, targets = plan.Mappings.Select(m => m.TargetPath).Distinct(StringComparer.OrdinalIgnoreCase).Count();
             return "对照 " + rows + " 行，目标工作簿 " + targets + " 个，共 " + plan.Mappings.Count + " 处写入：成功 " + ok + "，失败/冲突 " + failed + "，可执行 " + ready + "。"
-                + (skipped > 0 ? "逐行重算跳过 " + skipped + " 行（见明细）。" : "")
+                + (skipped > 0 ? "已跳过 " + skipped + " 项（见明细）。" : "")
                 + (plan.Unused.Count > 0 ? "另有 " + plan.Unused.Count + " 个目标工作簿没有触发行匹配，不会写入（见明细，可点击指定）。" : "")
                 + (plan.ReplaceTargets ? "保存方式：校验后更新原文件并备份。" : "保存方式：另存结果副本。")
                 + (plan.Finished == DateTime.MinValue ? "" : plan.Executed
@@ -2651,37 +2854,6 @@ namespace Excel_Iterate
             var target = pair == null ? null : pair.Instances.Select(m => m.Result).FirstOrDefault(t => t != null && File.Exists(t.Output));
             if (target == null) target = AllInstances().Select(m => m.Result).FirstOrDefault(t => t != null && File.Exists(t.Output));
             if (target != null) Process.Start(new ProcessStartInfo("explorer.exe", "/select,\"" + target.Output + "\"") { UseShellExecute = true });
-        }
-        private static void CenterSourceRow(FlowLayoutPanel row)
-        {
-            // Every item is centered on one line: fields and buttons by margin,
-            // checkboxes by taking the full line height with centered text.
-            foreach (var box in row.Controls.OfType<CheckBox>())
-            { box.AutoSize = false; box.TextAlign = ContentAlignment.MiddleLeft; box.CheckAlign = ContentAlignment.MiddleLeft; box.Padding = Padding.Empty; }
-            bool aligning = false;
-            row.Layout += delegate
-            {
-                if (aligning || row.Controls.Count == 0) return;
-                aligning = true;
-                try
-                {
-                    var solid = row.Controls.Cast<Control>().Where(c => !(c is CheckBox)).ToList();
-                    int height = solid.Count > 0 ? solid.Max(c => c.Height) : row.Controls.Cast<Control>().Max(c => c.GetPreferredSize(Size.Empty).Height);
-                    foreach (Control control in row.Controls)
-                    {
-                        var box = control as CheckBox;
-                        if (box != null)
-                        {
-                            var size = new Size(box.GetPreferredSize(Size.Empty).Width, height);
-                            if (box.Size != size) box.Size = size;
-                        }
-                        int gap = height - control.Height;
-                        var margin = new Padding(control.Margin.Left, gap / 2, control.Margin.Right, gap - gap / 2);
-                        if (control.Margin != margin) control.Margin = margin;
-                    }
-                }
-                finally { aligning = false; }
-            };
         }
         internal const string FileFilter = "工作簿 (*.xlsx;*.xlsm;*.xls;*.et)|*.xlsx;*.xlsm;*.xls;*.et";
         private static void AddGridColumn(DataGridView grid, string name, string title, int width, bool readOnly)
@@ -2805,7 +2977,99 @@ namespace Excel_Iterate
                 + "；方式：" + MigrationPair.ModeText(request.ValuesOnly, request.KeepFormat, request.FormatOnly, request.PasteLinks)
                 + "；目标 " + request.Targets.Count + "：成功 " + succeeded + "，失败 " + failed + "，可执行 " + ready + "。" + (request.ReplaceTargets ? "保存方式：校验后更新原文件并备份。" : "保存方式：另存结果副本。");
         }
+        // Execution progress comes from the plan's live targets. The plan and
+        // the host share the very same MigrationTarget objects, so their status
+        // is an exact count of finished writes even in a background session,
+        // where only Message/Pause cross the IPC channel. Kept as pure static
+        // helpers so the arithmetic and captions can be checked offline.
+        internal sealed class RunSnapshot
+        {
+            internal int Total, Done, Active, Prepared, Succeeded, Failed;
+            internal double Fraction { get { return RunFraction(Done, Active, Prepared, Total); } }
+        }
+        internal static RunSnapshot MeasureRun(MigrationPlan plan)
+        {
+            var snapshot = new RunSnapshot();
+            if (plan == null) return snapshot;
+            snapshot.Total = plan.Mappings.Count;
+            foreach (var mapping in plan.Mappings)
+            {
+                var target = mapping.Result;
+                if (target == null) continue;
+                string status = target.Status ?? "";
+                if (status == "成功") { snapshot.Done++; snapshot.Prepared++; snapshot.Succeeded++; }
+                else if (status == "失败" || status == "冲突" || status == "已取消") { snapshot.Done++; snapshot.Prepared++; snapshot.Failed++; }
+                else if (status == "等待写入" || status == "复核源文件") { snapshot.Active++; snapshot.Prepared++; }
+                else if (status.Length > 0 && status != "待执行" && status != "待预检") snapshot.Prepared++;
+            }
+            return snapshot;
+        }
+        // A batched run first reads and prechecks every source (all targets
+        // become 可执行), and only then writes them. Give that read phase a
+        // quarter of the bar so it keeps moving through the long "no output
+        // yet" part instead of sitting at 0%.
+        internal static double RunFraction(int done, int active, int prepared, int total)
+        {
+            if (total <= 0) return 0;
+            double ready = Math.Min(total, prepared) / (double)total;
+            double written = (done + active * 0.5) / total;
+            return Math.Max(0, Math.Min(1, 0.25 * ready + 0.75 * written));
+        }
+        internal static string RunCaption(bool finished, RunSnapshot snapshot, double fraction)
+        {
+            string head = finished ? "执行结束" : "执行复制";
+            if (snapshot.Total <= 0) return head + " · 任务数未确定";
+            int percent = Math.Min(finished ? 100 : 99, (int)Math.Round(fraction * 100, MidpointRounding.AwayFromZero));
+            if (finished || snapshot.Done > 0 || snapshot.Active > 0)
+                return head + " · 已完成 " + snapshot.Done + " / " + snapshot.Total + " 处写入（" + percent + "%）";
+            return head + " · 正在准备源文件（已核对 " + snapshot.Prepared + " / " + snapshot.Total + " 处，" + percent + "%）";
+        }
+        internal static string RunTiming(double fraction, double elapsedMilliseconds, double estimateMilliseconds)
+        {
+            string used = "已用 " + TimeSpan.FromMilliseconds(Math.Max(0, elapsedMilliseconds)).ToString(@"hh\:mm\:ss");
+            if (fraction >= 1) return used + " · 已全部处理";
+            if (fraction <= 0 || elapsedMilliseconds <= 0)
+                return used + " · 预计耗时约 " + DataMigrationHost.DurationText(estimateMilliseconds) + "（按预检估算，仅供参考）";
+            double remaining = elapsedMilliseconds / fraction * (1 - fraction);
+            return used + " · 预计剩余约 " + DataMigrationHost.DurationText(remaining) + "（按当前进度与已用时间估算）";
+        }
+        internal static string RunFinishTiming(double elapsedMilliseconds, int succeeded, int failed)
+        {
+            return "已用 " + TimeSpan.FromMilliseconds(Math.Max(0, elapsedMilliseconds)).ToString(@"hh\:mm\:ss")
+                + " · 成功 " + succeeded + " 处，未成功 " + failed + " 处";
+        }
+        private static string ShortStep(string message)
+        {
+            string text = (message ?? "").Replace("\r", " ").Replace("\n", " ").Trim();
+            return text.Length <= 52 ? text : text.Substring(0, 52) + "…";
+        }
+        private void RenderRunProgress(string message, bool finished)
+        {
+            if (runPlan == null) return;
+            // A Visible assignment made while an ancestor is hidden can be
+            // lost; re-assert it on every refresh so the bar is up once the
+            // window (or a background session) is shown.
+            if (!progressCard.Visible) progressCard.Visible = true;
+            var snapshot = MeasureRun(runPlan);
+            double fraction = prechecking && snapshot.Total > 0 ? (double)snapshot.Prepared / snapshot.Total : snapshot.Fraction;
+            int value = Math.Max(0, Math.Min(finished ? 1000 : 999, (int)Math.Round(fraction * 1000, MidpointRounding.AwayFromZero)));
+            if (progressBar.Value != value) progressBar.Value = value;
+            string caption = prechecking ? (finished ? "预检结束" : "预检区域") + " · 已核对 " + snapshot.Prepared +
+                " / " + snapshot.Total + " 处（" + value / 10 + "%）" : RunCaption(finished, snapshot, fraction);
+            progressCaption.ForeColor = !finished ? Ui.BlueDown : snapshot.Failed > 0 ? Ui.Danger
+                : (prechecking ? snapshot.Prepared : snapshot.Succeeded) < snapshot.Total ? Ui.WarningInk : Ui.Green;
+            if (progressCaption.Text != caption) progressCaption.Text = caption;
+            string timing = finished
+                ? RunFinishTiming(runClock.ElapsedMilliseconds, prechecking ? snapshot.Prepared - snapshot.Failed : snapshot.Succeeded, snapshot.Failed)
+                : (fraction >= 1 ? "正在核对最终结果 · 已用 " + runClock.Elapsed.ToString(@"hh\:mm\:ss")
+                    : prechecking && fraction <= 0 ? "正在读取源文件 · 已用 " + runClock.Elapsed.ToString(@"hh\:mm\:ss")
+                    : RunTiming(fraction, runClock.ElapsedMilliseconds, runEstimate))
+                    + (string.IsNullOrEmpty(message) ? "" : " · 当前：" + ShortStep(message));
+            if (progressTiming.Text != timing) progressTiming.Text = timing;
+        }
         internal void Run(IEnumerable<MigrationProgress> sequence, Action complete, Action<Exception> error)
+        { Run(sequence, complete, error, null); }
+        internal void Run(IEnumerable<MigrationProgress> sequence, Action complete, Action<Exception> error, MigrationPlan plan, bool previewOnly = false)
         {
             if (Running) throw new InvalidOperationException("当前任务尚未结束。");
             ClosePopups();
@@ -2815,6 +3079,16 @@ namespace Excel_Iterate
             // Freeze the status line's size while running so changing progress
             // text never re-lays out the grid and details above it.
             status.AutoSize = false; status.AutoEllipsis = true; statusClock.Reset();
+            prechecking = previewOnly;
+            runPlan = plan != null && plan.Mappings.Count > 0 ? plan : null;
+            if (runPlan == null) { progressCard.Visible = false; runClock.Stop(); progressClock.Stop(); }
+            else
+            {
+                runEstimate = Math.Max(0, runPlan.EstimatedMilliseconds);
+                runClock.Restart(); progressClock.Restart(); progressBar.Value = 0;
+                progressCard.Visible = true;
+                RenderRunProgress(null, false);
+            }
             pump.Start();
         }
         private void Tick()
@@ -2832,8 +3106,14 @@ namespace Excel_Iterate
                 // A pause step announces a long blocking host call (opening or
                 // saving a large workbook): show it now and paint before the
                 // next step blocks this thread, so the window does not look hung.
-                if (message != null && (pause || !statusClock.IsRunning || statusClock.ElapsedMilliseconds >= StatusIntervalMilliseconds) && status.Text != message)
+                bool announce = pause && message != null && status.Text != message;
+                if (message != null && (announce || !statusClock.IsRunning || statusClock.ElapsedMilliseconds >= StatusIntervalMilliseconds) && status.Text != message)
                 { status.Text = message; statusClock.Restart(); if (pause) status.Refresh(); }
+                // The bar reads the plan's live targets, not the progress
+                // message: refresh it on a slow cadence, and always before a
+                // blocking COM call so the user sees where the run stopped.
+                if (runPlan != null && (announce || !progressClock.IsRunning || progressClock.ElapsedMilliseconds >= StatusIntervalMilliseconds))
+                { RenderRunProgress(message, false); progressClock.Restart(); if (pause) progressCard.Refresh(); }
             }
             catch (Exception error) { if (steps != null) Finish(error); else UiDiagnostics.Record("migration-finish", error); }
             finally { ticking = false; if (!IsDisposed && !Disposing && steps != null) pump.Start(); }
@@ -2844,6 +3124,10 @@ namespace Excel_Iterate
             var onFinished = finished; finished = null;
             var onFailed = failed; failed = null;
             status.AutoEllipsis = false; status.AutoSize = true;
+            // Keep the completed bar visible: previously the result summary
+            // replaced the only status line and the run appeared to jump
+            // straight to its result. The next Run resets it.
+            runClock.Stop(); progressClock.Stop();
             try { if (current != null) current.Dispose(); } catch (Exception cleanup) { error = error ?? cleanup; }
             foreach (Control input in inputs) input.Enabled = true; SetGridsReadOnly(false); preview.Enabled = true;
             try
@@ -2851,6 +3135,7 @@ namespace Excel_Iterate
                 RefreshResults();
                 if (error == null) { if (onFinished != null) onFinished(); }
                 else { Message(error.Message); if (onFailed != null) onFailed(error); }
+                if (runPlan != null && !Running) RenderRunProgress(null, true);
                 UpdateRestore();
             }
             finally { if (closeWhenDone) Close(); }
@@ -3176,15 +3461,15 @@ namespace Excel_Iterate
             view = new PresetManagerView(this,list,detail,search,apply,rename,remove,export,
                 item => ((MigrationPreset)item).Name,
                 item => { var p=(MigrationPreset)item; return (p.Saved==DateTime.MinValue ? "" : p.Saved.ToString("MM-dd HH:mm",CultureInfo.InvariantCulture)+"　·　")+"源 "+p.Sources+"　目标 "+p.Targets+"　映射 "+p.Mappings; });
-            var import=view.Import; var close=view.Close;
+            var import=view.Import;
             list.SelectedIndexChanged += delegate { ShowDetail(); };
             list.DoubleClick += delegate { if (Current != null) Apply(); };
             list.KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Delete) Remove(); else if (e.KeyCode == Keys.F2) Rename(); };
-            detail.HandleCreated += delegate { BeginInvoke(new Action(ShowDetail)); };
+            view.OnDetailReady(ShowDetail);
             search.TextChanged += delegate { Fill(Current == null ? null : Current.FilePath); };
             import.Click += delegate { Import(); }; export.Click += delegate { Export(); };
             rename.Click += delegate { Rename(); }; remove.Click += delegate { Remove(); };
-            apply.Click += delegate { Apply(); }; close.Click += delegate { DialogResult = DialogResult.Cancel; };
+            apply.Click += delegate { Apply(); };
             Reload(select);
         }
         private MigrationPreset Current { get { return list.SelectedItem as MigrationPreset; } }
@@ -3290,7 +3575,7 @@ namespace Excel_Iterate
         private readonly Label empty = new Label { AutoSize = false, Dock = DockStyle.Fill, TextAlign = ContentAlignment.MiddleCenter, ForeColor = Ui.InkDim, BackColor = Color.White };
         private readonly TextBox address = new TextBox { Name = "migrationPreviewAddress", Width = 64 };
         private readonly TextBox find = new TextBox { Name = "migrationPreviewFind", Width = 104 };
-        internal readonly CheckBox Sync = new CheckBox { Name = "migrationPreviewSync", Text = "同步到同源其他目标", AutoSize = true, Checked = true };
+        internal readonly CheckBox Sync = new UiCheckOption { Name = "migrationPreviewSync", Text = "同步到同源其他目标", AutoSize = true, Checked = true };
         private MigrationSheetSnapshot snapshot;
         private MigrationArea ghost;
         private int sourceRows = 1, sourceColumns = 1;
@@ -3465,7 +3750,7 @@ namespace Excel_Iterate
             if (!mine && !taken) return;
             e.Paint(e.ClipBounds, DataGridViewPaintParts.All);
             bool clash = mine && taken && OverlapConflict;
-            Color tint = clash ? Color.FromArgb(90, 220, 38, 38) : mine ? Color.FromArgb(70, 37, 99, 235) : Color.FromArgb(70, 22, 163, 74);
+            Color tint = clash ? Color.FromArgb(90, 220, 38, 38) : mine ? Color.FromArgb(70, 37, 99, 235) : Color.FromArgb(48, 114, 165, 255);
             using (var brush = new SolidBrush(tint)) e.Graphics.FillRectangle(brush, e.CellBounds);
             if (mine)
             {

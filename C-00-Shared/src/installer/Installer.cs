@@ -103,7 +103,6 @@ namespace Excel_IterateSetup
         private readonly Button _btnInstall;
         private readonly Button _btnUninstall;
         private readonly Button _btnBrowse;
-        private readonly Button _btnClose;
         private readonly object _logLock = new object();
         private readonly string _logPath = Path.Combine(
             Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData),
@@ -123,14 +122,13 @@ namespace Excel_IterateSetup
             FormBorderStyle = FormBorderStyle.Sizable;
             MaximizeBox = MinimizeBox = false;
             var root = new TableLayoutPanel {
-                Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 5
+                Dock = DockStyle.Fill, Padding = new Padding(20), ColumnCount = 1, RowCount = 4
             };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Absolute, 26));
             root.Controls.Add(CreateBanner(), 0, 0);
 
             string initNote;
@@ -161,29 +159,40 @@ namespace Excel_IterateSetup
                 Font = Ui.MakeFont(10.5f, FontStyle.Regular, Font) };
             root.Controls.Add(Section("安装日志", _log), 0, 2);
 
-            var bar = Ui.ActionBar();
-            bar.FlowDirection = FlowDirection.RightToLeft;
-            var install = Ui.Button("安装", 118);
-            Ui.StylePrimary(install, Id.Host == "Excel");
+            // Reserve the right-hand cells for actions. A hidden install button
+            // collapses its column in maintenance mode.
+            var bar = new TableLayoutPanel {
+                Dock = DockStyle.Fill, AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                Margin = Padding.Empty, Padding = new Padding(0, 4, 0, 0), ColumnCount = 4, RowCount = 1
+            };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            for (int i = 1; i < bar.ColumnCount; i++) bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            bar.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var version = Ui.Label(InstallerText.VersionLabel, 9f, false);
+            version.Name = "setupVersion";
+            version.ForeColor = Ui.InkDim;
+            version.UseMnemonic = false;
+            var install = Ui.Button("安装", 104);
+            Ui.StylePrimary(install);
             install.Font = Ui.MakeFont(11f, FontStyle.Bold, Font);
             install.Visible = !uninstallMode;
             _btnInstall = install; install.Click += delegate { Install(); };
-            var uninstall = Ui.Button("卸载", 86);
+            var uninstall = Ui.Button("卸载", 78);
             if (uninstallMode) Ui.StyleDanger(uninstall);
             _btnUninstall = uninstall; uninstall.Click += delegate { Uninstall(); };
-            var close = Ui.Button("关闭", 86);
-            _btnClose = close; close.Click += delegate { Close(); };
-            var runtime = Ui.Button("获取运行库", 122);
+            Ui.CloseOnEscape(this);
+            var runtime = Ui.Button("获取运行库", 114);
             runtime.Click += delegate {
                 Log("微软 VSTO 运行库官方下载地址：" + RuntimeLocator.DownloadUrl);
                 try { Process.Start(new ProcessStartInfo(RuntimeLocator.DownloadUrl) { UseShellExecute = true }); }
                 catch (Exception ex) { Log("打开微软下载页失败：" + ex.Message + "\r\n请复制上述地址到浏览器，下载并运行 vstor_redist.exe。"); }
             };
-            bar.Controls.AddRange(new Control[] { install, uninstall, runtime, close });
+            install.Margin = uninstall.Margin = runtime.Margin = new Padding(8, 0, 0, 0);
+            bar.Controls.Add(version, 0, 0);
+            bar.Controls.Add(runtime, 1, 0);
+            bar.Controls.Add(uninstall, 2, 0);
+            bar.Controls.Add(install, 3, 0);
             root.Controls.Add(bar, 0, 3);
-            var copyright = Ui.Label(InstallerText.Copyright, 9f, false);
-            copyright.ForeColor = Ui.GridHeadInk;
-            root.Controls.Add(copyright, 0, 4);
             Controls.Add(root);
             ResumeLayout(true);
             FormClosing += delegate(object sender, FormClosingEventArgs e) {
@@ -218,16 +227,16 @@ namespace Excel_IterateSetup
 
         private UiCard CreateBanner()
         {
-            bool excel = Id.Host == "Excel";
-            var ink = excel ? Color.FromArgb(17, 73, 64) : Color.FromArgb(27, 54, 106);
-            var card = new UiCard { Dock = DockStyle.Fill, BackColor = ink, Padding = new Padding(20, 10, 20, 10) };
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 3, RowCount = 2, BackColor = ink };
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 76));
+            var ink = Ui.AccentDown;
+            var card = new UiCard { Dock = DockStyle.Fill, BackColor = ink, Padding = new Padding(16, 10, 16, 10) };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 4, RowCount = 2, BackColor = ink };
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
-            var mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Dock = DockStyle.Fill,
+            var mark = new PictureBox { SizeMode = PictureBoxSizeMode.Zoom, Width = 58, Dock = DockStyle.Fill,
                 Margin = new Padding(0, 4, 14, 4), TabStop = false };
             IntPtr icon;
             if (PrivateExtractIcons(Assembly.GetExecutingAssembly().Location, 0, 128, 128, out icon, IntPtr.Zero, 1, 0) == 1 && icon != IntPtr.Zero)
@@ -238,26 +247,52 @@ namespace Excel_IterateSetup
             }
             layout.Controls.Add(mark, 0, 0);
             layout.SetRowSpan(mark, 2);
-            var title = Ui.Label(InstallerText.Title, 22f, true);
+            var title = Ui.Label(InstallerText.Title, 19f, true);
             title.ForeColor = Color.White;
             title.TextAlign = ContentAlignment.BottomLeft;
             layout.Controls.Add(title, 1, 0);
             var subtitle = Ui.Label(InstallerText.Subtitle, 11f, false);
-            subtitle.ForeColor = excel ? Color.FromArgb(212, 242, 230) : Color.FromArgb(220, 233, 255);
+#if WPS_EXCEL
+            subtitle.ForeColor = Color.FromArgb(190, 240, 211);
+#else
+            subtitle.ForeColor = Color.FromArgb(202, 226, 255);
+#endif
             subtitle.TextAlign = ContentAlignment.TopLeft;
             layout.Controls.Add(subtitle, 1, 1);
-            if (!string.IsNullOrWhiteSpace(InstallerText.FeatureText))
+            bool hasDetails = !string.IsNullOrWhiteSpace(InstallerText.FeatureText);
+            if (!string.IsNullOrWhiteSpace(InstallerText.Copyright))
             {
-                var details = new LinkLabel { Text = "功能说明", AutoSize = true, Anchor = AnchorStyles.Right,
+                var credit = Ui.Label(InstallerText.Copyright, 9f, false);
+                credit.Name = "setupCredit";
+                credit.UseMnemonic = false;
+                credit.AutoSize = true;
+                credit.TextAlign = ContentAlignment.MiddleRight;
+                credit.ForeColor = subtitle.ForeColor;
+                credit.Margin = new Padding(8, 0, hasDetails ? 16 : 0, 0);
+                layout.Controls.Add(credit, 2, 0);
+                layout.SetRowSpan(credit, 2);
+            }
+            if (hasDetails)
+            {
+                var details = new LinkLabel { Text = "功能说明", AutoSize = true, Anchor = AnchorStyles.Right, Margin = Padding.Empty,
                     Font = Ui.MakeFont(10f, FontStyle.Bold, Font), LinkColor = Color.White, ActiveLinkColor = subtitle.ForeColor,
                     VisitedLinkColor = Color.White, LinkBehavior = LinkBehavior.HoverUnderline };
                 details.LinkClicked += delegate {
                     UiDialog.Show(this, InstallerText.FeatureText, InstallerText.Title + " · 功能说明",
                         MessageBoxButtons.OK, MessageBoxIcon.Information);
                 };
-                layout.Controls.Add(details, 2, 0);
+                layout.Controls.Add(details, 3, 0);
                 layout.SetRowSpan(details, 2);
             }
+            // At small widths give the name and credit priority over the decorative icon.
+            EventHandler fitBanner = delegate {
+                int needed = Math.Max(title.PreferredWidth, subtitle.PreferredWidth);
+                foreach (Control item in layout.Controls)
+                    if (layout.GetColumn(item) >= 2) needed += item.PreferredSize.Width + item.Margin.Horizontal;
+                mark.Visible = mark.Image != null && layout.ClientSize.Width >= needed + mark.Width + mark.Margin.Horizontal;
+            };
+            layout.SizeChanged += fitBanner;
+            foreach (Control item in layout.Controls) item.FontChanged += fitBanner;
             card.Controls.Add(layout);
             return card;
         }
@@ -793,7 +828,7 @@ namespace Excel_IterateSetup
         {
             _busy = busy;
             _btnInstall.Enabled = !busy && !_uninstallMode; _btnUninstall.Enabled = !busy;
-            _btnBrowse.Enabled = !busy && !_uninstallMode; _btnClose.Enabled = !busy; _txtPath.Enabled = !busy;
+            _btnBrowse.Enabled = !busy && !_uninstallMode; _txtPath.Enabled = !busy;
             Cursor = busy ? Cursors.WaitCursor : Cursors.Default;
         }
 

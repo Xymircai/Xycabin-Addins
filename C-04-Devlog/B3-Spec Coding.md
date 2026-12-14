@@ -24,11 +24,11 @@
 | G-08 | 构建前文档指纹         | input_fingerprint                                     | R-20                          | FAIL              | build |
 | G-09 | 网站快照构建          | site_core.build                                       | R-14                          | FAIL              | build |
 | G-10 | 快照网页门禁          | site_probe --html 快照                                  | R-22                          | FAIL+SKIP(node)   | build |
-| G-11 | Excel 重建链       | C-01/rebuild.py                                       | R-16、R-17、R-18、R-19、R-30      | FAIL(HIT 保留原检查时间) | build |
-| G-12 | Excel 后台验证      | C-01/validate.py --background                         | R-17、R-25、R-26、R-27、R-28、R-29、R-30 | FAIL              | build |
+| G-11 | Excel 重建链       | C-01/AC-Original Code/rebuild.py                                       | R-16、R-17、R-18、R-19、R-30      | FAIL(HIT 保留原检查时间) | build |
+| G-12 | Excel 后台验证      | C-01/AC-Original Code/validate.py --background                         | R-17、R-25、R-26、R-27、R-28、R-29、R-30 | FAIL              | build |
 | G-13 | Excel 五载荷与内嵌资产  | verify_payload→PayloadProbe.exe                       | R-18、R-24                     | FAIL              | build |
-| G-14 | Word 重建链        | C-02/rebuild.py                                       | R-16、R-17、R-18、R-19、R-30      | FAIL(HIT 保留原检查时间) | build |
-| G-15 | Word 后台验证       | C-02/validate.py --background                         | R-17、R-25、R-26、R-27、R-29、R-30 | FAIL              | build |
+| G-14 | Word 重建链        | C-02/AC-Original Code/rebuild.py                                       | R-16、R-17、R-18、R-19、R-30      | FAIL(HIT 保留原检查时间) | build |
+| G-15 | Word 后台验证       | C-02/AC-Original Code/validate.py --background                         | R-17、R-25、R-26、R-27、R-29、R-30 | FAIL              | build |
 | G-16 | Word 五载荷与内嵌资产   | verify_payload→PayloadProbe.exe                       | R-18、R-24                     | FAIL              | build |
 | G-17 | 下载页组装与两包核对      | attach_installers+embedded_snapshot+verify_installers | R-24                          | FAIL              | build |
 | G-18 | 下载页网页门禁         | site_probe --html 完整页                                 | R-22                          | FAIL+SKIP(node)   | build |
@@ -55,7 +55,11 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 **R-01** C-04-Devlog 恰好六份：B0-Entry、A-UserGuide、B1-Project-Files、B2-DevExperience、B3-Spec Coding、B4-Code Index；三个项目内不得保留文档副本。仓库根 AGENTS.md 只放指向 B0 的指针，B0 只放阅读顺序与按角色分流。
 
-**R-02** 仓库根目录的可见业务目录限于 C-00-Shared、C-01-ExcelIterate、C-02-WordUpdater、C-03-Website·Xycabin、C-04-Devlog，Git 元数据保存在隐藏的 `.git` 中。脚本、临时探针及发布命令均不得创建根级 `build`。各产品的构建中间产物、缓存和验证报告写入各自的 `build`，跨项目构建、发布与验证的本机证据写入 `C-03-Website·Xycabin/build`。发现遗留根级 `build` 时，布局门禁只读提示后继续构建，清理须按 H-01 单独执行。三个项目只保留 AA-Program（配置器、启动器、正式产物）、AB-Graphic（PNG、SVG、README.txt、.gitkeep）、src 与 build；两个加载项另设 AC-Original Code 专门存放按菜单归类的功能源码，lib 保留必要依赖；AP1-程序、AP2-美工、AP3-说明、icons、src/documentation 出现即失败。网站正式产物保存在 AA-Program；发布核验只允许在 `C-03-Website·Xycabin/build/release-audit/<批次>/` 的 `backup/XyCabin.html` 和 `downloaded/XyCabin.html` 保留同名审计副本。
+**R-02** 仓库根目录仅保留必要文件与目录：可见业务目录限于 C-00-Shared、C-01-ExcelIterate、C-02-WordUpdater、C-03-Website·Xycabin、C-04-Devlog；AGENTS.md、README.md、LICENSE、.gitattributes、.gitignore、verify_devlog.py、verify_shared.py 是现行协作、许可、校验所必需的根级文件，Git 元数据与 Agent 记忆/协作文件只放在 .git、.workbuddy 等既定隐藏目录。除上述现行必要项外不得新增根级文件或目录，GitHub 协作文件归入既有 GitHub 配置目录；脚本、探针、日志、截图、临时下载及发布命令不得创建根级 build 或其他临时散件。
+
+三个产品根目录只保留 AA-Program、AB-Graphic、AC-Original Code，可按需新增唯一的 AD-Temporary Space；不得保留产品根级脚本、project.json、src、lib、build、__pycache__、日志或产品级 .workbuddy。AA-Program 只放配置器、启动器和正式产物；AB-Graphic 只放 PNG、SVG、README.txt、.gitkeep 及网站允许的媒体；AC-Original Code 统一存放产品 project.json、薄入口、加载/生成源码、安装与验证工具、必要 lib 依赖及按菜单归类的功能源码，其中基础设施位于 AC-Original Code/src，依赖位于 AC-Original Code/lib，功能树沿用既有分类。AD-Temporary Space 统一存放 build、scr、缓存、日志、探针输出、暂存包和其他可再生成临时文件；产品构建写入本产品 AD-Temporary Space/build，跨项目构建、发布与验证证据写入 C-03-Website·Xycabin/AD-Temporary Space/build，根级 build 出现即布局失败。整体迁入的网站根级旧 build 只能封存于 C-03-Website·Xycabin/AD-Temporary Space/build/root-build-preserved-YYYYMMDD；其中历史文件不作为现行维护副本，稳定版本确认后按 H-01 清理，不把 AD 当作长期无序堆积区。
+
+后续所有 Agent 修改均须遵守“先分类、后创建、同步引用、复核归位”：不得随意新建文件、平行目录或便利副本；确需新增时先归入上述唯一责任目录，并在同一修改中更新构建、索引、文档链接与忽略规则。网站正式产物保存在 AA-Program；发布核验只允许在 C-03-Website·Xycabin/AD-Temporary Space/build/release-audit/<批次>/ 的 backup/XyCabin.html 和 downloaded/XyCabin.html 保留同名审计副本。AP1-程序、AP2-美工、AP3-说明、icons、src/documentation 出现即失败。
 
 **R-03** 标题最多五级，同级连续编号、新父级重置，编号后一个半角空格；代码围栏内不参与编号。层级为 `# 一.` → `## 1.` → `### (1).` → `#### a.` → `##### i.`，不跳级、不为凑层级拆短句。
 
@@ -71,7 +75,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 **R-09** 概览取文档标题与日期之后的首段；A-UserGuide 取一级标题前的导言段，B1 与 B2 取首章后的首段；为空即构建失败。
 
-**R-10** 每个项目档案恰好一处“### (n). 本轮交付证据”；内嵌前整节剔除，B1 共三处。
+**R-10** 每个项目档案恰好一处“### (n). 最近十轮交付证据”；内嵌前整节剔除，B1 共三处。每处按时间倒序只保留最近十次的交付证据和记录：一轮由一条「**第 N 轮 · M 月 D 日 · 主题**」标记及其后的全部附属段落组成，N 从 1 连续编号；新增一轮超过十轮时删除最旧一轮及其附属记录，`build/` 中的日志、摘要与安装包不裁剪。verify_devlog.py 核对三处标题、每处轮数不超过十及编号连续；历史归档的旧标题“本轮交付证据”仍能被内嵌剔除逻辑识别。
 
 **R-11** 文档不得出现 HTML 注释，也不再使用 scope、agent-overview、delivery-audit 标记。
 
@@ -87,7 +91,13 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 ## 2. 重建、签名与交付
 
-**R-17** 正式交付的统一外层入口为 [C-03 网站统一重建批处理](../C-03-Website·Xycabin/AA-Program/一键重建并打包.bat)。Agent 修改三项目的业务源码、共享实现、配置器、构建门禁或内嵌文档与资源后，交付前必须固定非审计正文并实际运行该 BAT，选择“2. 完整验证”，统一生成 Excel_Iterate_Setup.exe、WordUpdater_Setup.exe 和 XyCabin.html；构建期间不修改正式输入。内部链路为配置器（C1-Exceliterate_Configure.py、C2-Wordupdater_Configure.py）→build.py→resign.py→build_installer.py，随后执行后台验证与联合收尾核对。两产品沿用同指纹和同发布者 CN=Xymircai WPS Addins Dev。公开的 C-00-Shared/signing/signing.json 记录主题、指纹、PFX 文件名和摘要，支持独立源码检查。PFX 与口令文件 signing.local.json 留在本机并由 Git 忽略。resign.py 先检查配置器指纹、证书库中的固定证书及其私钥。证书缺失时，校验本机 PFX 摘要，通过标准输入传送口令，导入当前用户个人证书库并完整复检。证书缺失且本机材料不全时停止签名。签名配置与全部正文须在构建前定稿，构建期间零写入以免触发 G-19。每次编译后必须重签，csc 的新 MVID 会改变 DLL 摘要。独立 Python 命令、编译器或单产品入口可用于诊断，其结果不能替代本次 BAT 正式交付证据；不得通过参数改为增量模式或跳过必需后台回归与门禁。BAT 必须退出 0，18 个构建关口及独立 G-23 全部通过，两个产品后台回归各执行一轮；既定前台未执行项继续单列验收。构建后只回填被剔除的交付证据节并核对正文摘要不变，其他正式输入再改动须重新运行该 BAT。B1 三处交付证据节链接真实 BAT 日志与摘要，记录入口路径、模式、起止时间、退出码、重建及收尾运行标识、成果大小与 SHA-256；文档静态检查不代表已实际运行。
+**R-17** 修改后按受影响的加载项选择重建入口。只改 Excel-Iterate 时运行 [Excel 一键重建并打包](../C-01-ExcelIterate/AA-Program/一键重建并打包.bat)，只改 WordUpdater 时运行 [Word 一键重建并打包](../C-02-WordUpdater/AA-Program/一键重建并打包.bat)，二者同时修改时分别运行两条产品 BAT。影响两款加载项的公共实现或构建改动也执行两条 BAT。随功能更新的说明与专属测试按对应产品归属。单项目 BAT 默认完整重建，按本产品生成的内嵌网站快照执行后台验证，以 Excel 的 G-11／G-12 或 Word 的 G-14／G-15 及退出码 0 为交付依据。单项目交付只要求本产品安装包，站点源码仍用于内嵌资源。
+
+用户明确要求运行 [网站联合重建并打包](../C-03-Website·Xycabin/AA-Program/一键重建并打包.bat) 时，选择「2. 完整验证」，同轮生成 Excel_Iterate_Setup.exe、WordUpdater_Setup.exe 和 XyCabin.html。联合交付要求退出码 0、18 个构建关口及独立 G-23 通过，两个产品后台回归各执行一轮。现场验收单列记录。
+
+产品构建链为配置器 → build.py → resign.py → build_installer.py → 后台验证。两产品沿用同指纹和同发布者 CN=Xymircai WPS Addins Dev。公开的 C-00-Shared/signing/signing.json 记录主题、指纹、PFX 文件名和摘要。PFX 与口令文件 signing.local.json 留在本机，由 Git 忽略。resign.py 先核对配置器指纹、固定证书及私钥。证书缺失时校验本机 PFX 摘要，通过标准输入传送口令，导入当前用户个人证书库并复检。缺少签名材料时停止签名。每次编译后重签两份清单，csc 的新 MVID 会改变 DLL 摘要。
+
+构建前固定签名配置和全部非审计输入。正式交付使用对应 BAT 的完整模式，Python 单步运行用于诊断。B1 对应项目的「最近十轮交付证据」记录实际执行的入口、模式、起止时间、退出码、关口与运行标识、成果大小和 SHA-256，并链接日志与摘要；只保留最近十次的交付证据和记录，按 R-10 的轮次标记倒序滚动，超出十轮删除最旧一轮。回填证据后核对非审计正文摘要。正式输入再次变化时按影响范围重建。
 
 **R-18** 安装器内嵌主 DLL、Utilities、Office.Core、应用清单、部署清单共五载荷，版本与 DLL、清单一致。
 
@@ -113,7 +123,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 **H-01** 冗余清理：只有用户实际要求“启动冗余清理”才触发盘点或删除；讨论规则、改文档或构建不触发。默认范围三个项目，另指定从其指令，项目外原图、用户配置及缓存不自动纳入。候选须同时满足生命周期结束或可有效再生、不在现行依赖闭包、独有经验与恢复信息已归并、隔离排除后从保留输入无旧 build 重建及适用验证通过；旧日期、old/backup 文件名、build 目录或搜不到引用不足以证明可删。按实际字节从大到小分必要输入、当前产物、有效证据、可删历史及未确认五类核对用途与摘要；职责不同的公共副本不能因同 SHA 删除，项目内移动不算释放。私钥、证书、C-00-Shared/signing/ 内的公开配置和本机 PFX、signing.local.json、必要依赖与未完成恢复资料始终保护，公共 CA 的 .pem 不按扩展名误作私钥。fixture-state 必须真实结束，cleanup-review 绑定源码指纹、逐文件摘要、用途与经验结论、隔离成功证据及原日志摘要。删除前复核绝对路径在指定项目内，不删项目根、不跟随联接、不碰项目外文件；探针成功仅释放自建临时文件，失败保留诊断与恢复资料。验收：核对正向指令、候选四条件、五类清单、隔离验证及路径边界，按 R-21 执行；默认不适用。证据：用户指令、schema 3 清单、cleanup-review、隔离重建及实际删除、失败、保留和字节差记录。
 
-**R-21** 执行顺序：记录范围、版本、用途、数量、字节、摘要→归并经验修引用→隔离排除候选完成重建、签名、载荷、资源验证→Website `src/tools/cleanup.py --dry-run` 生成 schema 3 五类清单→逐项审阅→`--apply` 读同一清单复查→复核正式产物与链接并报告实际删除、失败、保留及字节差。清单后的输入或目标变化须重新盘点。网站入口为 `src/tools/cleanup.py --dry-run` 与 `--apply`，范围含三个项目。
+**R-21** 执行顺序：记录范围、版本、用途、数量、字节、摘要→归并经验修引用→隔离排除候选完成重建、签名、载荷、资源验证→Website `AC-Original Code/src/tools/cleanup.py --dry-run` 生成 schema 3 五类清单→逐项审阅→`--apply` 读同一清单复查→复核正式产物与链接并报告实际删除、失败、保留及字节差。清单后的输入或目标变化须重新盘点。网站入口为 `AC-Original Code/src/tools/cleanup.py --dry-run` 与 `--apply`，范围含三个项目。
 
 ## 5. 格式维护规范
 
@@ -127,7 +137,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 ### (2). 程序所新生成工作表的格式规范
 
-**R-28** 程序生成工作表格式（合并抵消报告；普通结果表沿用 WorkbookUi.StyleHeader 浅底深字，不套本节）：首行为合计行，金额列写 `=SUBTOTAL(9,<数据首行>:<工作表末行>)`，Times New Roman 11、套会计格式、垂直居中、不设边框、按默认行高；表头居中、加粗、单行，填充 `#4874CB`、白字、Times New Roman 11，行高保留 26 磅下限，空结果仍显示表头；数据行 Times New Roman 11、不加粗，金额列会计格式 `_ * #,##0.00_ ;_ * \-#,##0.00_ ;_ * "-"??_ ;_ @_ `，垂直居中，备注、调整事项、会计科目列水平居中；表头与数据区边框左缘 medium、内部 slantDashDot，表头顶边 medium，合计行无边框。数据、字体、数字格式与超链接完成后对含表头与全部数据的输出范围 AutoFit（最后一行最长值与隐藏行参与；隐藏行临时显露须在 finally 恢复原 Hidden），超长正文仅对本程序输出区域换行并适配行高，不回写固定列宽。Feature099Probe 默认运行执行 OutputFormatChecks，WorkbookToolsProbe 核对五类输出接线，DisciplineProbe A 段扫“写入后必套样式”（G-12）。
+**R-28** 程序生成工作表格式（合并抵消报告；普通结果表沿用 WorkbookUi.StyleHeader 浅底深字，不套本节）：首行为合计行，金额列写 `=SUBTOTAL(9,<数据首行>:<工作表末行>)`，Times New Roman 11、套会计格式、垂直居中、不设边框、按默认行高；表头居中、加粗、单行，填充 `#4874CB`、白字、Times New Roman 11，行高保留 26 磅下限，空结果仍显示表头；数据行 Times New Roman 11、不加粗，金额列会计格式 `_ * #,##0.00_ ;_ * \-#,##0.00_ ;_ * "-"??_ ;_ @_ `，垂直居中，备注、调整事项、会计科目列水平居中；表头与数据区边框左缘 medium、内部 slantDashDot，表头顶边 medium，合计行无边框。数据、字体、数字格式与超链接完成后对含表头与全部数据的输出范围 AutoFit（最后一行最长值与隐藏行参与；隐藏行临时显露须在 finally 恢复原 Hidden）。宿主 AutoFit 只作基线：`WorkbookUi.FitOutput` 再按表头与正文的实际渲染文字宽度（单行、含最小内边距与筛选箭头余量）逐列计算更贴合的 `ColumnWidth`，用宿主 `Range.Width / ColumnWidth` 运行时自标定单位，并按 `measure-columnwidth.ps1` 同款量化逐列观测宿主 AutoFit 像素留白（`Range.Width × DPI / 72 − 文字渲染宽`）、真实 DPI 与 255 上限，从「不截断的最小留白」推导本次安全余量（上下限由 `PreciseMarginPixels` 与 `MinimumMarginPixels` 约束），回写 `Math.Min(AutoFit 基线, 实测值)` 且不超过 255。校准逻辑已内置于加载项，脚本实测产物只用于复核、不是运行前提；宿主不可观测时沿用保守常量。这是按实测逐列回写，不是回写固定列宽常量；五类输出表（外部链接、OCR提取结果、文件批量命名、高筛结果、目录）统一适用。非文本 NumberFormat、宿主不可标定或测量失败时保留 AutoFit 基线；超长正文仅对本程序输出区域换行并适配行高；状态列回写只影响状态列。Feature099Probe 默认运行执行 OutputFormatChecks，WorkbookToolsProbe 的 PreciseWidthChecks 核对精确贴合、运行时自校准与回退，DisciplineProbe A 段扫“写入后必套样式”（G-12）。
 
 ![程序生成工作表的表头与全数据列宽适配构造示意](../C-01-ExcelIterate/AB-Graphic/格式规范-生成工作表-构造示意.png)
 
@@ -160,4 +170,4 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 ## 3. 统一交付与失败恢复
 
-**R-24** 两 DLL 内嵌 WpsShared.Agent.Home.html 必须逐字节相同，移除独立页 installer-assets 后比较网页正文；两个 DLL 含不同宿主业务，不要求 DLL 字节相同。编译只接受空包数据区，防安装包包含自身；网站产品按独立身份映射，不将 Excel 宿主等同 Excel-Iterate 产品。
+**R-24** 联合交付同轮生成的两 DLL 内嵌 WpsShared.Agent.Home.html 必须逐字节相同，移除独立页 installer-assets 后比较网页正文；两个 DLL 含不同宿主业务，不要求 DLL 字节相同。编译只接受空包数据区，防安装包包含自身；网站产品按独立身份映射，不将 Excel 宿主等同 Excel-Iterate 产品。

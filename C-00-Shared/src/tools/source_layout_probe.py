@@ -38,7 +38,7 @@ def verify(project_root):
         else:
             raise AssertionError('invalid reference accepted: ' + reference)
     site = repository / 'C-03-Website·Xycabin'
-    sys.path.insert(0, str(site / 'src'))
+    sys.path.insert(0, str(site / 'AC-Original Code/src'))
     import build_cache
     from site_core import build
     # A source-only checkout has no published HTML yet. Probe fresh inputs
@@ -70,9 +70,13 @@ def verify_architecture(root, sources, check):
 
 
 def verify_tool_catalog(root, check):
-    project = json.loads((root / 'project.json').read_text(encoding='utf-8-sig'))
+    project = json.loads((root / 'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
     catalog = tools(project)
     check(all(resolve_source(root, tool['source']).is_file() for tool in catalog), 'all tool sources resolve')
+    check(all(resolve_source(root, reference).is_file()
+              for tool in catalog for reference in tool.get('references', ())
+              if reference.startswith(('lib/', 'AC-Original Code/lib/'))),
+          'all local tool library references resolve beneath AC-Original Code')
     context = dict(dll='addin.dll', manifest='addin.manifest', vsto='addin.vsto', site_html='site.html', installer='setup.exe', rendered='preview')
     background, pending, cacheable = validation(project, True, False, context)
     common = ['AgentDocumentCoreProbe', 'GripProbe', 'LiveProbeSafetyFixture', 'InstallFlowProbe', 'RibbonProbe', 'ValidateManifest', 'DialogSizesProbe']

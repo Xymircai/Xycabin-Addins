@@ -1,8 +1,19 @@
 """Resolve the physical inputs of a product without copying shared implementations."""
 from pathlib import Path
 import json
+import sys
 
 SHARED_ROOT = Path(__file__).resolve().parent
+CODE_DIR = 'AC-Original Code'
+TEMP_DIR = 'AD-Temporary Space'
+
+
+def code_root(project_root):
+    return Path(project_root).resolve() / CODE_DIR
+
+
+def build_root(project_root):
+    return Path(project_root).resolve() / TEMP_DIR / 'build'
 
 
 def manifest():
@@ -10,7 +21,7 @@ def manifest():
 
 
 def project_data(project_root):
-    return json.loads((Path(project_root) / 'project.json').read_text(encoding='utf-8-sig'))
+    return json.loads((code_root(project_root) / 'project.json').read_text(encoding='utf-8-sig'))
 
 
 def source_references(project_root, reference):
@@ -44,7 +55,7 @@ def resolve_source(project_root, reference, *, addin=False):
     if value.startswith('@shared/'):
         relative, base = value[8:], SHARED_ROOT
     else:
-        relative, base = value, root
+        relative, base = value, root if value.startswith(CODE_DIR + '/') else code_root(root)
         if addin and '/' not in relative:
             references = source_references(root, relative)
             if len(references) != 1:
@@ -66,12 +77,13 @@ def resolve_source(project_root, reference, *, addin=False):
 
 def addin_sources(project_root, project=None):
     root = Path(project_root).resolve()
-    project = project or json.loads((root / 'project.json').read_text(encoding='utf-8-sig'))
+    project = project or project_data(root)
     return [resolve_source(root, item, addin=True) for item in project['sources']]
 
 
 def run_entry(namespace, source, project_root):
     root = Path(project_root).resolve()
+    sys.path.insert(0, str(code_root(root)))
     namespace['PROJECT_ROOT'] = root
     namespace['source_path'] = lambda reference, addin=False: resolve_source(root, reference, addin=addin)
     namespace['source_files'] = lambda: addin_sources(root)

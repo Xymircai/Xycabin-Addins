@@ -70,12 +70,14 @@ namespace Excel_Iterate
                     }
                     if (!string.Equals(Path.GetExtension(path), ".xlsx", StringComparison.OrdinalIgnoreCase))
                     {
-                        form.AppendLog("当前工作簿不是 .xlsx（表头匹配只处理 .xlsx）：" + path + "。请点「选择目标…」另选。");
+                        form.AppendLog("当前工作簿不是 .xlsx（表头匹配合并只处理 .xlsx）：" + path + "。请点「选择目标…」另选。");
                         return;
                     }
                     form.SetTarget(path, sheet);
-                    try { form.SetTargetSheets(MergeWorkbookGateway.SheetNames(book), null); }
-                    catch (Exception ex) { Log("表头匹配合并读取活动工作表：" + ex); }
+                    Ui.AfterFirstPaint(form, delegate
+                    {
+                        if (form.IsCurrentTarget(path)) RunLoadSheets(form, path, false);
+                    });
                 }
             }
             catch (Exception ex) { Log("表头匹配合并读取活动工作簿：" + ex); }
@@ -139,7 +141,7 @@ namespace Excel_Iterate
                 for (int i = 0; i < request.Sources.Count; i++)
                 {
                     MergeWorkbookSpec spec = request.Sources[i];
-                    form.SetStatus("正在读取来源 " + spec.DisplayName + "…");
+                    form.ReportProgress("读取来源表头", i, request.Sources.Count, spec.DisplayName);
                     MergeWorkbookHandle handle = _mergeGateway.Resolve(spec.Path, spec.SheetName, true);
                     spec.SheetNames = MergeWorkbookGateway.SheetNames(handle.Book);
                     if (spec.SheetName.Length == 0) spec.SheetName = handle.SheetName;
@@ -175,7 +177,7 @@ namespace Excel_Iterate
                     MergeSourcePlan plan = match.Sources[i];
                     MergeWorkbookSpec spec = request.Sources[i];
                     if (plan.Maps.Count == 0) continue;
-                    form.SetStatus("正在读取 " + spec.DisplayName + " 的数据…");
+                    form.ReportProgress("读取来源数据", i, match.Sources.Count, spec.DisplayName);
                     MergeWorkbookHandle handle = _mergeGateway.Resolve(spec.Path, spec.SheetName, true);
                     MergeColumnMapper mapper = new MergeColumnMapper();
                     foreach (MergeColumnMap map in plan.Maps) mapper.Add(map.SourceColumn, map.TargetColumn);

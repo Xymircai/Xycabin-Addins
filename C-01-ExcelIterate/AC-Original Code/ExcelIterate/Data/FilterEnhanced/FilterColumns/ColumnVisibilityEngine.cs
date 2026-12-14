@@ -9,9 +9,45 @@ namespace Excel_Iterate
     internal sealed class ColumnChoice
     {
         internal int Number;
-        internal string Letter, Header;
+        internal string Letter, Header, Display;
+        internal bool Matches(string keyword, bool contains)
+        {
+            string text = (Display ?? Header ?? "").Trim();
+            string term = (keyword ?? "").Trim();
+            return term.Length == 0 || (contains ? text.IndexOf(term, StringComparison.OrdinalIgnoreCase) >= 0
+                : string.Equals(text, term, StringComparison.OrdinalIgnoreCase));
+        }
         internal bool OriginalHidden, Visible;
     }
+    // Only columns and one header row are retained. Never expand an entire
+    // column selection into a rectangular array of cell values.
+    internal sealed class ColumnScope
+    {
+        internal readonly int First, Count, Row;
+        internal string Columns { get { return CellAddress.ColumnLetters(First) + ":" + CellAddress.ColumnLetters(First + Count - 1); } }
+        internal ColumnScope(int first, int count, int row)
+        {
+            if (first < 1 || count < 1 || count > 16384 || first > 16385 - count || row < 1 || row > 1048576)
+                throw new ArgumentException("列范围应在 A 到 XFD 之间，表头行应在 1 到 1048576 之间。");
+            First = first; Count = count; Row = row;
+        }
+        internal static ColumnScope Parse(string address, int row)
+        {
+            var parts = (address ?? "").Trim().Split(':');
+            if (parts.Length != 2) throw new FormatException("请输入连续列范围，例如 A:P 或 A3:P3。");
+            string left = parts[0].Trim(), right = parts[1].Trim();
+            const string letters = @"^\$?[A-Za-z]{1,3}$";
+            if (System.Text.RegularExpressions.Regex.IsMatch(left, letters) && System.Text.RegularExpressions.Regex.IsMatch(right, letters))
+            {
+                int start = CellAddress.ColumnNumber(left);
+                return new ColumnScope(start, CellAddress.ColumnNumber(right) - start + 1, row);
+            }
+            int[] a = CellAddress.Coordinates(left), b = CellAddress.Coordinates(right);
+            if (a[0] > b[0]) throw new FormatException("请按从左上到右下的顺序填写范围。");
+            return new ColumnScope(a[1], b[1] - a[1] + 1, a[0]);
+        }
+    }
+
     internal interface IColumnVisibilityHost : IDisposable
     {
         IList<ColumnChoice> Collect();
@@ -114,7 +150,10 @@ namespace Excel_Iterate
         internal string RangeDescription { get; private set; }
         private IList<ColumnChoice> collected;
         private readonly List<string> signatures = new List<string>();
-        private bool disposed;
+        private bool disposed, explicitScope;
+        private List<ColumnChoice> reading;
+        internal int ReadCount { get { return reading == null ? 0 : reading.Count; } }
+        internal bool HasSnapshot { get { return collected != null; } }
         internal ComColumnVisibilityHost(object application) { app = application; }
         private static void Release(object value) { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
         public bool EnableEvents { get { return ComFormulaHost.Boolean(((dynamic)app).EnableEvents, "EnableEvents"); } set { ((dynamic)app).EnableEvents = value; } }
@@ -189,35 +228,130 @@ namespace Excel_Iterate
                 return kind + "|" + name + "|" + address + "|" + headerRow;
             }
         }
+        private void Bind()
+        {
+            if (disposed) throw new ObjectDisposedException("ComColumnVisibilityHost");
+            CheckSheetGroup();
+            object active = ((dynamic)app).ActiveSheet;
+            try
+            {
+                if (active == null) throw new InvalidOperationException("请先选中工作表。");
+                if (identity == null)
+                {
+                    identity = WorksheetIdentity.Capture(active);
+                    sheet = active; active = null;
+                }
+                else if (!identity.Matches(active)) throw new InvalidOperationException("请返回打开筛选时的工作表。");
+            }
+            finally { Release(active); }
+            CheckProtection();
+        }
+        private ColumnScope FromRange(object range, bool opening)
+        {
+            if (range == null) throw new InvalidOperationException("请先选择工作表中的单元格。");
+            using (var bag = new ComBag())
+            {
+                object selected = bag.Own(((dynamic)range).Worksheet);
+                if (!identity.Matches(selected)) throw new InvalidOperationException("仅可选取当前工作表中的列。");
+                object areas = bag.Own(((dynamic)range).Areas);
+                if (Convert.ToInt32(((dynamic)areas).Count) != 1) throw new InvalidOperationException("请选择一个连续区域。");
+                int width = Size(range, true), height = Size(range, false);
+                int start = Convert.ToInt32(((dynamic)range).Column), top = Convert.ToInt32(((dynamic)range).Row);
+                if (opening && width == 1 && height == 1) return null;
+                int maxColumns=16384, maxRows=1048576;
+                // Legacy workbooks may expose the smaller .xls grid. Limit
+                // the extra COM calls to possible whole-row/column selections.
+                if (width == 256 || height == 65536)
+                {
+                    try { maxColumns=Size(sheet,true); maxRows=Size(sheet,false); }
+                    catch (Exception error) { if (!Missing(error)) throw; }
+                }
+                if (opening && width == maxColumns) return null;
+                if (height == maxRows)
+                {
+                    int ignored, length;
+                    try { Resolve(out top, out ignored, out length); }
+                    catch (InvalidOperationException) { top = 1; }
+                }
+                return new ColumnScope(start, width, top);
+            }
+        }
+        internal ColumnScope Pick(string address)
+        {
+            Bind();
+            object picked = null;
+            try
+            {
+                picked = ((dynamic)app).InputBox("请选择连续列或表头区域。多行区域以首行为表头。", "按列筛选 · 选择区域",
+                    address, Type.Missing, Type.Missing, Type.Missing, Type.Missing, 8);
+                if (picked == null || picked is bool) return null;
+                Bind();
+                return FromRange(picked, false);
+            }
+            finally { Release(picked); }
+        }
+        internal ColumnScope StartRead(ColumnScope scope, bool preferSelection)
+        {
+            reading = null; collected = null; signatures.Clear();
+            Bind();
+            if (scope == null)
+            {
+                using (var bag = new ComBag())
+                {
+                    try
+                    {
+                        object cell = bag.Own(((dynamic)app).ActiveCell);
+                        if (cell == null || !identity.Matches(bag.Own(((dynamic)cell).Worksheet)))
+                            throw new InvalidOperationException("请先选中当前工作表中的单元格。");
+                        anchorRow = Convert.ToInt32(((dynamic)cell).Row); anchorColumn = Convert.ToInt32(((dynamic)cell).Column);
+                        if (preferSelection) scope = FromRange(bag.Own(((dynamic)app).Selection), true);
+                    }
+                    catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException ex)
+                    { throw new InvalidOperationException("请选择单元格，或手动输入列范围。", ex); }
+                }
+            }
+            explicitScope = scope != null;
+            if (explicitScope)
+            {
+                row = scope.Row; firstColumn = scope.First; count = scope.Count;
+                RangeDescription = scope.Columns + " · 第 " + row + " 行";
+            }
+            else
+            {
+                tableSignature = Resolve(out row, out firstColumn, out count);
+                scope = new ColumnScope(firstColumn, count, row);
+            }
+            reading = new List<ColumnChoice>(count);
+            return scope;
+        }
+        // Each slice runs on the original host STA. Only publish complete snapshots.
+        internal IList<ColumnChoice> ReadSlice(int milliseconds)
+        {
+            if (reading == null) throw new InvalidOperationException("请重新读取表头。");
+            var clock = System.Diagnostics.Stopwatch.StartNew();
+            while (reading.Count < count)
+            {
+                int c = firstColumn + reading.Count;
+                string header, signature, display;
+                Header(c, out header, out signature, out display);
+                bool hidden = ReadHidden(c);
+                signatures.Add(signature);
+                reading.Add(new ColumnChoice { Number = c, Letter = CellAddress.ColumnLetters(c), Header = header,
+                    Display = display, OriginalHidden = hidden, Visible = !hidden });
+                if (reading.Count < count && clock.ElapsedMilliseconds >= milliseconds) return null;
+            }
+            Bind();
+            collected = reading; reading = null;
+            return collected;
+        }
         public IList<ColumnChoice> Collect()
         {
             if (disposed) throw new ObjectDisposedException("ComColumnVisibilityHost");
             if (collected != null) return collected;
-            CheckSheetGroup();
-            sheet = ((dynamic)app).ActiveSheet;
-            if (sheet == null) throw new InvalidOperationException("请先选中工作表中的一行。");
-            identity = WorksheetIdentity.Capture(sheet);
-            object selection = ((dynamic)app).ActiveCell, selectedSheet = null;
-            try
-            {
-                if (selection == null) throw new InvalidOperationException("请选中一行单元格。");
-                selectedSheet = ((dynamic)selection).Worksheet;
-                if (!identity.Matches(selectedSheet)) throw new InvalidOperationException("选区必须位于当前工作表。");
-                anchorRow = Convert.ToInt32(((dynamic)selection).Row); anchorColumn = Convert.ToInt32(((dynamic)selection).Column);
-            }
-            catch (Microsoft.CSharp.RuntimeBinder.RuntimeBinderException ex) { throw new InvalidOperationException("请选择工作表单元格，不能选择图形或其他对象。", ex); }
-            finally { Release(selectedSheet); Release(selection); }
-            CheckProtection(); tableSignature = Resolve(out row, out firstColumn, out count);
-            List<ColumnChoice> choices = new List<ColumnChoice>();
-            for (int c = firstColumn; c < firstColumn + count; c++)
-            {
-                string header, signature; Header(c, out header, out signature); signatures.Add(signature);
-                bool hidden = ReadHidden(c);
-                choices.Add(new ColumnChoice { Number = c, Letter = CellAddress.Name(1, c).TrimEnd('1'), Header = header, OriginalHidden = hidden, Visible = !hidden });
-            }
-            collected = choices; return collected;
+            if (reading == null) StartRead(null, false);
+            return ReadSlice(int.MaxValue);
         }
-        private void Header(int column, out string text, out string signature)
+        private void Header(int column, out string text, out string signature, out string display)
         {
             object cell = ((dynamic)sheet).Range[CellAddress.Name(row, column)], merge = null, anchor = null;
             try
@@ -233,7 +367,7 @@ namespace Excel_Iterate
                     annotation = " [合并 " + address + "]";
                 }
                 object value = source.Value2, formula = source.Formula;
-                string display = source.Text as string;
+                display = source.Text as string;
                 if (display == null) throw new InvalidOperationException("无法可靠读取标题显示内容。");
                 text = (display.Length == 0 ? "（空标题）" : display) + annotation;
                 signature = (value == null ? "null" : value.GetType().FullName + ":" + Convert.ToString(value, CultureInfo.InvariantCulture)) + "\n" + Convert.ToString(formula, CultureInfo.InvariantCulture) + "\n" + text;
@@ -246,7 +380,7 @@ namespace Excel_Iterate
             foreach (ColumnChoice choice in collected)
             {
                 bool hidden = ReadHidden(choice.Number);
-                current.Add(new ColumnChoice { Number = choice.Number, Letter = choice.Letter, Header = choice.Header,
+                current.Add(new ColumnChoice { Number = choice.Number, Letter = choice.Letter, Header = choice.Header, Display = choice.Display,
                     OriginalHidden = hidden, Visible = !hidden });
             }
             collected = current;
@@ -255,15 +389,18 @@ namespace Excel_Iterate
         public void Recheck()
         {
             if (disposed || collected == null) throw new InvalidOperationException("窗口快照不可用。");
-            CheckSheetGroup(); object active = ((dynamic)app).ActiveSheet;
-            try { if (!identity.Matches(active)) throw new InvalidOperationException("工作表身份已变化，请重新打开窗口。"); }
-            finally { Release(active); }
-            CheckProtection(); int start, width, headerRow; string current = Resolve(out headerRow, out start, out width);
-            if (current != tableSignature || headerRow != row || start != firstColumn || width != count) throw new InvalidOperationException("表格范围已变化，请重新打开窗口。");
+            Bind();
+            if (!explicitScope)
+            {
+                int start, width, headerRow;
+                string current = Resolve(out headerRow, out start, out width);
+                if (current != tableSignature || headerRow != row || start != firstColumn || width != count)
+                    throw new InvalidOperationException("表格范围已变化，请重新读取表头。");
+            }
             for (int i = 0; i < count; i++)
             {
-                string text, signature; Header(firstColumn + i, out text, out signature);
-                if (signature != signatures[i] || ReadHidden(firstColumn + i) != collected[i].OriginalHidden) throw new InvalidOperationException(collected[i].Letter + " 列标题或显示状态已变化，请重新打开窗口。");
+                string text, signature, display; Header(firstColumn + i, out text, out signature, out display);
+                if (signature != signatures[i] || ReadHidden(firstColumn + i) != collected[i].OriginalHidden) throw new InvalidOperationException(collected[i].Letter + " 列标题或显示状态已变化，请重新读取表头。");
             }
         }
         public bool ReadHidden(int column)
@@ -333,7 +470,7 @@ namespace Excel_Iterate
             if (disposed) return;
             disposed = true;
             try { if (identity != null) identity.Dispose(); }
-            finally { identity = null; Release(sheet); sheet = null; collected = null; }
+            finally { identity = null; Release(sheet); sheet = null; collected = null; reading = null; }
         }
     }
 }

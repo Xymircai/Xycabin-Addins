@@ -68,7 +68,11 @@ namespace Excel_Iterate
             {
                 if (columnsReady && !fittingColumns && grid.IsHandleCreated) manualColumnWidths.Add(e.Column.Name);
             };
-            root.Layout += delegate { ReflowFileOptions(); };
+            foreach (Control field in DialogFormatting.Walk(options))
+            {
+                if (field is WidthGrip || field is Panel) continue;
+                field.SizeChanged += delegate { ReflowFileOptions(); };
+            }
             root.SizeChanged += delegate { ReflowFileOptions(); };
             explanation.TextChanged += delegate { ReflowFileOptions(); };
             explanation.FontChanged += delegate { ReflowFileOptions(); };
@@ -79,6 +83,7 @@ namespace Excel_Iterate
         {
             if (measuringOptions || fileLayoutRoot == null || fileLayoutRoot.IsDisposed) return;
             measuringOptions = true;
+            fileLayoutRoot.SuspendLayout(); options.SuspendLayout();
             try
             {
                 int width = Math.Max(1, fileLayoutRoot.ClientSize.Width - fileLayoutRoot.Padding.Horizontal - options.Margin.Horizontal);
@@ -91,7 +96,7 @@ namespace Excel_Iterate
                     int available = Math.Max(1, width - options.Padding.Horizontal - flow.Margin.Horizontal);
                     flow.MaximumSize = new Size(available, 0);
                     flow.Width = available;
-                    flow.PerformLayout();
+                    if (flow.IsHandleCreated) flow.PerformLayout();
                 }
                 int labelWidth = Math.Max(1, width - options.Padding.Horizontal - explanation.Margin.Horizontal);
                 if (!DialogControlSizing.HasWidth(explanation)) explanation.MaximumSize = new Size(labelWidth, 0);
@@ -115,9 +120,13 @@ namespace Excel_Iterate
                     total += height;
                 }
                 options.Height = total;
-                options.PerformLayout();
             }
-            finally { measuringOptions = false; }
+            finally
+            {
+                options.ResumeLayout(true);
+                fileLayoutRoot.ResumeLayout(true);
+                measuringOptions = false;
+            }
         }
     }
 }

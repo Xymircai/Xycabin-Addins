@@ -16,6 +16,7 @@ namespace Excel_Iterate
 
         private static void RunFormula(FormulaOperation operation)
         {
+            if (FormulaInteraction.ActivatePending(operation)) return;
             if (!TryBeginFormulaExecution()) return;
             IntPtr owner = IntPtr.Zero;
             try
@@ -26,7 +27,6 @@ namespace Excel_Iterate
                     return;
                 }
                 owner = FormulaWindowState.ResolveOwner(_app);
-                if (FormulaInteraction.ActivatePending(operation)) return;
                 FormulaInteraction.Open(new ComFormulaHost(_app, CaptureFor(operation)), operation, owner, _app);
             }
             catch (Exception ex)

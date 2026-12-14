@@ -3,8 +3,9 @@ import os
 import argparse
 import subprocess
 import sys
+from pathlib import Path
 sys.dont_write_bytecode = True
-from project_support import ROOT, OUT, PROJECT, CONFIGURE_NAME, load_site, verify_layout, verify_features
+from project_support import ROOT, CODE, BUILD, OUT, PROJECT, CONFIGURE_NAME, load_site, verify_layout, verify_features
 from build_report import BuildReport, run_command, write_json
 
 
@@ -24,14 +25,14 @@ def main():
         os.startfile(str(OUT / (PROJECT['assembly'] + '_Setup.exe')))
         return
     gate = 'G-11' if PROJECT['host'] == 'Excel' else 'G-14'
-    report = BuildReport(ROOT.parent, ROOT / 'build', 'rebuild', [gate], args.mode, args.verbose, args.background)
+    report = BuildReport(ROOT.parent, BUILD, 'rebuild', [gate], args.mode, args.verbose, args.background)
     status = 'failed'
     try:
         with report.gate(gate):
             rebuild(args, report)
         status = 'success'
     finally:
-        write_json(ROOT / 'build/rebuild-run-summary.json', report.summary(status))
+        write_json(BUILD / 'rebuild-run-summary.json', report.summary(status))
 
 
 def rebuild(args, report):
@@ -42,7 +43,7 @@ def rebuild(args, report):
         website.validate_snapshot(args.site_html, ROOT, require_embedded=True)
     for index, script in enumerate(('AA-Program/' + CONFIGURE_NAME, 'build.py', 'resign.py', 'build_installer.py'), 1):
         print('[%d/4] %s' % (index, script), flush=True)
-        command = [sys.executable, str(ROOT / script)]
+        command = [sys.executable, str(ROOT / script if script.startswith('AA-Program/') else CODE / script)]
         if script in ('build.py', 'build_installer.py'):
             command += ['--mode', args.mode]
         if script == 'build.py' and args.site_html:
@@ -50,8 +51,11 @@ def rebuild(args, report):
         if script == 'build_installer.py' and args.installer_output:
             command += ['--output', args.installer_output]
         run_command(command, ROOT, report.directory / (str(index) + '-' + script.split('/')[-1] + '.log'))
-    verify_layout(source_only=bool(args.installer_output))
-    print('完成：' + str(args.installer_output or (OUT / (PROJECT['assembly'] + '_Setup.exe'))))
+    verify_layout(source_only=True)
+    output = Path(args.installer_output) if args.installer_output else OUT / (PROJECT['assembly'] + '_Setup.exe')
+    if not output.is_file():
+        raise FileNotFoundError('安装包未生成：' + str(output))
+    print('完成：' + str(output))
 
 
 if __name__ == '__main__':

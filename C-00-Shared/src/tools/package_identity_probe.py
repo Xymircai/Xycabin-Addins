@@ -15,10 +15,10 @@ def verify(project_root):
     root = Path(project_root).resolve()
     sys.path.insert(0, str(root))
     sys.path.insert(1, str(root.parent / 'C-00-Shared'))
-    package = runpy.run_path(str(root / 'verify_package.py'), run_name='_identity_package')
-    generator = runpy.run_path(str(root / 'gen_manifest.py'), run_name='_identity_generator')
+    package = runpy.run_path(str(root / 'AC-Original Code/verify_package.py'), run_name='_identity_package')
+    generator = runpy.run_path(str(root / 'AC-Original Code/gen_manifest.py'), run_name='_identity_generator')
     payload = package['PAYLOAD'][:3]
-    records = package['assembly_metadata']([root / 'build' / name for name in payload])
+    records = package['assembly_metadata']([root / 'AD-Temporary Space/build' / name for name in payload])
     metadata = dict(zip(payload, records))
     checker = package['check_payload_identities']
     checks = 0
@@ -97,11 +97,11 @@ def verify(project_root):
     entry = next(n for n in changed.iter() if n.get('class'))
     next(iter(entry)).set('version', '0.0.0.0')
     reject(changed, metadata, 'VSTO entry-point identity mismatch rejected')
-    scratch = root / 'build' / ('manifest-fixture-' + uuid.uuid4().hex)
+    scratch = root / 'AD-Temporary Space/build' / ('manifest-fixture-' + uuid.uuid4().hex)
     scratch.mkdir()
     try:
         for name in payload:
-            shutil.copyfile(root / 'build' / name, scratch / name)
+            shutil.copyfile(root / 'AD-Temporary Space/build' / name, scratch / name)
         main = generator['main']
         old_build, old_args = main.__globals__['BUILD'], sys.argv
         try:

@@ -7,7 +7,7 @@ ROOT = Path(PROJECT_ROOT).resolve()
 
 
 def verify():
-    project = json.loads((ROOT / 'project.json').read_text(encoding='utf-8-sig'))
+    project = json.loads((ROOT / 'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
     allowed = {'UiKit.cs', 'HostDialogService.cs', 'DialogFormatting.cs',
                'FormatEditorThread.cs', 'FormulaWindowThread.cs', 'ConversionWindowThread.cs'}
     calls = []
@@ -22,7 +22,7 @@ def verify():
     shared = source_path('src/addin/HostDialogService.cs').read_text(encoding='utf-8')
     if 'CoWaitForMultipleHandles' not in shared or 'SetApartmentState(ApartmentState.STA)' not in shared:
         raise ValueError('缺少独立STA同步确认与COM感知等待')
-    if 'HostDialogService.Register();' not in (ROOT / 'src/addin/ThisAddIn.cs').read_text(encoding='utf-8'):
+    if 'HostDialogService.Register();' not in (ROOT / 'AC-Original Code/src/addin/ThisAddIn.cs').read_text(encoding='utf-8'):
         raise ValueError('VSTO初始化未登记宿主弹窗隔离')
     if project['host'] == 'Excel':
         connect = source_text('Connect.cs')

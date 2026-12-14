@@ -18,7 +18,13 @@ from build_report import ordered_errors, profile_errors, BUILD_GATES, DEVELOPER_
 FILES = ('B0-Entry.md', 'A-UserGuide.md', 'B1-Project-Files.md',
          'B2-DevExperience.md', 'B3-Spec Coding.md', 'B4-Code Index.md')
 LIMIT = 200
-AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*本轮交付证据\s*$')
+# The canonical B1 heading is the rolling ten-round one. Archived documents and
+# offline probe fixtures may still carry the legacy heading, so both forms are
+# removed before embedding; only the canonical form is accepted in B1 itself.
+AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*(?:本轮|最近十轮)交付证据\s*$')
+CURRENT_AUDIT_HEAD = re.compile(r'^###\s+\(\d+\)\.\s*最近十轮交付证据\s*$')
+ROUND_MARK = re.compile(r'^\*\*第 (\d+) 轮 · (\d{1,2}) 月 (\d{1,2}) 日 · (.+)\*\*$')
+MAX_EVIDENCE_ROUNDS = 10
 EXPECTED_SCOPES = {
     'A-UserGuide.md': ['excel', 'word', 'site'],
     'B1-Project-Files.md': ['shared', 'excel', 'word', 'site'],
@@ -30,30 +36,30 @@ RULE_LINE = re.compile(r'(?m)^\*\*(R-\d{2})\*\*')
 RULE_MARK = re.compile(r'rule=(R-\d{2})')
 RULES = {
     'R-01': ('L1', 'verify_shared.py', 'check_documents'),
-    'R-02': ('L1', 'C-03-Website·Xycabin/src/tools/layout_probe.py', 'verify/layout'),
+    'R-02': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/tools/layout_probe.py', 'verify/layout'),
     'R-03': ('L1', 'C-00-Shared/src/tools/markdown_gate.py', 'hierarchy'),
     'R-04': ('L1', 'verify_devlog.py', 'check_dates'),
     'R-05': ('L1', 'verify_devlog.py', 'version_rows'),
     'R-06': ('L1', 'verify_devlog.py', 'verify_file/guide'),
     'R-07': ('L1', 'verify_devlog.py', 'verify_file/chapters'),
-    'R-08': ('L1', 'C-03-Website·Xycabin/src/document_assets.py', 'chapter_scope'),
-    'R-09': ('L1', 'C-03-Website·Xycabin/src/document_assets.py', 'document_overview'),
-    'R-10': ('L1', 'C-03-Website·Xycabin/src/document_assets.py', 'strip_delivery_audit'),
+    'R-08': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/document_assets.py', 'chapter_scope'),
+    'R-09': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/document_assets.py', 'document_overview'),
+    'R-10': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/document_assets.py', 'strip_delivery_audit'),
     'R-11': ('L1', 'verify_devlog.py', 'check_no_comments'),
-    'R-12': ('L1', 'C-03-Website·Xycabin/src/tools/layout_probe.py', 'verify/links'),
-    'R-13': ('L1', 'C-03-Website·Xycabin/src/document_assets.py', '_regular_asset'),
-    'R-14': ('L1', 'C-03-Website·Xycabin/src/document_assets.py', 'collect'),
+    'R-12': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/tools/layout_probe.py', 'verify/links'),
+    'R-13': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/document_assets.py', '_regular_asset'),
+    'R-14': ('L1', 'C-03-Website·Xycabin/AC-Original Code/src/document_assets.py', 'collect'),
     'R-15': ('L2', 'verify_shared.py', 'main/shared'),
     'R-16': ('L2', 'C-00-Shared/src/configuration/configure_core.py', 'get_version'),
     'R-17': ('L2', 'C-00-Shared/rebuild.py', 'main'),
     'R-18': ('L2', 'C-00-Shared/build_installer.py', 'main'),
     'R-19': ('L2', 'C-00-Shared/resign.py', 'main'),
     'R-20': ('L2', 'verify_devlog.py', 'check_gate_inventory'),
-    'R-21': ('L2', 'C-03-Website·Xycabin/src/tools/cleanup.py', 'main'),
-    'R-22': ('L2', 'C-03-Website·Xycabin/src/tools/site_probe.py', 'main'),
-    'R-23': ('L2', 'C-03-Website·Xycabin/src/tools/workflow_probe.py', 'main'),
-    'R-24': ('L2', 'C-03-Website·Xycabin/src/tools/PayloadProbe.cs', 'Main'),
-    'R-25': ('L2', 'C-01-ExcelIterate/src/testharness/DisciplineProbe.cs', 'Main'),
+    'R-21': ('L2', 'C-03-Website·Xycabin/AC-Original Code/src/tools/cleanup.py', 'main'),
+    'R-22': ('L2', 'C-03-Website·Xycabin/AC-Original Code/src/tools/site_probe.py', 'main'),
+    'R-23': ('L2', 'C-03-Website·Xycabin/AC-Original Code/src/tools/workflow_probe.py', 'main'),
+    'R-24': ('L2', 'C-03-Website·Xycabin/AC-Original Code/src/tools/PayloadProbe.cs', 'Main'),
+    'R-25': ('L2', 'C-01-ExcelIterate/AC-Original Code/src/testharness/DisciplineProbe.cs', 'Main'),
     'R-26': ('L2', 'C-00-Shared/src/tools/dialog_catalog_probe.py', 'main'),
     'R-27': ('L2', 'C-00-Shared/src/testharness/GridHeadersProbe.cs', 'GridHeaderChecks'),
     'R-28': ('L2', 'C-00-Shared/src/testharness/Feature099Probe.cs', 'OutputFormatChecks'),
@@ -73,7 +79,7 @@ def check_h_items(text):
 
 def markdown_gate():
     for folder in ('C-01-ExcelIterate', 'C-02-WordUpdater', 'C-03-Website·Xycabin'):
-        tools = ROOT / folder / 'src/tools'
+        tools = ROOT / folder / 'AC-Original Code/src/tools'
         if (tools / 'markdown_gate.py').is_file():
             sys.path.insert(0, str(tools))
             import markdown_gate as module
@@ -82,7 +88,7 @@ def markdown_gate():
 
 
 def document_rules():
-    source = ROOT / 'C-03-Website·Xycabin/src'
+    source = ROOT / 'C-03-Website·Xycabin/AC-Original Code/src'
     if (source / 'document_assets.py').is_file():
         if str(source) not in sys.path:
             sys.path.insert(0, str(source))
@@ -328,7 +334,7 @@ def check_execution_points():
                                           if isinstance(child, ast.Constant) and isinstance(child.value, str)
                                           and re.fullmatch(r'G-\d{2}', child.value))
         return result
-    root = ROOT / 'C-03-Website·Xycabin'
+    root = ROOT / 'C-03-Website·Xycabin/AC-Original Code'
     found = bindings(root / 'rebuild.py')
     expected = set(BUILD_GATES)
     if set(found) != expected or len(found) != len(expected):
@@ -401,6 +407,34 @@ def chapter_overview(lines):
     return index < len(lines) and bool(lines[index].strip())
 
 
+# rule=R-10
+def evidence_rounds(text, name, rules):
+    """Each B1 project keeps at most ten consecutively numbered delivery rounds."""
+    errors = []
+    _, chapters = rules.split_chapters(text)
+    for title, lines in chapters[1:]:
+        heads = [index for index, line in enumerate(lines) if CURRENT_AUDIT_HEAD.match(line)]
+        if len(heads) != 1:
+            continue  # The structural check reports a missing or duplicate heading.
+        end = len(lines)
+        for index in range(heads[0] + 1, len(lines)):
+            if re.match(r'^#{1,2}\s', lines[index]):
+                end = index
+                break
+        marks = [ROUND_MARK.match(line) for line in lines[heads[0] + 1:end]]
+        found = [mark for mark in marks if mark is not None]
+        if not found:
+            errors.append(name + ': ' + title + ' 的最近十轮交付证据缺少轮次标记')
+            continue
+        numbers = [int(mark.group(1)) for mark in found]
+        if len(found) > MAX_EVIDENCE_ROUNDS:
+            errors.append(name + ': ' + title + ' 保留 ' + str(len(found))
+                          + ' 轮，超过 ' + str(MAX_EVIDENCE_ROUNDS) + ' 轮上限')
+        if numbers != list(range(1, len(found) + 1)):
+            errors.append(name + ': ' + title + ' 的交付轮次编号须从 1 连续递增')
+    return errors
+
+
 # rule=R-06
 # rule=R-07
 def verify_file(path):
@@ -454,14 +488,15 @@ def verify_file(path):
             errors.append(name + ': ' + str(error))
         if len(chapters) != 4:
             errors.append(name + ': 必须包含四个一级章节')
-        audits = sum(1 for line in text.split('\n') if AUDIT_HEAD.match(line))
+        audits = sum(1 for line in text.split('\n') if CURRENT_AUDIT_HEAD.match(line))
         if audits != 3:
-            errors.append(name + ': 「本轮交付证据」必须恰好三处，实际 ' + str(audits))
+            errors.append(name + ': 「最近十轮交付证据」必须恰好三处，实际 ' + str(audits))
         for title, lines in chapters[1:]:
             body = '\n'.join(lines)
-            found = sum(1 for line in body.split('\n') if AUDIT_HEAD.match(line))
+            found = sum(1 for line in body.split('\n') if CURRENT_AUDIT_HEAD.match(line))
             if found != 1:
-                errors.append(name + ': 每个项目档案须有一处交付证据：' + title)
+                errors.append(name + ': 每个项目档案须有一处最近十轮交付证据：' + title)
+        errors += evidence_rounds(text, name, rules)
         for title, lines in chapters:
             if rules.chapter_scope(title, name) in ('excel', 'word'):
                 errors += version_rows('\n'.join(lines), name + '/' + title)
@@ -524,6 +559,23 @@ def self_test():
     swapped = hsample.replace('**H-01**', '**H-X1**').replace('**H-02**', '**H-01**').replace('**H-X1**', '**H-02**')
     assert any('顺序' in item for item in check_h_items(swapped))
     assert check_execution_points() == []
+    assert AUDIT_HEAD.match('### (2). 本轮交付证据') and not CURRENT_AUDIT_HEAD.match('### (2). 本轮交付证据')
+    assert CURRENT_AUDIT_HEAD.match('### (2). 最近十轮交付证据')
+    round_sample = ('# 一. Agent及开发者接手概览\n\n共享概览。\n'
+                    '# 二. Excel-Iterate 项目档案\n'
+                    '### (2). 最近十轮交付证据\n\n'
+                    '**第 1 轮 · 11 月 30 日 · 甲**\n正文\n\n'
+                    '**第 2 轮 · 11 月 29 日 · 乙**\n正文\n')
+    assert evidence_rounds(round_sample, 'sample', rules) == []
+    eleven = round_sample + ''.join(
+        '**第 %d 轮 · 11 月 %d 日 · 丙**\n正文\n\n' % (number, 30 - number)
+        for number in range(3, 12))
+    assert any('超过 10 轮上限' in item for item in evidence_rounds(eleven, 'sample', rules))
+    assert any('连续递增' in item for item in
+               evidence_rounds(round_sample.replace('**第 2 轮', '**第 3 轮'), 'sample', rules))
+    assert any('缺少轮次标记' in item for item in evidence_rounds(
+        round_sample.replace('**第 1 轮 · 11 月 30 日 · 甲**', '甲')
+                    .replace('**第 2 轮 · 11 月 29 日 · 乙**', '乙'), 'sample', rules))
     assert rules.chapter_scope('一. Agent及开发者接手概览', 'B1-Project-Files.md') == 'shared'
     assert rules.chapter_scope('二. Excel-Iterate 项目档案', 'B1-Project-Files.md') == 'excel'
     try:
@@ -556,7 +608,7 @@ def self_test():
         path.write_text(text + '\n# 三. Word与Excel共享门禁\n', encoding='utf-8')
         assert any('两个一级章节' in item for item in verify_file(path))
         assert check_rules(text.replace('**R-30**', '**R-99**'))
-    print('VerifyDevlog self-test: 27 PASS, 0 FAIL', flush=True)
+    print('VerifyDevlog self-test: 33 PASS, 0 FAIL', flush=True)
 
 
 def main():

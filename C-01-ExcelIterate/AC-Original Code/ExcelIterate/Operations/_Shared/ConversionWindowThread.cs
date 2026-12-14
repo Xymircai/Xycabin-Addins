@@ -17,7 +17,7 @@ namespace Excel_Iterate
         private readonly object sync = new object();
         private CellConversionForm form;
         private WorksheetUndoState undoState;
-        private bool closing;
+        private bool closing, activationRequested;
         private static readonly object registry = new object();
         private static readonly List<ConversionWindowThread> windows = new List<ConversionWindowThread>();
         internal static bool HiddenForProbe;
@@ -51,7 +51,14 @@ namespace Excel_Iterate
                 if (HiddenForProbe) { parking = new Panel { Size = window.Size }; window.TopLevel = false; window.FormBorderStyle = FormBorderStyle.None; parking.Controls.Add(window); }
                 using (var context = new ApplicationContext(window))
                 {
-                    if (HiddenForProbe || owner == IntPtr.Zero) window.Show(); else window.Show(new Owner(owner));
+                    if (HiddenForProbe) window.Show();
+                    else
+                    {
+                        Ui.Present(window, owner == IntPtr.Zero ? null : new Owner(owner));
+                        bool pending;
+                        lock (sync) { pending = activationRequested && !closing; activationRequested = false; }
+                        if (pending) Ui.Raise(window);
+                    }
                     if (CreatedForProbe != null) CreatedForProbe(window);
                     Application.Run(context);
                 }
@@ -80,7 +87,17 @@ namespace Excel_Iterate
         }
         internal void Preview(long version, string address, ConversionPreview value, string error)
         { Queue(delegate(CellConversionForm f) { f.ReceivePreview(version, address, value, error); }); }
-        internal void Activate() { Queue(delegate(CellConversionForm f) { if (!HiddenForProbe && !closing) { if (f.WindowState == FormWindowState.Minimized) f.WindowState = FormWindowState.Normal; f.Activate(); } }); }
+        internal void Activate()
+        {
+            lock (sync)
+            {
+                if (closing || HiddenForProbe) return;
+                var active = form;
+                if (active == null || !active.IsHandleCreated) { activationRequested = true; return; }
+                try { active.BeginInvoke((MethodInvoker)delegate { if (!closing) Ui.Raise(active); }); }
+                catch (InvalidOperationException) { }
+            }
+        }
         internal void Close() { lock (sync) closing = true; Queue(delegate(CellConversionForm f) { f.Close(); }); }
         internal static void CloseAll() { ConversionWindowThread[] copy; lock (registry) copy = windows.ToArray(); foreach (var window in copy) window.Close(); }
     }

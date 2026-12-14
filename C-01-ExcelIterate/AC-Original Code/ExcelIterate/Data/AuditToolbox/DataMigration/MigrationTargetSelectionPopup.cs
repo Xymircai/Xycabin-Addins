@@ -117,7 +117,7 @@ namespace Excel_Iterate
         private sealed class SizeGrip : Control
         {
             private readonly MigrationFilterPopup owner;
-            private Point start; private Size origin; private bool dragging;
+            private Point start; private Size origin; private ResizeGuide guide;
             internal SizeGrip(MigrationFilterPopup popup)
             {
                 owner = popup; Cursor = Cursors.SizeNWSE; BackColor = Color.White; TabStop = false;
@@ -134,20 +134,45 @@ namespace Excel_Iterate
             }
             protected override void OnMouseDown(MouseEventArgs e)
             {
-                if (e.Button == MouseButtons.Left) { dragging = true; start = Cursor.Position; origin = owner.Size; Capture = true; }
+                if (e.Button == MouseButtons.Left)
+                {
+                    CancelDrag();
+                    start = PointToScreen(e.Location); origin = owner.Size; Capture = true;
+                    if (Capture) guide = new ResizeGuide(this, CancelDrag);
+                }
                 base.OnMouseDown(e);
+            }
+            private Size Pending(Point p)
+            {
+                p = PointToScreen(p);
+                return owner.Bounded(new Size(origin.Width + p.X - start.X, origin.Height + p.Y - start.Y));
             }
             protected override void OnMouseMove(MouseEventArgs e)
             {
-                if (dragging && Capture)
+                if (guide != null)
                 {
-                    var p = Cursor.Position;
-                    owner.ResizeTo(new Size(origin.Width + p.X - start.X, origin.Height + p.Y - start.Y));
+                    if (!Capture || (e.Button & MouseButtons.Left) == 0) CancelDrag();
+                    else guide.Preview(new Rectangle(owner.Location, Pending(e.Location)), true, true);
                 }
                 base.OnMouseMove(e);
             }
-            protected override void OnMouseUp(MouseEventArgs e) { dragging = false; Capture = false; base.OnMouseUp(e); }
-            protected override void OnMouseCaptureChanged(EventArgs e) { dragging = false; base.OnMouseCaptureChanged(e); }
+            protected override void OnMouseUp(MouseEventArgs e)
+            {
+                if (guide != null)
+                {
+                    var size = Capture && e.Button == MouseButtons.Left ? Pending(e.Location) : origin;
+                    CancelDrag();
+                    if (size != origin && !owner.IsDisposed) owner.ResizeTo(size);
+                }
+                base.OnMouseUp(e);
+            }
+            private void CancelDrag()
+            {
+                if (guide == null) return;
+                guide.Dispose(); guide = null; Capture = false;
+            }
+            protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) CancelDrag(); base.OnMouseCaptureChanged(e); }
+            protected override void OnHandleDestroyed(EventArgs e) { CancelDrag(); base.OnHandleDestroyed(e); }
         }
 
         private static class Native
@@ -276,10 +301,14 @@ namespace Excel_Iterate
             button.Margin = new Padding(P(8), 0, 0, 0); button.Anchor = AnchorStyles.Right;
             return button;
         }
-        internal void ResizeTo(Size size)
+        private Size Bounded(Size size)
         {
             var area = Screen.FromPoint(Bounds.Location).WorkingArea;
-            size = new Size(Math.Max(minimum.Width, Math.Min(size.Width, area.Right - Left)), Math.Max(minimum.Height, Math.Min(size.Height, area.Bottom - Top)));
+            return new Size(Math.Max(minimum.Width, Math.Min(size.Width, area.Right - Left)), Math.Max(minimum.Height, Math.Min(size.Height, area.Bottom - Top)));
+        }
+        internal void ResizeTo(Size size)
+        {
+            size = Bounded(size);
             if (size == Size) return;
             SuspendLayout();
             try { root.Size = size; host.Size = size; Size = size; }
@@ -307,23 +336,29 @@ namespace Excel_Iterate
         private readonly LinkLabel invert = new LinkLabel { Name = "migrationBookInvert", Text = "反选", AutoSize = true, LinkBehavior = LinkBehavior.HoverUnderline, BackColor = Color.White };
         private readonly LinkLabel add = new LinkLabel { Name = "migrationBookAdd", Text = "添加工作簿…", AutoSize = true, LinkBehavior = LinkBehavior.HoverUnderline, BackColor = Color.White };
         private readonly Action<IList<string>> apply;
+        private readonly List<string> originalSelection;
         private bool populating;
         internal CheckedListBox List { get { return list; } }
         internal int MatchCount { get { return matching.Count; } }
 
-        internal MigrationBookPopup(DataGridView grid, IEnumerable<MigrationBook> books, IEnumerable<string> selected, string title, Action<IList<string>> onApply, Action onAdd)
-            : base(grid, "migrationBook", "搜索文件名、路径或工作表", "没有匹配的工作簿", 0, new Size(340, 360))
+        internal MigrationBookPopup(DataGridView grid, IEnumerable<MigrationBook> books, IEnumerable<string> selected, string title, Action<IList<string>> onApply, Action onAdd, Action onImport = null)
+            : base(grid, "migrationBook", "搜索文件名、路径或工作表", "没有匹配的工作簿", 0, new Size(410, 360))
         {
             apply = onApply;
-            var chosen = new HashSet<string>(selected ?? new string[0], StringComparer.OrdinalIgnoreCase);
+            originalSelection = (selected ?? new string[0]).ToList();
+            var chosen = new HashSet<string>(originalSelection, StringComparer.OrdinalIgnoreCase);
             foreach (var book in books) choices.Add(new Choice { Path = book.Path, Sheets = string.Join("、", book.Sheets.ToArray()), Selected = chosen.Contains(book.Path) });
             all.Font = invert.Font = add.Font = Font;
-            Strip.Controls.Add(all); Strip.Controls.Add(add); Strip.Controls.Add(invert);
+            var import = new LinkLabel { Text = "从单元格导入…", Name = "migrationBookImport", AutoSize = true, Font = Font, Visible = onImport != null };
+            import.LinkClicked += delegate { Close(); if (onImport != null) onImport(); };
+            Strip.Controls.Add(all); Strip.Controls.Add(add); Strip.Controls.Add(import); Strip.Controls.Add(invert);
             Strip.Layout += delegate
             {
                 var allSize = all.PreferredSize; var invertSize = invert.PreferredSize; var addSize = add.PreferredSize;
                 invert.SetBounds(Strip.Width - P(10) - invertSize.Width, (Strip.Height - invertSize.Height) / 2, invertSize.Width, invertSize.Height);
-                add.SetBounds(invert.Left - P(14) - addSize.Width, (Strip.Height - addSize.Height) / 2, addSize.Width, addSize.Height);
+                var listSize = import.PreferredSize;
+                import.SetBounds(invert.Left - P(12) - listSize.Width, (Strip.Height - listSize.Height) / 2, listSize.Width, listSize.Height);
+                add.SetBounds((onImport != null ? import.Left : invert.Left) - P(12) - addSize.Width, (Strip.Height - addSize.Height) / 2, addSize.Width, addSize.Height);
                 all.SetBounds(P(5), (Strip.Height - allSize.Height) / 2, Math.Min(allSize.Width, Math.Max(0, add.Left - P(12) - P(5))), allSize.Height);
             };
             HostList(list);
@@ -375,7 +410,11 @@ namespace Excel_Iterate
         }
         internal void ApplySelection()
         {
-            apply(choices.Where(c => c.Selected).Select(c => c.Path).ToList()); Close();
+            var checkedPaths = new HashSet<string>(choices.Where(c => c.Selected).Select(c => c.Path), StringComparer.OrdinalIgnoreCase);
+            var ordered = originalSelection.Where(checkedPaths.Contains).ToList();
+            var retained = new HashSet<string>(ordered, StringComparer.OrdinalIgnoreCase);
+            ordered.AddRange(choices.Where(c => c.Selected && !retained.Contains(c.Path)).Select(c => c.Path));
+            apply(ordered); Close();
         }
     }
 

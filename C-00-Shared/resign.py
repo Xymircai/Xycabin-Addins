@@ -12,11 +12,9 @@ import subprocess
 from process_support import run_process
 import sys
 sys.dont_write_bytecode = True
-from project_support import PROJECT, SHARED_CERT_SUBJECT, load_configure
+from project_support import ROOT, BUILD, PROJECT, SHARED_CERT_SUBJECT, load_configure
 from signing_config import load_local_signing, load_signing
 
-ROOT = os.path.dirname(os.path.abspath(__file__))
-BUILD = os.path.join(ROOT, "build")
 PY = sys.executable
 CERT_SUBJECT = SHARED_CERT_SUBJECT
 APP = os.path.join(BUILD, PROJECT["assembly"] + ".dll.manifest")
@@ -75,12 +73,12 @@ def main():
     step("1. 确保项目统一签名证书可用（缺失时由共享 PFX 导入）")
     thumb = ensure_certificate()
     for title, args in [
-        ("2. 生成两份清单", [PY, os.path.join(ROOT, "gen_manifest.py")]),
+        ("2. 生成两份清单", [PY, os.path.join(ROOT, "AC-Original Code", "gen_manifest.py")]),
         ("3. SHA-256 签名应用清单", [TOOLS["SignCmi"], APP, thumb, CERT_SUBJECT]),
-        ("4. 重算部署清单的大小和摘要", [PY, os.path.join(ROOT, "gen_manifest.py"), "--vsto-only"]),
+        ("4. 重算部署清单的大小和摘要", [PY, os.path.join(ROOT, "AC-Original Code", "gen_manifest.py"), "--vsto-only"]),
         ("5. SHA-256 签名部署清单", [TOOLS["SignCmi"], VSTO, thumb, CERT_SUBJECT]),
         ("6. 验证双签名、证书和清单绑定", [TOOLS["ValidateXmlSig"], "--thumbprint", thumb, VSTO, APP]),
-        ("7. 验证完整安装载荷", [PY, os.path.join(ROOT, "verify_package.py")]),
+        ("7. 验证完整安装载荷", [PY, os.path.join(ROOT, "AC-Original Code", "verify_package.py")]),
     ]:
         step(title)
         rc, output = run(args)

@@ -78,14 +78,15 @@ namespace Excel_Iterate
         // ---- 矩阵式底稿选项（仅收入成本抵消显示）；AutoSize 防止高 DPI 下文本被截断 ----
         // 「写数值不写公式」复选框已删除：用户实机反馈写公式多次报错（跨表引用核对失败等），
         // 默认只写数值（MatrixOptions.StaticValues 恒 true），不再写活公式。
-        private readonly CheckBox fullColumnRefs = new CheckBox { Text = "引用整列", AutoSize = true, Checked = true, Name = "fullColumnRefsBox" };
-        private readonly CheckBox totalRow = new CheckBox { Text = "首行合计", AutoSize = true, Checked = true, Name = "totalRowBox" };
-        private readonly NumericUpDown gapRows = new NumericUpDown
+        private readonly CheckBox fullColumnRefs = new UiCheckOption { Text = "引用整列", AutoSize = true, Checked = true, Name = "fullColumnRefsBox" };
+        private readonly CheckBox totalRow = new UiCheckOption { Text = "首行合计", AutoSize = true, Checked = true, Name = "totalRowBox" };
+        private readonly NumericUpDown gapRows = new UiNumber
         { Width = 56, Minimum = 0, Maximum = 20, Value = 0, Name = "gapRowsBox" };
 
         private readonly Label hint = Ui.Label("", 9, true);
         private readonly RichTextBox logView = new RichTextBox
         { ReadOnly = true, WordWrap = true, ScrollBars = RichTextBoxScrollBars.Vertical, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Color.White };
+        private readonly UiTaskProgress progress = new UiTaskProgress { Name = "auditProgress" };
         private readonly FlowLayoutPanel actions = Ui.ActionBar();
         private readonly TableLayoutPanel root;
         /// <summary>列映射左半区（源表前半列）。字段名保持 Map 不变——DialogFormatting 用字段名生成 id（Map.0），改名会让用户已保存的自定义字体失效。</summary>
@@ -95,7 +96,7 @@ namespace Excel_Iterate
         internal readonly ResultGrid Entries = new ResultGrid();
         /// <summary>列映射容器（左右分栏、可拖动）。</summary>
         private readonly SplitContainer mapSplit;
-        internal readonly RoundedButton Preview, Execute, Stop, Confirm, CopyLog, CloseButton;
+        internal readonly RoundedButton Preview, Execute, Stop, Confirm, CopyLog;
 
         private readonly EliminationKind kind;
         private EliminationResult preview;
@@ -132,7 +133,7 @@ namespace Excel_Iterate
                 "table", Ui.Blue, FormWindowState.Maximized);
             KeyPreview = true;
 
-            root = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 12, Padding = new Padding(16) };
+            root = new BufferedTableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 13, Padding = new Padding(16) };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 0  来源区
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 2));   // 1  间隔：来源 ↔ 提示（已无拖柄）
@@ -207,7 +208,7 @@ namespace Excel_Iterate
             // 注意：构造时**不要**设 Panel1MinSize/Panel2MinSize——SplitContainer 宽度此时还是默认值，
             // 设较大的 MinSize 会在内部触发 SplitterDistance 越界异常（离线预览构造时就崩）。
             // 两个最小宽度改由 CenterMapSplitter() 在布局完成后设置。
-            mapSplit = new SplitContainer
+            mapSplit = new GuidedSplitContainer
             {
                 Dock = DockStyle.Fill,
                 Margin = Padding.Empty,
@@ -232,8 +233,7 @@ namespace Excel_Iterate
             Stop = Ui.Button("取消操作", 104);
             Confirm = Ui.Button("确认操作", 104);
             CopyLog = Ui.Button("复制日志", 100);
-            CloseButton = Ui.Button("关闭", 88);
-            actions.Controls.AddRange(new Control[] { Preview, Execute, Stop, Confirm, CopyLog, CloseButton });
+            actions.Controls.AddRange(new Control[] { Preview, Execute, Stop, Confirm, CopyLog });
             ToolTip tip = new ToolTip();
             tip.SetToolTip(fullColumnRefs, "勾选（默认）：公式引用整列/算到工作表末尾，源表新增行会自动纳入；"
                 + "取消：限定到当前数据区，重算更快，但源表新增行后需重新执行才能纳入。");
@@ -256,7 +256,6 @@ namespace Excel_Iterate
             };
             CopyLog.Click += delegate
             { try { Clipboard.SetDataObject(logView.Text, true); } catch (Exception ex) { AppendLog("复制失败：" + ex.Message); } };
-            CloseButton.Click += delegate { Close(); };
 
             // 各方框下方一条 8px 拖拽条；报告框（最下方）只改自身高度，按钮栏固定。
             // key 带 .v2 版本后缀：列映射改左右分栏 + 弹窗改为打开即最大化后，
@@ -287,7 +286,9 @@ namespace Excel_Iterate
             root.Controls.Add(gripEntries, 0, 8);
             root.Controls.Add(logCard, 0, 9);
             root.Controls.Add(gripReport, 0, 10);
-            root.Controls.Add(actions, 0, 11);
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(progress, 0, 11);
+            root.Controls.Add(actions, 0, 12);
             Controls.Add(root);
 
             RefreshActions();
@@ -611,13 +612,33 @@ namespace Excel_Iterate
             if (SheetsRequested != null) SheetsRequested(selected[0]);
         }
 
-        /// <summary>Connect 在宿主线程取到当前活动工作簿后回填来源区。</summary>
+        // Capture the workbook at click time. Populate the sheet lists on the
+        // host STA after first paint, unless the user has already picked a source.
+        internal void SetSourceAfterFirstPaint(string path, string sheet)
+        {
+            Ui.AfterFirstPaint(this, delegate
+            {
+                if (busy || canUndo || sourcePath.TextLength != 0 || sourceSheet.Text.Length != 0) return;
+                SetSource(path, sheet);
+                if (!IsDisposed && IsHandleCreated && sourceSheet.Items.Count == 0)
+                    BeginInvoke(new Action(delegate { RetryEmptySheets(path); }));
+            });
+        }
+
         internal void SetSource(string path, string sheet)
         {
             if (IsDisposed) return;
-            sourcePath.Text = path == null ? "" : path;
+            sourcePath.Text = path ?? "";
             if (!string.IsNullOrEmpty(sheet)) sourceSheet.Text = sheet;
             if (SheetsRequested != null) SheetsRequested(path);
+        }
+
+        private void RetryEmptySheets(string path)
+        {
+            if (IsDisposed || Disposing || busy || canUndo || string.IsNullOrWhiteSpace(path)
+                || sourcePath.Text != path || sourceSheet.Items.Count != 0 || SheetsRequested == null) return;
+            AppendLog("来源工作表下拉为空，正在重新读取…");
+            SheetsRequested(path.Trim());
         }
 
         /// <summary>回写来源/目标两个工作表下拉（目标下拉末尾多一项「（新建工作表）」）。</summary>
@@ -856,7 +877,7 @@ namespace Excel_Iterate
         internal void SetStatus(string text)
         {
             if (IsDisposed) return;
-            if(!InvokeRequired){hint.Text=text;return;}
+            if(!InvokeRequired){hint.Text=text; if (busy) progress.Report(text, 0, 0, ""); return;}
             if(IsHandleCreated)BeginInvoke((MethodInvoker)delegate {if(!IsDisposed)hint.Text=text;});
         }
 
@@ -877,7 +898,16 @@ namespace Excel_Iterate
         { logView.Clear(); logView.AppendText(text); }
 
         internal void SetBusy(bool value)
-        { busy = value; RefreshActions(); }
+        {
+            busy = value;
+            RefreshActions();
+            if (value) progress.Begin("准备处理");
+            else { progress.End("本次操作结束", false); progress.Clear(); }
+        }
+        internal void ReportProgress(string stage, int completed, int total, string item)
+        {
+            progress.Report(stage, completed, total, item);
+        }
 
         internal void MarkUndone()
         { canUndo = false; preview = null; previewMatrix = null; Entries.Rows.Clear(); Entries.VirtualMode=false;virtualValues=null;displayMatrix=null;RefreshActions(); }
@@ -938,7 +968,7 @@ namespace Excel_Iterate
             Execute.Enabled = idle && HasWritePreview();
             Stop.Enabled = busy || canUndo;
             Confirm.Enabled = !busy && canUndo;
-            CopyLog.Enabled = CloseButton.Enabled = true;
+            CopyLog.Enabled = true;
         }
 
         /// <summary>执行成功后由 Connect 调用：进入可还原状态。</summary>
@@ -1012,15 +1042,7 @@ namespace Excel_Iterate
             RestoreRowHeight(7, 9, "row.entries.v2");
             RestoreRowHeight(9, 11, "row.report.v2", true);
             CenterMapSplitter();
-            // 自愈兜底：打开窗体时（Show 之前）的 SheetsRequested 若因 COM 忙碌等原因
-            // 静默失败，来源/目标两个下拉会是空的（Text 由 SetSource 直接赋值所以看不出来）。
-            // 显示后再补读一次；RunLoadEliminationSheets 只读表名，可安全重试。
-            if (sourcePath.Text != null && sourcePath.Text.Trim().Length > 0
-                && sourceSheet.Items.Count == 0 && SheetsRequested != null)
-            {
-                AppendLog("来源工作表下拉为空，正在重新读取…");
-                SheetsRequested(sourcePath.Text.Trim());
-            }
+            RetryEmptySheets(sourcePath.Text);
         }
 
         private void RestoreRowHeight(int above, int below, string key)

@@ -80,13 +80,16 @@ namespace Excel_Iterate
                     case "batch.preset.name":form=new BatchPresetNameForm("company", "保存为预设", "示例年度预设");break;
                     case "batch.preset.manager":form=new BatchPresetManagerForm("company");break;
                     case "company.workbooks":form=new CompanyWorkbookForm();break;
-                    case "summary.single":form=new SingleSummaryForm();break;
+                    case "notes.links":form=new NotesLinksForm();break;
+                    case "company.consolidated":form=new ConsolidatedWorkbookForm();break;
+                    case "summary.single":form=new SingleSummaryForm(true);break;
                     case "migration.data":form=new DataMigrationForm();break;
                     case "migration.preset.name":form=new MigrationNameDialog("保存为预设", "预设名称：", "示例预设");break;
                     case "migration.preset.manager":form=new MigrationPresetManager(null);break;
                     case "migration.preset.relocate":form=new MigrationRelocateDialog(new MigrationPreset(),new List<string>());break;
                     case "elimination.receivable":form=new EliminationForm(EliminationKind.Receivable);break;
                     case "elimination.revenuecost":form=new EliminationForm(EliminationKind.RevenueCost);break;
+                    case "extension.updateCheck":form=new UpdateCheckForm(typeof(Connect).Assembly.GetName().Version,null);break;
 #endif
                     case "file.pdf.current":form=new PdfToolsForm("current");break;
                     case "file.pdf.convert":form=new PdfToolsForm("convert");break;
@@ -147,7 +150,7 @@ namespace Excel_Iterate
         {
             foreach(Control c in Descendants(form))
             {
-                var button=c as Button;if(button!=null&&button.Text!="关闭"&&button.Text!="取消")button.Enabled=false;
+                var button=c as Button;if(button!=null&&button.Text!="取消")button.Enabled=false;
                 var text=c as TextBoxBase;if(text!=null)text.ReadOnly=true;
                 if(c is ComboBox||c is CheckBox||c is RadioButton)c.Enabled=false;
                 var grid=c as DataGridView;if(grid!=null){grid.ReadOnly=true;grid.ContextMenuStrip=null;grid.AllowUserToAddRows=false;grid.AllowUserToDeleteRows=false;}

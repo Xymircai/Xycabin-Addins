@@ -115,13 +115,13 @@ namespace Excel_Iterate
         // The dialog is created and shown on the worker STA; the owner is managed by Run.
         internal static void ShowIsolated(IWin32Window owner, Func<Form> create)
         {
-            Run<bool>(owner, delegate(IWin32Window uiOwner) { using (var dialog = create()) dialog.ShowDialog(uiOwner); return true; }, false);
+            Run<bool>(owner, delegate(IWin32Window uiOwner) { using (var dialog = create()) { Ui.PrepareActivation(dialog, uiOwner); dialog.ShowDialog(uiOwner); } return true; }, false);
         }
         internal static DialogResult ShowIsolatedResult(IWin32Window owner, Func<Form> create)
         {
             return Run(owner, delegate(IWin32Window uiOwner)
             {
-                using (var dialog = create()) return dialog.ShowDialog(uiOwner);
+                using (var dialog = create()) { Ui.PrepareActivation(dialog, uiOwner); return dialog.ShowDialog(uiOwner); }
             }, DialogResult.Cancel);
         }
 
@@ -133,7 +133,10 @@ namespace Excel_Iterate
             return Run(owner, delegate(IWin32Window uiOwner)
             {
                 using (var dialog = create())
+                {
+                    Ui.PrepareActivation(dialog, uiOwner);
                     return dialog.ShowDialog(uiOwner) == DialogResult.OK ? read(dialog) : cancelled;
+                }
             }, cancelled);
         }
 

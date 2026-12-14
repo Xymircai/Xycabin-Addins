@@ -29,7 +29,7 @@ namespace Excel_Iterate
         private readonly TextBox search;
         private readonly Func<object,string> nameOf, infoOf;
         private readonly Font bold, title, meta, gap;
-        internal readonly RoundedButton Import, Close;
+        internal readonly RoundedButton Import;
         internal readonly Label Hint;
         internal PresetManagerView(Form owner, ListBox list, RichTextBox detail, TextBox search,
             RoundedButton apply, RoundedButton rename, RoundedButton remove, RoundedButton export,
@@ -60,24 +60,35 @@ namespace Excel_Iterate
             middle.Controls.Add(Card(list, new Padding(0, 0, 6, 0), new Padding(1)), 0, 0);
             middle.Controls.Add(Card(detail, new Padding(6, 0, 0, 0), new Padding(14, 12, 10, 10)), 1, 0);
             layout.Controls.Add(middle, 0, 1);
-            // Bottom: item actions on the left, apply/close on the right.
+            // Bottom: item actions on the left, apply on the right.
             var bottom = new TableLayoutPanel { Dock = DockStyle.Fill, AutoSize = true, ColumnCount = 2, Margin = new Padding(0, 12, 0, 0), BackColor = Ui.Canvas };
             bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50)); bottom.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
             var leftBar = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = Padding.Empty, BackColor = Ui.Canvas };
             var rightBar = new FlowLayoutPanel { AutoSize = true, WrapContents = false, FlowDirection = FlowDirection.RightToLeft, Dock = DockStyle.Fill, Margin = Padding.Empty, BackColor = Ui.Canvas };
-            Close = Ui.Button("关闭", 90); var close = Close; Ui.StyleSecondary(close);
             Ui.StyleSecondary(rename); Ui.StyleSecondary(remove); Ui.StyleSecondary(export); Ui.StylePrimary(apply);
             foreach (var b in new Control[] { rename, remove, export }) { b.Margin = new Padding(0, 0, 8, 0); leftBar.Controls.Add(b); }
-            apply.Margin = new Padding(8, 0, 0, 0); close.Margin = new Padding(8, 0, 0, 0);
-            rightBar.Controls.Add(close); rightBar.Controls.Add(apply);
+            apply.Margin = new Padding(8, 0, 0, 0);
+            rightBar.Controls.Add(apply);
             bottom.Controls.Add(leftBar, 0, 0); bottom.Controls.Add(rightBar, 1, 0);
             layout.Controls.Add(bottom, 0, 2);
-            owner.Controls.Add(layout); owner.CancelButton = close;
+            owner.Controls.Add(layout); Ui.CloseOnEscape(owner);
 
             list.HandleCreated += delegate { list.ItemHeight=Math.Max(Ui.Px(list,52),owner.Font.Height*2+Ui.Px(list,16)); };
             list.DrawItem += DrawPreset;
             search.HandleCreated += delegate { PresetViewNative.Cue(search,"搜索预设名称"); };
             owner.Disposed += delegate { bold.Dispose(); title.Dispose(); meta.Dispose(); gap.Dispose(); };
+        }
+        internal void OnDetailReady(Action refresh)
+        {
+            // A RichTextBox may create its handle before the dialog does. Post
+            // to the control that is known to own a handle on this STA.
+            detail.HandleCreated += delegate
+            {
+                detail.BeginInvoke((MethodInvoker)delegate
+                {
+                    if (!detail.Disposing && !detail.IsDisposed && detail.IsHandleCreated) refresh();
+                });
+            };
         }
         private static Control Card(Control content, Padding margin, Padding inner)
         {
@@ -94,7 +105,7 @@ namespace Excel_Iterate
             detail.SuspendLayout();
             try
             {
-                Color warn = Color.FromArgb(180, 83, 9);
+                Color warn = Ui.WarningInk;
                 int body = Ui.Px(detail, 16), number = 0;
                 // Build the plain text first, then format each range: setting
                 // the indent while appending landed on the previous paragraph.
@@ -141,6 +152,9 @@ namespace Excel_Iterate
         // bold title the next preset would come out all bold. Reset first.
         internal void SetDetail(string text)
         {
+            // Formatting a RichTextBox forces a native handle. Populate the
+            // plain text during construction and style it once it can paint.
+            if (!detail.IsHandleCreated) { detail.Text = text; return; }
             detail.Clear(); detail.SelectionFont = list.Font; detail.SelectionColor = Ui.Ink; detail.SelectionIndent = 0;
             detail.Text = text;
             detail.SelectAll(); detail.SelectionFont = list.Font; detail.SelectionColor = Ui.Ink; detail.Select(0, 0);

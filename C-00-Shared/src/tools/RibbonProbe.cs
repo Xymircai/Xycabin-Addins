@@ -230,10 +230,13 @@ namespace WpsShared.Tools
             string[] groupLabels = Id.AssemblyName == "Excel_Iterate" ? new string[] { "数据", "操作", "反馈" } : new string[] { "链接", "操作", "反馈" };
             for (int i = 0; i < 3; i++) Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order");
             XmlElement group = (XmlElement)groups[0];
-            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "btnTracePrecedents", "btnTraceDependents", "menuFilterEnhanced", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
-            Assert(group.ChildNodes.Count == rowIds.Length, "Native small rows");
-            string[] rowSizes = Id.AssemblyName == "Excel_Iterate" ? new string[] { "normal", "normal", "normal", "large" } : new string[] { "normal", "normal", "normal" };
-            for (int i = 0; i < rowIds.Length; i++) { XmlElement row = (XmlElement)group.ChildNodes[i]; Assert(row.GetAttribute("id") == rowIds[i] && row.GetAttribute("size") == rowSizes[i], "Native row " + rowIds[i]); }
+            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
+            Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
+            for (int i = 0; i < rowIds.Length; i++)
+            {
+                XmlElement item = (XmlElement)group.ChildNodes[i];
+                Assert(item.GetAttribute("id") == rowIds[i] && item.GetAttribute("size") == "large", "Large primary command " + rowIds[i]);
+            }
             int[] rootCounts = Id.AssemblyName == "Excel_Iterate" ? new int[] { 5, 1 } : new int[] { 2, 1 };
             for (int i = 1; i < 3; i++) { Assert(groups[i].ChildNodes.Count == rootCounts[i - 1], "Action/feedback root counts"); foreach (XmlElement item in groups[i].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action/feedback root"); }
             if (Id.AssemblyName != "Excel_Iterate") Assert(((XmlElement)group.ChildNodes[1]).GetAttribute("label") == "链接Excel", "Word new label");
@@ -244,7 +247,7 @@ namespace WpsShared.Tools
                 foreach (XmlElement child in menu.ChildNodes)
                     Assert((child.LocalName == "menu" || child.LocalName == "button") && !child.HasAttribute("size"), "Unsized nested control");
             }
-            // PDF 工具接入后「文件操作」改为两层：Excel 含批量处理 + 文件转换，Word 只有文件转换。
+            // Excel 还包括文件批量处理，Word 使用同一组 PDF 入口。
             bool excelHost = Id.AssemblyName == "Excel_Iterate";
             XmlElement files=(XmlElement)document.SelectSingleNode("//r:menu[@id='menuFileOperations']",ns);
             Assert(files.GetAttribute("label")=="文件操作"&&((XmlElement)files.ParentNode).GetAttribute("id")=="grpAction"&&files.ChildNodes.Count==(excelHost?2:1),"File operations large menu");
@@ -255,9 +258,14 @@ namespace WpsShared.Tools
                 Assert(((XmlElement)batch.ChildNodes[0]).GetAttribute("onAction")=="OnOrganizeFiles"&&((XmlElement)batch.ChildNodes[1]).GetAttribute("onAction")=="OnRenameFiles"&&((XmlElement)batch.ChildNodes[2]).GetAttribute("onAction")=="OnFileNames","File operation callback order");
             }
             XmlElement convert=(XmlElement)files.LastChild;
-            Assert(convert.GetAttribute("id")=="menuFileConversion"&&convert.GetAttribute("label")=="文件转换与 PDF 工具"&&convert.ChildNodes.Count==5,"PDF conversion submenu");
-            string[] pdfActions={"OnCurrentPdf","OnConvertPdf","OnWatermarkPdf","OnSplitPdf","OnMergePdf"};
-            for(int i=0;i<pdfActions.Length;i++) Assert(((XmlElement)convert.ChildNodes[i]).GetAttribute("onAction")==pdfActions[i],"PDF conversion callback order");
+            Assert(convert.GetAttribute("id")=="menuFileConversion"&&convert.GetAttribute("label")=="PDF 工具"&&convert.ChildNodes.Count==2,"PDF tools submenu");
+            string[] pdfActions={"OnCurrentPdf","OnWatermarkPdf"};
+            string[] pdfLabels={"转为 PDF","编辑 PDF"};
+            for(int i=0;i<pdfActions.Length;i++)
+            {
+                var entry = (XmlElement)convert.ChildNodes[i];
+                Assert(entry.GetAttribute("onAction")==pdfActions[i] && entry.GetAttribute("label")==pdfLabels[i],"PDF entry " + i);
+            }
             if (Id.AssemblyName == "Excel_Iterate")
             {
                 XmlElement root = (XmlElement)document.SelectSingleNode("//r:menu[@id='menuOneClickFormula']", ns);
@@ -340,6 +348,7 @@ namespace WpsShared.Tools
                 IDictionary cache = (IDictionary)cfg.GetField("Cache", StaticAll).GetValue(null);
                 Color plate = (Color)cfg.GetField("PlateColor", StaticAll).GetValue(null);
                 string custom;
+                var commandPixels = new HashSet<long>();
                 using (Bitmap image = new Bitmap(40, 40, PixelFormat.Format32bppArgb))
                 using (Graphics g = Graphics.FromImage(image))
                 using (MemoryStream bytes = new MemoryStream())
@@ -373,7 +382,39 @@ namespace WpsShared.Tools
                         {
                             sizes[id] = expected; icons.Remove(id); cache.Clear();
                             object builtin = callback.Invoke(connect, new object[] { null });
-                            try { CheckSize(builtin, expected, mode + " built-in " + id); } finally { ReleasePicture(builtin); }
+                            try
+                            {
+                                CheckSize(builtin, expected, mode + " built-in " + id);
+                                using (Bitmap rendered = Image.FromHbitmap(PictureHandle(builtin)))
+                                {
+                                    long signature = expected;
+                                    int colour = 0, gold = 0, jade = 0, blue = 0, dense = 0;
+                                    for (int y = 0; y < rendered.Height; y++)
+                                    for (int x = 0; x < rendered.Width; x++)
+                                    {
+                                        Color pixel = rendered.GetPixel(x, y);
+                                        signature = unchecked(signature * 31L + pixel.ToArgb());
+                                        // White-edge antialiasing changes brightness at 16px.
+                                        // Measure hue on visibly coloured pixels only.
+                                        int spread = Math.Max(pixel.R, Math.Max(pixel.G, pixel.B))
+                                            - Math.Min(pixel.R, Math.Min(pixel.G, pixel.B));
+                                        if (spread >= 110) dense++;
+                                        if (spread <= 40) continue;
+                                        colour++;
+                                        float hue = pixel.GetHue();
+                                        if (hue >= 28 && hue <= 54 && pixel.R > 180) gold++;
+                                        if (hue >= 145 && hue <= 180) jade++;
+                                        if (hue >= 200 && hue <= 235) blue++;
+                                    }
+                                    Assert(colour > rendered.Width * rendered.Height / 12, "Empty artwork " + id);
+                                    Assert(dense < rendered.Width * rendered.Height / 2, "Keep flat command artwork open " + id);
+                                    if (id == "btnUpdateCheck") Assert(blue > colour * 9 / 10, "Check for updates uses blue");
+                                    Assert(commandPixels.Add(signature), "Duplicate command artwork " + id);
+                                    if (id == "btnFeedback") Assert(gold > colour / 2, "Feedback envelope must be gold");
+                                    if (id == "btnTraceDependents") Assert(jade > colour / 2, "Downstream tracing uses teal");
+                                }
+                            }
+                            finally { ReleasePicture(builtin); }
                             icons[id] = custom;
                             object picture = callback.Invoke(connect, new object[] { null });
                             try
@@ -397,6 +438,7 @@ namespace WpsShared.Tools
                 IDictionary catalogue = (IDictionary)cfg.GetField("BuiltinIcons", StaticAll).GetValue(null);
                 object feedbackKind = catalogue["btnFeedback"], feedbackSize = sizes["btnFeedback"], feedbackIcon = icons["btnFeedback"];
                 MethodInfo drawIcon = asm.GetType(Id.AddinNamespace + ".UiIcons").GetMethod("CreateRibbon");
+                MethodInfo drawCommand = asm.GetType(Id.AddinNamespace + ".UiIcons").GetMethod("CreateCommandRibbon");
                 try
                 {
                     icons.Remove("btnFeedback"); cache.Clear();
@@ -409,7 +451,9 @@ namespace WpsShared.Tools
                         {
                             CheckSize(picture, expectedSize, mode + " catalogue " + kind);
                             using (Bitmap actual = Image.FromHbitmap(PictureHandle(picture)))
-                            using (Bitmap expected = (Bitmap)drawIcon.Invoke(null, new object[] { kind, Color.FromArgb(245,158,11), actual.Width, actual.Height }))
+                            using (Bitmap expected = kind == "mail"
+                                ? (Bitmap)drawCommand.Invoke(null, new object[] { "btnFeedback", kind, actual.Width, actual.Height })
+                                : (Bitmap)drawIcon.Invoke(null, new object[] { kind, Color.FromArgb(29, 88, 205), actual.Width, actual.Height }))
                             {
                                 bool matches = true;
                                 for (int y = 0; y < actual.Height && matches; y++) for (int x = 0; x < actual.Width; x++)

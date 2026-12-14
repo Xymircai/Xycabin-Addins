@@ -134,7 +134,7 @@ BUTTONS = [
         "id": "btnUpdateLinks",
         "group": ("grpLink", "链接"),
         "label": "更新链接",
-        "size": "normal",
+        "size": "large",
 
         "icon": "None",             # 默认状态为None，若想换成自己的图：把相应的PNG放入icons这个文件夹，若png的名称为"更新Xy.png"，则这里将“None”替换为"更新Xy"，即可。
         "builtin_icon": "update",
@@ -151,7 +151,7 @@ BUTTONS = [
         "id": "btnLinkToExcel",
         "group": ("grpLink", "链接"),
         "label": "链接Excel",
-        "size": "normal",
+        "size": "large",
 
         "icon": None,
         "builtin_icon": "paste",
@@ -174,7 +174,7 @@ BUTTONS = [
         "id": "btnViewLinks",
         "group": ("grpLink", "链接"),
         "label": "查看链接",
-        "size": "normal",
+        "size": "large",
 
         "icon": "None",             # 换成自己的图：把 PNG 放进 icons\\，这里写主文件名即可
         "builtin_icon": "view",
@@ -206,7 +206,7 @@ BUTTONS = [
         "url": None,
         "hidden": False,
     },
-    {'type': 'menu', 'id': 'menuFileOperations', 'label': '文件操作', 'group': ('grpAction', '操作'), 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuFileConversion', 'label': '文件转换与 PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '当前文档转 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '先保存当前文档，再按选择的范围导出为新的 PDF。'}, {'id': 'btnConvertPdf', 'label': '批量文件转 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnConvertPdf', 'supertip': '将 Word、Excel 和图片批量转换为 PDF。'}, {'id': 'btnWatermarkPdf', 'label': 'PDF 添加水印', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '为每一页添加文字水印，可调整不透明度、字号和角度。'}, {'id': 'btnSplitPdf', 'label': 'PDF 拆分', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnSplitPdf', 'supertip': '按页或指定页码范围拆分 PDF。'}, {'id': 'btnMergePdf', 'label': 'PDF 合并', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnMergePdf', 'supertip': '按可调整的列表顺序合并多个 PDF。'}]}]},
+    {'type': 'menu', 'id': 'menuFileOperations', 'label': '文件操作', 'group': ('grpAction', '操作'), 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
     {
         "id": "btnFeedback",
         "group": ("grpFeedback", "反馈"),
@@ -331,26 +331,16 @@ RESULT_TEMPLATES = {
 # 只改这里不用重编加载项 DLL，但安装器 exe 必须重新打包才会变
 # （一键重建并打包.bat 会自动做；手动的话最后跑 python build_installer.py）。
 #
-#   INSTALLER_FEATURE_TEXT  顶部色带里的功能说明文字；
-#                           太长会在色带内自动换行，不会冲出窗口；
-#                           空字符串 = 不显示这一行
+#   INSTALLER_FEATURE_TEXT  点击顶部「功能说明」阅读的内容。留空即隐藏该入口。
 #   INSTALLER_VERSION       版本号，必须是四段式数字，如 "0.9.5.0"
 #                           （每段 0~65534；不许留空、不许写成三段或五段）
 #                           ★ 全项目唯一的版本准绳：AssemblyInfo.cs 与 VSTO
 #                             清单都由它自动跟随，别在别处手写版本号
 #                           ★ 版本规则：只按用户明确指定的版本修改，不自动递增。
-#   INSTALLER_COPYRIGHT     版本号后面那句自定义文案（底部一行，加粗蓝字）；
-#                           空字符串 = 只显示 "Version：0.9.5.0"，
-#                           不会留下一个孤零零的逗号
-#   INSTALLER_VERSION_LINE_PREFIX  版本行最前面的产品名前缀（可留空 ""）；
-#                           非空时显示为：前缀 + 空格 + Version：x.x.x.x
-#
-#   底部那一整行是脚本拼出来的，不用你自己拼：
-#       INSTALLER_VERSION_LINE_PREFIX = "Wordupdater" + INSTALLER_VERSION = "0.9.5.0"
-#         + INSTALLER_COPYRIGHT = "Xymircai Initial Development"
-#         => 安装器底部居中显示：Wordupdater Version：0.9.5.0，Xymircai Initial Development
-#       INSTALLER_COPYRIGHT = "" 时
-#         => 安装器底部居中显示：Wordupdater Version：0.9.5.0
+#   INSTALLER_COPYRIGHT     顶部「功能说明」左侧的署名。留空即隐藏。
+#   INSTALLER_VERSION_LINE_PREFIX  操作栏左侧版本号前的产品名，可留空。
+#   示例  WordUpdater Version: 1.0.0
+#   仅在界面上省略为零的第四段。程序集、清单和卸载登记都保留完整版本。
 #
 INSTALLER_FEATURE_TEXT = (
     "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n"
@@ -358,7 +348,7 @@ INSTALLER_FEATURE_TEXT = (
     "「更新/查看链接」批量更新、总览全文链接并定位；"
     "「其他」全选表格、问题反馈等。"
 )
-INSTALLER_VERSION = "0.9.9.3"
+INSTALLER_VERSION = "1.0.0.0"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。
@@ -367,7 +357,7 @@ INSTALLER_VERSION = "0.9.9.3"
 # 仅在明确轮换发布者证书时，同步更新此值、signing.json 与共享 PFX。
 SIGNING_CERT_THUMBPRINT = "FED1CCCA99A0F4F4133216182723B2D3B3EC7814"  # 项目统一共享证书指纹
 INSTALLER_COPYRIGHT = "Xymircai Initial Development"
-INSTALLER_VERSION_LINE_PREFIX = "Wordupdater"
+INSTALLER_VERSION_LINE_PREFIX = "WordUpdater"
 
 # --- 安装器窗口标题栏 / 顶部色带主标题 / 副标题（均可自定义） ---
 #   INSTALLER_WINDOW_TITLE  窗口标题栏文字
@@ -388,7 +378,7 @@ import sys as _sys
 _old_bytecode = _sys.dont_write_bytecode
 _sys.dont_write_bytecode = True
 try:
-    _spec = _importlib.spec_from_file_location("_wps_configure_core", _os.path.join(_os.path.dirname(__file__), "..", "src", "configuration", "configure_core.py"))
+    _spec = _importlib.spec_from_file_location("_wps_configure_core", _os.path.join(_os.path.dirname(__file__), "..", "AC-Original Code", "src", "configuration", "configure_core.py"))
     _core = _importlib.module_from_spec(_spec)
     _core.__dict__.update({k: v for k, v in globals().copy().items() if k.isupper()})
     _spec.loader.exec_module(_core)

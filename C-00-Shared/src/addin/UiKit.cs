@@ -33,42 +33,84 @@ namespace Excel_Iterate
         private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView,ColumnMeasure> columnMeasures=new System.Runtime.CompilerServices.ConditionalWeakTable<DataGridView,ColumnMeasure>();
         [ThreadStatic] private static HashSet<DataGridView> updatingGridHeaders;
         private const TextFormatFlags GridHeaderTextFlags = TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix;
-        public static readonly Color Blue = Color.FromArgb(37, 99, 235);
-        public static readonly Color BlueHover = Color.FromArgb(29, 78, 216);
-        public static readonly Color BlueDown = Color.FromArgb(30, 64, 175);
-        public static readonly Color Amber = Color.FromArgb(245, 158, 11);
-        public static readonly Color Green = Color.FromArgb(22, 135, 111);
-        public static readonly Color GreenHover = Color.FromArgb(17, 112, 91);
-        public static readonly Color GreenDown = Color.FromArgb(13, 91, 74);
-        public static readonly Color Danger = Color.FromArgb(196, 65, 82);
+        public static readonly Color Blue = Color.FromArgb(29, 88, 205);
+        public static readonly Color BlueHover = Color.FromArgb(21, 73, 181);
+        public static readonly Color BlueDown = Color.FromArgb(18, 56, 123);
+        public static readonly Color Amber = Color.FromArgb(218, 138, 0);
+        public static readonly Color Green = Color.FromArgb(0, 118, 98);
+        public static readonly Color GreenHover = Color.FromArgb(0, 104, 84);
+        public static readonly Color WarningInk = Color.FromArgb(141, 79, 3);
+        public static readonly Color Lake = Color.FromArgb(0, 103, 147);
+        public static readonly Color Violet = Color.FromArgb(106, 57, 167);
+        public static readonly Color Indigo = Color.FromArgb(79, 66, 175);
+        public static readonly Color GreenDown = Color.FromArgb(0, 83, 72);
+        public static readonly Color Danger = Color.FromArgb(196, 32, 55);
         public static readonly Color DangerHover = Color.FromArgb(174, 50, 66);
         public static readonly Color DangerDown = Color.FromArgb(148, 39, 54);
-        public static readonly Color Canvas = Color.FromArgb(245, 247, 251);
-        public static readonly Color BarBack = Canvas;
-        public static readonly Color GridHead = Color.FromArgb(247, 249, 252);
-        public static readonly Color GridHeadInk = Color.FromArgb(80, 95, 117);
-        public static readonly Color GridLine = Color.FromArgb(239, 242, 247);
-        public static readonly Color GridFrame = Color.FromArgb(228, 233, 242);
-        public static readonly Color SelectBack = Color.FromArgb(234, 241, 255);
-        public static readonly Color SelectInk = Color.FromArgb(30, 64, 140);
-        public static readonly Color ZebraBack = Color.FromArgb(252, 253, 255);
-        public static readonly Color SelfRowBack = Color.FromArgb(255, 250, 236);
-        public static readonly Color SelfRowSel = Color.FromArgb(253, 239, 196);
-        public static readonly Color Ink = Color.FromArgb(36, 50, 71);
-        public static readonly Color InkDim = Color.FromArgb(102, 112, 133);
-        public static readonly Color Btn2Back = Color.White;
+        // Only the standalone Excel installer uses the green palette, including its
+        // dialogs, native caption, focus cues and disabled controls. Keep add-ins blue.
+#if WPS_INSTALLER && WPS_EXCEL
+        internal static readonly Color Accent = Color.FromArgb(16, 119, 71);
+        internal static readonly Color AccentHover = Color.FromArgb(12, 100, 59);
+        internal static readonly Color AccentDown = Color.FromArgb(12, 81, 54);
+        public static readonly Color Canvas = Color.FromArgb(242, 248, 245);
+        public static readonly Color GridHead = Color.FromArgb(230, 245, 237);
+        public static readonly Color GridFrame = Color.FromArgb(193, 222, 206);
+        public static readonly Color SelectBack = Color.FromArgb(210, 239, 223);
+        public static readonly Color Ink = Color.FromArgb(20, 57, 42);
+        public static readonly Color InkDim = Color.FromArgb(55, 99, 78);
+        public static readonly Color Btn2Hover = Color.FromArgb(239, 250, 244);
+        public static readonly Color Btn2Down = Color.FromArgb(220, 241, 229);
+        public static readonly Color Btn2Border = Color.FromArgb(154, 201, 176);
+        internal static readonly Color DisabledBack = Color.FromArgb(228, 240, 233);
+        internal static readonly Color DisabledInk = Color.FromArgb(85, 119, 102);
+#else
+        internal static readonly Color Accent = Blue;
+        internal static readonly Color AccentHover = BlueHover;
+        internal static readonly Color AccentDown = BlueDown;
+        public static readonly Color Canvas = Color.FromArgb(243, 247, 255);
+        public static readonly Color GridHead = Color.FromArgb(230, 239, 255);
+        public static readonly Color GridFrame = Color.FromArgb(199, 217, 244);
+        public static readonly Color SelectBack = Color.FromArgb(210, 228, 255);
+        public static readonly Color Ink = Color.FromArgb(21, 48, 94);
+        public static readonly Color InkDim = Color.FromArgb(63, 91, 139);
         public static readonly Color Btn2Hover = Color.FromArgb(242, 246, 255);
         public static readonly Color Btn2Down = Color.FromArgb(229, 237, 252);
-        public static readonly Color Btn2Border = GridFrame;
+        public static readonly Color Btn2Border = Color.FromArgb(177, 202, 243);
+        internal static readonly Color DisabledBack = Color.FromArgb(232, 240, 253);
+        internal static readonly Color DisabledInk = Color.FromArgb(85, 110, 155);
+#endif
+        public static readonly Color BarBack = Canvas;
+        public static readonly Color GridHeadInk = Ink;
+        public static readonly Color GridLine = Color.FromArgb(226, 235, 252);
+        public static readonly Color SelectInk = Color.FromArgb(30, 64, 140);
+        public static readonly Color ZebraBack = Color.FromArgb(252, 253, 255);
+        public static readonly Color SelfRowBack = Color.FromArgb(238, 245, 255);
+        public static readonly Color SelfRowSel = Color.FromArgb(203, 224, 255);
+        public static readonly Color Btn2Back = Color.White;
 
+        // Fonts on WinForms controls can be disposed by individual forms. Keep
+        // only a bounded set of templates per STA, always hand out a clone.
+        private static readonly string[] BodyFonts = { "Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑", "Segoe UI" };
+        private static readonly string[] CodeFonts = { "Consolas", "Cascadia Mono", "Microsoft YaHei UI" };
+        [ThreadStatic] private static Dictionary<Tuple<float, FontStyle>,Font> templates;
         public static Font MakeFont(float size, FontStyle style, Font fallback)
         {
-            return FindFont(new string[] { "Microsoft YaHei UI", "Microsoft YaHei", "微软雅黑", "Segoe UI" }, size, style, fallback);
+            if (templates == null) templates = new Dictionary<Tuple<float, FontStyle>,Font>();
+            var key = Tuple.Create(size, style);
+            Font cached;
+            if (!templates.TryGetValue(key, out cached))
+            {
+                cached = FindFont(BodyFonts, size, style, fallback);
+                if (templates.Count >= 32 || Array.IndexOf(BodyFonts, cached.Name) < 0) return cached;
+                templates.Add(key, cached);
+            }
+            return (Font)cached.Clone();
         }
 
         public static Font MonoFont(float size, Font fallback)
         {
-            return FindFont(new string[] { "Consolas", "Cascadia Mono", "Microsoft YaHei UI" }, size, FontStyle.Regular, fallback);
+            return FindFont(CodeFonts, size, FontStyle.Regular, fallback);
         }
 
         private static Font FindFont(string[] names, float size, FontStyle style, Font fallback)
@@ -85,17 +127,38 @@ namespace Excel_Iterate
             return new Font((fallback ?? SystemFonts.MessageBoxFont).FontFamily, size, style, GraphicsUnit.Point);
         }
 
-        public static int Px(Control control, int value)
+        private sealed class DpiScale
         {
-            using (Graphics g = control.CreateGraphics()) return (int)Math.Round(value * g.DpiX / 96f);
+            internal float Value;
+            internal DpiScale(Control control)
+            {
+                control.HandleCreated += Reset;
+                control.HandleDestroyed += Reset;
+                control.DpiChangedAfterParent += Reset;
+                var form = control as Form;
+                if (form != null) form.DpiChanged += Reset;
+            }
+            private void Reset(object sender, EventArgs args) { Value = 0; }
         }
+        private static readonly System.Runtime.CompilerServices.ConditionalWeakTable<Control,DpiScale> scales =
+            new System.Runtime.CompilerServices.ConditionalWeakTable<Control,DpiScale>();
+        internal static float ScaleOf(Control control)
+        {
+            var scale = scales.GetValue(control, c => new DpiScale(c));
+            if (scale.Value <= 0)
+                using (Graphics g = control.IsHandleCreated ? control.CreateGraphics() : Graphics.FromHwnd(IntPtr.Zero))
+                    scale.Value = g.DpiX / 96f;
+            return scale.Value;
+        }
+        public static int Px(Control control, int value)
+        { return (int)Math.Round(value * ScaleOf(control)); }
 
         public static void PrepareForm(Form form, Size preferred, Size minimum)
         {
 #if WPS_WORD
-            PrepareForm(form, preferred, minimum, "document", Blue);
+            PrepareForm(form, preferred, minimum, "document", Accent);
 #else
-            PrepareForm(form, preferred, minimum, "table", Blue);
+            PrepareForm(form, preferred, minimum, "table", Accent);
 #endif
         }
 
@@ -117,8 +180,10 @@ namespace Excel_Iterate
             form.AutoScaleMode = AutoScaleMode.Dpi;
             form.Font = MakeFont(10f, FontStyle.Regular, null);
             form.BackColor = Canvas;
+            form.ForeColor = Ink;
+            form.Load += delegate { BindEditors(form); };
             form.ClientSize = preferred;
-            form.MinimumSize = minimum;
+            if (dialogId == null || DialogSizeApplier == null) form.MinimumSize = minimum;
             form.StartPosition = FormStartPosition.CenterScreen;
             UiWindowChrome.Attach(form, iconKind, accent);
             if(dialogId!=null&&DialogFormatApplier!=null)DialogFormatApplier(form,dialogId);
@@ -130,6 +195,159 @@ namespace Excel_Iterate
                 form.MinimumSize = new Size(Math.Min(form.MinimumSize.Width, area.Width - 24), Math.Min(form.MinimumSize.Height, area.Height - 24));
                 form.Size = new Size(Math.Min(form.Width, area.Width - 24), Math.Min(form.Height, area.Height - 24));
                 form.Location = new Point(area.Left + (area.Width - form.Width) / 2, area.Top + (area.Height - form.Height) / 2);
+            };
+        }
+
+        // Only pair adjacent controls in a horizontal row. A toolbar, navigation
+        // strip or footer without an editor retains its normal button sizes.
+        internal static void AlignRow(Control row)
+        {
+            var table = row as TableLayoutPanel;
+            var flow = row as FlowLayoutPanel;
+            if (table == null && (flow == null || flow.FlowDirection != FlowDirection.LeftToRight)) return;
+            Control field = null, cell = null;
+            int lastRow = -1;
+            foreach (Control item in row.Controls)
+            {
+                if (table != null)
+                {
+                    int index = table.GetRow(item);
+                    if (index < 0) index = table.GetPositionFromControl(item).Row;
+                    if (lastRow != index) field = null;
+                    lastRow = index;
+                }
+                Control input = item;
+                if (item.GetType() == typeof(Panel) && item.Controls.Count == 1)
+                    input = item.Controls[0];
+                else if (item is FlowLayoutPanel && item.Controls.Count >= 2 &&
+                    item.Controls[item.Controls.Count - 1] is WidthGrip)
+                    input = item.Controls[item.Controls.Count - 2];
+                var button = input as RoundedButton;
+                if (button != null)
+                {
+                    if (field != null && !button.InlineEditor)
+                    {
+                        row.SuspendLayout();
+                        try { button.AlignWith(field, cell); }
+                        finally { row.ResumeLayout(true); }
+                    }
+                    continue;
+                }
+                var text = input as TextBox;
+                field = input is IInlineEditorFrame || (text != null && !text.Multiline) || input is ComboBox || input is NumericUpDown ? input : null;
+                cell = item;
+            }
+        }
+
+        // Install once, after controls are built. Preserve explicit custom colours and grid editors.
+        private static void BindEditors(Control parent)
+        {
+            if (parent.Controls.Count == 0) return;
+            AlignRow(parent);
+            foreach (Control editor in parent.Controls)
+            {
+                if (editor is DataGridView || editor is NumericUpDown) continue;
+                TextBox text = editor as TextBox;
+                if ((text != null && !text.ReadOnly && !text.Multiline) || editor is ComboBox)
+                {
+                    Color previous = Color.Empty;
+                    editor.Enter += delegate
+                    {
+                        if (SystemInformation.HighContrast || editor.BackColor.ToArgb() != Color.White.ToArgb()) return;
+                        previous = editor.BackColor;
+                        editor.BackColor = SelectBack;
+                    };
+                    editor.Leave += delegate
+                    {
+                        if (!previous.IsEmpty && editor.BackColor == SelectBack) editor.BackColor = previous;
+                        previous = Color.Empty;
+                    };
+                }
+                else if (editor.HasChildren) BindEditors(editor);
+            }
+        }
+
+        // Called only for an explicit user command, on the form's own STA.
+        // Windows restores the previous normal/maximized placement via SW_RESTORE.
+        [DllImport("user32.dll", EntryPoint = "ShowWindow")]
+        private static extern bool RestoreWindow(IntPtr hwnd, int command);
+        [DllImport("user32.dll")]
+        private static extern IntPtr GetForegroundWindow();
+
+        internal static void Present(Form form, IWin32Window owner)
+        {
+            if (form.IsDisposed || form.Disposing) return;
+            if (!form.TopLevel || IsInertPreview(form)) { form.Show(); return; }
+            IntPtr handle = owner == null ? IntPtr.Zero : owner.Handle;
+            PrepareActivation(form, owner);
+            if (handle != IntPtr.Zero && form.StartPosition == FormStartPosition.CenterScreen)
+            {
+                var area = Screen.FromHandle(handle).WorkingArea;
+                form.StartPosition = FormStartPosition.Manual;
+                form.Location = new Point(area.Left + Math.Max(0, area.Width - form.Width) / 2,
+                    area.Top + Math.Max(0, area.Height - form.Height) / 2);
+            }
+            if (handle == IntPtr.Zero) form.Show(); else form.Show(owner);
+            Raise(form);
+        }
+
+        internal static void Raise(Form form)
+        {
+            if (form == null || form.IsDisposed || form.Disposing || !form.TopLevel || IsInertPreview(form)) return;
+            // A picker can temporarily hide its parent. Never unhide a form from
+            // another session or take focus away from a modal child.
+            if (!form.Visible || !form.Enabled || !form.IsHandleCreated) return;
+            if (form.WindowState == FormWindowState.Minimized)
+                RestoreWindow(form.Handle, 9);
+            if (form.IsDisposed || !form.IsHandleCreated) return;
+            if (GetForegroundWindow() != form.Handle)
+            {
+                form.BringToFront();
+                form.Activate();
+            }
+        }
+
+        // If the Ribbon reclaims focus when dismissing a menu, retry once, and
+        // only while the original owner is still the foreground window.
+        internal static void PrepareActivation(Form form, IWin32Window owner)
+        {
+            if (owner == null || owner.Handle == IntPtr.Zero || !form.TopLevel || IsInertPreview(form)) return;
+            IntPtr handle = owner.Handle;
+            form.Shown += delegate {
+                if (form.IsDisposed || !form.IsHandleCreated) return;
+                form.BeginInvoke((MethodInvoker)delegate {
+                    if (GetForegroundWindow() == handle) Raise(form);
+                });
+            };
+        }
+
+        // Delay expensive host work until the window has painted. Do not pump nested messages.
+        internal static void AfterFirstPaint(Form form, Action action)
+        {
+            form.Shown += delegate
+            {
+                if (form.IsDisposed || !form.IsHandleCreated || IsInertPreview(form)) return;
+                form.Update();
+                form.BeginInvoke(new Action(delegate
+                {
+                    if (!form.IsDisposed && !form.Disposing && !IsInertPreview(form)) action();
+                }));
+            };
+        }
+
+        // Route Escape through FormClosing so that pending work and unsaved
+        // changes have the same protection as the native caption button.
+        internal static void CloseOnEscape(Form window)
+        {
+            window.KeyPreview = true;
+            window.KeyDown += delegate(object sender, KeyEventArgs e)
+            {
+                if (e.Handled || e.KeyData != Keys.Escape) return;
+                var combo = window.ActiveControl as ComboBox;
+                var grid = window.ActiveControl as DataGridView;
+                if ((combo != null && combo.DroppedDown) || (grid != null && grid.IsCurrentCellInEditMode)) return;
+                e.Handled = e.SuppressKeyPress = true;
+                window.Close();
             };
         }
 
@@ -147,7 +365,20 @@ namespace Excel_Iterate
             return label;
         }
 
-        public static UiCard Card(Control content, string title)
+        internal static void SectionMark(Label label, Color tone)
+        {
+            label.Padding = new Padding(label.Padding.Left + 11, label.Padding.Top, label.Padding.Right, label.Padding.Bottom);
+            label.ForeColor = tone;
+            label.Paint += delegate(object sender, PaintEventArgs e)
+            {
+                int width = Math.Max(2, (int)Math.Round(3 * e.Graphics.DpiX / 96f));
+                int height = Math.Min(label.Height, Math.Max(10, label.Font.Height - 3));
+                using (var brush = new SolidBrush(SystemInformation.HighContrast ? SystemColors.WindowText : tone))
+                    e.Graphics.FillRectangle(brush, 1, (label.Height - height) / 2, width, height);
+            };
+        }
+
+        public static UiCard Card(Control content, string title, Color? mark = null)
         {
             UiCard card = new UiCard();
             card.Dock = DockStyle.Fill;
@@ -159,7 +390,9 @@ namespace Excel_Iterate
             if (!string.IsNullOrEmpty(title))
             {
                 layout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34));
-                layout.Controls.Add(Label(title, 10f, true), 0, 0);
+                var caption = Label(title, 10f, true);
+                if (mark.HasValue) SectionMark(caption, mark.Value);
+                layout.Controls.Add(caption, 0, 0);
             }
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             content.Dock = DockStyle.Fill;
@@ -194,9 +427,9 @@ namespace Excel_Iterate
         public static void StylePrimary(RoundedButton button) { StylePrimary(button, false); }
         public static void StylePrimary(RoundedButton button, bool green)
         {
-            button.BaseColor = green ? Green : Blue;
-            button.HoverColor = green ? GreenHover : BlueHover;
-            button.DownColor = green ? GreenDown : BlueDown;
+            button.BaseColor = green ? Green : Accent;
+            button.HoverColor = green ? GreenHover : AccentHover;
+            button.DownColor = green ? GreenDown : AccentDown;
             button.ForeColor = Color.White;
             button.BorderColor = Color.Empty;
             button.Font = MakeFont(10f, FontStyle.Regular, button.Font);
@@ -252,7 +485,7 @@ namespace Excel_Iterate
             {
                 grid.ColumnHeadersHeight = Px(grid, 38);
                 grid.RowTemplate.Height = Px(grid, 34);
-                if(!grid.VirtualMode)foreach (DataGridViewRow row in grid.Rows) row.Height = Px(grid, 34);
+                if (!grid.VirtualMode) foreach (DataGridViewRow row in grid.Rows) row.Height = grid.RowTemplate.Height;
                 int padding = Px(grid, 8);
                 grid.ColumnHeadersDefaultCellStyle.Padding = new Padding(padding, 0, padding, 0);
                 grid.DefaultCellStyle.Padding = new Padding(padding, 0, padding, 0);
@@ -375,6 +608,135 @@ namespace Excel_Iterate
         }
     }
 
+    // A temporary child HWND above sibling controls. It is never inserted into
+    // the WinForms layout tree, measured by AutoSize, or saved in user formats.
+    internal sealed class ResizeGuide : IDisposable, IMessageFilter
+    {
+        private sealed class Strip : Control
+        {
+            private readonly Control surface;
+            public Strip(Control owner)
+            {
+                surface = owner;
+                TabStop = false;
+                BackColor = SystemInformation.HighContrast ? SystemColors.Highlight : Ui.Blue;
+                SetStyle(ControlStyles.UserPaint | ControlStyles.Opaque | ControlStyles.AllPaintingInWmPaint, true);
+            }
+            protected override CreateParams CreateParams
+            {
+                get
+                {
+                    var p = base.CreateParams;
+                    p.Parent = surface.Handle;
+                    p.Style |= 0x48000000; // WS_CHILD | WS_DISABLED
+                    return p;
+                }
+            }
+            protected override void OnPaint(PaintEventArgs e) { e.Graphics.Clear(BackColor); }
+            [DllImport("user32.dll")]
+            private static extern bool SetWindowPos(IntPtr window, IntPtr after, int x, int y, int cx, int cy, int flags);
+            private Rectangle last;
+            internal void MoveTo(Rectangle rect)
+            {
+                if (rect == last) return;
+                var old = last; last = rect;
+                if (rect.IsEmpty) { Hide(); }
+                else SetWindowPos(Handle, IntPtr.Zero, rect.Left, rect.Top, rect.Width, rect.Height, 0x0050); // NOACTIVATE | SHOWWINDOW
+                if (!old.IsEmpty && !surface.IsDisposed) surface.Invalidate(old, true);
+            }
+        }
+        private readonly Control surface;
+        private readonly Action cancel;
+        private readonly int thickness;
+        private Strip vertical, horizontal;
+        private bool disposed;
+        internal ResizeGuide(Control source, Action cancelDrag)
+        {
+            surface = source.TopLevelControl ?? source;
+            cancel = cancelDrag;
+            thickness = Math.Max(2, Ui.Px(source, 2));
+            Application.AddMessageFilter(this);
+        }
+        internal void Preview(Rectangle screenBounds, bool width, bool height)
+        {
+            if (disposed || !surface.Visible || !surface.IsHandleCreated || surface.IsDisposed) return;
+            var rect = surface.RectangleToClient(screenBounds);
+            var area = surface.ClientRectangle;
+            if (width)
+            {
+                if (vertical == null) vertical = new Strip(surface);
+                int x = Math.Max(0, Math.Min(rect.Right, area.Right - thickness));
+                vertical.MoveTo(Rectangle.Intersect(area, new Rectangle(x, rect.Top, thickness, rect.Height)));
+            }
+            if (height)
+            {
+                if (horizontal == null) horizontal = new Strip(surface);
+                int y = Math.Max(0, Math.Min(rect.Bottom, area.Bottom - thickness));
+                horizontal.MoveTo(Rectangle.Intersect(area, new Rectangle(rect.Left, y, rect.Width, thickness)));
+            }
+        }
+        public bool PreFilterMessage(ref Message m)
+        {
+            if (disposed || m.Msg != 0x100 || m.WParam != (IntPtr)Keys.Escape) return false;
+            cancel(); return true;
+        }
+        public void Dispose()
+        {
+            if (disposed) return;
+            disposed = true;
+            Application.RemoveMessageFilter(this);
+            if (vertical != null) { vertical.MoveTo(Rectangle.Empty); vertical.Dispose(); }
+            if (horizontal != null) { horizontal.MoveTo(Rectangle.Empty); horizontal.Dispose(); }
+        }
+    }
+
+    // The framework splitter normally draws a reversible screen rectangle.
+    // Use the same local indicator as the custom grips for mouse resizing.
+    internal sealed class GuidedSplitContainer : SplitContainer
+    {
+        private ResizeGuide guide;
+        private Point origin;
+        private int initial;
+        private bool Vertical { get { return Orientation == Orientation.Vertical; } }
+        private int Pending(Point point)
+        {
+            int delta = Vertical ? point.X - origin.X : point.Y - origin.Y;
+            int limit = (Vertical ? ClientSize.Width : ClientSize.Height) - SplitterWidth - Panel2MinSize;
+            return Math.Max(Panel1MinSize, Math.Min(limit, initial + delta));
+        }
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            if (e.Button != MouseButtons.Left || IsSplitterFixed || Panel1Collapsed || Panel2Collapsed || !SplitterRectangle.Contains(e.Location))
+            { base.OnMouseDown(e); return; }
+            CancelDrag();
+            origin = e.Location; initial = SplitterDistance; Capture = true;
+            if (Capture) guide = new ResizeGuide(this, CancelDrag);
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            if (guide == null) { base.OnMouseMove(e); return; }
+            if (!Capture || (e.Button & MouseButtons.Left) == 0) { CancelDrag(); return; }
+            int next = Pending(e.Location);
+            guide.Preview(RectangleToScreen(new Rectangle(0, 0, Vertical ? next : Width, Vertical ? Height : next)), Vertical, !Vertical);
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if (guide == null) { base.OnMouseUp(e); return; }
+            bool commit = Capture && e.Button == MouseButtons.Left;
+            int next = Pending(e.Location);
+            CancelDrag();
+            if (commit && next != SplitterDistance) SplitterDistance = next;
+        }
+        private void CancelDrag()
+        {
+            if (guide == null) return;
+            guide.Dispose(); guide = null; Capture = false;
+        }
+        protected override void OnMouseCaptureChanged(EventArgs e) { if (!Capture) CancelDrag(); base.OnMouseCaptureChanged(e); }
+        protected override void OnVisibleChanged(EventArgs e) { if (!Visible) CancelDrag(); base.OnVisibleChanged(e); }
+        protected override void OnHandleDestroyed(EventArgs e) { CancelDrag(); base.OnHandleDestroyed(e); }
+    }
+
     // A thin drag handle placed after an input; dragging left/right resizes the input
     // so long values can be revealed without touching the saved dialog formats.
     // Committing writes through DialogFormatting so any registered form persists.
@@ -386,6 +748,14 @@ namespace Excel_Iterate
         private const int MinimumWidth = 40;
         private readonly Control target;
         private int anchorX, anchorWidth;
+        private ResizeGuide guide;
+        internal int PendingWidth { get; private set; }
+        private int WidthAt(Point location)
+        {
+            int minimum = Math.Max(MinimumWidth, target.MinimumSize.Width);
+            int maximum = target.MaximumSize.Width > 0 ? target.MaximumSize.Width : Ui.Px(this,4096);
+            return Math.Max(minimum, Math.Min(maximum, anchorWidth + PointToScreen(location).X - anchorX));
+        }
         private bool dragging, floating, repositioning;
         internal WidthGrip(Control target)
         {
@@ -440,8 +810,10 @@ namespace Excel_Iterate
             if (e.Button == MouseButtons.Left && !IsDisposed && !target.IsDisposed)
             {
                 CancelDrag(); anchorX = PointToScreen(e.Location).X; anchorWidth = target.Width;
+                PendingWidth = anchorWidth;
                 dragging = true; Capture = true;
                 if (!Capture) CancelDrag();
+                else guide = new ResizeGuide(this, CancelDrag);
             }
             base.OnMouseDown(e);
         }
@@ -450,7 +822,11 @@ namespace Excel_Iterate
             if (dragging)
             {
                 if (!Capture || (e.Button & MouseButtons.Left) == 0 || target.IsDisposed) CancelDrag();
-                else target.Width = Math.Max(MinimumWidth, anchorWidth + PointToScreen(e.Location).X - anchorX);
+                else
+                {
+                    PendingWidth = WidthAt(e.Location);
+                    guide.Preview(new Rectangle(target.PointToScreen(Point.Empty), new Size(PendingWidth, target.Height)), true, false);
+                }
             }
             base.OnMouseMove(e);
         }
@@ -459,7 +835,15 @@ namespace Excel_Iterate
             if (dragging)
             {
                 if (e.Button == MouseButtons.Left && Capture && !target.IsDisposed)
-                { dragging = false; Capture = false; CommitWidth(); }
+                {
+                    int width = WidthAt(e.Location);
+                    CancelDrag();
+                    if (width != anchorWidth && !target.IsDisposed)
+                    {
+                        target.Width = width;
+                        CommitWidth();
+                    }
+                }
                 else CancelDrag();
             }
             base.OnMouseUp(e);
@@ -477,7 +861,7 @@ namespace Excel_Iterate
         {
             if (!dragging) return;
             dragging = false;
-            if (!target.IsDisposed) target.Width = anchorWidth;
+            if (guide != null) { guide.Dispose(); guide = null; }
             Capture = false;
         }
         protected override void OnMouseCaptureChanged(EventArgs e) { if (dragging && !Capture) CancelDrag(); base.OnMouseCaptureChanged(e); }
@@ -528,8 +912,14 @@ namespace Excel_Iterate
         private readonly string saveKey;
         private readonly bool fixedBelow;   // true：只改 above 行高，below 行（如按钮栏 AutoSize）保持不动
         private int anchorY, aboveHeight, belowHeight;
-        private SizeType aboveType, belowType;
-        private float aboveStyleHeight, belowStyleHeight;
+        private ResizeGuide guide;
+        private int upperLimit, lowerLimit;
+        internal int PendingHeight { get; private set; }
+        private int HeightAt(Point point)
+        {
+            int delta = PointToScreen(point).Y - anchorY;
+            return Math.Max(lowerLimit, Math.Min(upperLimit, aboveHeight + delta));
+        }
         private bool dragging;
         internal RowGrip(TableLayoutPanel layout, int aboveRow, int belowRow, string key, int minimumAbove, int minimumBelow)
             : this(layout, aboveRow, belowRow, key, minimumAbove, minimumBelow, false) { }
@@ -552,11 +942,30 @@ namespace Excel_Iterate
             anchorY = PointToScreen(location).Y; aboveHeight = heights[above]; belowHeight = heights[below];
             // A paired resize redistributes its original height; impossible
             // minimums must not expand the surrounding layout on mouse-down.
-            if (!fixedBelow && (long)aboveHeight + belowHeight < (long)Ui.Px(this, minAbove) + Ui.Px(this, minBelow)) return false;
-            aboveType = host.RowStyles[above].SizeType; aboveStyleHeight = host.RowStyles[above].Height;
-            belowType = host.RowStyles[below].SizeType; belowStyleHeight = host.RowStyles[below].Height;
-            Fix(above, aboveHeight);
-            if (!fixedBelow) Fix(below, belowHeight);
+            lowerLimit = Ui.Px(this, minAbove);
+            upperLimit = fixedBelow ? Ui.Px(this,4096) : aboveHeight + belowHeight - Ui.Px(this, minBelow);
+            if (fixedBelow && host.Dock == DockStyle.Fill && !host.AutoScroll)
+            {
+                // Keep the progress row and footer reachable. Percent rows can
+                // donate height down to the minimum declared by the other grips.
+                int room = host.ClientSize.Height - host.Padding.Vertical;
+                for (int i = 0; i < heights.Length; i++)
+                {
+                    if (i == above) continue;
+                    if (i >= host.RowStyles.Count || host.RowStyles[i].SizeType != SizeType.Percent)
+                    { room -= heights[i]; continue; }
+                    int minimum = 0;
+                    foreach (Control c in host.Controls)
+                    {
+                        var other = c as RowGrip;
+                        if (other != null && other.above == i) minimum = Math.Max(minimum, Ui.Px(this,other.minAbove));
+                    }
+                    room -= Math.Min(heights[i], minimum);
+                }
+                upperLimit = Math.Min(upperLimit, room);
+            }
+            PendingHeight = aboveHeight;
+            if (upperLimit < lowerLimit) return false;
             return true;
         }
         protected override void OnMouseDown(MouseEventArgs e)
@@ -564,7 +973,12 @@ namespace Excel_Iterate
             if (e.Button == MouseButtons.Left && !IsDisposed)
             {
                 CancelDrag();
-                if (Begin(e.Location)) { dragging = true; Capture = true; if (!Capture) CancelDrag(); }
+                if (Begin(e.Location))
+                {
+                    dragging = true; Capture = true;
+                    if (!Capture) CancelDrag();
+                    else guide = new ResizeGuide(this, CancelDrag);
+                }
             }
             base.OnMouseDown(e);
         }
@@ -573,18 +987,10 @@ namespace Excel_Iterate
             if (dragging)
             {
                 if (!Capture || (e.Button & MouseButtons.Left) == 0 || host.IsDisposed) { CancelDrag(); base.OnMouseMove(e); return; }
-                int delta = PointToScreen(e.Location).Y - anchorY;
-                float total = (float)aboveHeight + belowHeight;
-                int minimumAbove = Ui.Px(this, minAbove), minimumBelow = Ui.Px(this, minBelow);
-                if (!fixedBelow && total < (long)minimumAbove + minimumBelow) { CancelDrag(); base.OnMouseMove(e); return; }
-                float next = Math.Max(minimumAbove, (float)aboveHeight + delta);
-                if (!fixedBelow) next = Math.Min(next, total - minimumBelow);
-                host.RowStyles[above].Height = next;
-                if (!fixedBelow)
-                {
-                    host.RowStyles[below].Height = total - next;
-                }
-                host.PerformLayout();
+                PendingHeight = HeightAt(e.Location);
+                var point = PointToScreen(Point.Empty);
+                int y = point.Y + Height / 2 + PendingHeight - aboveHeight;
+                guide.Preview(new Rectangle(point.X, y - 1, Width, 1), false, true);
             }
             base.OnMouseMove(e);
         }
@@ -593,7 +999,22 @@ namespace Excel_Iterate
             if (dragging)
             {
                 if (e.Button == MouseButtons.Left && Capture && !host.IsDisposed)
-                { dragging = false; Capture = false; Commit(); }
+                {
+                    int next = HeightAt(e.Location);
+                    CancelDrag();
+                    if (next != aboveHeight && !host.IsDisposed)
+                    {
+                        host.SuspendLayout();
+                        try
+                        {
+                            Fix(above, next);
+                            if (!fixedBelow) Fix(below, aboveHeight + belowHeight - next);
+                        }
+                        finally { host.ResumeLayout(true); }
+                        host.Invalidate(true);
+                        Commit();
+                    }
+                }
                 else CancelDrag();
             }
             base.OnMouseUp(e);
@@ -610,16 +1031,7 @@ namespace Excel_Iterate
         {
             if (!dragging) return;
             dragging = false;
-            if (!host.IsDisposed)
-            {
-                host.SuspendLayout();
-                try
-                {
-                    if (above < host.RowStyles.Count) { host.RowStyles[above].SizeType = aboveType; host.RowStyles[above].Height = aboveStyleHeight; }
-                    if (!fixedBelow && below < host.RowStyles.Count) { host.RowStyles[below].SizeType = belowType; host.RowStyles[below].Height = belowStyleHeight; }
-                }
-                finally { host.ResumeLayout(true); }
-            }
+            if (guide != null) { guide.Dispose(); guide = null; }
             Capture = false;
         }
         protected override void OnMouseCaptureChanged(EventArgs e) { if (dragging && !Capture) CancelDrag(); base.OnMouseCaptureChanged(e); }
@@ -657,9 +1069,8 @@ namespace Excel_Iterate
             owner.ShowIcon = true;
             owner.HandleCreated += delegate { BindHandle(); };
             owner.HandleDestroyed += delegate { if (Handle != IntPtr.Zero) ReleaseHandle(); };
-            owner.Activated += delegate { ApplyPalette(); };
-            owner.Deactivate += delegate { ApplyPalette(); };
-            owner.Shown += delegate { ApplyPalette(); };
+            // DWM stores caption attributes for the life of the HWND.
+            // Theme, DPI and composition changes are handled in WndProc.
             owner.Disposed += delegate {
                 if (Handle != IntPtr.Zero) ReleaseHandle();
                 if (owner.Icon == _icon) owner.Icon = null;
@@ -752,12 +1163,246 @@ namespace Excel_Iterate
         }
     }
 
+    // Keep the framework editor, acceleration, accessibility and keyboard handlers.
+    // Only the two native spin faces are drawn here.
+    // Nested Flow/Table layouts repeatedly ask native checkbox renderers for
+    // the same text metrics. Share only within one control, invalidating on the
+    // properties which can change the size of these single-line options.
+    internal sealed class OptionMetrics
+    {
+        private Font font;
+        private string text;
+        private Padding padding;
+        private Size preferred, minimum, maximum;
+        internal Size Measure(ButtonBase control, Size proposal, Func<Size, Size> measure)
+        {
+            if (font != control.Font || text != control.Text || padding != control.Padding
+                || minimum != control.MinimumSize || maximum != control.MaximumSize || preferred.IsEmpty)
+            {
+                font = control.Font; text = control.Text; padding = control.Padding;
+                minimum = control.MinimumSize; maximum = control.MaximumSize;
+                preferred = measure(Size.Empty);
+            }
+            if (proposal.Width > 1 && proposal.Width < preferred.Width) return measure(proposal);
+            return preferred;
+        }
+        internal void Reset() { preferred = Size.Empty; }
+    }
+    internal sealed class UiCheckOption : CheckBox
+    {
+        private readonly OptionMetrics metrics = new OptionMetrics();
+        public override Size GetPreferredSize(Size proposal) { return metrics.Measure(this, proposal, base.GetPreferredSize); }
+        protected override void OnHandleCreated(EventArgs e) { metrics.Reset(); base.OnHandleCreated(e); }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { metrics.Reset(); base.ScaleControl(factor, specified); }
+    }
+    internal sealed class UiRadioOption : RadioButton
+    {
+        private readonly OptionMetrics metrics = new OptionMetrics();
+        public override Size GetPreferredSize(Size proposal) { return metrics.Measure(this, proposal, base.GetPreferredSize); }
+        protected override void OnHandleCreated(EventArgs e) { metrics.Reset(); base.OnHandleCreated(e); }
+        protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { metrics.Reset(); base.ScaleControl(factor, specified); }
+    }
+
+    internal sealed class UiNumber : NumericUpDown
+    {
+        private Control arrows, edit;
+        private int hot = -1;
+        private bool pressed;
+
+        internal UiNumber()
+        {
+            ForeColor = Ui.Ink;
+            BackColor = Color.White;
+            BorderStyle = BorderStyle.FixedSingle;
+            foreach (Control child in Controls)
+            {
+                if (child is TextBoxBase) edit = child;
+                else arrows = child;
+            }
+            if (arrows == null || edit == null) return;
+            arrows.Paint += PaintArrows;
+            arrows.MouseMove += delegate(object sender, MouseEventArgs e)
+            {
+                int part = arrows.ClientRectangle.Contains(e.Location) ? (e.Y < arrows.Height / 2 ? 0 : 1) : -1;
+                if (hot != part) { hot = part; arrows.Invalidate(); }
+            };
+            arrows.MouseLeave += delegate { hot = -1; arrows.Invalidate(); };
+            arrows.MouseDown += delegate { pressed = true; arrows.Invalidate(); };
+            arrows.MouseUp += delegate { pressed = false; arrows.Invalidate(); };
+            arrows.MouseCaptureChanged += delegate { if (!arrows.Capture) { pressed = false; arrows.Invalidate(); } };
+            Enter += delegate { Invalidate(); arrows.Invalidate(); };
+            Leave += delegate { Invalidate(); arrows.Invalidate(); };
+            EnabledChanged += delegate { arrows.Invalidate(); };
+        }
+        private void PaintArrows(object sender, PaintEventArgs e)
+        {
+            if (SystemInformation.HighContrast) return;
+            int w = arrows.Width, h = arrows.Height;
+            if (w < 6 || h < 8) return;
+            var g = e.Graphics;
+            g.Clear(Color.White);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            for (int i = 0; i < 2; i++)
+            {
+                Rectangle box = Rectangle.FromLTRB(0, i * (h / 2), w, i == 0 ? h / 2 : h);
+                bool hover = Enabled && hot == i;
+                Color bottom = hover ? (pressed ? Ui.BlueDown : Ui.Blue) : Color.FromArgb(206, 224, 255);
+                Color top = hover ? Color.FromArgb(78, 138, 244) : Color.FromArgb(242, 249, 255);
+                using (var fill = new LinearGradientBrush(box, top, bottom, 90f)) g.FillRectangle(fill, box);
+                g.DrawLine(Pens.White, 1, box.Y + 1, w - 2, box.Y + 1);
+                float x = (w - 1) / 2f, y = box.Top + (box.Height - 1) / 2f;
+                float r = Math.Min(w / 5f, box.Height * .29f), k = (i == 0 ? 1 : -1) * r * .57f;
+                using (var pen = new Pen(!Enabled ? Ui.InkDim : hover ? Color.White : Ui.BlueDown, Math.Max(1.35f, g.DpiX / 64f)))
+                {
+                    pen.StartCap = pen.EndCap = LineCap.Round;
+                    pen.LineJoin = LineJoin.Round;
+                    g.DrawLines(pen, new[] { new PointF(x-r,y+k), new PointF(x,y-k), new PointF(x+r,y+k) });
+                }
+            }
+            using (var edge = new Pen(Ui.Btn2Border))
+            { g.DrawLine(edge, 0, 0, 0, h); g.DrawLine(edge, 0, h/2, w, h/2); }
+        }
+    }
+
+    // Workers publish one value, never a stream of posted delegates. The UI reads at most
+    // one snapshot per tick. During synchronous STA work paint only this strip.
+    internal sealed class UiTaskProgress : Control
+    {
+        private readonly Timer timer = new Timer { Interval = 150 };
+        private readonly System.Diagnostics.Stopwatch watch = new System.Diagnostics.Stopwatch();
+        private readonly int ownerThread = System.Threading.Thread.CurrentThread.ManagedThreadId;
+        private readonly object gate = new object();
+        private string phase = "", detail = "";
+        private int done, total;
+        private long lastPaint, phaseStart;
+        private bool running, failed;
+        private string line = "", time = "";
+        private int position = -1;
+
+        internal UiTaskProgress()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer |
+                ControlStyles.ResizeRedraw, true);
+            Dock = DockStyle.Top;
+            Margin = new Padding(0, 2, 0, 4);
+            Height = 36;
+            TabStop = false;
+            Visible = false;
+            AccessibleRole = AccessibleRole.ProgressBar;
+            timer.Tick += delegate { Render(false); };
+        }
+        protected override void OnFontChanged(EventArgs e)
+        {
+            base.OnFontChanged(e);
+            Height = Math.Max(36, Font.Height + 19);
+        }
+        internal void Begin(string title)
+        {
+            if (IsDisposed) return;
+            watch.Restart();
+            lock (gate)
+            {
+                done = total = 0; phase = title; detail = "";
+                phaseStart = 0; running = true; failed = false;
+            }
+            Visible = true;
+            timer.Start();
+            Render(true);
+        }
+        internal void Report(string title, int completed, int count, string current)
+        {
+            bool changed;
+            lock (gate)
+            {
+                if (!running) return;
+                changed = phase != title || count != total;
+                if (changed) phaseStart = watch.ElapsedMilliseconds;
+                phase = title; detail = current ?? "";
+                total = Math.Max(0, count);
+                done = Math.Max(changed ? 0 : done, Math.Min(total, completed));
+            }
+            if (System.Threading.Thread.CurrentThread.ManagedThreadId == ownerThread &&
+                (changed || watch.ElapsedMilliseconds - lastPaint >= 150)) Render(true);
+        }
+        internal void End(string result, bool interrupted)
+        {
+            if (IsDisposed) return;
+            timer.Stop();
+            watch.Stop();
+            lock (gate)
+            {
+                running = false; failed = interrupted; phase = result; detail = "";
+                if (!interrupted) done = total;
+            }
+            Render(true);
+        }
+        internal void Clear()
+        {
+            if (IsDisposed) return;
+            lock (gate) { if (running) return; }
+            Visible = false;
+        }
+        private static string Duration(long ms)
+        {
+            var t = TimeSpan.FromMilliseconds(ms);
+            return ((int)t.TotalHours).ToString("00") + t.ToString(@"\:mm\:ss");
+        }
+        private void Render(bool immediate)
+        {
+            if (IsDisposed || Disposing) return;
+            long elapsed = watch.ElapsedMilliseconds;
+            lastPaint = elapsed;
+            lock (gate)
+            {
+                position = total > 0 ? (int)(1000L * done / total) : running ? -1 : failed ? 0 : 1000;
+                if ((running || failed) && position >= 1000) position = 999;
+                line = phase + (total > 0 ? "    " + done + " / " + total + "  ·  " + (position / 10d).ToString("0.#") + "%" : "");
+                if (!string.IsNullOrEmpty(detail)) line += "    " + detail;
+                time = "已用 " + Duration(elapsed);
+                long measured = elapsed - phaseStart;
+                if (running && done > 0 && done < total && measured >= 1000)
+                    time += "    预计本阶段剩余 " + Duration(measured * (total - done) / done);
+            }
+            AccessibleName = line + " " + time;
+            Invalidate();
+            if (immediate && Visible && IsHandleCreated) Update();
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics;
+            float scale = g.DpiX / 96;
+            int h = Math.Max(4, (int)(6 * scale)), y = Height - h - 2;
+            if (Width < 8 || y <= 0) return;
+            Color ink = failed ? Ui.Danger : running ? Ui.BlueDown : Ui.Green;
+            if (SystemInformation.HighContrast) ink = SystemColors.WindowText;
+            int right = Math.Min(Width / 2, TextRenderer.MeasureText(time, Font).Width + 4);
+            var flags = TextFormatFlags.NoPrefix | TextFormatFlags.SingleLine | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis;
+            TextRenderer.DrawText(g, line, Font, new Rectangle(0,0,Width-right,y), ink, flags);
+            TextRenderer.DrawText(g, time, Font, new Rectangle(Width-right,0,right,y), SystemInformation.HighContrast ? ink : Ui.InkDim, flags | TextFormatFlags.Right);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            using (var track = Ui.RoundRect(new RectangleF(0,y,Width,h), h/2f))
+            using (var bg = new SolidBrush(SystemInformation.HighContrast ? SystemColors.ControlDark : Ui.GridFrame))
+                g.FillPath(bg, track);
+            if (position == 0) return;
+            float width = position < 0 ? Width * .22f : Math.Max(h, Width * position / 1000f);
+            float left = position < 0 && SystemInformation.IsMenuAnimationEnabled ?
+                (float)((Width-width) * (1 - Math.Cos(watch.Elapsed.TotalSeconds * 3.2)) / 2) : 0;
+            using (var fill = new SolidBrush(SystemInformation.HighContrast ? SystemColors.Highlight : failed ? Ui.Danger : running ? Ui.Blue : Ui.Green))
+            using (var path = Ui.RoundRect(new RectangleF(left,y,width,h), h/2f)) g.FillPath(fill, path);
+        }
+        protected override void Dispose(bool disposing)
+        {
+            if (disposing) { lock (gate) running = false; timer.Dispose(); }
+            base.Dispose(disposing);
+        }
+    }
+
     internal class UiProgressBar : ProgressBar
     {
         public UiProgressBar()
         {
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
-            ForeColor = Ui.Green;
+            ForeColor = Ui.Blue;
         }
         protected override void WndProc(ref Message message)
         {
@@ -783,6 +1428,8 @@ namespace Excel_Iterate
         }
     }
 
+    internal interface IInlineEditorFrame { }
+
     internal class RoundedButton : Button
     {
         private bool _hover, _pressed;
@@ -796,6 +1443,54 @@ namespace Excel_Iterate
         public bool ShowFocusRect { get; set; }
         public int Radius { get { return _radius; } set { _radius = Math.Max(0, value); Invalidate(); } }
 
+        internal bool InlineEditor { get; private set; }
+
+        // Use the actual single-line field bounds. WinForms measures these from
+        // the host font and DPI, including the native combo's non-client border.
+        internal void AlignWith(Control field, Control cell)
+        {
+            if (InlineEditor) return;
+            InlineEditor = true;
+            Radius = 5;
+            AutoSize = false;
+            MinimumSize = new Size(MinimumSize.Width, 0);
+            AnchorStyles horizontal = Dock == DockStyle.Fill ? AnchorStyles.Left | AnchorStyles.Right :
+                Anchor & (AnchorStyles.Left | AnchorStyles.Right);
+            Dock = DockStyle.None;
+            if (cell is IInlineEditorFrame && cell.Dock == DockStyle.Fill)
+            {
+                Margin = new Padding(Margin.Left, cell.Margin.Top, Margin.Right, cell.Margin.Bottom);
+                Anchor = horizontal | AnchorStyles.Top | AnchorStyles.Bottom;
+                return;
+            }
+            if (cell is ComboBox && cell.Parent is TableLayoutPanel)
+                cell.Anchor = (cell.Anchor & ~AnchorStyles.Bottom) | AnchorStyles.Top;
+            Anchor = horizontal | (cell.Anchor & (AnchorStyles.Top | AnchorStyles.Bottom));
+            bool sizing = false;
+            EventHandler sync = delegate
+            {
+                if (sizing || IsDisposed || field.IsDisposed || field.Height <= 0) return;
+                sizing = true;
+                try
+                {
+                    int top = cell.Margin.Top, bottom = cell.Margin.Bottom;
+                    if (cell != field && Parent == cell.Parent)
+                    {
+                        top += field.Top;
+                        bottom += Math.Max(0, cell.Height - field.Bottom);
+                    }
+                    Margin = new Padding(Margin.Left, top, Margin.Right, bottom);
+                    if (Height != field.Height) Height = field.Height;
+                }
+                finally { sizing = false; }
+            };
+            field.SizeChanged += sync;
+            cell.MarginChanged += sync;
+            if (cell != field) { field.LocationChanged += sync; cell.SizeChanged += sync; }
+            SizeChanged += sync;
+            sync(this, EventArgs.Empty);
+        }
+
         public RoundedButton()
         {
             FlatStyle = FlatStyle.Flat;
@@ -804,15 +1499,22 @@ namespace Excel_Iterate
             SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
             SetStyle(ControlStyles.SupportsTransparentBackColor, false);
             BackColor = Ui.Canvas;
-            BaseColor = Ui.Blue; HoverColor = Ui.BlueHover; DownColor = Ui.BlueDown;
-            DisabledBackColor = Color.FromArgb(235, 238, 244);
-            DisabledForeColor = Color.FromArgb(128, 139, 158);
+            BaseColor = Ui.Accent; HoverColor = Ui.AccentHover; DownColor = Ui.AccentDown;
+            DisabledBackColor = Ui.DisabledBack;
+            DisabledForeColor = Ui.DisabledInk;
             ForeColor = Color.White;
             Cursor = Cursors.Hand;
             MinimumSize = new Size(68, 34);
             Size = new Size(100, 38);
             Margin = new Padding(0, 0, 8, 8);
             ShowFocusRect = true;
+        }
+        protected override void OnCreateControl()
+        {
+            base.OnCreateControl();
+            // Advanced panels and picker rows can be populated after Form.Load.
+            if (!InlineEditor && Parent != null && Parent.Visible)
+                Ui.AlignRow(Parent);
         }
         protected override void OnMouseEnter(EventArgs e) { _hover = true; base.OnMouseEnter(e); Invalidate(); }
         protected override void OnMouseLeave(EventArgs e) { _hover = _pressed = false; base.OnMouseLeave(e); Invalidate(); }
@@ -856,14 +1558,14 @@ namespace Excel_Iterate
             // the background pass. Antialiased edges must always blend into opaque color.
             PaintOpaqueBackground(g);
             g.SmoothingMode = SmoothingMode.AntiAlias;
-            Rectangle rect = new Rectangle(1, 1, Width - 3, Height - 3);
+            Rectangle rect = InlineEditor ? new Rectangle(0, 0, Width - 1, Height - 1) : new Rectangle(1, 1, Width - 3, Height - 3);
             using (GraphicsPath path = Ui.RoundRect(rect, _radius * g.DpiX / 96f))
             using (SolidBrush brush = new SolidBrush(!Enabled ? DisabledBackColor : _pressed ? DownColor : _hover ? HoverColor : BaseColor))
             {
                 g.FillPath(brush, path);
-                if (BorderColor != Color.Empty) using (Pen pen = new Pen(BorderColor)) g.DrawPath(pen, path);
+                if (BorderColor != Color.Empty) using (Pen pen = new Pen(Enabled && _hover ? Ui.Accent : BorderColor)) g.DrawPath(pen, path);
                 if (ShowFocusRect && Focused && ShowFocusCues)
-                    using (Pen pen = new Pen(BaseColor.GetBrightness() > .8f ? Ui.Blue : ForeColor, 2))
+                    using (Pen pen = new Pen(BaseColor.GetBrightness() > .8f ? Ui.Accent : ForeColor, 2))
                     using (GraphicsPath focus = Ui.RoundRect(new Rectangle(4, 4, Width - 9, Height - 9), Math.Max(2, _radius - 3)))
                         g.DrawPath(pen, focus);
             }
@@ -891,7 +1593,10 @@ namespace Excel_Iterate
             try
             {
                 using (UiMessageForm form = new UiMessageForm(text, caption, buttons, icon, defaultButton))
+                {
+                    Ui.PrepareActivation(form, owner);
                     return owner == null ? form.ShowDialog() : form.ShowDialog(owner);
+                }
             }
             catch { return MessageBox.Show(owner, text, caption, buttons, icon, defaultButton); }
         }
@@ -912,7 +1617,7 @@ namespace Excel_Iterate
             Text = caption;
             bool warning = icon == MessageBoxIcon.Error || icon == MessageBoxIcon.Warning;
             Ui.PrepareForm(this, new Size(560, 360), new Size(440, 280),
-                warning ? "alert" : icon == MessageBoxIcon.Question ? "question" : "info", warning ? Ui.Danger : Ui.Blue,
+                warning ? "alert" : icon == MessageBoxIcon.Question ? "question" : "info", warning ? Ui.Danger : Ui.Accent,
                 _yesNo ? "message.yesno" : _confirm ? "message.okcancel" : "message.ok");
             ShowInTaskbar = false; MinimizeBox = false; MaximizeBox = false;
             KeyPreview = true;
@@ -923,7 +1628,7 @@ namespace Excel_Iterate
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             Label title = Ui.Label(caption, 16f, true);
-            title.ForeColor = icon == MessageBoxIcon.Error || icon == MessageBoxIcon.Warning ? Ui.Danger : Ui.Blue;
+            title.ForeColor = icon == MessageBoxIcon.Error ? Ui.Danger : icon == MessageBoxIcon.Warning ? Ui.WarningInk : Ui.Accent;
             TableLayoutPanel titleRow = new TableLayoutPanel(); titleRow.Dock = DockStyle.Fill;
             titleRow.ColumnCount = 2; titleRow.RowCount = 1; titleRow.Margin = Padding.Empty;
             titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); titleRow.ColumnStyles.Add(new ColumnStyle(SizeType.Absolute, 72));
@@ -962,9 +1667,25 @@ namespace Excel_Iterate
         }
     }
 
-    internal static class UiIcons
+    internal static partial class UiIcons
     {
+        private static readonly Dictionary<string,byte[]> captionImages = new Dictionary<string,byte[]>();
         public static Icon CreateWindowIcon(string kind, Color accent)
+        {
+            string key = kind + ":" + accent.ToArgb();
+            byte[] bytes;
+            lock (captionImages)
+            {
+                if (!captionImages.TryGetValue(key, out bytes))
+                {
+                    bytes = EncodeWindowIcon(kind, accent);
+                    if (captionImages.Count < 48) captionImages.Add(key, bytes);
+                }
+            }
+            using (var input = new MemoryStream(bytes, false))
+            using (var icon = new Icon(input)) return (Icon)icon.Clone();
+        }
+        private static byte[] EncodeWindowIcon(string kind, Color accent)
         {
             // A managed ICO containing both PNG frames keeps small captions crisp and
             // larger task-switcher icons sharp without a white background or native HICON leaks.
@@ -990,8 +1711,7 @@ namespace Excel_Iterate
                 }
                 foreach (byte[] frame in frames) writer.Write(frame);
                 writer.Flush();
-                using (MemoryStream input = new MemoryStream(data.ToArray()))
-                using (Icon icon = new Icon(input)) return (Icon)icon.Clone();
+                return data.ToArray();
             }
         }
 

@@ -6,9 +6,9 @@ import subprocess
 from process_support import run_process
 import sys
 sys.dont_write_bytecode = True
-from project_support import ROOT, SRC, BUILD, LIB, CSC, COMMON_REF, PROJECT, DEFINES, load_configure, write_project_info, load_site, SITE_ROOT, DOC_OUT, OUT, verify_layout, verify_features
+from project_support import ROOT, CODE, SRC, BUILD, LIB, CSC, COMMON_REF, PROJECT, DEFINES, load_configure, write_project_info, load_site, SITE_ROOT, DOC_OUT, OUT, verify_layout, verify_features
 
-sys.path.insert(0, str(SITE_ROOT / "src"))
+sys.path.insert(0, str(SITE_ROOT / "AC-Original Code/src"))
 from build_cache import compile_cached
 from document_assets import collect as collect_document_assets, document_overview, manifest_bytes, MANIFEST_RESOURCE
 from tool_catalog import tools
@@ -28,7 +28,15 @@ def compile_tool(name, source, references=(), output=None, identity=False, addit
     target = output or BUILD / (name + '.exe')
     args = [CSC, '/nologo', '/target:exe', '/platform:anycpu', '/codepage:65001', '/out:' + str(target)] + DEFINES + COMMON_REF + [source_path('src/tools/SourcePaths.cs')]
     for ref in references:
-        args.append('/r:' + (str(BUILD / (PROJECT['assembly'] + '.dll')) if ref == '@addin' else ref))
+        if ref == '@addin':
+            reference = BUILD / (PROJECT['assembly'] + '.dll')
+        elif ref.startswith(('lib/', 'AC-Original Code/lib/')):
+            reference = source_path(ref)
+        elif ref.startswith('build/'):
+            reference = BUILD / ref[6:]
+        else:
+            reference = ref
+        args.append('/r:' + str(reference))
     args.append(source_path(source))
     args += [source_path(path) for path in additional_sources]
     if identity:
@@ -77,8 +85,8 @@ def main():
     verify_layout(source_only=True)
     if "--with-testharness" in sys.argv:
         raise ValueError("旧 COM 注册测试器已归档；使用 project.json 中的现行工具清单")
-    run([sys.executable, ROOT / "src/tools/devlog_probe.py"])
-    run([sys.executable, ROOT / "src/tools/dialog_catalog_probe.py"])
+    run([sys.executable, source_path('src/tools/devlog_probe.py')])
+    run([sys.executable, source_path('src/tools/dialog_catalog_probe.py')])
     run([sys.executable, source_path('@shared/src/tools/source_layout_probe.py'), '--project-root', ROOT])
     checker = ROOT.parent / 'verify_shared.py'
     if all((ROOT.parent / n).is_dir() for n in ('C-01-ExcelIterate', 'C-02-WordUpdater')):

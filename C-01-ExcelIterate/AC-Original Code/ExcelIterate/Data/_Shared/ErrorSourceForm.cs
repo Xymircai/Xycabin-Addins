@@ -25,7 +25,6 @@ namespace Excel_Iterate
         private RoundedButton _btnJump;
         private RoundedButton _btnCopyFormula;
         private RoundedButton _btnCopyPath;
-        private RoundedButton _btnClose;
         private Label _lblTip;
         private Timer _tipTimer;
 
@@ -65,19 +64,11 @@ namespace Excel_Iterate
             _root.Dock = DockStyle.Fill; _root.Padding = new Padding(16);
             _root.ColumnCount = 1; _root.RowCount = 4;
             _root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 86));
+            _root.RowStyles.Add(new RowStyle(SizeType.Absolute));
             _root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            _root.RowStyles.Add(new RowStyle(SizeType.Absolute, 28));
+            _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             _root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
 
-            UiCard header = new UiCard(); header.Dock = DockStyle.Fill;
-            TableLayoutPanel heading = new TableLayoutPanel(); heading.Dock = DockStyle.Fill;
-            heading.ColumnCount = 1; heading.RowCount = 2;
-            heading.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            heading.RowStyles.Add(new RowStyle(SizeType.Absolute, 30));
-            heading.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            Label title = Ui.Label("错误来源", 16f, true);
-            title.ForeColor = Ui.Danger; heading.Controls.Add(title, 0, 0);
             int n = _result == null ? 0 : _result.Sources.Count;
             string summary = _result == null
                 ? "正在准备错误来源…"
@@ -89,8 +80,8 @@ namespace Excel_Iterate
             ToolTip summaryTip = new ToolTip();
             _lblSummary.TextChanged += delegate { summaryTip.SetToolTip(_lblSummary, _lblSummary.Text); };
             Disposed += delegate { summaryTip.Dispose(); };
-            heading.Controls.Add(_lblSummary, 0, 1);
-            header.Controls.Add(heading); _root.Controls.Add(header, 0, 0);
+            summaryTip.SetToolTip(_lblSummary, summary);
+            TraceLayout.AddSummary(_root, _lblSummary, null, Ui.Danger);
 
             // 结果表格
             _grid = new DataGridView();
@@ -158,8 +149,7 @@ namespace Excel_Iterate
             body.Controls.Add(_grid);
             _root.Controls.Add(Ui.Card(body, "错误来源列表"), 0, 1);
 
-            _lblTip = Ui.Label("", 9f, false); _lblTip.ForeColor = Ui.Green;
-            _root.Controls.Add(_lblTip, 0, 2);
+            _lblTip = TraceLayout.AddTip(_root, 2);
 
             FlowLayoutPanel bar = Ui.ActionBar();
             _btnJump = Ui.Button("跳转", 96); Ui.StylePrimary(_btnJump, false);
@@ -168,7 +158,6 @@ namespace Excel_Iterate
             _btnCopyFormula.Click += delegate { CopySelected(false); }; bar.Controls.Add(_btnCopyFormula);
             _btnCopyPath = Ui.Button("复制传播路径", 130);
             _btnCopyPath.Click += delegate { CopySelected(true); }; bar.Controls.Add(_btnCopyPath);
-            _btnClose = Ui.Button("关闭", 96); _btnClose.Click += delegate { Close(); }; bar.Controls.Add(_btnClose);
             _root.Controls.Add(bar, 0, 3); Controls.Add(_root);
         }
 

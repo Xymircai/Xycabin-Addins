@@ -19,11 +19,11 @@ namespace Excel_Iterate
         }
         private static void RunCellConversion(CellConversionKind kind)
         {
+            if (ConversionInteraction.ActivatePending(kind)) return;
             if (!TryBeginConversion()) return;
             try
             {
                 if (!EnsureApplication()) { UiDialog.Show("请先打开工作簿并选择单元格。", "一键转换", MessageBoxButtons.OK, MessageBoxIcon.Information); return; }
-                if (ConversionInteraction.ActivatePending(kind)) return;
                 ComConversionHost host;
                 try { host = new ComConversionHost(_app); }
                 catch (Exception error)

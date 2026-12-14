@@ -1,0 +1,72 @@
+// Exercise the production auth controller in an isolated DOM. Isolated DOM and API doubles; no browser CAPTCHA action.
+"use strict";
+const fs=require("fs"),path=require("path"),vm=require("vm"),assert=require("assert");
+const html=fs.readFileSync(process.argv[2],"utf8").replace(/\r\n/g,"\n"),source=fs.readFileSync(path.resolve(__dirname,"../site_auth.js"),"utf8").replace(/\r\n/g,"\n");
+const data=JSON.parse(html.match(/<script id="site-data" type="application\/json">([\s\S]*?)<\/script>/)[1]);
+assert(html.includes(source),"HTML must use the production auth controller");
+let count=0,clock=1000,sequence=0,timerID=0;const nodes=new Map(),all=[],timers=new Map();
+function check(condition,message){assert(condition,message);count++}
+class Element{
+ constructor(tag,attrs){this.tagName=tag;this.attrs=attrs;this.id=attrs.id||"";this.dataset={};Object.keys(attrs).filter(k=>k.startsWith("data-")).forEach(k=>{this.dataset[k.slice(5).replace(/-([a-z])/g,(_,c)=>c.toUpperCase())]=attrs[k]});this.value="";this.type=attrs.type||"text";this.hidden="hidden" in attrs;this.textContent="";this.open=false;this.disabled=false;this.events={};this.classes=new Set();this.classList={add:k=>this.classes.add(k),remove:k=>this.classes.delete(k),contains:k=>this.classes.has(k),toggle:(k,on)=>on?this.classes.add(k):this.classes.delete(k)}}
+ addEventListener(event,handler){(this.events[event]||(this.events[event]=[])).push(handler)}
+ async emit(event,detail={}){await Promise.all((this.events[event]||[]).map(f=>f.call(this,Object.assign({target:this,preventDefault(){}},detail))));await new Promise(r=>setImmediate(r))}
+ setAttribute(key,value){this.attrs[key]=value}
+ getAttribute(key){return this.attrs[key]??null}
+ focus(){doc.activeElement=this}
+ reset(){all.filter(n=>n.tagName==="input"&&n.id.startsWith(this.id.replace(/-form$/,"-"))).forEach(n=>{n.value=""})}
+ closest(selector){assert.equal(selector,"form");return nodes.get(this.id.startsWith("register")?"register-form":"login-form")}
+ showModal(){this.open=true}
+ close(){this.open=false;this.emit("close")}
+ getBoundingClientRect(){return {left:100,right:500,top:100,bottom:800}}
+ get validity(){return {typeMismatch:this.type==="email"&&!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(this.value)}}
+}
+for(const match of html.matchAll(/<([a-z][a-z0-9-]*)\b([^>]*)>/g)){const attrs={};for(const a of match[2].matchAll(/([\w-]+)(?:="([^"]*)")?/g))attrs[a[1]]=a[2]||"";const node=new Element(match[1],attrs);all.push(node);if(node.id)nodes.set(node.id,node)}
+const doc={activeElement:null,documentElement:new Element("html",{}),getElementById(id){assert(nodes.has(id),"Missing control "+id);return nodes.get(id)},querySelectorAll(selector){if(selector===".auth-submit")return all.filter(n=>(n.attrs.class||"").split(" ").includes("auth-submit"));const match=selector.match(/^\[([\w-]+)\]$/);assert(match,"Unexpected selector "+selector);return all.filter(n=>match[1] in n.attrs)}};
+
+const win={alert(){throw Error('Unexpected alert')},setInterval(f){timers.set(++timerID,f);return timerID},clearInterval(id){timers.delete(id)}};
+Object.defineProperty(win,'localStorage',{get(){throw Error('Never persist credentials')}});
+let online=true,user=null,serial=0,fail=null,changed=null;const calls=[];
+const api={isOnline:()=>online,getUser:()=>user,setUser:value=>{user=value},async request(url,options){calls.push({url,options});if(url.includes('/captcha/'))return {id:'challenge-'+(++serial),image:'data:image/png;base64,TEST'};if(fail){const error=fail;fail=null;throw error}if(url.includes('/email-code/'))return {message:'验证码已发送',retry_after:60};if(url.includes('/logout/'))return {user:null};if(url.endsWith('/reset-password/'))return {message:'密码已重置，请用新密码登录。'};return {user:{id:10,username:'test_member',is_admin:false}}}};
+const context=vm.createContext({console});vm.runInContext(source,context);
+const apiSource=fs.readFileSync(path.resolve(__dirname,'../site_api.js'),'utf8').replace(/\r\n/g,'\n');assert(html.includes(apiSource));vm.runInContext(apiSource,context);
+const auth=context.createCabinAuth(data,doc,win,null,api,value=>{changed=value});
+const el=id=>doc.getElementById(id),click=id=>el(id).emit('click'),submit=m=>el(m+'-form').emit('submit');
+function fill(mode,values){Object.entries(values).forEach(([key,value])=>{el(mode+'-'+key).value=value})}
+async function main(){
+ await click('register-open');check(el('auth-dialog').open&&!el('register-panel').hidden,'Register opens');check(doc.activeElement===el('register-username'),'Initial focus');check(!el('register-email-code-field').hidden,'Email verification shown');check(el('register-captcha-image').src==='data:image/png;base64,TEST','Server raster challenge displayed');
+ await submit('register');check(el('register-username-error').textContent===data.text.auth_username_invalid,'Required fields rejected');check(calls.every(c=>!c.url.endsWith('/register/')),'Invalid fields never submitted');
+ fill('register',{username:'test_member',password:'Test-password-123',confirm:'wrong',email:'test@example.test',captcha:'TEST'});await submit('register');check(el('register-confirm-error').textContent===data.text.auth_confirm_invalid,'Confirmation mismatch');
+ fill('register',{confirm:'Test-password-123',password:'short'});await submit('register');check(el('register-password-error').textContent===data.text.auth_password_invalid,'Short new password rejected');
+ fill('register',{password:'Test-password-123',email:'invalid'});await submit('register');check(el('register-email-error').textContent===data.text.auth_email_invalid,'Malformed email rejected');
+ fill('register',{email:'test@example.test'});await submit('register');check(el('register-email-code-error').textContent===data.text.auth_email_code_invalid,'Email code required');await click('register-send-code');check(el('register-send-code').disabled&&timers.size===1,'Successful send begins cooldown');fill('register',{'email-code':'000042'});await submit('register');const registration=calls.find(c=>c.url.endsWith('/register/'));check(registration.options.method==='POST'&&registration.options.data.captcha_id==='challenge-1','Registration sends challenge ID');check(registration.options.data.email_code==='000042'&&!('email-code' in registration.options.data),'Email code sent to server');check(user&&changed===user&&!el('auth-dialog').open,'Only server success signs in');check(timers.size===0,'Closing cancels countdown');check(el('register-password').value===''&&el('register-confirm').value==='','Sensitive inputs cleared');check(el('login-open').hidden&&!el('logout-button').hidden&&el('account-name').textContent===user.username,'Authenticated header');
+ await click('logout-button');check(user===null&&changed===null&&!el('login-open').hidden,'Logout clears account after server response');
+ await click('login-open');await submit('login');check(el('login-password-error').textContent===data.text.auth_password_required,'Login requires password');
+ fill('login',{username:'test_member',password:'123456',captcha:'TEST'});fail=Object.assign(new Error('用户名或密码不正确'),{status:401,errors:{password:'凭据无效'}});const oldSerial=serial;await submit('login');check(user===null&&el('auth-dialog').open,'Failed login never authenticates');check(el('login-password-error').textContent==='凭据无效','Server field error shown');check(serial>oldSerial&&el('login-captcha').value==='','Consumed challenge refreshed');
+ fill('login',{captcha:'TEST'});await submit('login');check(user&&!el('auth-dialog').open,'Seed-length password permitted for login');
+ await click('logout-button');await click('login-open');await click('auth-forgot');
+ check(!el('reset-panel').hidden&&el('login-panel').hidden&&doc.activeElement===el('reset-email'),'Recovery panel and initial focus');
+ fill('reset',{email:'test@example.test',captcha:'TEST'});
+ await click('reset-send-code');
+ const sendReset=calls.find(c=>c.url.endsWith('/reset-email-code/'));
+ check(sendReset.options.data.email==='test@example.test'&&sendReset.options.data.captcha_id,'Recovery sends email and CAPTCHA to its own endpoint');
+ check(el('reset-send-code').disabled&&timers.size===1,'Recovery email cooldown');
+ fill('reset',{'email-code':'000042',password:'Recovered-123',confirm:'nonmatching'});
+ await submit('reset');check(el('reset-confirm-error').textContent===data.text.auth_confirm_invalid,'Recovery requires matching passwords');
+ fill('reset',{confirm:'Recovered-123'});await submit('reset');
+ const recovery=calls.find(c=>c.url.endsWith('/reset-password/'));
+ check(recovery.options.data.email_code==='000042'&&recovery.options.data.password==='Recovered-123','Recovery sends code and new password');
+ check(!el('login-panel').hidden&&!el('login-status').hidden&&user===null,'Recovery returns to login with success');
+ check(el('reset-password').value===''&&el('reset-confirm').value===''&&timers.size===0,'Recovery clears sensitive fields and timer');
+ fill('login',{password:'sensitive'});const toggle=doc.querySelectorAll('[data-password-target]').find(n=>n.dataset.passwordTarget==='login-password');await toggle.emit('click');check(el('login-password').type==='text','Password visibility');await click('auth-close');check(el('login-password').value===''&&el('login-password').type==='password','Closing clears and conceals password');
+ online=false;await click('register-open');check(doc.querySelectorAll('.auth-submit').every(n=>n.disabled),'Offline registration blocked');await submit('register');check(el('register-status').textContent===data.text.auth_offline_hint,'Offline does not claim authentication');auth.close();
+ const network=[],responses=[];const apiWin={location:{protocol:'https:'},AbortController,setTimeout,clearTimeout,Event,dispatchEvent(){},fetch:async(url,options)=>{network.push({url,options});return responses.shift()}};
+ const reply=(body,status=200)=>({ok:status<400,status,json:async()=>body});const client=context.createCabinAPI(apiWin);
+ responses.push(reply({public:{registration_enabled:true},user:null,csrf_token:'token-one'}));await client.bootstrap();check(client.isOnline(),'API bootstrap connects');
+ responses.push(reply({user:{id:1},csrf_token:'token-two'}));await client.request('/api/auth/login/',{method:'POST',data:{password:'not-persisted'}});check(network[1].options.headers['X-CSRFToken']==='token-one'&&network[1].options.credentials==='same-origin','CSRF and same-origin cookie');
+ responses.push(reply({items:[]}));await client.request('/api/admin/users/?q=a%40example.test');check(network[2].options.headers['X-CSRFToken']==='token-two','Rotated token used');
+ for(const url of ['https://example.test/api/','//example.test/api/','/api/../secret','/api/auth/\\escape']){let rejected=false;try{await client.request(url)}catch(e){rejected=true}check(rejected,'Reject unsafe API path '+url)}
+ responses.push(reply({message:'禁止操作',errors:{role:'无权限'}},403));try{await client.request('/api/admin/users/');throw Error('Expected rejection')}catch(e){check(e.status===403&&e.errors.role==='无权限','API preserves errors')}
+ const offline=context.createCabinAPI({location:{protocol:'file:'},fetch(){throw Error('Offline must never fetch')}});check(await offline.bootstrap()===null&&!offline.isOnline(),'Offline documentation needs no server');
+ console.log('AuthProbe: '+count+' PASS, 0 FAIL (production controllers; isolated DOM/API, no browser CAPTCHA action)');
+}
+main().catch(error=>{console.error(error);process.exitCode=1});

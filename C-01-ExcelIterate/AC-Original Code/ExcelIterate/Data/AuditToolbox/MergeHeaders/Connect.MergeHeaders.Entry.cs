@@ -3,7 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 
-// 功能：Excel-Iterate → 数据 → 审计工具箱 → 表头匹配
+// 功能：Excel-Iterate → 数据 → 审计工具箱 → 表头匹配合并
 // 控件：btnMergeHeaders
 namespace Excel_Iterate
 {
@@ -11,8 +11,8 @@ namespace Excel_Iterate
     {
         public void OnMergeHeaders(object control)
         {
+            if (_mergeForm != null && !_mergeForm.IsDisposed) { Ui.Raise(_mergeForm); return; }
             if (_busy) return;
-            if (_mergeForm != null && !_mergeForm.IsDisposed) { _mergeForm.Activate(); return; }
             try
             {
                 if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。");
@@ -37,7 +37,7 @@ namespace Excel_Iterate
                 IntPtr owner = GetHostWindowHandle();
                 Log("表头匹配合并：打开前 enabled=" + HostDialogService.HostEnabled()
                     + " / 前台=" + NativeOle.GetForegroundWindow() + " / owner=" + owner);
-                if (owner == IntPtr.Zero) form.Show(); else form.Show(new WindowWrapper(owner));
+                Ui.Present(form, owner == IntPtr.Zero ? null : new WindowWrapper(owner));
                 Log("表头匹配合并：Show 后 enabled=" + HostDialogService.HostEnabled()
                     + " / 前台=" + NativeOle.GetForegroundWindow()
                     + " / 弹窗=" + (form.IsHandleCreated ? form.Handle : IntPtr.Zero));

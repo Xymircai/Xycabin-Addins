@@ -17,12 +17,13 @@ namespace Excel_Iterate
         private static System.Windows.Forms.Timer _migrationNoticeTimer;
         public void OnDataMigration(object control)
         {
+            if (_migrationForm != null && !_migrationForm.IsDisposed) { Ui.Raise(_migrationForm); return; }
             if (_busy) return;
-            if (_migrationForm != null && !_migrationForm.IsDisposed) { _migrationForm.Activate(); return; }
             try
             {
                 if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。");
                 var form = new DataMigrationForm(); _migrationForm = form;
+                form.PathListHost = delegate { return new DataMigrationHost(_app); };
                 form.PreviewRequested += delegate { MigrationAction(form, delegate { PreviewPlan(form, true); }); };
                 form.ExecuteRequested += delegate { MigrationAction(form, delegate { ExecutePlan(form, true); }); };
                 form.CancelRequested += CancelMigration;
@@ -36,10 +37,11 @@ namespace Excel_Iterate
                         try
                         {
                             using (var host = new DataMigrationHost(_app))
-                            { var names = host.Sheets(path); form.AddBook(target, path, names); }
+                            { var names = host.Sheets(path); form.AddBook(target, path, names, "", false); }
                         }
-                        catch (Exception error) { Log("复制工作簿读取失败：" + path + " " + error); form.AddBook(target, path, new string[0], error.Message); }
+                        catch (Exception error) { Log("复制工作簿读取失败：" + path + " " + error); form.AddBook(target, path, new string[0], error.Message, false); }
                     }
+                    form.RefreshBookPool();
                 };
                 // Pick button in workbook mode: open the workbook read-only (or use
                 // it if already open), select with the mouse, then come back.
@@ -68,38 +70,81 @@ namespace Excel_Iterate
                 };
                 form.FormClosed += delegate { ResetMigration(); _migrationForm = null; form.Dispose(); };
                 DefaultMigrationSource(form);
-                IntPtr owner = GetHostWindowHandle(); if (owner == IntPtr.Zero) form.Show(); else form.Show(new WindowWrapper(owner));
+                IntPtr owner = GetHostWindowHandle(); Ui.Present(form, owner == IntPtr.Zero ? null : new WindowWrapper(owner));
             }
             catch (Exception error) { Log("批量复制数据：" + error); UiDialog.Show(error.Message, "批量复制数据", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
         }
-        // The workbook the user is looking at becomes the first source, with
-        // its active sheet. Names come from the open workbook itself, so
-        // nothing is opened or read from disk; anything unusual (new unsaved
-        // book, chart sheet, unsupported format) leaves the window empty.
+        // Capture the selection on the Ribbon STA. Defer disk access and read
+        // large sheet collections in short slices, never from a pool thread.
         private static void DefaultMigrationSource(DataMigrationForm form)
         {
+            var bag = new ComBag();
+            var timer = new System.Windows.Forms.Timer { Interval = 15 };
+            bool stopped = false, reading = false;
+            Action stop = delegate
+            {
+                if (stopped) return;
+                stopped = true;
+                timer.Dispose();
+                if (!reading) bag.Dispose();
+            };
             try
             {
-                using (var bag = new ComBag())
+                dynamic book = bag.Own(((dynamic)_app).ActiveWorkbook);
+                if (book == null) { stop(); return; }
+                string active = "";
+                try { dynamic sheet = bag.Own(book.ActiveSheet); if (sheet != null) active = Convert.ToString(sheet.Name); } catch { }
+                var names = new List<string>();
+                string path = null;
+                dynamic sheets = null;
+                int count = 0;
+                form.Disposed += delegate { stop(); };
+                form.InputsChanged += stop;
+                timer.Tick += delegate
                 {
-                    dynamic book = bag.Own(((dynamic)_app).ActiveWorkbook);
-                    if (book == null) return;
-                    string path = Convert.ToString(book.FullName);
-                    if (!Path.IsPathRooted(path) || !File.Exists(path) || !DataMigrationEngine.SupportedFile(path)) return;
-                    var names = new List<string>();
-                    dynamic sheets = bag.Own(book.Worksheets);
-                    for (int i = 1; i <= Convert.ToInt32(sheets.Count); i++) using (var item = new ComBag())
-                    { dynamic sheet = item.Own(sheets.Item(i)); names.Add(Convert.ToString(sheet.Name)); }
-                    if (names.Count == 0) return;
-                    string active = "";
-                    try { dynamic sheet = bag.Own(((dynamic)_app).ActiveSheet); if (sheet != null) active = Convert.ToString(sheet.Name); } catch { }
-                    if (!names.Contains(active)) active = names[0];
-                    form.AddDefaultSource(Path.GetFullPath(path), names, active);
-                    form.Message("已把当前工作簿“" + Path.GetFileName(path) + "”（工作表“" + active + "”）作为第 1 个源区域；点这一行末的框选按钮选择源区域，再到“目标区域”页添加目标。"
-                        + (ComFormulaHost.Boolean(book.Saved, "Saved") ? "" : "当前工作簿有未保存修改，预检前请先保存。"));
-                }
+                    timer.Stop();
+                    if (stopped || form.IsDisposed || form.Running || !form.Visible) { stop(); return; }
+                    reading = true;
+                    try
+                    {
+                        if (sheets == null)
+                        {
+                            path = Convert.ToString(book.FullName);
+                            if (!Path.IsPathRooted(path) || !File.Exists(path) || !DataMigrationEngine.SupportedFile(path)) return;
+                            sheets = bag.Own(book.Worksheets);
+                            count = Convert.ToInt32(sheets.Count);
+                        }
+                        var slice = System.Diagnostics.Stopwatch.StartNew();
+                        while (!stopped && names.Count < count)
+                        {
+                            using (var item = new ComBag())
+                            {
+                                dynamic sheet = item.Own(sheets.Item(names.Count + 1));
+                                names.Add(Convert.ToString(sheet.Name));
+                            }
+                            if (slice.ElapsedMilliseconds >= 12 && names.Count < count)
+                            { if (!stopped) timer.Start(); return; }
+                        }
+                        if (names.Count == 0 || stopped || form.Running || !form.Visible) return;
+                        if (!names.Contains(active)) active = names[0];
+                        bool saved = ComFormulaHost.Boolean(book.Saved, "Saved");
+                        if (stopped || form.Running || !string.Equals(path, Convert.ToString(book.FullName), StringComparison.OrdinalIgnoreCase)) return;
+                        form.InputsChanged -= stop;
+                        form.AddDefaultSource(Path.GetFullPath(path), names, active);
+                        form.Message("已把当前工作簿“" + Path.GetFileName(path) + "”（工作表“" + active + "”）作为第 1 个源区域；点这一行末的框选按钮选择源区域，再到“目标区域”页添加目标。"
+                            + (saved ? "" : "当前工作簿有未保存修改，预检前请先保存。"));
+                    }
+                    catch (Exception error) { Log("批量复制数据默认源：" + error); }
+                    finally
+                    {
+                        reading = false;
+                        if (stopped) bag.Dispose();
+                        else if (!timer.Enabled) stop();
+                    }
+                };
+                Ui.AfterFirstPaint(form, delegate { if (!stopped) timer.Start(); });
             }
-            catch (Exception error) { Log("批量复制数据默认源：" + error); }
+            catch (Exception error) { stop(); Log("批量复制数据默认源：" + error); }
         }
         private static void PreviewPlan(DataMigrationForm form, bool background)
         {
@@ -235,6 +280,9 @@ namespace Excel_Iterate
             }
             Action apply;
             var plan = form.ExecutionPlan(previewed, out apply);
+            // The execution plan holds fresh targets (Ready = false), so the
+            // estimate must be taken from the previewed plan and carried over.
+            plan.EstimatedMilliseconds = estimate;
             if (!ReleaseBusyWorkbooks(form, plan, true)) return;
             StartMigration(form, plan, true, background, apply);
         }
@@ -253,7 +301,7 @@ namespace Excel_Iterate
                 _migrationCancellation = null;
                 cancellation.Dispose();
                 if (error != null && !cancelled) Log("批量复制数据：" + error);
-                if (!cancelled && error is MigrationBackgroundUnavailableException)
+                if (!cancelled && error is WpsBackgroundUnavailableException)
                 {
                     form.OfferForegroundRun(execute, delegate { MigrationAction(form, delegate { TryForeground(form, execute); }); });
                     form.Message(error.Message.TrimEnd('。', '.') + "。可在本窗口选择改用前台运行。");
@@ -273,7 +321,7 @@ namespace Excel_Iterate
                 }
                 NotifyMigration(plan, execute, cancelled, error);
             };
-            try { form.Run(steps, delegate { finish(null); }, finish); }
+            try { form.Run(steps, delegate { finish(null); }, finish, plan, !execute); }
             catch { _migrationCancellation = null; cancellation.Dispose(); throw; }
         }
 
@@ -426,7 +474,7 @@ namespace Excel_Iterate
             int passed = execute ? results.Count(t => t.Status == "成功") : results.Count(t => t.Ready && t.Status == "可执行");
             int failures = results.Count(t => t.Status == "失败" || t.Status == "冲突");
             string state = cancelled ? "已取消" : error != null ? "失败" : "完成";
-            string note = error is MigrationBackgroundUnavailableException
+            string note = error is WpsBackgroundUnavailableException
                 ? "后台会话启动失败。请返回批量复制数据窗口查看详情。"
                 : (execute ? "成功 " : "可执行 ") + passed + " 处，失败或冲突 " + failures + " 处。";
             try

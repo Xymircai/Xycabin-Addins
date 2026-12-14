@@ -69,11 +69,11 @@ namespace Excel_Iterate
         /// </summary>
         private static void OpenElimination(EliminationKind kind)
         {
-            if (_busy) return;
             EliminationForm current = _eliminationForm;
+            if (current != null && !current.IsDisposed && current.Kind == kind) { Ui.Raise(current); return; }
+            if (_busy) return;
             if (current != null && !current.IsDisposed)
             {
-                if (current.Kind == kind) { try { current.Activate(); } catch { } return; }
                 if (current.IsBusy || current.CanUndo)
                 {
                     UiDialog.Show("「" + current.Text + "」正在处理，或本批写入尚未「确认操作 / 取消操作」。\r\n请先处理完再打开另一种抵消。",
@@ -115,7 +115,7 @@ namespace Excel_Iterate
                 IntPtr owner = GetHostWindowHandle();
                 Log("合并抵消：打开前 enabled=" + HostDialogService.HostEnabled()
                     + " / 前台=" + NativeOle.GetForegroundWindow() + " / owner=" + owner);
-                if (owner == IntPtr.Zero) form.Show(); else form.Show(new WindowWrapper(owner));
+                Ui.Present(form, owner == IntPtr.Zero ? null : new WindowWrapper(owner));
                 Log("合并抵消：Show 后 enabled=" + HostDialogService.HostEnabled()
                     + " / 前台=" + NativeOle.GetForegroundWindow()
                     + " / 弹窗=" + (form.IsHandleCreated ? form.Handle : IntPtr.Zero));
@@ -194,7 +194,7 @@ namespace Excel_Iterate
                         form.AppendLog("当前工作簿不是 .xlsx（合并抵消只处理 .xlsx）：" + path + "。请点「选择来源…」另选。");
                         return;
                     }
-                    form.SetSource(path, sheet);
+                    form.SetSourceAfterFirstPaint(path, sheet);
                 }
             }
             catch (Exception ex) { Log("合并抵消读取活动工作簿：" + ex); }
@@ -276,7 +276,7 @@ namespace Excel_Iterate
                         catch(Exception error){session.Phase=EliminationPhase.Idle;form.ClearPreview();form.SetLog("预检失败："+error.Message);Log("抵消预检："+error);}
                         finally
                         {session.StopWatch();session.OwnsBusy=false;form.SetBusy(false);_busy=false;}
-                    },delegate(EliminationRowsBlock block){if(!form.IsDisposed)form.SetStatus("正在读取来源："+block.Completed+" / "+block.Total+" 行…");});
+                    },delegate(EliminationRowsBlock block){if(!form.IsDisposed)form.ReportProgress("读取来源行",block.Completed,block.Total,"");});
                 task.Captured=delegate{session.Phase=EliminationPhase.Calculating;if(!form.IsDisposed)form.SetStatus("正在计算抵消结果…");};
                 session.PreviewTask=task;form.CancelPreview=session.CancelPreview;started=true;
                 if(!reader.CanYield)form.AppendLog("宿主不支持来源变化监听，采用同步读取、后台计算的兼容路径。");

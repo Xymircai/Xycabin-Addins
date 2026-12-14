@@ -14,7 +14,7 @@ namespace Excel_Iterate
         internal readonly ComboBox ValueType;
         internal readonly TextBox ValueInput, Preview;
         internal readonly Label Hint, Validation;
-        internal readonly RoundedButton Apply, Cancel;
+        internal readonly RoundedButton Apply;
         public WorksheetUndoButton Undo { get; private set; }
         public event Action<FormulaRequest> Submitted;
         private readonly Label intro, typeLabel, inputLabel, previewLabel, operatorLabel;
@@ -64,10 +64,9 @@ namespace Excel_Iterate
             actions = Ui.ActionBar(); actions.Dock = DockStyle.None; actions.AutoSize = false; actions.Padding = Padding.Empty;
             Apply = Ui.Button("应用到选区", 140); Ui.StylePrimary(Apply); Apply.TabIndex = 3;
             Undo = new WorksheetUndoButton();
-            Cancel = Ui.Button("关闭", 96); Cancel.TabIndex = 5; Cancel.DialogResult = DialogResult.Cancel;
-            actions.Controls.AddRange(new Control[] { Apply, Undo, Cancel });
+            actions.Controls.AddRange(new Control[] { Apply, Undo });
             Controls.AddRange(new Control[] { intro, card, Validation, actions });
-            AcceptButton = null; CancelButton = Cancel;
+            AcceptButton = null;
             Apply.Click += delegate
             {
                 FormulaRequest request;
@@ -75,7 +74,6 @@ namespace Excel_Iterate
                 Request = request; Enabled = false;
                 Submitted(request);
             };
-            Cancel.Click += delegate { Request = null; DialogResult = DialogResult.Cancel; Close(); };
             ValueInput.TextChanged += delegate { UpdatePreview(); };
             ValueType.SelectedIndexChanged += delegate { UpdatePreview(); };
             if (OperatorChoice != null)
@@ -153,7 +151,7 @@ namespace Excel_Iterate
                 {
                     int inputHeight = ValueInput.GetPreferredSize(new Size(editorWidth, 0)).Height;
                     Place(ValueInput,editorLeft, rowY, editorWidth, inputHeight);
-                    Place(inputLabel,inset, rowY, labelWidth, inputHeight);
+                    Place(inputLabel,inset, rowY, labelWidth, ValueInput.Height);
                     rowY = Math.Max(ValueInput.Bottom,inputLabel.Bottom) + gap;
                 }
                 int hintLeft = simple ? inset : editorLeft, hintWidth = simple ? inner : editorWidth;
@@ -166,10 +164,10 @@ namespace Excel_Iterate
                 Validation.Visible = Validation.Text.Length > 0;
                 Place(Validation,pad, y, width, Validation.Visible ? TextHeight(Validation, width) : 0);
                 if (Validation.Visible) y = Validation.Bottom + section;
-                Apply.Size = DialogControlSizing.Resolve(Apply,new Size(Logical(140), Logical(38))); Cancel.Size = DialogControlSizing.Resolve(Cancel,new Size(Logical(96), Logical(38)));
+                Apply.Size = DialogControlSizing.Resolve(Apply,new Size(Logical(140), Logical(38)));
                 Undo.Size = DialogControlSizing.Resolve(Undo, new Size(Logical(112), Logical(38)));
-                Apply.Margin = new Padding(0, 0, section, 0); Cancel.Margin = Padding.Empty;
-                actions.SetBounds(pad, y, width, Math.Max(Apply.Height,Cancel.Height)); actions.PerformLayout();actions.Height=Math.Max(actions.Height,Math.Max(Undo.Bottom,Math.Max(Apply.Bottom,Cancel.Bottom)));
+                Apply.Margin = new Padding(0, 0, section, 0);
+                actions.SetBounds(pad, y, width, Math.Max(Apply.Height, Undo.Height)); actions.PerformLayout();actions.Height=Math.Max(actions.Height,Math.Max(Undo.Bottom,Apply.Bottom));
                 int contentHeight = actions.Bottom + pad;
                 AutoScrollMinSize = new Size(Math.Max(width + pad * 2, intro.Right + pad), contentHeight);
             }

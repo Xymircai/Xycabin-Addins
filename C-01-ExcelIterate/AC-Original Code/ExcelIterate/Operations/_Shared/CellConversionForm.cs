@@ -24,7 +24,7 @@ namespace Excel_Iterate
         internal readonly TextBox RangeInput;
         internal readonly Label Validation;
         private readonly Label outcome;
-        internal readonly RoundedButton Pick, Apply, Cancel;
+        internal readonly RoundedButton Pick, Apply;
         internal readonly WorksheetUndoButton Undo = new WorksheetUndoButton();
         internal event Action<bool, ConversionRequest> Submitted;
         internal event Action<long, string> PreviewRequested;
@@ -78,7 +78,7 @@ namespace Excel_Iterate
             DialogSizing.Prepare(this, DialogId(kind), "table", Ui.Blue);
             KeyPreview = true; AutoScroll = true;
             root = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, Padding = new Padding(24, 17, 24, 14), BackColor = Ui.Canvas };
-            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); Controls.Add(root);
+            root.SuspendLayout(); root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             Add(ConversionUi.Hint(description ?? "工作簿：示例.xlsx\r\n工作表：数据"));
             var range = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 3, Margin = new Padding(0, 10, 0, 3) };
             range.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); range.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); range.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
@@ -91,14 +91,14 @@ namespace Excel_Iterate
             if (kind == CellConversionKind.TextFilter)
             {
                 var modes = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 8, 0, 4) };
-                extract = new RadioButton { Name = "conversionExtract", Text = "提取所选类型", AutoSize = true, Checked = true, Margin = new Padding(0, 4, 24, 4) };
-                filter = new RadioButton { Name = "conversionFilter", Text = "过滤所选类型", AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
+                extract = new UiRadioOption { Name = "conversionExtract", Text = "提取所选类型", AutoSize = true, Checked = true, Margin = new Padding(0, 4, 24, 4) };
+                filter = new UiRadioOption { Name = "conversionFilter", Text = "过滤所选类型", AutoSize = true, Margin = new Padding(0, 4, 0, 4) };
                 modes.Controls.AddRange(new Control[] { extract, filter }); Add(modes);
                 var choices = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 4, 0, 8) };
                 string[] labels = { "空格", "英文", "中文", "数字", "其他" }; kinds = new CheckBox[labels.Length];
                 for (int i = 0; i < labels.Length; i++)
                 {
-                    kinds[i] = new CheckBox { Name = "conversionKind" + i, Text = labels[i], AutoSize = true, Checked = i == 2, Margin = new Padding(0, 4, 20, 4) };
+                    kinds[i] = new UiCheckOption { Name = "conversionKind" + i, Text = labels[i], AutoSize = true, Checked = i == 2, Margin = new Padding(0, 4, 20, 4) };
                     kinds[i].CheckedChanged += delegate { RefreshPreview(); }; choices.Controls.Add(kinds[i]);
                 }
                 extract.CheckedChanged += delegate { RefreshPreview(); }; Add(choices);
@@ -115,7 +115,7 @@ namespace Excel_Iterate
                 string[] labels = { "行列均绝对", "列相对行绝对", "行相对列绝对", "行列均相对" }; styles = new RadioButton[labels.Length];
                 for (int i = 0; i < labels.Length; i++)
                 {
-                    styles[i] = new RadioButton { Name = "conversionReference" + i, Text = labels[i], AutoSize = true, Checked = i == 3, Margin = new Padding(0, 3, 0, 3) };
+                    styles[i] = new UiRadioOption { Name = "conversionReference" + i, Text = labels[i], AutoSize = true, Checked = i == 3, Margin = new Padding(0, 3, 0, 3) };
                     styles[i].CheckedChanged += delegate { RefreshPreview(); }; choices.Controls.Add(styles[i]);
                 }
                 Add(choices); Add(Label("统一修改真实单元格引用的 $ 锁定标记；普通文本和非公式内容保持原样。", 9, false));
@@ -127,11 +127,10 @@ namespace Excel_Iterate
             outcome = ConversionUi.Hint(""); outcome.Name = "conversionOutcome"; Add(outcome);
             actions = Ui.ActionBar(); actions.Dock = DockStyle.Top;
             Apply = ConversionUi.Button("应用转换", 108, true); Apply.Name = "conversionApply";
-            Cancel = ConversionUi.Button("关闭", 96); Cancel.Name = "conversionCancel";
-            Apply.Margin = new Padding(0, 0, 12, 0); Cancel.Margin = Padding.Empty;
-            actions.Controls.AddRange(new Control[] { Apply, Undo, Cancel }); Add(actions);
-            AcceptButton = null; CancelButton = Cancel;
-            Pick.Click += delegate { Send(true); }; Apply.Click += delegate { Send(false); }; Cancel.Click += delegate { Close(); };
+            Apply.Margin = new Padding(0, 0, 12, 0);
+            actions.Controls.AddRange(new Control[] { Apply, Undo }); Add(actions);
+            AcceptButton = null; Ui.CloseOnEscape(this);
+            Pick.Click += delegate { Send(true); }; Apply.Click += delegate { Send(false); };
             Undo.Click += delegate
             {
                 if (pending || Undo.State == null || UndoRequested == null) return;
@@ -153,6 +152,8 @@ namespace Excel_Iterate
             sample = initialPreview; readError = initialError;
             if (description != null && address == null) { RangeInput.Enabled = Pick.Enabled = false; }
             RefreshPreview();
+            root.ResumeLayout(false);
+            Controls.Add(root);
         }
         private static Label Label(string text, float size, bool bold)
         { var label = Ui.Label(text, size, bold); label.AutoSize = true; label.Dock = DockStyle.Top; label.AutoEllipsis = false; label.Margin = new Padding(0, 4, 0, 4); return label; }
@@ -164,7 +165,10 @@ namespace Excel_Iterate
             if (arranging || actions == null) return; arranging = true;
             try
             {
-                WrapLabels(); Validation.Visible = Validation.Text.Length > 0; outcome.Visible = outcome.Text.Length > 0; root.PerformLayout();
+                root.SuspendLayout();
+                try { WrapLabels(); Validation.Visible = Validation.Text.Length > 0; outcome.Visible = outcome.Text.Length > 0; }
+                finally { root.ResumeLayout(true); }
+                if (root.Parent == null) return;
                 int height = root.GetPreferredSize(new Size(ClientSize.Width, 0)).Height;
                 AutoScrollMinSize = new Size(0, height);
                 if (fit && loaded && !resizing && !userSized) DialogSizing.FitContentHeight(this, center);
@@ -269,7 +273,7 @@ namespace Excel_Iterate
             if (result != null) outcome.Text = result;
             if (address != null || sample == null) RequestPreview();
             RefreshPreview(); if (!string.IsNullOrEmpty(error)) Validation.Text = error; Arrange(true);
-            Visible = true; if (!SuppressActivation) { if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal; Activate(); }
+            Visible = true; if (!SuppressActivation) Ui.Raise(this);
         }
         public Size MeasureDefaultClient()
         { Arrange(false); return new Size(700, (int)Math.Ceiling(root.GetPreferredSize(new Size(ClientSize.Width, 0)).Height / DialogSizing.Scale(this))); }

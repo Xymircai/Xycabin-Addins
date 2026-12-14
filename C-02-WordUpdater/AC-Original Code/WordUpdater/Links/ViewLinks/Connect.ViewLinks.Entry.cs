@@ -48,17 +48,6 @@ namespace WordUpdater
                 }
 
                 Log("OnViewLinks：打开查看链接窗口");
-                try
-                {
-                    LinkViewResult probe = LinkViewEngine.Scan(_app);
-                    Log(string.Format("OnViewLinks -> {0} links={1} sources={2}",
-                        probe.Status, probe.TotalLinks, probe.Sources.Count));
-                }
-                catch (Exception scanEx)
-                {
-                    Log("OnViewLinks 预扫描异常：" + scanEx.Message);   // 只记录，不影响开窗
-                }
-
                 LinkViewForm form = new LinkViewForm(_app);
                 form.FormClosed += delegate { _viewForm = null; };
                 _viewForm = form;
@@ -72,7 +61,6 @@ namespace WordUpdater
                 }
                 else
                 {
-                    form.TopMost = true;   // 拿不到宿主窗口时的兜底，避免被主窗压住看不见
                     form.Show();
                 }
                 Log("OnViewLinks：窗口已打开（非模态）");

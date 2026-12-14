@@ -165,12 +165,11 @@ namespace Excel_Iterate
             AgentDocumentForm form;
             if (windows.TryGetValue(userGuide, out form) && !form.IsDisposed)
             {
-                if (form.WindowState == FormWindowState.Minimized) form.WindowState = FormWindowState.Normal;
-                form.Activate(); return form;
+                Ui.Raise(form); return form;
             }
             form = new AgentDocumentForm(userGuide); windows[userGuide] = form;
             form.FormClosed += delegate { windows.Remove(userGuide); };
-            form.Show(); return form;
+            Connect.ShowCustomizationWindow(form); return form;
         }
         internal static void CloseAll()
         {
@@ -224,8 +223,6 @@ namespace Excel_Iterate
             card.TabIndex = 1; inner.TabIndex = 0; document.TabIndex = 0;
             var actions = Ui.ActionBar(); actions.FlowDirection = FlowDirection.RightToLeft; actions.Margin = Padding.Empty;
             actions.TabIndex = 2;
-            var close = Ui.Button("关闭", 100); close.Click += delegate { Close(); }; CancelButton = close;
-            close.TabIndex = 1;
             var copy = Ui.Button("复制内容", 120);
             copy.TabIndex = 0;
             copy.Click += delegate
@@ -233,7 +230,7 @@ namespace Excel_Iterate
                 try { CopyText(document.Text); }
                 catch (Exception ex) { UiDialog.Show("无法复制内容：" + ex.Message, "开发流程", MessageBoxButtons.OK, MessageBoxIcon.Warning); }
             };
-            actions.Controls.Add(close); actions.Controls.Add(copy);
+            actions.Controls.Add(copy);
             layout.Controls.Add(toolbar, 0, 0); layout.Controls.Add(card, 0, 1); layout.Controls.Add(actions, 0, 2);
             Controls.Add(layout); SetView(false);
         }

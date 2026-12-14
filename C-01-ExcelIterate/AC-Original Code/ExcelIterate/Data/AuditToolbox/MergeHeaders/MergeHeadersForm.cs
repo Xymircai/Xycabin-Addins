@@ -29,12 +29,13 @@ namespace Excel_Iterate
         private readonly Label hint = Ui.Label("", 9, true);
         private readonly RichTextBox logView = new RichTextBox
         { ReadOnly = true, WordWrap = true, ScrollBars = RichTextBoxScrollBars.Vertical, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Color.White };
+        private readonly UiTaskProgress progress = new UiTaskProgress { Name = "auditProgress" };
         private readonly FlowLayoutPanel actions = Ui.ActionBar();
         private readonly TableLayoutPanel root;
         internal readonly ResultGrid Sources = new ResultGrid();
         internal readonly ResultGrid Map = new ResultGrid();
         internal readonly ResultGrid Samples = new ResultGrid();
-        internal readonly RoundedButton Preview, Execute, Stop, Confirm, CopyLog, CloseButton;
+        internal readonly RoundedButton Preview, Execute, Stop, Confirm, CopyLog;
 
         private MergeMatchResult match;
         private bool busy;
@@ -56,7 +57,7 @@ namespace Excel_Iterate
             DialogSizing.Prepare(this, "merge.headers", "table", Ui.Blue);
             KeyPreview = true;
 
-            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 13, Padding = new Padding(16) };
+            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 14, Padding = new Padding(16) };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 0  目标区
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 8));   // 1  手柄：目标区 ↔ 来源
@@ -91,6 +92,7 @@ namespace Excel_Iterate
             // ---- 区域 2：提示 + 缺失列 ----
             // 加粗 + 强制单行：Ui.Label 默认已是 AutoSize=false / AutoEllipsis=true（单行省略），
             // 这里把 MaximumSize 从「限宽导致折行」改成「只限高」（宽 0 = 不限）。
+            Ui.SectionMark(hint, Ui.Violet);
             hint.Margin = new Padding(0, 8, 0, 8);
             // 宽度用 4096 而不是 0：MaximumSize 的语义在这里要显式给足，避免宽度被当成 0。
             hint.MaximumSize = new Size(4096, TextRenderer.MeasureText("测", hint.Font, Size.Empty,
@@ -136,8 +138,7 @@ namespace Excel_Iterate
             Stop = Ui.Button("取消操作", 104);
             Confirm = Ui.Button("确认操作", 104);
             CopyLog = Ui.Button("复制日志", 100);
-            CloseButton = Ui.Button("关闭", 88);
-            actions.Controls.AddRange(new Control[] { Preview, Execute, Stop, Confirm, CopyLog, CloseButton });
+            actions.Controls.AddRange(new Control[] { Preview, Execute, Stop, Confirm, CopyLog });
             ToolTip tip = new ToolTip();
             tip.SetToolTip(Preview, "读取目标与来源的表头并生成匹配结果（Ctrl+Shift+P）");
             tip.SetToolTip(Execute, "按匹配结果写入目标工作簿（Ctrl+Shift+W）");
@@ -158,7 +159,6 @@ namespace Excel_Iterate
             };
             CopyLog.Click += delegate
             { try { Clipboard.SetDataObject(logView.Text, true); } catch (Exception ex) { AppendLog("复制失败：" + ex.Message); } };
-            CloseButton.Click += delegate { Close(); };
 
             // 四个方框各自下方一条 8px 拖拽条：拖动时改「上方框」与「下一个内容框」的行高。
             RowGrip gripTarget = new RowGrip(root, 0, 4, "row.target", 92, 120);
@@ -183,7 +183,9 @@ namespace Excel_Iterate
             root.Controls.Add(gripSamples, 0, 9);
             root.Controls.Add(logCard, 0, 10);
             root.Controls.Add(gripReport, 0, 11);
-            root.Controls.Add(actions, 0, 12);
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(progress, 0, 12);
+            root.Controls.Add(actions, 0, 13);
             Controls.Add(root);
 
             RefreshActions();
@@ -386,6 +388,8 @@ namespace Excel_Iterate
         }
 
         /// <summary>Connect 在宿主线程取到当前活动工作簿后回填目标区（路径 + 工作表名）。</summary>
+        internal bool IsCurrentTarget(string path) { return !busy && targetPath.Text == path; }
+
         internal void SetTarget(string path, string sheet)
         {
             if (IsDisposed) return;
@@ -505,7 +509,9 @@ namespace Excel_Iterate
         internal void SetStatus(string text)
         {
             if (IsDisposed || !IsHandleCreated) return;
-            BeginInvoke((MethodInvoker)delegate { hint.Text = text; });
+            if (InvokeRequired) { BeginInvoke((MethodInvoker)delegate { SetStatus(text); }); return; }
+            hint.Text = text;
+            if (busy) progress.Report(text, 0, 0, "");
         }
 
         internal void AppendLog(string text)
@@ -519,7 +525,16 @@ namespace Excel_Iterate
         { logView.Clear(); logView.AppendText(text); }
 
         internal void SetBusy(bool value)
-        { busy = value; RefreshActions(); }
+        {
+            busy = value;
+            RefreshActions();
+            if (value) progress.Begin("准备处理");
+            else { progress.End("本次操作结束", false); progress.Clear(); }
+        }
+        internal void ReportProgress(string stage, int completed, int total, string item)
+        {
+            progress.Report(stage, completed, total, item);
+        }
 
         internal void MarkUndone()
         { canUndo = false; RefreshActions(); }
@@ -543,7 +558,7 @@ namespace Excel_Iterate
                 && match.MappedColumns > 0 && missingAcknowledged;
             Stop.Enabled = busy || canUndo;
             Confirm.Enabled = !busy && canUndo;
-            CopyLog.Enabled = CloseButton.Enabled = true;
+            CopyLog.Enabled = true;
         }
 
         public Size MeasureDefaultClient()

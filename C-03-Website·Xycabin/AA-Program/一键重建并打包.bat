@@ -22,9 +22,9 @@ goto run
 :incremental
 set "WPS_BUILD_MODE=incremental"
 :run
-"%WPS_TASK_PYTHON%" rebuild.py --background --mode %WPS_BUILD_MODE% %*
+"%WPS_TASK_PYTHON%" "AC-Original Code\rebuild.py" --background --mode %WPS_BUILD_MODE% %*
 if errorlevel 1 goto fail
-"%WPS_TASK_PYTHON%" validate.py --background --mode %WPS_BUILD_MODE% %*
+"%WPS_TASK_PYTHON%" "AC-Original Code\validate.py" --background --mode %WPS_BUILD_MODE% %*
 if errorlevel 1 goto validatefail
 echo.
 chcp 65001 >nul

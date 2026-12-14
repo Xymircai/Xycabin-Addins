@@ -15,8 +15,8 @@ namespace Excel_Iterate
     {
         public void OnRenameFiles(object control)
         {
+            if (_renameForm != null && !_renameForm.IsDisposed) { Ui.Raise(_renameForm); return; }
             if (_busy) return;
-            if (_renameForm != null && !_renameForm.IsDisposed) { _renameForm.Activate(); return; }
             try { if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。"); var form = new RenameFilesForm(new RenameWorkbookSession(_app)); _renameForm = form; form.FormClosed += delegate { _renameForm = null; form.Dispose(); }; ShowFileForm(form); }
             catch (Exception ex) { Log("文件批量命名："+ex); UiDialog.Show(ex.Message,"文件批量命名",MessageBoxButtons.OK,MessageBoxIcon.Warning); }
         }

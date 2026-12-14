@@ -30,6 +30,15 @@ namespace WordUpdater
     {
         private readonly object _app;
         private LinkViewResult _last;
+        private readonly UiTaskProgress progress = new UiTaskProgress { Name = "wordLinkProgress" };
+        private bool processing;
+        private object scannedDocument;
+
+        private object ActiveDocument()
+        {
+            try { return ((dynamic)_app).ActiveDocument; }
+            catch { return null; }
+        }
 
         private Label lblSummary;
         private Label lblEmpty;
@@ -52,7 +61,16 @@ namespace WordUpdater
             _app = application;
             bool preview=DialogPreviewFactory.IsConstructing;
             BuildUi();
-            Load += delegate { if(!preview)RefreshData(); };
+            if (!preview)
+            {
+                object openingDocument = ActiveDocument();
+                Ui.AfterFirstPaint(this, delegate
+                {
+                    if (ReferenceEquals(openingDocument, ActiveDocument())) RefreshData();
+                    else lblSummary.Text = "当前文档已切换，请点击「刷新列表」重新读取。";
+                });
+                FormClosing += delegate(object sender, FormClosingEventArgs e) { if (processing && e.CloseReason == CloseReason.UserClosing) e.Cancel = true; };
+            }
             // 关窗时若还有未还原的标黄，立刻还原，别把黄色留在文档里
             FormClosed += delegate { if(!preview)Connect.ClearPendingFlash(); };
         }
@@ -68,7 +86,7 @@ namespace WordUpdater
             // 抢焦点/失激活，表现为宿主单元格无法输入、功能区子菜单点不开（R-25）。
             MaximizeBox = true;
             TableLayoutPanel root = new TableLayoutPanel();
-            root.Dock = DockStyle.Fill; root.Padding = new Padding(16); root.ColumnCount = 1; root.RowCount = 3;
+            root.Dock = DockStyle.Fill; root.Padding = new Padding(16); root.ColumnCount = 1; root.RowCount = 4;
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.Absolute, 112));
             root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
@@ -104,7 +122,7 @@ namespace WordUpdater
             lblEmpty = Ui.Label("", 11f, false); lblEmpty.TextAlign = ContentAlignment.MiddleCenter;
             lblEmpty.ForeColor = Ui.InkDim; lblEmpty.Visible = false;
             sourceBody.Controls.Add(gridSrc); sourceBody.Controls.Add(lblEmpty);
-            lists.Controls.Add(Ui.Card(sourceBody, "源文件"), 0, 0);
+            lists.Controls.Add(Ui.Card(sourceBody, "源文件", Ui.BlueDown), 0, 0);
             gridItem = MakeGrid();
             gridItem.Columns.Add(MakeCol(gridItem, "序号", 60));
             gridItem.Columns.Add(MakeCol(gridItem, "工作表", 130, 220));
@@ -122,6 +140,7 @@ namespace WordUpdater
             detailLayout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             detailLayout.RowStyles.Add(new RowStyle(SizeType.Absolute, 34)); detailLayout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             lblDetail = Ui.Label("链接明细：选择上方源文件", 10f, true);
+            Ui.SectionMark(lblDetail, Ui.BlueDown);
             detailLayout.Controls.Add(lblDetail, 0, 0); detailLayout.Controls.Add(gridItem, 0, 1);
             detail.Controls.Add(detailLayout); lists.Controls.Add(detail, 0, 1); root.Controls.Add(lists, 0, 1);
             FlowLayoutPanel bar = Ui.ActionBar();
@@ -132,7 +151,9 @@ namespace WordUpdater
             Label separator = new Label(); separator.Size = new Size(12, 1); separator.Margin = Padding.Empty; bar.Controls.Add(separator);
             btnBreak = MakeButton("中断所有链接", 140); Ui.StyleDanger(btnBreak); btnBreak.Click += delegate { DoBreakAll(); }; bar.Controls.Add(btnBreak);
             btnUpdate = MakeButton("更新所有链接", 140); Ui.StylePrimary(btnUpdate); btnUpdate.Click += delegate { DoUpdateAll(); }; bar.Controls.Add(btnUpdate);
-            root.Controls.Add(bar, 0, 2); Controls.Add(root);
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.Controls.Add(progress, 0, 2);
+            root.Controls.Add(bar, 0, 3); Controls.Add(root);
             AcceptButton = null; CancelButton = null; KeyPreview = true;
             KeyDown += delegate(object s, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { e.Handled = true; Close(); } };
         }
@@ -219,11 +240,16 @@ namespace WordUpdater
 
         private void RefreshData()
         {
+            if (processing) return;
+            processing = true;
+            progress.Begin("读取文档链接");
+            scannedDocument = ActiveDocument();
+            _last = null;
             Cursor cur = Cursor.Current;
             Cursor.Current = Cursors.WaitCursor;
             try
             {
-                LinkViewResult r = LinkViewEngine.Scan(_app);
+                LinkViewResult r = LinkViewEngine.ScanWithProgress(_app, progress.Report);
                 _last = r;
 
                 gridSrc.Rows.Clear();
@@ -285,8 +311,12 @@ namespace WordUpdater
             finally
             {
                 Cursor.Current = cur;
+                processing = false;
+                bool failed = _last == null || _last.Status == LinkViewStatus.Error || _last.Status == LinkViewStatus.NoDocument;
+                progress.End(failed ? "未完成扫描" : "扫描完成，共 " + _last.TotalLinks + " 条链接", failed);
+                progress.Clear();
+                SyncButtons();
             }
-            SyncButtons();
         }
 
         private void ShowEmpty(string message)
@@ -354,7 +384,7 @@ namespace WordUpdater
             btnOpen.Enabled = openable;
             btnCopy.Enabled = openable;
             btnJump.Enabled = SelectedItem() != null;
-            if (_last != null && (_last.Status != LinkViewStatus.Completed || _last.TotalLinks == 0))
+            if (_last == null || _last.Status != LinkViewStatus.Completed || _last.TotalLinks == 0)
             {
                 btnUpdate.Enabled = false;
                 btnBreak.Enabled = false;
@@ -498,21 +528,31 @@ namespace WordUpdater
 
         private void RunAction(bool update)
         {
+            if (processing) return;
+            if (scannedDocument == null || !ReferenceEquals(scannedDocument, ActiveDocument()))
+            {
+                lblSummary.Text = "当前文档已切换，请刷新列表再操作。";
+                return;
+            }
+            processing = true;
+            progress.Begin(update ? "准备更新链接" : "准备中断链接");
             Cursor cur = Cursor.Current;
             Cursor.Current = Cursors.WaitCursor;
             LinkActionResult r;
             try
             {
-                r = update ? LinkViewEngine.UpdateAll(_app) : LinkViewEngine.BreakAll(_app);
+                r = LinkViewEngine.RunAll(_app, !update, progress.Report);
+                progress.End(r.Executed ? "成功 " + r.Success + " 条，失败 " + r.Failed + " 条" : "处理未完成", !r.Executed || r.Failed > 0);
             }
             catch (Exception ex)
             {
+                progress.End("处理未完成", true);
                 Cursor.Current = cur;
                 UiDialog.Show(this, "操作未能完成：\r\n\r\n" + ex.Message,
                     "查看链接", MessageBoxButtons.OK, MessageBoxIcon.Error);
                 return;
             }
-            Cursor.Current = cur;
+            finally { processing = false; Cursor.Current = cur; }
 
             Connect.Log(string.Format("查看链接 -> {0} total={1} ok={2} fail={3}",
                 update ? "更新所有链接" : "中断所有链接", r.Total, r.Success, r.Failed));

@@ -75,16 +75,16 @@ internal static class AgentExtensionProbe
         string body = FirstBodyLine(overview); int start = box.Text.IndexOf(body, StringComparison.Ordinal);
         Check(start >= 0, "actual overview body is rendered");
         box.Select(start, Math.Min(body.Length, 4));
-        Check(box.SelectionFont != null && !box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(36, 50, 71), "actual overview body has regular dark text");
+        Check(box.SelectionFont != null && !box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(21, 48, 94), "actual overview body has regular dark text");
         FieldInfo source = form.GetType().GetField("overview", All);
         try
         {
             // Exercise heading styling independently of the authored overview's structure.
             source.SetValue(form, "# 样例标题\n样例正文"); Call(form, "SetView", false);
             box.Select(box.Text.IndexOf("样例标题", StringComparison.Ordinal), 2);
-            Check(box.SelectionFont != null && box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(37, 99, 235), "explicit Markdown heading has blue bold text");
+            Check(box.SelectionFont != null && box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(29, 88, 205), "explicit Markdown heading has blue bold text");
             box.Select(box.Text.IndexOf("样例正文", StringComparison.Ordinal), 2);
-            Check(box.SelectionFont != null && !box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(36, 50, 71), "explicit Markdown body has regular dark text");
+            Check(box.SelectionFont != null && !box.SelectionFont.Bold && box.SelectionColor == Color.FromArgb(21, 48, 94), "explicit Markdown body has regular dark text");
         }
         finally { source.SetValue(form, overview); Call(form, "SetView", false); }
     }
@@ -260,7 +260,10 @@ internal static class AgentExtensionProbe
                     foreach (Control c in Controls(form)) if (c is Button && c.Text == "复制内容")
                         c.GetType().GetMethod("OnClick", All).Invoke(c, new object[] { EventArgs.Empty });
                     Check(copied == box.Text, "copy button passes displayed contents");
-                    Check(form.CancelButton != null && ((Control)form.CancelButton).Text == "关闭", "Esc closes reader");
+                    Check(form.CancelButton == null && form.ControlBox, "reader uses native caption");
+                    var message = Message.Create(IntPtr.Zero, 0x100, (IntPtr)Keys.Escape, IntPtr.Zero);
+                    Check((bool)form.GetType().GetMethod("ProcessCmdKey", All).Invoke(form, new object[] { message, Keys.Escape })
+                        && (form.IsDisposed || !form.Visible), "Esc closes reader");
                 }
             }
             foreach (string bad in new string[] { "", "**标题**\n", "# 一. 甲\n", "# 一. 甲\n\n## 1. 乙\n" })

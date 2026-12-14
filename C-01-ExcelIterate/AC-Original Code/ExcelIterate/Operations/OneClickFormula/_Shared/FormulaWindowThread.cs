@@ -27,7 +27,7 @@ namespace Excel_Iterate
         private readonly bool warning;
         private Form form;
         private Thread thread;
-        private bool closing;
+        private bool closing, activationRequested;
         private WorksheetUndoState undoState;
         private readonly string target;
         private readonly bool canApply;
@@ -104,7 +104,14 @@ namespace Excel_Iterate
                 }
                 using (var context = new ApplicationContext(window))
                 {
-                    if (HiddenForProbe || owner == IntPtr.Zero) window.Show(); else window.Show(new Owner(owner));
+                    if (HiddenForProbe) window.Show();
+                    else
+                    {
+                        Ui.Present(window, owner == IntPtr.Zero ? null : new Owner(owner));
+                        bool pending;
+                        lock (sync) { pending = activationRequested && !closing; activationRequested = false; }
+                        if (pending) Ui.Raise(window);
+                    }
                     if (notice == null && CreatedForProbe != null && window is FormulaOptionsForm) CreatedForProbe((FormulaOptionsForm)window);
                     if (notice != null && NoticeForProbe != null) NoticeForProbe();
                     Application.Run(context);
@@ -130,9 +137,10 @@ namespace Excel_Iterate
         {
             lock (sync)
             {
+                if (closing || HiddenForProbe) return;
                 var active = form;
-                if (closing || active == null || !active.IsHandleCreated || active.IsDisposed || HiddenForProbe) return;
-                try { active.BeginInvoke((MethodInvoker)delegate { if (!active.IsDisposed) { if (active.WindowState == FormWindowState.Minimized) active.WindowState = FormWindowState.Normal; active.Activate(); } }); }
+                if (active == null || !active.IsHandleCreated) { activationRequested = true; return; }
+                try { active.BeginInvoke((MethodInvoker)delegate { if (!closing) Ui.Raise(active); }); }
                 catch (InvalidOperationException) { }
             }
         }
@@ -144,11 +152,7 @@ namespace Excel_Iterate
                 if (description != null) dialog.SetTarget(description, true);
                 dialog.Resume(message);
                 active.Visible = true;
-                if (!HiddenForProbe)
-                {
-                    if (active.WindowState == FormWindowState.Minimized) active.WindowState = FormWindowState.Normal;
-                    active.Activate();
-                }
+                if (!HiddenForProbe) Ui.Raise(active);
             });
         }
         internal void SetUndo(WorksheetUndoState state)

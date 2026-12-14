@@ -170,7 +170,7 @@ return DataForProbe??FormatSession.Data;
         private static readonly Dictionary<string,Form> windows=new Dictionary<string,Form>();
         internal static void Open(string mode) {
             if(mode=="format"){FormatEditorThread.Open(Connect.CustomizationOwner());return;}
-            Form current;if(windows.TryGetValue(mode,out current)&&!current.IsDisposed){current.Activate();return;}
+            Form current;if(windows.TryGetValue(mode,out current)&&!current.IsDisposed){Ui.Raise(current);return;}
             Form form=mode=="format"?(Form)new DialogFormatEditor(false):mode=="notes"?(Form)new RequirementsForm(false):new CommandCustomizationForm(mode,false);
             windows[mode]=form;form.FormClosed+=delegate {windows.Remove(mode);form.Dispose();};
             Connect.ShowCustomizationWindow(form);
@@ -196,10 +196,11 @@ return DataForProbe??FormatSession.Data;
                 var r=Expander(e.Node);using(var shape=Ui.RoundRect(r,5))using(var brush=new SolidBrush(Ui.Blue))e.Graphics.FillPath(brush,shape);
                 using(var pen=new Pen(Color.White,2)){int x=r.Left+r.Width/2,y=r.Top+r.Height/2;e.Graphics.DrawLine(pen,x-4,y,x+4,y);if(!e.Node.IsExpanded)e.Graphics.DrawLine(pen,x,y-4,x,y+4);}
             }
+            e.Graphics.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.None;
             var grip=Grip(e.Node);int step=Ui.Px(this,5),dotSize=Ui.Px(this,3);
-            if(DragEnabled&&e.Node.Parent!=null)using(var dot=new SolidBrush(Ui.GridHeadInk))for(int x=0;x<2;x++)for(int y=0;y<3;y++)e.Graphics.FillEllipse(dot,grip.Left+x*step,e.Bounds.Top+ItemHeight/2-step-dotSize/2+y*step,dotSize,dotSize);
+            if(DragEnabled&&e.Node.Parent!=null)using(var dot=new SolidBrush(Ui.GridHeadInk))for(int x=0;x<2;x++)for(int y=0;y<3;y++)e.Graphics.FillRectangle(dot,grip.Left+x*step,e.Bounds.Top+ItemHeight/2-step-dotSize/2+y*step,dotSize,dotSize);
             TextRenderer.DrawText(e.Graphics,e.Node.Text,Font,TextArea(e.Node),ForeColor,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.NoPadding|TextFormatFlags.EndEllipsis);
-            e.Node.ToolTipText=e.Node.Text;
+            if(e.Node.ToolTipText!=e.Node.Text)e.Node.ToolTipText=e.Node.Text;
         }
         protected override void OnFontChanged(EventArgs e) {base.OnFontChanged(e);ItemHeight=Math.Max(30,(int)(Font.Height*1.7));Indent=Math.Max(28,Font.Height*2);}
         protected override void OnMouseDown(MouseEventArgs e) {dragCandidate=null;var node=RowAt(e.Location);if(node!=null&&node.Nodes.Count>0&&Expander(node).Contains(e.Location)){SelectedNode=node;if(node.IsExpanded)node.Collapse();else node.Expand();Invalidate();return;}base.OnMouseDown(e);if(node!=null){SelectedNode=node;if(DragEnabled&&e.Button==MouseButtons.Left&&node.Parent!=null){dragCandidate=node;dragOrigin=e.Location;}}}
@@ -214,7 +215,7 @@ return DataForProbe??FormatSession.Data;
         private readonly LocalCustomization session;
         private readonly TreeView tree;
         private readonly TextBox name=new TextBox {Width=230,Name="customName"};
-        private readonly NumericUpDown number=new NumericUpDown {Minimum=1,Maximum=1000,Width=70,Name="orderNumber"};
+        private readonly NumericUpDown number=new UiNumber {Minimum=1,Maximum=1000,Width=70,Name="orderNumber"};
         private readonly Label original=new Label {AutoSize=true,Name="originalName"};
         internal CommandCustomizationForm(string mode,bool preview) {
             this.mode=mode;session=new LocalCustomization(RibbonCustomization.Store.Path);draft=session.Data.Copy();Text=mode=="sort"?"自定排序":"自定名称";
@@ -231,7 +232,7 @@ return DataForProbe??FormatSession.Data;
                 CustomizationSaving.AfterSave(this);});AddButton(bar,"取消",()=>Close());layout.Controls.Add(bar);Controls.Add(layout);
             tree.AfterSelect+=delegate {var n=tree.SelectedNode;if(n==null)return;string id=(string)n.Tag;original.Text="原名："+RibbonCustomization.Find(id).GetAttribute("label");name.Text=draft.Names.ContainsKey(id)?draft.Names[id]:"";number.Value=n.Index+1;};
             name.TextChanged+=delegate {if(tree.SelectedNode==null)return;string id=(string)tree.SelectedNode.Tag;draft.Names[id]=name.Text.Trim();tree.SelectedNode.Text=string.IsNullOrWhiteSpace(name.Text)?RibbonCustomization.Find(id).GetAttribute("label"):name.Text.Trim();};
-            tree.ItemDrag+=delegate(object sender,ItemDragEventArgs e){if(mode=="sort")tree.DoDragDrop(e.Item,DragDropEffects.Move);};
+            tree.ItemDrag+=delegate(object sender,ItemDragEventArgs e){if(mode=="sort")try { tree.DoDragDrop(e.Item,DragDropEffects.Move); } finally { if(!tree.IsDisposed)tree.Invalidate(); }};
             tree.DragOver+=delegate(object sender,DragEventArgs e){var target=RowAt(tree.PointToClient(new Point(e.X,e.Y)));var source=e.Data.GetData(typeof(TreeNode)) as TreeNode;e.Effect=source!=null&&target!=null&&source.Parent!=null&&source.Parent==target.Parent?DragDropEffects.Move:DragDropEffects.None;};
             tree.DragDrop+=delegate(object sender,DragEventArgs e){var target=RowAt(tree.PointToClient(new Point(e.X,e.Y)));var source=e.Data.GetData(typeof(TreeNode)) as TreeNode;if(source!=null&&target!=null&&source.Parent!=null&&source.Parent==target.Parent){tree.SelectedNode=source;MoveTo(target.Index);}};
             Build();foreach(var b in DialogFormatting.Walk(this).OfType<RoundedButton>()){b.Radius=14;if(b.Text=="保存"||b.Text=="设置顺序")Ui.StylePrimary(b);}
@@ -240,8 +241,14 @@ return DataForProbe??FormatSession.Data;
         internal static void AddButton(Control parent,string caption,Action action) {var b=Ui.Button(caption,110);b.AutoSize=true;b.Click+=delegate {try {action();}catch(Exception ex){UiDialog.Show(ex.Message,"自定配置",MessageBoxButtons.OK,MessageBoxIcon.Warning);}};parent.Controls.Add(b);}
         internal bool HasUnsavedDraft {get {return !LocalCustomization.Encode(draft).SequenceEqual(LocalCustomization.Encode(session.Data));}}
         private void Build() {
-            tree.Nodes.Clear();foreach(var e in RibbonCustomization.Commands)if(!(e.ParentNode is XmlElement)||((XmlElement)e.ParentNode).LocalName!="menu")tree.Nodes.Add(Node(e));
-            tree.ExpandAll();if(tree.Nodes.Count>0)tree.SelectedNode=tree.Nodes[0];
+            tree.BeginUpdate();
+            try {
+                tree.Nodes.Clear();
+                foreach(var e in RibbonCustomization.Commands)
+                    if(!(e.ParentNode is XmlElement)||((XmlElement)e.ParentNode).LocalName!="menu")tree.Nodes.Add(Node(e));
+                tree.ExpandAll();if(tree.Nodes.Count>0)tree.SelectedNode=tree.Nodes[0];
+            }
+            finally {tree.EndUpdate();}
         }
         private TreeNode Node(XmlElement e) {
             string id=e.GetAttribute("id"),value;var node=new TreeNode(draft.Names.TryGetValue(id,out value)&&!string.IsNullOrWhiteSpace(value)?value:e.GetAttribute("label")) {Tag=id};
@@ -272,7 +279,7 @@ return DataForProbe??FormatSession.Data;
             layout.Controls.Add(new Label {AutoSize=true,Text="记录需要新增或改善的功能。点击保存后，下次打开可继续编辑。",Name="notesHelp"});layout.Controls.Add(body);
             var bar=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true};CommandCustomizationForm.AddButton(bar,"保存",Save);
             CommandCustomizationForm.AddButton(bar,"重新读取",()=>{if(body.Text!=saved&&UiDialog.Show("放弃未保存内容并重新读取？","需求记录",MessageBoxButtons.YesNo,MessageBoxIcon.Question)!=DialogResult.Yes)return;LoadNotes();});
-            CommandCustomizationForm.AddButton(bar,"关闭",()=>Close());layout.Controls.Add(bar);Controls.Add(layout);
+            Ui.CloseOnEscape(this);layout.Controls.Add(bar);Controls.Add(layout);
             if(!preview){LoadNotes();OfferRecovery();}else body.Text="示例需求（预览不读写记录）";
             FormClosing+=delegate(object sender,FormClosingEventArgs e){if(preview||hostClosing||body.Text==saved)return;var result=UiDialog.Show("是否保存本次修改？","需求记录",MessageBoxButtons.YesNoCancel,MessageBoxIcon.Question);if(result==DialogResult.Cancel)e.Cancel=true;else if(result==DialogResult.Yes)try {Save();}catch(Exception ex){e.Cancel=true;UiDialog.Show(ex.Message,"保存失败",MessageBoxButtons.OK,MessageBoxIcon.Warning);}else if(recoveredPath!=null&&File.Exists(recoveredPath))File.Delete(recoveredPath);};
         }

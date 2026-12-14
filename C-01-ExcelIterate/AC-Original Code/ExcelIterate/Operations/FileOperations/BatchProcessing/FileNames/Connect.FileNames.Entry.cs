@@ -18,7 +18,7 @@ namespace Excel_Iterate
         public IPictureDisp GetImage_btnFileNames(object control) {return GetButtonImageCore("btnFileNames");}
 
         public void OnFileNames(object control) {
-            if(fileNames!=null&&!fileNames.IsDisposed){fileNames.Activate();return;}
+            if(fileNames!=null&&!fileNames.IsDisposed){Ui.Raise(fileNames);return;}
             FileNameWorksheet target=null;try {if(!EnsureApplication())throw new InvalidOperationException("请先打开 WPS 表格。");target=new FileNameWorksheet(_app);fileNames=new FileNamesForm(target);target=null;var form=fileNames;form.FormClosed+=delegate {fileNames=null;form.Dispose();};ShowFileForm(form);}catch(Exception ex){if(target!=null)target.Dispose();UiDialog.Show(ex.Message,"文件提取名称",MessageBoxButtons.OK,MessageBoxIcon.Warning);}
         }
     }

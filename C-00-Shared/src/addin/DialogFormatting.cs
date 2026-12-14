@@ -44,7 +44,18 @@ namespace Excel_Iterate
         private static Dictionary<Form,List<Action>> layouts {get {return layoutsState.Value;}}
         internal static void Attach(Form form,string id) {
             if(DialogPreviewFactory.IsConstructing)return;
-            form.Load+=delegate {Apply(form,id,FormatSession.Capture(form));};
+            form.Load+=delegate {
+                var data=FormatSession.Capture(form);
+                if(!targets.ContainsKey(form)&&!data.Formats.Keys.Any(key=>key.StartsWith(id+"::",StringComparison.Ordinal))) {
+                    // No saved overrides. Defer the format editor's font clones
+                    // and control index until the first persistent width change.
+                    identities[form]=id;
+                    form.Disposed+=delegate { identities.Remove(form); };
+                    FitGrids(form);
+                    return;
+                }
+                Apply(form,id,data);
+            };
         }
         // Runtime width drags land in the same store the format editor uses, so a dragged
         // width survives restarts and stays visible/editable in 自定格式. Failures only
@@ -53,7 +64,8 @@ namespace Excel_Iterate
             try {
                 List<FormatTarget> list;string id;
                 if(form==null||control==null||form.IsDisposed||width96<32||width96>4096
-                        ||!targets.TryGetValue(form,out list)||!identities.TryGetValue(form,out id))return;
+                        ||!identities.TryGetValue(form,out id))return;
+                if(!targets.TryGetValue(form,out list))list=Register(form,id);
                 var target=list.FirstOrDefault(t=>t.Control==control);if(target==null||!target.ResizeWidth)return;
                 var session=new LocalCustomization(RibbonCustomization.Store.Path);if(!session.IsReadable)return;
                 var data=session.Data;string key=id+"::"+target.Id;FormatRule rule;
@@ -82,8 +94,8 @@ namespace Excel_Iterate
             try {
                 string id;
                 if(form==null||string.IsNullOrEmpty(key)||!identities.TryGetValue(form,out id))return 0;
-                var session=new LocalCustomization(RibbonCustomization.Store.Path);if(!session.IsReadable)return 0;
-                FormatRule rule;if(!session.Data.Formats.TryGetValue(id+"::"+key,out rule)||rule==null)return 0;
+                var data=FormatSession.Capture(form);
+                FormatRule rule;if(!data.Formats.TryGetValue(id+"::"+key,out rule)||rule==null)return 0;
                 int value=rule.Height96;return value>=24&&value<=4096?value:0;
             }
             catch(Exception error){UiDiagnostics.Record("grip-height",error);return 0;}
@@ -95,7 +107,7 @@ namespace Excel_Iterate
             var counts=new Dictionary<string,int>();var fieldNames=new Dictionary<Control,string>();
             for(Type type=form.GetType();type!=null&&type!=typeof(Form);type=type.BaseType)foreach(var field in type.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly))if(typeof(Control).IsAssignableFrom(field.FieldType)){var control=field.GetValue(form) as Control;if(control!=null&&!fieldNames.ContainsKey(control))fieldNames[control]=field.Name;}
             foreach(Control c in Walk(form)) {
-                string fieldName;fieldNames.TryGetValue(c,out fieldName);string stem=!string.IsNullOrEmpty(c.Name)?c.Name:!string.IsNullOrEmpty(fieldName)?fieldName:c.GetType().Name+"."+Stable(c.Text);
+                string fieldName;fieldNames.TryGetValue(c,out fieldName);string stem=!string.IsNullOrEmpty(c.Name)?c.Name:!string.IsNullOrEmpty(fieldName)?fieldName:(c is UiCheckOption?"CheckBox":c is UiRadioOption?"RadioButton":c.GetType().Name)+"."+Stable(c.Text);
                 int count;counts.TryGetValue(stem,out count);counts[stem]=count+1;string key=stem+"."+count;
                 bool caption=(c is Label||c is ButtonBase||c is GroupBox)&&!DynamicLabel(c,stem);
                 if(c is Panel||c is SplitContainer||c is TableLayoutPanel||c is FlowLayoutPanel)continue;
@@ -174,7 +186,12 @@ namespace Excel_Iterate
                 }
                 fonts[form]=allocated;
                 DialogControlSizing.Apply(form,id,list,data);
-            } finally {form.ResumeLayout(true);form.PerformLayout();var sizes=form as DialogSizesForm;if(sizes!=null)sizes.FitColumns();else foreach(var grid in Walk(form).OfType<DataGridView>())Ui.AutoFitColumns(grid);foreach(var old in previous)old.Dispose();form.Invalidate(true);}
+            } finally {form.ResumeLayout(true);form.PerformLayout();FitGrids(form);foreach(var old in previous)old.Dispose();form.Invalidate(true);}
+        }
+        private static void FitGrids(Form form) {
+            var sizes=form as DialogSizesForm;
+            if(sizes!=null)sizes.FitColumns();
+            else foreach(var grid in Walk(form).OfType<DataGridView>())Ui.AutoFitColumns(grid);
         }
         private static bool AppearanceChanged(FormatTarget target,FormatRule rule){return rule.Text!=null&&rule.Text!=target.OriginalText||!string.IsNullOrEmpty(rule.Family)&&rule.Family!=target.OriginalFont.Name||rule.Size>0&&Math.Abs(rule.Size-target.OriginalFont.Size)>.01||(rule.Style&3)!=((target.OriginalFont.Bold?1:0)|(target.OriginalFont.Italic?2:0))||rule.HasColor&&rule.Color!=target.OriginalColor.ToArgb();}
         internal static string AdjustmentCaption(Form owner) {FormatRule rule;return owner!=null&&adjustment.TryGetValue(owner,out rule)&&rule.Text!=null?rule.Text:"自定调整";}
@@ -274,11 +291,57 @@ namespace Excel_Iterate
         private bool dragging,dragWidth,dragHeight;private Point dragStart;private Size dragSize;
         internal Rectangle ResizeHandle(bool horizontal,bool vertical) {var r=BoundsInPreview(Selected);int n=Ui.Px(this,9);return new Rectangle(horizontal?r.Right-n:r.Left+r.Width/2-n/2,vertical?r.Bottom-n:r.Top+r.Height/2-n/2,n,n);}
         private void Axes(Point point,out bool width,out bool height) {width=height=false;if(!ResizeMode||Selected==null||!CanResizeWidth)return;if(CanResizeHeight&&ResizeHandle(true,true).Contains(point)){width=height=true;return;}width=ResizeHandle(true,false).Contains(point);height=CanResizeHeight&&ResizeHandle(false,true).Contains(point);}
-        protected override void OnMouseDown(MouseEventArgs e) {bool x,y;Axes(e.Location,out x,out y);if(e.Button==MouseButtons.Left&&(x||y)){dragWidth=x;dragHeight=y;dragStart=PointToScreen(e.Location);dragSize=Selected.Size;dragging=true;if(DragStarted!=null)DragStarted();Capture=true;return;}base.OnMouseDown(e);var hit=Hit(e.Location);if(hit!=null&&Pick!=null)Pick(hit);}
-        protected override void OnMouseMove(MouseEventArgs e) {base.OnMouseMove(e);if(dragging){Point now=PointToScreen(e.Location);float scale;using(var g=Selected.CreateGraphics())scale=g.DpiX/96f;var value=new Size(Math.Max(12,Math.Min(4096,(int)Math.Round((dragSize.Width+now.X-dragStart.X)/scale))),Math.Max(12,Math.Min(4096,(int)Math.Round((dragSize.Height+now.Y-dragStart.Y)/scale))));if(ResizeSelection!=null)ResizeSelection(value,dragWidth,dragHeight);return;}bool x,y;Axes(e.Location,out x,out y);Cursor=x&&y?Cursors.SizeNWSE:x?Cursors.SizeWE:y?Cursors.SizeNS:Cursors.Default;}
-        protected override void OnMouseUp(MouseEventArgs e) {dragging=false;Capture=false;base.OnMouseUp(e);}
-        internal void CancelDrag() {if(!dragging)return;dragging=false;Capture=false;if(DragCancelled!=null)DragCancelled();}
-        protected override void OnMouseCaptureChanged(EventArgs e) {if(dragging&&!Capture)CancelDrag();base.OnMouseCaptureChanged(e);}
+        private ResizeGuide guide;
+        private float dragScale;
+        protected override void OnMouseDown(MouseEventArgs e)
+        {
+            bool x,y; Axes(e.Location,out x,out y);
+            if(e.Button==MouseButtons.Left && (x||y))
+            {
+                dragWidth=x; dragHeight=y; dragStart=PointToScreen(e.Location); dragSize=Selected.Size;
+                using(var g=Selected.CreateGraphics()) dragScale=g.DpiX/96f;
+                Capture=true;
+                if(Capture) { dragging=true; guide=new ResizeGuide(this,CancelDrag); if(DragStarted!=null)DragStarted(); }
+                return;
+            }
+            base.OnMouseDown(e); var hit=Hit(e.Location); if(hit!=null&&Pick!=null)Pick(hit);
+        }
+        private Size Pending(Point point)
+        {
+            Point now=PointToScreen(point);
+            return new Size(Math.Max(12, Math.Min(4096, (int)Math.Round((dragSize.Width+now.X-dragStart.X)/dragScale))),
+                Math.Max(12, Math.Min(4096, (int)Math.Round((dragSize.Height+now.Y-dragStart.Y)/dragScale))));
+        }
+        protected override void OnMouseMove(MouseEventArgs e)
+        {
+            base.OnMouseMove(e);
+            if(dragging)
+            {
+                if(!Capture || (e.Button&MouseButtons.Left)==0 || Selected==null) { CancelDrag(); return; }
+                var size=Pending(e.Location); var bounds=BoundsInPreview(Selected);
+                if(dragWidth) bounds.Width=(int)Math.Round(size.Width*dragScale);
+                if(dragHeight) bounds.Height=(int)Math.Round(size.Height*dragScale);
+                guide.Preview(RectangleToScreen(bounds),dragWidth,dragHeight);
+                return;
+            }
+            bool x,y; Axes(e.Location,out x,out y); Cursor=x&&y?Cursors.SizeNWSE:x?Cursors.SizeWE:y?Cursors.SizeNS:Cursors.Default;
+        }
+        protected override void OnMouseUp(MouseEventArgs e)
+        {
+            if(dragging && Capture && e.Button==MouseButtons.Left)
+            {
+                Size value=Pending(e.Location);
+                bool changed=PointToScreen(e.Location)!=dragStart;
+                EndDrag();
+                if(changed && ResizeSelection!=null) ResizeSelection(value,dragWidth,dragHeight);
+            }
+            else CancelDrag();
+            base.OnMouseUp(e);
+        }
+        private void EndDrag() { dragging=false; guide.Dispose(); guide=null; Capture=false; }
+        internal void CancelDrag() { if(dragging) { EndDrag(); if(DragCancelled!=null) DragCancelled(); } }
+        protected override void OnMouseCaptureChanged(EventArgs e) { if(!Capture)CancelDrag(); base.OnMouseCaptureChanged(e); }
+        protected override void OnHandleDestroyed(EventArgs e) { if(dragging)EndDrag(); base.OnHandleDestroyed(e); }
         internal Control Selected;
         internal PreviewSelectionOverlay(Form preview) {
             this.preview=preview;TabStop=false;SetStyle(ControlStyles.UserPaint|ControlStyles.AllPaintingInWmPaint|ControlStyles.OptimizedDoubleBuffer,true);BackColor=Ui.Canvas;
@@ -351,8 +414,8 @@ namespace Excel_Iterate
         private readonly Dictionary<FormatTarget,TreeNode> targetNodes=new Dictionary<FormatTarget,TreeNode>();
         private readonly TextBox text=new TextBox {Width=240,Name="captionText"};
         private readonly ComboBox family=new ComboBox {Width=240,Name="fontFamily"};
-        private readonly NumericUpDown size=new NumericUpDown {Minimum=6,Maximum=36,DecimalPlaces=1,Value=10,Width=80,Name="fontSize"};
-        private readonly CheckBox bold=new CheckBox {Text="粗体",AutoSize=true,Name="fontBold"},italic=new CheckBox {Text="斜体",AutoSize=true,Name="fontItalic"};
+        private readonly NumericUpDown size=new UiNumber {Minimum=6,Maximum=36,DecimalPlaces=1,Value=10,Width=80,Name="fontSize"};
+        private readonly CheckBox bold=new UiCheckOption {Text="粗体",AutoSize=true,Name="fontBold"},italic=new UiCheckOption {Text="斜体",AutoSize=true,Name="fontItalic"};
         private readonly Label hint=new Label {Text="固定文字（数据控件只可改样式）",AutoSize=true,MaximumSize=new Size(285,0),Name="formatHint"};
         private Button colour;
         private Button resizeControl;
@@ -374,7 +437,7 @@ namespace Excel_Iterate
         internal DialogFormatEditor(bool previewOnly) {
             session=new LocalCustomization(RibbonCustomization.Store.Path);draft=session.Data.Copy();Text="自定格式";DialogSizing.Prepare(this,"agent.format","settings",Ui.Blue);
             var root=new TableLayoutPanel {Dock=DockStyle.Fill,ColumnCount=1,RowCount=2,Padding=new Padding(12)};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var split=new SplitContainer {Dock=DockStyle.Fill,Width=Math.Max(800,ClientSize.Width-24),SplitterWidth=8,Panel1MinSize=260,Panel2MinSize=250,SplitterDistance=330,Name="formatSplit"};
+            var split=new GuidedSplitContainer {Dock=DockStyle.Fill,Width=Math.Max(800,ClientSize.Width-24),SplitterWidth=8,Panel1MinSize=260,Panel2MinSize=250,SplitterDistance=330,Name="formatSplit"};
             var propertyViewport=new Panel {Dock=DockStyle.Fill,AutoScroll=true,Name="propertyViewport"};
             var editor=new TableLayoutPanel {Dock=DockStyle.Top,ColumnCount=1,RowCount=3};editor.RowStyles.Add(new RowStyle(SizeType.AutoSize));editor.RowStyles.Add(new RowStyle(SizeType.Percent,100));editor.RowStyles.Add(new RowStyle(SizeType.AutoSize));editor.Controls.Add(dialogs);editor.Controls.Add(list);
             var props=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true,FlowDirection=FlowDirection.TopDown,WrapContents=false};props.Controls.Add(hint);props.Controls.Add(Ui.Grip(text,(Control)null));props.Controls.Add(Ui.Grip(family,(Control)null));props.Controls.Add(size);
@@ -389,7 +452,13 @@ namespace Excel_Iterate
             var bar=new FlowLayoutPanel {Dock=DockStyle.Fill,AutoSize=true};CommandCustomizationForm.AddButton(bar,"恢复控件",()=>{var t=Selected;if(t!=null)draft.Formats.Remove(id+"::"+t.Id);Render();SelectTarget();});
             CommandCustomizationForm.AddButton(bar,"恢复窗口",()=>{foreach(var key in draft.Formats.Keys.Where(k=>k.StartsWith(id+"::",StringComparison.Ordinal)).ToArray())draft.Formats.Remove(key);Render();SelectTarget();});
             CommandCustomizationForm.AddButton(bar,"恢复全部",()=>{draft.Formats.Clear();Render();SelectTarget();});CommandCustomizationForm.AddButton(bar,"保存",()=>{session.Save(draft);HasUnsavedDraft=false;CustomizationSaving.AfterSave(this);});CommandCustomizationForm.AddButton(bar,"取消",()=>Close());root.Controls.Add(bar,0,1);Controls.Add(root);
-            foreach(var d in DialogCatalog.All)dialogs.Items.Add(new Choice(d));foreach(var f in FontFamily.Families)family.Items.Add(f.Name);
+            foreach(var d in DialogCatalog.All)dialogs.Items.Add(new Choice(d));
+            family.DropDown+=delegate {
+                if (family.Items.Count!=0) return;
+                family.BeginUpdate();
+                try { foreach(var f in FontFamily.Families) using(f) family.Items.Add(f.Name); }
+                finally { family.EndUpdate(); }
+            };
             dialogs.DrawItem+=delegate(object sender,DrawItemEventArgs e){e.DrawBackground();if(e.Index<0)return;var choice=dialogs.Items[e.Index] as Choice;string value=choice==null?dialogs.Items[e.Index].ToString():(e.State&DrawItemState.ComboBoxEdit)!=0?choice.ToString():choice.Path;TextRenderer.DrawText(e.Graphics,value,e.Font,e.Bounds,e.ForeColor,TextFormatFlags.Left|TextFormatFlags.VerticalCenter|TextFormatFlags.NoPrefix|TextFormatFlags.EndEllipsis);e.DrawFocusRectangle();};
             dialogs.DropDown+=delegate {int width=dialogs.Width;using(var g=dialogs.CreateGraphics())foreach(var choice in dialogs.Items.OfType<Choice>())width=Math.Max(width,TextRenderer.MeasureText(g,choice.Path,dialogs.Font).Width+Ui.Px(this,30));dialogs.DropDownWidth=Math.Min(width,Math.Max(dialogs.Width,Screen.FromControl(dialogs).WorkingArea.Width-Ui.Px(this,32)));};
             dialogs.SelectedIndexChanged+=delegate {if(!previewOnly)BuildPreview();};list.AfterSelect+=delegate {SelectTarget();};text.TextChanged+=delegate {Change();};family.TextChanged+=delegate {Change();};size.ValueChanged+=delegate {Change();};bold.CheckedChanged+=delegate {Change();};italic.CheckedChanged+=delegate {Change();};

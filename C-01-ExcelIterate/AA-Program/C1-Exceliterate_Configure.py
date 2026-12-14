@@ -136,11 +136,26 @@ TIP_WRAP_WIDTH = None
 ARITHMETIC_DEFAULTS = {"add": 100, "subtract": 100, "multiply": 100, "divide": 10000}
 
 BUTTONS = [
+    {'type': 'menu',
+     'id': 'menuFilterEnhanced',
+     'group': ('grpTrace', '数据'),
+     'label': '筛选增强',
+     'size': 'large',
+     'builtin_icon': 'filter',
+     'screentip': '按指定行的表头筛选列，或用选中的条件快捷高筛',
+     'children': [{'id': 'btnFilterColumns',
+                   'label': '按列筛选',
+                   'screentip': '按指定表头行选择要显示的列',
+                   'supertip': '可框选 A3:P3，或输入 A:P 并指定第 3 行。搜索后点击“仅勾选匹配列”，再点击“应用”。',
+                   'builtin_icon': 'filter',
+                   'action': 'feature',
+                   'callback': 'OnFilterColumns'},
+                  {'id': 'btnQuickAdvancedFilter', 'label': '快捷高筛', 'builtin_icon': 'filter', 'action': 'feature', 'callback': 'OnQuickAdvancedFilter'}]},
     {
         "id": "btnTracePrecedents",
         "group": ("grpTrace", "数据"),
         "label": "追踪引用",
-        "size": "normal",
+        "size": "large",
 
         "icon": None,
         "builtin_icon": "view",
@@ -159,7 +174,7 @@ BUTTONS = [
         "id": "btnTraceDependents",
         "group": ("grpTrace", "数据"),
         "label": "追踪从属",
-        "size": "normal",
+        "size": "large",
 
         "icon": None,
         "builtin_icon": "view",
@@ -174,19 +189,6 @@ BUTTONS = [
         "url": None,
         "hidden": False,
     },
-    {'type': 'menu',
-     'id': 'menuFilterEnhanced',
-     'group': ('grpTrace', '数据'),
-     'label': '筛选增强',
-     'size': 'normal',
-     'builtin_icon': 'filter',
-     'screentip': '按活动单元格所在表格的表头选择显示列',
-     'children': [{'id': 'btnFilterColumns',
-                   'label': '按列筛选',
-                   'builtin_icon': 'filter',
-                   'action': 'feature',
-                   'callback': 'OnFilterColumns'},
-                  {'id': 'btnQuickAdvancedFilter', 'label': '快捷高筛', 'builtin_icon': 'filter', 'action': 'feature', 'callback': 'OnQuickAdvancedFilter'}]},
     {
         "type": "menu",
         "id": "menuAuditToolbox",
@@ -197,7 +199,7 @@ BUTTONS = [
         "builtin_icon": "table",
         "screentip": "审计辅助工具集合：表头匹配合并、合并抵消、批量复制数据",
         "supertip": (
-            "表头匹配：按表头列名（忽略大小写与首尾空格）匹配列，"
+            "表头匹配合并：按表头列名（忽略大小写与首尾空格）匹配列，"
             "\r\n把来源工作簿的列数据合并到目标工作簿同名列下。"
             "\r\n\r\n合并抵消：往来抵消按单位对冲生成分录；收入成本抵消按（核算主体,客商,年度）三维聚合生成矩阵式底稿。"
             "\r\n两者列映射角色均可改，写入前备份、可一键还原。"
@@ -205,7 +207,7 @@ BUTTONS = [
         "children": [
             {
                 "id": "btnMergeHeaders",
-                "label": "表头匹配",
+                "label": "表头匹配合并",
                 "builtin_icon": "table",
                 "screentip": "按表头列名匹配，把多个来源工作簿的列追加到目标工作簿同名列下",
                 "supertip": (
@@ -263,26 +265,62 @@ BUTTONS = [
                 "id": "menuBatchProcessSheets",
                 "label": "批量生成过程表",
                 "builtin_icon": "table",
-                "screentip": "按公司复制模板工作簿，或生成单体汇总表",
-                "supertip": "单体模板生成：完整复制所选模板并按来源行填写 Lead，原模板不变，不覆盖已有文件。单体汇总批量链接：从模板列起每家公司铺一列，备份工作表后换链，不自动保存工作簿。",
+                "screentip": "按公司生成报表模板与链接",
+                "supertip": "展开子功能分别生成模板、处理单体汇总或 Notes 链接，也可直接运行报表生成并链接。",
                 "children": [
                     {
-                        "id": "btnCompanyWorkbooks",
-                        "label": "单体模板生成",
+                        "type": "menu",
+                        "id": "menuReportSubfunctions",
+                        "label": "报表生成子功能",
                         "builtin_icon": "table",
-                        "screentip": "完整复制模板，按来源行命名并填写 Lead",
-                        "supertip": "选择 xlsx/xls 模板，配置来源字段、数据行范围及 Lead 唯一写入行；预检后逐公司生成完整副本，保留原模板且不覆盖已有文件。可选只复制模式。",
-                        "action": "feature",
-                        "callback": "OnCompanyWorkbooks",
+                        "screentip": "分别生成模板或批量链接",
+                        "children": [
+                            {
+                                "id": "btnCompanyWorkbooks",
+                                "label": "单体模板生成",
+                                "builtin_icon": "table",
+                                "screentip": "完整复制模板，按来源行命名并填写 Lead",
+                                "supertip": "选择 xlsx/xls 模板，配置来源字段、数据行范围及 Lead 唯一写入行；预检后逐公司生成完整副本，保留原模板且不覆盖已有文件。可选只复制模式。",
+                                "action": "feature",
+                                "callback": "OnCompanyWorkbooks",
+                            },
+                            {
+                                "id": "btnConsolidatedWorkbooks",
+                                "label": "报表模板生成",
+                                "builtin_icon": "table",
+                                "screentip": "按架构表为合并主体生成模板并填写Lead",
+                                "supertip": "选择合并模板和架构表，默认勾选有下属公司的主体；写入本部及全部直系子公司，保留公式，原文件不变，同名输出不覆盖。",
+                                "action": "feature",
+                                "callback": "OnConsolidatedWorkbooks",
+                            },
+                            {
+                                "id": "btnSingleSummary",
+                                "label": "单体汇总链接",
+                                "builtin_icon": "table",
+                                "screentip": "按已编排区域换链，支持一个或多个工作簿",
+                                "supertip": "从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。",
+                                "action": "feature",
+                                "callback": "OnSingleSummary",
+                            },
+                            {
+                                "id": "btnNotesLinks",
+                                "label": "Notes 批量链接",
+                                "builtin_icon": "table",
+                                "screentip": "按Lead直系公司名单链接Notes区域",
+                                "supertip": "统一来源区域，按第一家公司位置和列间距确定固定槽位；预检后在隐藏进程写入真实外链，保留合并及样式，备份后更新父公司，可还原。",
+                                "action": "feature",
+                                "callback": "OnNotesLinks",
+                            },
+                        ],
                     },
                     {
-                        "id": "btnSingleSummary",
-                        "label": "单体汇总批量链接",
+                        "id": "btnReportWorkflow",
+                        "label": "报表生成并链接",
                         "builtin_icon": "table",
-                        "screentip": "选择工作簿 → Lead 勾选公司 → 可选按年度跨度铺列换链",
-                        "supertip": "读 Lead 表的「编码&简称」「全称」列，勾选状态按实际行回写「选用」。默认每家公司一列；可选开始至结束年度，每家公司占年度数的列，每列重复公司名，下方指定行显示年度，默认倒序。年度模式只按指定目录段换年份和模板公司文件名，月日、工作表、地址与其他公司引用保留。执行前预检来源及覆盖范围，备份后生成，可整批还原，不自动保存。",
+                        "screentip": "连续完成报表模板、单体汇总链接和 Notes 链接",
+                        "supertip": "使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。",
                         "action": "feature",
-                        "callback": "OnSingleSummary",
+                        "callback": "OnReportWorkflow",
                     },
                 ],
             },
@@ -342,8 +380,8 @@ BUTTONS = [
              ]},
         ],
     },
-    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名或按类型送入回收站。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': '文件转换与 PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '当前文档转 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '先保存当前文档，再按选择的范围导出为新的 PDF。'}, {'id': 'btnConvertPdf', 'label': '批量文件转 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnConvertPdf', 'supertip': '将 Word、Excel 和图片批量转换为 PDF。'}, {'id': 'btnWatermarkPdf', 'label': 'PDF 添加水印', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '为每一页添加文字水印，可调整不透明度、字号和角度。'}, {'id': 'btnSplitPdf', 'label': 'PDF 拆分', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnSplitPdf', 'supertip': '按页或指定页码范围拆分 PDF。'}, {'id': 'btnMergePdf', 'label': 'PDF 合并', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnMergePdf', 'supertip': '按可调整的列表顺序合并多个 PDF。'}]}]},
-    {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant", "screentip": "扫描 xlsx 外部引用，C列填新路径或「断开链接」后执行；支持清理所选来源的未使用名称，断链可从整簿备份恢复"},
+    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名，或按文件类型、工作表单元格名称仅保留/仅删除。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
+    {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant", "screentip": "扫描 xlsx 的外部引用和工作表超链接。在 C 列填写目标或「断开链接」，结果自动保存"},
     {"id": "btnGenerateDirectory", "group": ("grpAction", "操作"), "label": "生成目录", "size": "large", "builtin_icon": "directory", "action": "feature", "callback": "OnGenerateDirectory", "screentip": "链接全部工作表，隐藏表点击后显示并跳转"},
     {
         "id": "btnFeedback",
@@ -390,6 +428,11 @@ BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
     "action": "feature", "callback": "OnToggleAgentExtension",
     "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent",
     "screentip": "显示或隐藏 Agent-Evo", "supertip": "包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"})
+BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
+    "label": "检查更新", "size": "large", "builtin_icon": "update",
+    "action": "feature", "callback": "OnCheckForUpdates",
+    "screentip": "检查 Excel-Iterate 是否有新版本",
+    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。可开启启动时自动检查。"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -438,26 +481,16 @@ RESULT_TEMPLATES = {}
 # 只改这里不用重编加载项 DLL，但安装器 exe 必须重新打包才会变
 # （一键重建并打包.bat 会自动做；手动的话最后跑 python build_installer.py）。
 #
-#   INSTALLER_FEATURE_TEXT  顶部色带里的功能说明文字；
-#                           太长会在色带内自动换行，不会冲出窗口；
-#                           空字符串 = 不显示这一行
+#   INSTALLER_FEATURE_TEXT  点击顶部「功能说明」阅读的内容。留空即隐藏该入口。
 #   INSTALLER_VERSION       版本号，必须是四段式数字，如 "0.9.5.0"
 #                           （每段 0~65534；不许留空、不许写成三段或五段）
 #                           ★ 全项目唯一的版本准绳：AssemblyInfo.cs 与 VSTO
 #                             清单都由它自动跟随，别在别处手写版本号
 #                           ★ 版本规则：只按用户明确指定的版本修改，不自动递增。
-#   INSTALLER_COPYRIGHT     版本号后面那句自定义文案（底部一行，加粗蓝字）；
-#                           空字符串 = 只显示 "Version：0.9.5.0"，
-#                           不会留下一个孤零零的逗号
-#   INSTALLER_VERSION_LINE_PREFIX  版本行最前面的产品名前缀（可留空 ""）；
-#                           非空时显示为：前缀 + 空格 + Version：x.x.x.x
-#
-#   底部那一整行是脚本拼出来的，不用你自己拼：
-#       INSTALLER_VERSION_LINE_PREFIX = "Exceliterate" + INSTALLER_VERSION = "0.9.5.0"
-#         + INSTALLER_COPYRIGHT = "Xymircai Initial Development"
-#         => 安装器底部居中显示：Exceliterate Version：0.9.5.0，Xymircai Initial Development
-#       INSTALLER_COPYRIGHT = "" 时
-#         => 安装器底部居中显示：Exceliterate Version：0.9.5.0
+#   INSTALLER_COPYRIGHT     顶部「功能说明」左侧的署名。留空即隐藏。
+#   INSTALLER_VERSION_LINE_PREFIX  操作栏左侧版本号前的产品名，可留空。
+#   示例  Excel-Iterate Version: 1.0.0
+#   仅在界面上省略为零的第四段。程序集、清单和卸载登记都保留完整版本。
 #
 INSTALLER_FEATURE_TEXT = (
     "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n"
@@ -486,7 +519,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "0.9.9.3"
+INSTALLER_VERSION = "1.0.0.0"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。
@@ -495,7 +528,7 @@ INSTALLER_VERSION = "0.9.9.3"
 # 仅在明确轮换发布者证书时，同步更新此值、signing.json 与共享 PFX。
 SIGNING_CERT_THUMBPRINT = "FED1CCCA99A0F4F4133216182723B2D3B3EC7814"  # 项目统一共享证书指纹
 INSTALLER_COPYRIGHT = "Xymircai Initial Development"
-INSTALLER_VERSION_LINE_PREFIX = "Exceliterate"
+INSTALLER_VERSION_LINE_PREFIX = "Excel-Iterate"
 
 # --- 安装器窗口标题栏 / 顶部色带主标题 / 副标题（均可自定义） ---
 #   INSTALLER_WINDOW_TITLE  窗口标题栏文字
@@ -516,7 +549,7 @@ import sys as _sys
 _old_bytecode = _sys.dont_write_bytecode
 _sys.dont_write_bytecode = True
 try:
-    _spec = _importlib.spec_from_file_location("_wps_configure_core", _os.path.join(_os.path.dirname(__file__), "..", "src", "configuration", "configure_core.py"))
+    _spec = _importlib.spec_from_file_location("_wps_configure_core", _os.path.join(_os.path.dirname(__file__), "..", "AC-Original Code", "src", "configuration", "configure_core.py"))
     _core = _importlib.module_from_spec(_spec)
     _core.__dict__.update({k: v for k, v in globals().copy().items() if k.isupper()})
     _spec.loader.exec_module(_core)

@@ -10,7 +10,7 @@ namespace Excel_Iterate
     {
         internal readonly TextBox Template, Preview;
         internal readonly Label Hint, Validation;
-        internal readonly RoundedButton Apply, Cancel;
+        internal readonly RoundedButton Apply;
         private readonly Label intro, inputLabel, previewLabel, slotLabel;
         private readonly ComboBox Slot;
         private readonly UiCard card;
@@ -50,12 +50,10 @@ namespace Excel_Iterate
             actions = Ui.ActionBar(); actions.Dock = DockStyle.None; actions.AutoSize = false; actions.Padding = Padding.Empty;
             Apply = Ui.Button("应用到选区", 140); Ui.StylePrimary(Apply); Apply.TabIndex = 3;
             Undo = new WorksheetUndoButton();
-            Cancel = Ui.Button("关闭", 96); Cancel.TabIndex = 5; Cancel.DialogResult = DialogResult.Cancel;
-            actions.Controls.AddRange(new Control[] { Apply, Undo, Cancel });
+            actions.Controls.AddRange(new Control[] { Apply, Undo });
             Controls.AddRange(new Control[] { intro, card, Validation, actions });
-            AcceptButton = null; CancelButton = Cancel;
+            AcceptButton = null;
             Apply.Click += delegate { Submit(); };
-            Cancel.Click += delegate { Request = null; DialogResult = DialogResult.Cancel; Close(); };
             Template.TextChanged += delegate { RefreshSlots(); UpdatePreview(); };
             Slot.SelectedIndexChanged += delegate { if (!refreshingSlots) UpdatePreview(); };
             Load += delegate { Arrange(); DialogSizing.FitContentHeight(this, center: true); };
@@ -154,10 +152,10 @@ namespace Excel_Iterate
                 Validation.Visible = Validation.Text.Length > 0;
                 Place(Validation, pad, y, width, Validation.Visible ? TextHeight(Validation, width) : 0);
                 if (Validation.Visible) y = Validation.Bottom + section;
-                Apply.Size = DialogControlSizing.Resolve(Apply, new Size(Logical(140), Logical(38))); Cancel.Size = DialogControlSizing.Resolve(Cancel, new Size(Logical(96), Logical(38)));
+                Apply.Size = DialogControlSizing.Resolve(Apply, new Size(Logical(140), Logical(38)));
                 Undo.Size = DialogControlSizing.Resolve(Undo, new Size(Logical(112), Logical(38)));
-                Apply.Margin = new Padding(0, 0, section, 0); Cancel.Margin = Padding.Empty;
-                actions.SetBounds(pad, y, width, Math.Max(Apply.Height, Cancel.Height)); actions.PerformLayout(); actions.Height = Math.Max(actions.Height, Math.Max(Undo.Bottom, Math.Max(Apply.Bottom, Cancel.Bottom)));
+                Apply.Margin = new Padding(0, 0, section, 0);
+                actions.SetBounds(pad, y, width, Math.Max(Apply.Height, Undo.Height)); actions.PerformLayout(); actions.Height = Math.Max(actions.Height, Math.Max(Undo.Bottom, Apply.Bottom));
                 int contentHeight = actions.Bottom + pad;
                 AutoScrollMinSize = new Size(Math.Max(width + pad * 2, intro.Right + pad), contentHeight);
             }

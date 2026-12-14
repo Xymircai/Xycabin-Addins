@@ -14,8 +14,8 @@ namespace Excel_Iterate
 
         public void OnWorksheetBatch(object control)
         {
+            if (worksheetBatchForm != null && !worksheetBatchForm.IsDisposed) { Ui.Raise(worksheetBatchForm); return; }
             if (_busy) return;
-            if (worksheetBatchForm != null && !worksheetBatchForm.IsDisposed) { worksheetBatchForm.Activate(); return; }
             if (!TryBeginConversion()) return;
             try
             {

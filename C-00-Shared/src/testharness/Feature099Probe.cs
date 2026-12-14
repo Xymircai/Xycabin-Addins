@@ -261,7 +261,7 @@ partial class Feature099Probe
                     form.SuspendLayout();form.ClientSize=new Size((int)(DialogCatalog.Find(id).Default.Width*factor),(int)(DialogCatalog.Find(id).Default.Height*factor));form.ResumeLayout(true);form.PerformLayout();
                     using(var bitmap=new Bitmap(form.Width,form.Height))form.DrawToBitmap(bitmap,new Rectangle(Point.Empty,bitmap.Size));Check(form.ClientSize.Width>0,"hidden render "+id+" "+factor);
                 }
-                foreach(var button in DialogFormatting.Walk(form).OfType<Button>())if(button.Text!="关闭"&&button.Text!="取消")Check(!button.Enabled,"preview business button disabled");
+                foreach(var button in DialogFormatting.Walk(form).OfType<Button>())if(button.Text!="取消")Check(!button.Enabled,"preview business button disabled");
             }
         }
         Console.WriteLine("Formatting full editor");
@@ -467,8 +467,8 @@ partial class Feature099Probe
             Check(ApiPlatforms.Names.SequenceEqual(new[]{"百度智能云","阿里云平台","未来计划"})&&ApiPlatforms.Urls[0].StartsWith("https://cloud.baidu.com/product-s/")&&ApiPlatforms.Urls[2]=="","platform options and placeholder come from the AA-Program configurator");
             using(var chooser=new ApiPlatformDialog()) {
                 var buttons=DialogFormatting.Walk(chooser).OfType<RoundedButton>().ToList();
-                Check(buttons.Count==4&&buttons[0].Text=="百度智能云"&&buttons[0].Enabled&&buttons[1].Enabled,"configured platforms open in the chooser");
-                Check(buttons[2].Text=="未来计划"&&!buttons[2].Enabled&&buttons[3].Text=="关闭","placeholder platform without a URL stays disabled");
+                Check(buttons.Count==3&&buttons[0].Text=="百度智能云"&&buttons[0].Enabled&&buttons[1].Enabled,"configured platforms open in the chooser");
+                Check(buttons[2].Text=="未来计划"&&!buttons[2].Enabled&&chooser.ControlBox&&chooser.KeyPreview,"placeholder platform without a URL stays disabled");
             }
             using(var host=new Panel())using(var box=new TextBox {Width=120})using(var grip=new WidthGrip(box)) {
                 host.Controls.Add(box);host.Controls.Add(grip);box.Height=30;

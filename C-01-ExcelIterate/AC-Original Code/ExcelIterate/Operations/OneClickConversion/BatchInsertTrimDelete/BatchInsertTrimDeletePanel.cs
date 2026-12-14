@@ -23,8 +23,7 @@ namespace Excel_Iterate
         internal BatchInsertTrimDeletePanel()
         {
             Name = "batchEditPanel"; Dock = DockStyle.Top; Height = 244; Margin = new Padding(0, 8, 0, 8); BackColor = Ui.Canvas;
-            Tabs = new TabControl { Name = "batchEditTabs", Dock = DockStyle.Fill, Padding = new Point(21, 7), DrawMode = TabDrawMode.OwnerDrawFixed };
-            Tabs.DrawItem += delegate(object sender, DrawItemEventArgs e) { ConversionUi.DrawTab(Tabs, e); };
+            Tabs = new ConversionUi.EditTabs { Name = "batchEditTabs", Dock = DockStyle.Fill, Padding = new Point(21, 7), DrawMode = TabDrawMode.OwnerDrawFixed };
             Controls.Add(Tabs);
             string[] titles = { "插入", "截取", "删除" };
             for (int i = 0; i < pages.Length; i++)
@@ -63,8 +62,8 @@ namespace Excel_Iterate
         }
         private static FlowLayoutPanel Row() { return new FlowLayoutPanel { AutoSize = true, WrapContents = false, Margin = new Padding(0, 3, 0, 3) }; }
         private static Label Caption(string text) { var label = Ui.Label(text, 10, false); label.AutoSize = true; label.Margin = new Padding(0, 6, 10, 3); return label; }
-        private static RadioButton Radio(string text, string name, bool selected) { return new RadioButton { Text = text, Name = name, Checked = selected, AutoSize = true, Margin = new Padding(0, 3, 20, 3) }; }
-        private static NumericUpDown Number(string name, int value) { return new NumericUpDown { Name = name, Minimum = 0, Maximum = int.MaxValue, Value = value, Width = 112, DecimalPlaces = 0, Margin = new Padding(0, 3, 12, 3) }; }
+        private static RadioButton Radio(string text, string name, bool selected) { return new UiRadioOption { Text = text, Name = name, Checked = selected, AutoSize = true, Margin = new Padding(0, 3, 20, 3) }; }
+        private static NumericUpDown Number(string name, int value) { return new UiNumber { Name = name, Minimum = 0, Maximum = int.MaxValue, Value = value, Width = 112, DecimalPlaces = 0, Margin = new Padding(0, 3, 12, 3) }; }
         private static int ReadNumber(NumericUpDown input)
         { int value; if (!int.TryParse(input.Text, NumberStyles.None, CultureInfo.InvariantCulture, out value)) throw new ArgumentException("位置和字符数必须为非负整数。"); return value; }
         private void SwitchMode(int index)

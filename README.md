@@ -1,21 +1,42 @@
 # WPS Office 加载项与 XyCabin 站点
 
-本项目包含三个相互关联的子项目：两个面向 WPS Office 的 VSTO 加载项，以及一个用于展示与分发这两款加载项的离线站点生成器。
+本项目包含两个面向 WPS Office 的 VSTO 加载项及 AuditCabin 资源网站。
 
-三者共享同一套文档体系与交付门禁，因此以单仓库（monorepo）形式维护。
+三者共享文档与交付门禁。`main` 当前源码版本为 **Excel-Iterate 1.0.0.0** 和 **WordUpdater 1.0.0.0**。从当前源码联合打包的 XyCabin 离线站点内嵌这两个版本的安装包。交付与接手步骤见 [项目档案](C-04-Devlog/B1-Project-Files.md) 和 [开发经验](C-04-Devlog/B2-DevExperience.md)。
 
 ## 项目组成
 
 | 目录 | 类型 | 宿主 | 功能概述 |
 |---|---|---|---|
 | `C-00-Shared` | 共用源码与构建实现 | 编译到两个加载项 | 单一公共实现、窗口与网格组件、配置生成、PDF 工具、安装器及验证工具 |
-| `C-01-ExcelIterate` | VSTO 加载项 | WPS 表格 / Excel | 公式引用与从属追踪、一键公式封装与数值计算、按列控制显示、文件批量整理与重命名、OCR 文本提取、同名工作表批量操作与窗口内撤销 |
+| `C-01-ExcelIterate` | VSTO 加载项 | WPS 表格 / Excel | 公式引用与从属追踪、一键公式封装与数值计算、按列控制显示、文件批量整理（含按文件类型、工作表单元格名称仅保留/仅删除）与重命名、OCR 文本提取、同名工作表批量操作与窗口内撤销、外链扫描、换链、合并换链与断链（含当前窗口批量扫描、文件夹整表区域断链、工作表超链接的文件换链与本簿跳转、独立后台处理）、审计工具箱批量复制数据（含独立 WPS 后台启动、工作表路径清单导入、执行进度与预计剩余时间）与批量生成过程表（报表生成并链接、单体模板生成、报表模板生成、单体汇总链接、Notes 批量链接）、检查更新、输出表列宽按实测文字宽校准 |
 | `C-02-WordUpdater` | VSTO 加载项 | WPS 文字 / Word | 将 Excel 区域粘贴为表格链接、对选中范围的链接批量更新 |
-| `C-03-Website·Xycabin` | 站点生成器 | 浏览器 | 生成单文件离线站点，展示两款加载项的介绍、使用指南、版本与下载 |
+| `C-03-Website·Xycabin` | 站点生成器与 Django 服务 | 浏览器 | 加载项指南、资源下载、账号与后台管理、投稿审核及启学指南 |
 
-两个加载项通过 `project.json` 中的 `@shared/` 引用直接编译公共源码，产品脚本只保留传入产品根目录的薄入口，不增加运行时共享 DLL。`verify_shared.py` 校验公共实现唯一、引用有效、入口纯转发及必要依赖一致；`verify_devlog.py` 校验统一文档与门禁。开发入口见 [B0-Entry.md](C-04-Devlog/B0-Entry.md)。
+两个加载项通过各自 `AC-Original Code/project.json` 中的 `@shared/` 引用直接编译公共源码；构建与验证脚本、加载框架、生成文件、安装器及依赖统一归入 `AC-Original Code`，根目录只保留配置器、界面资源和构建临时空间，不增加运行时共享 DLL。`verify_shared.py` 校验公共实现唯一、引用有效、入口纯转发及必要依赖一致；`verify_devlog.py` 校验统一文档与门禁。开发入口见 [B0-Entry.md](C-04-Devlog/B0-Entry.md)。
 
-按界面功能定位代码请打开 [B4-Code Index.md](<C-04-Devlog/B4-Code Index.md>)：两个产品各自的 `AC-Original Code` 按选项卡、分组、菜单和末级功能归档，索引提供中文功能树、英文目录、实际回调和共用依赖。新增或迁移功能后运行 `python C-00-Shared/feature_index.py --write` 更新索引，省略 `--write` 执行只读校验。
+按界面功能定位代码请打开 [B4-Code Index.md](<C-04-Devlog/B4-Code Index.md>)：两个产品各自的 `AC-Original Code` 按选项卡、分组、菜单和末级功能归档，索引提供中文功能树、英文目录、实际回调和共用依赖；产品内跨菜单共用的实现放在各自 `AC-Original Code/<产品>/_Shared`，跨产品共用实现集中在 `C-00-Shared`。新增或迁移功能后运行 `python C-00-Shared/feature_index.py --write` 更新索引，省略 `--write` 执行只读校验。三个输出的工程底座与验证入口保留在各自的 `AC-Original Code`，构建与验证临时文件统一归入 `AD-Temporary Space`。
+
+链接助手在「外部链接」表 C 列接受完整新路径、从公式复制的方括号文件名，以及 `断开链接` 指令；来源路径待核对（`xlPathMissing`）的行也可直接断链。B 列「链接总览」同时列出公式外链、工作表文件超链接与本簿跳转，后两种带「工作表超链接」标识，同一跳转目标合并为一行并显示位置数量，处理状态列出该行可填内容；C 列可填新文件名、相对路径、完整路径，或 `#'工作表名'!A1` 改为本簿跳转，断开时保留单元格的值、公式与格式。目标可以是本簿已有的来源，也可以让多个来源合并到同一新路径：映射盘与 UNC 共享路径按同一文件识别，合并时先建整簿保护副本再经暂存重载写入，并一并核对单元格、定义名称、图表与条件格式中的外链；环形替换或目标同时设为「断开链接」时暂停。扫描范围支持当前工作簿、当前窗口活动工作簿、自选工作簿、文件夹本层和「单元格路径清单」。窗口会高亮已选范围。打开「单元格路径清单」后，可用「查看日志」和「返回清单」在两处切换。填写「指定清单工作簿」「指定清单工作表」和路径单元格区域后自动逐格读取核对，改动清单内容可点「再次读取区域」重新读取，浅红色的「跳过异常区域」只在存在异常单元格时可按，蓝色的「导入链接清单」完成去重导入；面板不设「取消」，直接关窗即可。清单首行带筛选、支持整行排序，执行前保存清单与填写了操作的已打开目标簿。关闭的工作簿在独立隐藏的后台表格进程中处理，前台已打开的工作簿仍可继续编辑；结果状态一次回写，成功后直接保存，可继续扫描下一批。目标暂缺时仍保存新来源并保留外链公式，文件就位后可在 WPS 中更新值。失败时自动尝试回退；替换全部成功或回退成功后，本批及目录中遗留的临时文件（含历史残留）一并送入系统回收站，只有连自动回退也失败时才保留最新一代执行前的整簿 `.xlsx` 副本与本批日志并提示另存，程序不永久删除临时文件。窗口通过右上角 × 或 Esc 关闭。详见 [链接助手使用说明](C-04-Devlog/A-UserGuide.md#6-链接助手)。
+
+## Excel-Iterate 1.0.0.0
+
+Excel-Iterate 和 WordUpdater 采用蓝白界面，主操作按钮为蓝色。功能区的 82 个不同入口使用平面线条图标，金黄色信封代表问题反馈，蓝色上箭头代表检查更新。Word 的「更新链接」「链接Excel」「查看链接」并排显示为大图标。青绿色表示就绪或完成，琥珀色提示复核，红色提示失败或风险。
+
+- **按列筛选**可直接选中 `A3:P3`，也可输入 `A:P`，指定表头行 `3` 后点「读取表头」。搜索 `2026`，点「仅勾选匹配列」再「应用」，即可只显示该范围内第三行值为 2026 的列。默认精确匹配，可切换为「包含」。搜索不改勾选，应用前可核对，应用后可撤销。
+- **弹窗和拖动**。再次调用已打开的工具会恢复原窗口。调整输入框或分区尺寸时，蓝线预览位置，松手生效，按 Esc 取消本次拖动。批量插入与删截的三个页签用蓝底白字标出当前操作，键盘焦点用实线提示。
+- **关闭窗口**可用右上角 × 或 Alt+F4，常用工具也支持 Esc。运行中的任务保留停止保护和必要的确认提示。
+- **追踪引用与追踪从属**直接显示当前单元格、结果数量和跳转提示。进度和临时提示按需出现，空闲时将空间留给结果表。
+- **参数区**的行内选择按钮随相邻文本框、下拉框和数值框调整高度。审计工具箱中的「表头匹配」已更名为「表头匹配合并」。
+
+- **检查更新**在两个版本号下方分别显示对应的发布日期。窗口支持查看更新说明、重新检查、前往官网下载和启动时自动检查。
+- **批量生成过程表**的「报表生成并链接」、单体模板生成和报表模板生成支持从左侧定位参数。四个报表生成子功能可展开预览列表，展开时保留已输入的参数。各窗口都可按需展开日志。
+- **批量复制数据**按源区域、目标区域和映射分页。复制选项与预检、执行操作分组，预检和复制分别显示核对及写入进度，主窗口通过右上角 × 关闭。
+- **链接助手**根据当前范围提示下一步，支持在单元格路径清单和日志之间切换。可查看扫描、替换和回退进度，停止后请核对日志。
+- **单体模板生成**支持粘贴路径，按 Enter 确认，按 Esc 恢复。左侧导航可聚焦输入项。普通名单自动去除末尾的 .xlsx 和 .xls，再裁剪指定字符数。
+- **WordUpdater 1.0.0.0** 的「查看链接」打开后再扫描文档，显示扫描和批量更新进度。
+
+操作步骤见 [Excel-Iterate 使用说明](C-04-Devlog/A-UserGuide.md)。
 
 ## 技术栈
 
@@ -26,9 +47,9 @@
 | <img src="C-01-ExcelIterate/AB-Graphic/installer-icon.svg" width="64" alt="翡翠绿表格页与安装箭头"> | <img src="C-02-WordUpdater/AB-Graphic/installer-icon.svg" width="64" alt="蓝色文稿页与安装箭头"> |
 | `Excel_Iterate_Setup.exe` | `WordUpdater_Setup.exe` |
 
-两个 EXE 内嵌从 16 到 256 像素的透明图标，供 Windows 资源管理器按显示尺寸选择。图稿位于各产品的 `AB-Graphic/installer-icon.svg`，打包用的多尺寸 ICO 位于 `src/installer/Setup.ico`。修改图案后同步更新 ICO，重新打包即可生效。
+两个 EXE 内嵌从 16 到 256 像素的透明图标，供 Windows 资源管理器按显示尺寸选择。图稿位于各产品的 `AB-Graphic/installer-icon.svg`，打包用的多尺寸 ICO 位于 `AC-Original Code/src/installer/Setup.ico`。修改图案后同步更新 ICO，重新打包即可生效。
 
-安装程序按 Windows 系统 DPI 绘制窗口。Excel 使用绿色标题区，Word 使用蓝色标题区及「为互联与效率而生」副标题。点击「功能说明」可查看完整介绍。安装路径和日志使用较大的中文字体，底部集中提供安装、卸载和运行库入口。
+Excel-Iterate 安装器使用绿白配色，WordUpdater 安装器使用蓝白配色。顶部署名右侧的「功能说明」可查看完整介绍。底部左侧显示产品名和版本，与右侧的「获取运行库」「卸载」「安装」在同一行。安装器将 1.0.0.0 简写为 1.0.0，安装包、加载项和 Windows 卸载登记保留四段版本号。
 
 ### 构建环境
 
@@ -36,28 +57,49 @@
 - **构建与验证**：Python 3，仅使用标准库（无 `requirements.txt`）。
 - **站点**：由 Python 模板渲染为单个 HTML 文件，内嵌 CSS、JavaScript 与图片资源，可离线打开。
 
+### 输出表列宽
+
+五类输出表（外部链接、OCR 提取结果、文件批量命名、高筛结果、目录）以宿主 AutoFit 为基线，`WorkbookUi.FitOutput` 再按表头与正文的实际渲染文字宽度逐列回写更贴合的 `ColumnWidth`，取 `Math.Min(宿主 AutoFit, 实测值)` 且不超过 255。安全余量不再依赖外部实测脚本：加载项在回写前逐列观测宿主 AutoFit 的像素留白（`Range.Width × DPI / 72 − 文字渲染宽`）、真实 DPI 与 255 上限，取「不截断的最小观测留白 + 2 px」，并以 `PreciseMarginPixels`（8）为上限、`MinimumMarginPixels`（4）为下限。宿主不可标定、列为非文本数字格式或测量失败时保留 AutoFit 基线。`AD-Temporary Space/build/<批次>/measure-columnwidth.ps1` 产出的 `matrix.csv`、`analysis.md` 仅用于复核，不再是运行前提。规则见 [B3 Spec](<C-04-Devlog/B3-Spec Coding.md>) 的 R-28。
+
 ## 目录结构
 
 ```
 .
 ├── C-00-Shared/          公共源码、资源与构建实现（两个加载项直接引用）
 ├── C-01-ExcelIterate/
-│   ├── AA-Program/        配置器、启动器与安装包
+│   ├── AA-Program/        配置器、启动器、一键重建批处理与安装包
 │   ├── AB-Graphic/        界面截图、功能区图标与示意 SVG
-│   ├── AC-Original Code/  按菜单层级归类的功能入口、算法和弹窗
-│   ├── src/               加载框架、生成文件、配置、安装器与测试工具
-│   ├── build/             构建产物、缓存及验证证据（未入库）
-│   └── lib/               微软版权互操作程序集（未入库）
+│   ├── AC-Original Code/  project.json、构建与验证脚本、src 工程底座与依赖、按菜单层级归类的功能源码
+│   └── AD-Temporary Space/ 构建产物、缓存及验证证据（build/ 未入库）
 ├── C-02-WordUpdater/      结构同上
 ├── C-03-Website·Xycabin/
 │   ├── AA-Program/        站点配置器、启动器与生成的网页
-│   ├── src/               模板、控制器、资产
-│   └── build/             联合构建、验证证据与发布审计（未入库）
+│   ├── AB-Graphic/        按栏目归档的图片与演示素材
+│   ├── AC-Original Code/  模板、控制器、Django 服务、联合构建与验证脚本
+│   └── AD-Temporary Space/ 联合构建、验证证据与发布审计（build/ 未入库）
 ├── C-04-Devlog/           唯一文档维护位置（B0、A-UserGuide、B1、B2、B3、B4）
 ├── verify_devlog.py       文档结构、概览、审计与规则注册表校验
 ├── verify_shared.py       公共实现、源引用和产品薄入口校验
 └── AGENTS.md              仅指向 B0-Entry.md
 ```
+
+## 本地运行 AuditCabin
+
+在网站项目目录中，安装在线服务的依赖，初始化数据库和页面，再启动本地服务。
+
+```powershell
+python -m pip install -r "AC-Original Code/src/requirements-server.txt"
+python "AC-Original Code/src/run_server.py" setup
+python "AC-Original Code/src/run_server.py" serve
+```
+
+打开 [AuditCabin 本地站点](http://127.0.0.1:8770/)，登录后可访问网站。部署者可运行 `python "AC-Original Code/src/run_server.py" setup --accounts-stdin`，通过私有标准输入传入初始账号的 JSON 列表。每项包含 `username`、`password` 和 `role`，角色可设为 `superadmin`、`admin` 或 `user`。如需明确重设指定超级管理员账号，请同时指定 `--update-superadmins`。本地数据库及上传文件默认位于 Git 忽略的 `AD-Temporary Space/build/runtime/`。
+
+通过网页登录后，管理员可在「管理页面 → 用户信息管理」审核注册申请，也可从「投稿审核」处理送审文件。只有超级管理员可以修改账号角色。注册审核通知使用「系统设置」中配置的发信邮箱。
+
+只预览页面时，可运行 `python "AC-Original Code/src/site_core.py"`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
+
+Excel-Iterate 的「检查更新」读取官网统一接口 `https://gyrsmsj.com/update/manifest.json`，使用 `products.excel` 的版本号 `version`、下载页 `download_page`、更新说明 `notes` 和可选发布日期 `published_on`。仓库的 Django 服务从已发布且版本一致的安装包生成统一清单，并保留 `/updates/excel.json` 和 `/updates/word.json`。检查版本无需登录，下载沿用官网现有的账号规则。
 
 ## 构建
 
@@ -70,7 +112,7 @@
 
 ### 补回互操作程序集
 
-仓库不包含 `lib/` 下的微软版权程序集（`Microsoft.Office.Tools.*.dll`、`Microsoft.VisualStudio.Tools.Applications.Runtime.dll` 等），因为其再分发受微软许可条款约束。首次构建前，请从本机的 VSTO 运行时或 Visual Studio Tools for Office PIA 目录将这些程序集复制到对应项目的 `lib/` 目录。
+仓库不包含 `AC-Original Code/lib/` 下的微软版权程序集（`Microsoft.Office.Tools.*.dll`、`Microsoft.VisualStudio.Tools.Applications.Runtime.dll` 等），因为其再分发受微软许可条款约束。首次构建前，请从本机的 VSTO 运行时或 Visual Studio Tools for Office PIA 目录将这些程序集复制到对应项目的 `AC-Original Code/lib/` 目录。
 
 缺少任一会导致编译报错，错误信息会指出具体文件名。
 
@@ -80,25 +122,22 @@
 
 ```bash
 # 仅编译 DLL 与依赖，不签名、不封装安装包
-python C-01-ExcelIterate/build.py
-python C-02-WordUpdater/build.py
+python "C-01-ExcelIterate/AC-Original Code/build.py"
+python "C-02-WordUpdater/AC-Original Code/build.py"
 ```
 
 ### 完整重建
 
-```bash
-python C-01-ExcelIterate/rebuild.py --background --mode full
-python C-02-WordUpdater/rebuild.py --background --mode full
-python "C-03-Website·Xycabin/rebuild.py" --background --mode full
-```
+| 改动范围 | 重建入口 |
+|---|---|
+| Excel-Iterate | [Excel 一键重建并打包](C-01-ExcelIterate/AA-Program/一键重建并打包.bat) |
+| WordUpdater | [Word 一键重建并打包](C-02-WordUpdater/AA-Program/一键重建并打包.bat) |
+| 两款加载项，含影响两款的公共构建改动 | 分别运行上述两条产品 BAT |
+| 用户明确要求网站联合重建 | [XyCabin 一键重建并打包](C-03-Website·Xycabin/AA-Program/一键重建并打包.bat)，选择「2. 完整验证」 |
 
-或双击各项目 `AA-Program/` 下的 `一键重建并打包.bat`。
+单项目入口默认完整重建，生成配置、编译、签名、封装安装包，再用该产品 `AD-Temporary Space/build/site-embedded.snapshot.html` 执行后台验证。联合入口同轮生成两个安装包与下载网页，并核对网页内嵌包的字节。规则与关口见 [B3 Spec](<C-04-Devlog/B3-Spec Coding.md#2-重建签名与交付>)。
 
-完整重建依次执行：写入配置 → 编译 → 生成并签名清单 → 封装安装包 → 校验。`--mode incremental` 会复用 `build/incremental-cache/` 中的编译缓存。
-
-仓库根目录的可见文件夹为 C-00 至 C-04。各产品的构建输出存放在各自的 `build/`，联合构建及发布审计存放在 `C-03-Website·Xycabin/build/`。构建发现遗留的根级 `build/` 时会提示并继续，清理需单独执行。
-
-`C-03-Website·Xycabin/rebuild.py` 是唯一的联合交付入口：它先构建并验证两个加载项，再把两个安装包内嵌进单文件网页，最后事务发布三件产物。只发布其中一个产品时，仍应走联合入口，否则网页内嵌的安装包会与独立附件不一致。单独运行 `AA-Program/C3-XycabinSite_Configure.py` 只会在同目录生成不含安装包的预览页，不能作为发布附件。
+各产品的中间产物与验证证据存放在各自的 `AD-Temporary Space/build/`。联合构建及发布审计存放在 `C-03-Website·Xycabin/AD-Temporary Space/build/`。构建发现遗留的根级 `build/` 时会提示，清理需单独执行。
 
 ### 关于代码签名
 
@@ -107,13 +146,17 @@ python "C-03-Website·Xycabin/rebuild.py" --background --mode full
 签名时先核对当前用户个人证书库中的固定证书及私钥。若证书缺失，从可信渠道取得匹配的 PFX，放入 `C-00-Shared/signing/`，在同目录创建被 Git 忽略的 `signing.local.json`，格式为 `{"password":"本机 PFX 口令"}`。完整构建会校验 PFX 摘要，通过标准输入传送口令，导入后复检发布者与有效期。公开克隆可运行源码检查，正式打包需要本机签名材料。
 
 
+### 交付证据维护
+
+B1 三个项目档案的「(2). 最近十轮交付证据」采用滚动窗口：按时间倒序只保留最近十轮的交付证据和记录，每轮以 `**第 N 轮 · M 月 D 日 · 主题**` 起头并连续编号 1～N；新增第 11 轮时删除最旧一轮及其全部附属记录，`AD-Temporary Space/build/` 中的日志、摘要与安装包不裁剪。三处标题、轮数上限与编号由 `verify_devlog.py` 校验，规范见 [B3 Spec](<C-04-Devlog/B3-Spec Coding.md>) 的 R-10 与 R-17。审计节在内嵌文档与缓存指纹计算前整节剔除，因此裁剪证据本身不触发重建。
+
 ## 未纳入版本管理的内容
 
 | 路径 | 原因 |
 |---|---|
-| `build/`、`stage/` | 构建快照与中间产物，体积可达数百 MB，可由源码重建 |
+| `**/AD-Temporary Space/build/`、`stage/` | 构建快照与中间产物，体积可达数百 MB，可由源码重建 |
 | `.workbuddy/`、`.ai-memory/` | AI 辅助开发的本地工作记录，含本机路径与过程性内容 |
-| `**/lib/*.dll` | 微软版权程序集，再分发受许可限制 |
+| `**/AC-Original Code/lib/*.dll` | 微软版权程序集，再分发受许可限制 |
 | `AA-Program/*_Setup.exe` | 发布产物，通过 Releases 分发 |
 | `C-03-Website·Xycabin/AA-Program/XyCabin.html` | 由模板渲染生成的产物 |
 | `C-03-Website·Xycabin/AA-Program/index.html` | 同一产物在本地预览时的文件名 |
@@ -124,7 +167,20 @@ python "C-03-Website·Xycabin/rebuild.py" --background --mode full
 
 ## 新增功能、提交与 Release 发布
 
-### 本轮发布记录（2026-11-23）
+### 当前发布
+
+[Release `v0.9.9.8`](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) 本轮包含以下更新。
+
+- **链接助手**逐条报告断链结果，按完整来源区分同名外链。普通断链保存后保留工作簿，失效的外部下拉引用需要重新载入时，处理后在同一 WPS 会话重新打开已保存的工作簿。
+- **报表生成并链接**从模板自动匹配公司外链，支持 Note 和 Notes 表名别名，按处理区域更新进度并提供详细日志。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
+- **检查更新**从 Excel-Iterate 功能区读取官网的 Excel 产品清单，支持官网 HTTPS 跳转并显示连接和接口错误。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
+- **批量复制数据**继续在独立 WPS 会话中预检和复制，显示写入进度与预计剩余时间。路径清单支持再次读取、跳过异常和返回映射。
+
+`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe` 与 `XyCabin.html` 由同一轮联合完整重建生成。构建提交、验证范围和 SHA-256 见发布说明。此前的 `v0.9.9.3` 发布与标签已退役，旧附件和发布元数据保留在对应轮次的本机发布备份。
+
+`main` 在该版附件之后另有尚未随 Release 分发的改动：文件批量整理新增按文件类型与工作表单元格名称的仅保留/仅删除筛选，链接助手补强文件夹整表区域断链与含空格、转义名称的来源归一化，新增工作表文件超链接的扫描、换链、断开与 `#'工作表名'!A1` 本簿跳转，并将清单 B 列改为「链接总览」一并列出原有本簿跳转、在处理状态给出填写示例，另支持把断链来源合并到本簿已有来源或多来源合并到同一路径（含映射盘与 UNC 等价识别）、加固深目录与多簿混合批次边界并优化扫描解析效率，报表子功能中的「合并批量链接」更名为「单体汇总链接」，五个过程表窗口统一为同一套动态前端。上述改动的安装包待下一次重建发布，当前附件仍是该版内容。
+
+### 历史发布记录（v0.9.9.3 · 2026-11-23）
 
 Release `v0.9.9.3` 包含以下功能与交付改动。
 
@@ -134,10 +190,10 @@ Release `v0.9.9.3` 包含以下功能与交付改动。
 | Excel 功能窗口 | 「一键公式」各窗口的功能名称只在系统标题栏显示，正文直接呈现目标选区或操作说明。IFERROR、ROUND 和数值计算直接打开预填参数的窗口。转换、公式和按列筛选在各自窗口撤销最近对应批次。工作表批量操作可替换底层数值并核对写回类型。 |
 | Excel 弹窗与预览 | 工作表批量操作按字体和缩放计算行距，合并首次布局并按需加载字体列表。下拉选项采用与批量复制数据一致的留白和圆角选中样式，批量预览三列居中并使用浅红表头。ABS、自定义函数及同类窗口按内容计算默认高度，支持拖动缩小。 |
 | 工作表批量操作细化 | 原生下拉列表按鼠标悬停行绘制蓝底，跨行时只重绘原行与新行，键盘焦点使用焦点框。数字格式依次为保持原样、常规格式、文本格式、千分位 · 两位小数、百分比 · 两位小数和日期 · 年-月-日；「清除格式（重置常用格式，保留字号、边框、条件格式）」将说明合并到勾选框文字。窗口移除页脚「关闭」按钮，用 Esc 或标题栏关闭；紧凑尺寸下两栏宽度自适应，仅保留纵向滚动。 |
-| 本轮验证 | 150% DPI 隔离原生窗体通过 150 项断言，WPS 自建工作簿的格式映射与写回通过 55 项 COM 检查，Excel 后台回归 32 项通过；11 月 23 日联合构建选择「完整验证」，19 项门禁通过，起止 23:33:00 至 23:39:26（北京时间）。前台功能区点击待验收，证据见 B1「本轮交付证据」。 |
+| 本轮验证 | 150% DPI 隔离原生窗体通过 150 项断言，WPS 自建工作簿的格式映射与写回通过 55 项 COM 检查，Excel 后台回归 32 项通过；11 月 23 日联合构建选择「完整验证」，19 项门禁通过，起止 23:33:00 至 23:39:26（北京时间）。前台功能区点击待验收，证据见 B1「最近十轮交付证据」。 |
 | 发布验证 | 联合构建核对两个安装包的签名、五载荷和网页内嵌字节，三份产物经 Release 分发。 |
 
-发布沿用 0.9.9.3，不移动标签；三附件由同一次完整重建生成，HTML 内嵌的两个安装包与独立附件逐字节一致。安装器发布者已由各产品独立证书切换为统一证书，从旧版升级可能出现一次「未知的发行者」确认或需要先卸载旧版，详见 [A-UserGuide.md](C-04-Devlog/A-UserGuide.md)。
+该版三附件由同一次完整重建生成，HTML 内嵌的两个安装包与独立附件逐字节一致。安装器发布者已由各产品独立证书切换为统一证书，从旧版升级可能出现一次「未知的发行者」确认或需要先卸载旧版，详见 [A-UserGuide.md](C-04-Devlog/A-UserGuide.md)。该版标签与附件已于 2026-12-01 由 `v0.9.9.8` 取代。
 
 以下命令使用 **Windows PowerShell**，从仓库任意子目录开始。Python 至少 3.10；Git、GitHub CLI 需已安装，gh 登录账号需有仓库写入和 Release 更新权限。
 
@@ -149,7 +205,7 @@ if ($LASTEXITCODE -ne 0) { throw "请先进入本 Git 仓库" }
 Set-Location -LiteralPath $TaskRoot
 $TaskPython = "python" # 可替换为可用 Python 解释器的绝对路径
 $RepoName = "Xymircai/Xycabin-Addins"
-$ReleaseTag = "v0.9.9.3"
+$ReleaseTag = "v0.9.9.8"
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -186,7 +242,7 @@ Invoke-Checked -Program $TaskPython -Arguments @("C-03-Website·Xycabin/src/tool
 
 清单生成后，源输入或候选内容发生变化必须重新核验、盘点。程序会复核绝对路径、重解析点、引用和摘要；出现失败须保留报告，不能改用递归删除绕过。共享 PFX、口令、必要依赖、当前三件产物、实机证据及未完成恢复资料始终保留。移动到项目内其他目录不算释放空间。
 
-清理完成后运行网站的一键批处理，选择 **2（完整验证）**，它会依次重建两个 EXE 和内嵌同一两包的 HTML，并执行收尾独立验证：
+清理完成后按受影响的项目执行重建。任务明确要求网站联合打包时，运行下面的 BAT 并选择 **2（完整验证）**。
 
 ```powershell
 & ".\C-03-Website·Xycabin\AA-Program\一键重建并打包.bat"
@@ -195,7 +251,7 @@ if ($LASTEXITCODE -ne 0) { throw "联合重建或收尾验证失败，停止提�
 
 默认联合流程执行 19 个 G，完整模式中 Excel／Word 业务回归各一轮，G-23 只核对正式产物。开发机制自检单独运行 `python "C-03-Website·Xycabin/validate.py" --background --developer-checks`，输出 development-run-summary.json。三个 BAT 可追加 --verbose 查看详情。后台子进程默认无控制台且关闭标准输入；前台窗口切换仅记录于各运行目录的 focus-events.jsonl，记录不主动切换焦点。
 
-核对 `cleanup-report.json` 的实际删除/失败状态，以及网站 `build/last-run-summary.json`、`build/validate-run-summary.json` 均成功。按后文提交、推送源码和更新 Release 三附件；清理的忽略文件本身不会出现在 Git 提交中，应在 B1 交付审计区记录类别、路径、实际释放字节与保留原因。
+核对 `cleanup-report.json` 的实际删除与失败状态，在 B1 交付审计区记录类别、路径、实际释放字节与保留原因。核对实际运行的构建摘要后按本次任务要求提交、推送或发布。
 
 ### 新增或调整功能
 
@@ -218,16 +274,11 @@ Invoke-Checked -Program $TaskPython -Arguments @("verify_shared.py")
 
 核验 Word 时将 --project-root 换为 C-02-WordUpdater。独立产品只核对自身和 B4 对应章节；重写整份 B4 需要两个产品完整源码。构建只读检查，不代替开发者修目录或索引。R-30 在单项目 rebuild/build/validate、联合构建和验证、批处理调用链中强制执行，完整与增量模式均不跳过。
 
-### 联合重建与验证
+### 重建与验证
 
-先固定源码和非审计文档，再运行统一 BAT 并选择「2. 完整验证」。所有门禁通过后提交和发布。联合流程使用同一网页快照构建两个加载项，一并交付两个 EXE 与内含相同两包的 HTML。
+先固定源码和非审计文档，然后运行本次涉及的产品 BAT。Excel 核对 G-11／G-12，Word 核对 G-14／G-15。用户明确要求网站联合重建时，运行 XyCabin BAT 并选择「2. 完整验证」，核对 18 个构建关口和 G-23。
 
-```powershell
-& ".\C-03-Website·Xycabin\AA-Program\一键重建并打包.bat"
-if ($LASTEXITCODE -ne 0) { throw "联合构建或收尾验证失败" }
-```
-
-重建期间不要编辑文档、共享源码或内嵌资源；发现变化应等待本轮结束、修正后重跑。后台回归、签名、五载荷、内嵌资源及网页中的两包均须通过。实际 WPS 点击与安装效果单列验收，构建不自动安装或关闭宿主。
+在 B1 的「最近十轮交付证据」节记录各入口的退出码、运行标识、日志与产物 SHA-256，并按十轮滚动窗口裁剪旧记录。构建期间保持业务输入固定。安装与前台 WPS 点击单列验收。
 
 ### 分批提交和推送
 
@@ -279,10 +330,11 @@ gh api "repos/$RepoName/commits/main" --jq '.sha[0:7] + " " + .commit.message'
 | `Feature099Probe` 报 `actual preview button has text N …` | 新增或改动对话框后，控件超出默认尺寸，被 `AutoScroll` 区域裁出可视范围，探针采样到的文字像素为 0 | 调整 `DialogSizes.cs` 的默认尺寸或窗体行比例，使全部控件可见；不要为通过而放宽探针 |
 | 日志出现 `[safe-delete][SAFE_DELETE_BULK_CONFIRM_REQUIRED]`，联合重建中断 | 当前执行环境拒绝了批量删除 | 保留失败日志，按 B3 的隔离验证、审阅清单与应用流程处理已确认候选；不得仅凭 `stage-*` 名称删除或绕过审批 |
 | `git push` 长时间无响应，`api.github.com` TLS 超时 | 本机代理不可用 | 换用可用网络或修复代理后再推送；未推送前不要更换 Release 附件，避免源码与附件错位 |
+| 保存窗口尺寸提示「其他窗口已修改设置」之外报「未保存」，日志含 `0x80070020`、`0x80070021`、`0x80070497` 或 `0x800700B7` | 杀毒实时扫描、索引服务或另一进程在替换瞬间持有 `DialogSizes.xml` | 加载项已按 50、100、200、400 毫秒重试五次；仍失败才保留原文件并提示未保存。关闭占用进程后重新保存即可，不要手工删除该 XML |
 
 ### 备份和更新现有 Release
 
-沿用 0.9.9.3，不移动已有标签。先确认 GitHub main 已显示 $SourceCommit，再备份旧说明和三个附件。每轮使用新目录，不以新附件覆盖旧备份。
+先确认 GitHub main 已显示 $SourceCommit，再备份旧说明和三个附件。每轮使用新目录，不以新附件覆盖旧备份。同一标签内更新附件用 `--clobber` 覆盖；需要升版时新建标签与发布，并按 [B3](<C-04-Devlog/B3-Spec Coding.md>) 的版本规则同步源码与文档版本号。
 
 ```powershell
 $ReleaseFiles = @(
@@ -331,11 +383,11 @@ Invoke-Checked -Program "gh" -Arguments @("release", "edit", $ReleaseTag, "--rep
 
 核对说明时，将 API 返回的 body 与上传文件实际 UTF-8 字节解码后的文本比较；不要混用自动归一化后的换行。附件仍必须独立校验大小和 SHA-256，不能以说明文本通过代替附件校验。
 
-已有标签与 GitHub 自动生成的“Source code”附件仍对应历史提交，本轮源码使用发布说明中的提交链接和 ZIP。相同版本但字节更新的用户需手动下载并重装；仅在明确指定新四段版本号时升版、新建标签和 Release。
+标签 `v0.9.9.8` 与 GitHub 自动生成的“Source code”附件均指向本轮构建提交，源码可用发布说明中的提交链接、标签页或 ZIP 取得。同一标签内字节更新时，已有用户需手动下载并重装；仅在明确指定新四段版本号时升版、新建标签与 Release，并同步源码、文档与站点版本表。
 
 ### 回填发布证据
 
-重下载核对通过后，在 B1“本轮交付证据”记录实现提交、三附件摘要和验收边界。审计区不参与内嵌正文，回填不需重建安装包。
+重下载核对通过后，在 B1「最近十轮交付证据」记录实现提交、三附件摘要和验收边界。审计区不参与内嵌正文，回填不需重建安装包。
 
 ```powershell
 Invoke-Checked -Program $TaskPython -Arguments @("verify_devlog.py")

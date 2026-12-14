@@ -449,7 +449,8 @@ internal static class FormulaProbe
             var choices=host.Collect(); Check("whole selected row covers UsedRange only",choices.Count==4 && choices[0].Header=="日期" && choices[3].Letter=="D");
             using(ColumnFilterForm form=new ColumnFilterForm(choices))
             {
-                form.Grid.Rows[2].Cells[0].Value=false; form.Grid.Rows[3].Cells[0].Value=false;
+                Check("new column list starts with no checked columns",form.Pending().All(c=>!c.Visible));
+                form.Grid.Rows[0].Cells[0].Value=true; form.Grid.Rows[1].Cells[0].Value=true;
                 Check("checks are pending only",app.Sheet.HiddenWrites==0);
                 var result=ColumnVisibilityEngine.Apply(host,form.Pending(),Recovery);
                 Check("A B visible C D hidden",!result.Failed && result.Changed==2 && !host.ReadHidden(1) && !host.ReadHidden(2) && app.Sheet.Hidden[3] && app.Sheet.Hidden[4]);
@@ -544,13 +545,28 @@ internal static class FormulaProbe
         using(var host=new ComColumnVisibilityHost(app)) {var list=host.Collect();Check("multiple tables non-A origin",list.Count==3&&list[0].Letter=="H"&&list[0].Header=="别表");app.Sheet.ListObjects.Items[1].Range=new FakeRange(app.Sheet,20,8,5,3);bool refused=false;try{host.Recheck();}catch{refused=true;}Check("table row-range mutation rejected",refused);}
         app=Headers();using(var host=new ComColumnVisibilityHost(app))using(var form=new ColumnFilterForm(host.Collect()))
         {
-            form.Show();form.Search.Text="不匹配";Check("zero matches disabled",!form.OnlyMatches.Enabled);
+            form.Show();
+            foreach (int width in new[] { form.Width, form.MinimumSize.Width })
+            {
+                form.Width = width;
+                System.Windows.Forms.Application.DoEvents();
+                var field = form.Search;
+                var inputBounds = field.RectangleToScreen(field.ClientRectangle);
+                Check("search editor fits at window width " + width, field.Visible && field.CanFocus &&
+                    field.ClientSize.Width >= 48 && field.ClientSize.Height > 0 &&
+                    field.Parent.RectangleToScreen(field.Parent.ClientRectangle).Contains(inputBounds) &&
+                    form.RectangleToScreen(form.ClientRectangle).Contains(inputBounds));
+            }
+            form.Search.Text="不匹配";Check("zero matches disabled",!form.OnlyMatches.Enabled);
             form.Search.Text="日期";form.OnlyMatches.PerformClick();form.Search.Clear();
             Check("only matched column is pending, zero writes",form.Pending().Count(c=>c.Visible)==1 && form.Pending()[0].Visible && app.Sheet.HiddenWrites==0);
             form.SelectAll.PerformClick();Check("first all sets every candidate",form.Pending().All(c=>c.Visible)&&form.SelectAll.Text=="取消全选");form.SelectAll.PerformClick();Check("second all clears every candidate",form.Pending().All(c=>!c.Visible));
             form.Search.Text="数据";form.SelectAll.PerformClick();Check("search all touches only matches",form.Pending().Count(c=>c.Visible)==1&&form.Pending()[1].Visible);
             form.Search.Text="编制人";Check("search change resets select action",form.SelectAll.Text=="全选");form.SelectAll.PerformClick();form.SelectAll.PerformClick();Check("searched toggle leaves other checks",form.Pending()[1].Visible&&!form.Pending()[2].Visible);
+            form.Search.Clear();Check("clearing column search preserves checks",form.Pending().Count(c=>c.Visible)==1&&form.Pending()[1].Visible);
             form.Reset.PerformClick();Check("restore resets select action",form.SelectAll.Text=="全选");
+            form.Populate(host.Collect(), null);
+            Check("reading headers again starts a fresh unchecked list",form.Pending().All(c=>!c.Visible)&&app.Sheet.HiddenWrites==0);
             form.Address.Text="A3:P3";Check("range invalidates old snapshot",!form.Apply.Enabled && form.HeaderRow.Value==3);
             ColumnScope requested=null;form.ReadRequested+=scope=>requested=scope;
             form.HeaderRow.Value=5;form.ReadHeaders.PerformClick();

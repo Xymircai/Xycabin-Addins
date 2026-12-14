@@ -39,7 +39,8 @@ namespace Excel_Iterate
             HeaderRow = new UiNumber { Name = "filterHeaderRow", AccessibleName = "表头行", Minimum = 1, Maximum = 1048576, Width = 85, Anchor = AnchorStyles.Left };
             PickRange = Ui.Button("在表中选", 92);
             ReadHeaders = Ui.Button("读取表头", 92);
-            Search = new TextBox { Name = "Search", AccessibleName = "搜索表头", Anchor = AnchorStyles.Left | AnchorStyles.Right };
+            Search = new TextBox { Name = "Search", AccessibleName = "搜索列名",
+                BorderStyle = BorderStyle.FixedSingle, Width = 145, Anchor = AnchorStyles.Left };
             Mode = new ComboBox { Name = "filterMode", AccessibleName = "匹配方式", Width = 102, DropDownStyle = ComboBoxStyle.DropDownList, Anchor = AnchorStyles.Left };
             Mode.Items.AddRange(new object[] { "精确匹配", "包含" }); Mode.SelectedIndex = 0;
             OnlyMatches = Ui.Button("仅勾选匹配列", 120);
@@ -47,24 +48,27 @@ namespace Excel_Iterate
             SearchCount = Ui.Label("", 9, true);
             SearchCount.AutoSize = true; SearchCount.Anchor = AnchorStyles.Left; SearchCount.ForeColor = Ui.Blue; SearchCount.Margin = new Padding(8, 2, 0, 8);
             var scopeRow = Fields(Caption("列范围"), Address, PickRange, Caption("表头行"), HeaderRow, ReadHeaders);
-            // Keep the saved search-field width and the user's resize grip.
-            // The table reserves the other commands even at minimum width.
-            Search.Anchor = AnchorStyles.Left;
             var searchField = Ui.Grip(Search, (Control)null);
+            var searchGrip = searchField.Controls[1];
             searchField.AutoSize = false;
-            searchField.Dock = DockStyle.Top;
-            searchField.Height = Search.Height;
-            Search.SizeChanged += delegate { if (searchField.Height != Search.Height) searchField.Height = Search.Height; };
+            searchField.Dock = DockStyle.Fill;
             searchField.Margin = new Padding(0, 3, 0, 3);
-            searchField.SizeChanged += delegate
+            Action setSearchMinimum = delegate
             {
-                int limit = Math.Max(40, searchField.ClientSize.Width - Search.Margin.Horizontal
-                    - searchField.Controls[1].Width);
+                int width = Ui.Px(Search, 72) + Search.Margin.Horizontal + searchGrip.Width + searchGrip.Margin.Horizontal;
+                searchField.MinimumSize = new Size(width, Search.PreferredHeight + Search.Margin.Vertical);
+            };
+            setSearchMinimum();
+            Search.FontChanged += delegate { setSearchMinimum(); };
+            searchField.ClientSizeChanged += delegate
+            {
+                int limit = Math.Max(1, searchField.ClientSize.Width - Search.Margin.Horizontal
+                    - searchGrip.Width - searchGrip.Margin.Horizontal);
                 bool fill = Search.MaximumSize.Width == 0 || Search.Width == Search.MaximumSize.Width;
                 if (Search.MaximumSize.Width != limit) Search.MaximumSize = new Size(limit, 0);
                 if (fill && !DialogControlSizing.HasWidth(Search)) Search.Width = limit;
             };
-            var searchRow = Fields(Caption("搜表头"), searchField, clear, Mode, OnlyMatches);
+            var searchRow = Fields(Caption("搜索列名"), searchField, clear, Mode, OnlyMatches);
             Hint = Ui.Label("", 9, false);
             Hint.AutoSize = true; Hint.MaximumSize = new Size(710, 0); Hint.Margin = new Padding(0, 2, 0, 8); Hint.AutoEllipsis = false;
             var status = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 2, Margin = Padding.Empty };
@@ -202,7 +206,7 @@ namespace Excel_Iterate
                 var choice = choices[i];
                 var row = (DataGridViewRow)Grid.RowTemplate.Clone();
                 row.Tag = choice;
-                row.CreateCells(Grid, choice.Visible, choice.Letter, choice.Header);
+                row.CreateCells(Grid, false, choice.Letter, choice.Header);
                 row.Cells[2].ToolTipText = choice.Header;
                 rows[i] = row;
             }

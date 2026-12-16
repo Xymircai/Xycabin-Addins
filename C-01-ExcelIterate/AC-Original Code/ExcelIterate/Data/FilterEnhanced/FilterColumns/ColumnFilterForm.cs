@@ -51,15 +51,17 @@ namespace Excel_Iterate
             var searchField = Ui.Grip(Search, (Control)null);
             var searchGrip = searchField.Controls[1];
             searchField.AutoSize = false;
-            searchField.Dock = DockStyle.Fill;
+            searchField.Anchor = AnchorStyles.Left | AnchorStyles.Right;
             searchField.Margin = new Padding(0, 3, 0, 3);
-            Action setSearchMinimum = delegate
+            Action sizeSearchField = delegate
             {
                 int width = Ui.Px(Search, 72) + Search.Margin.Horizontal + searchGrip.Width + searchGrip.Margin.Horizontal;
-                searchField.MinimumSize = new Size(width, Search.PreferredHeight + Search.Margin.Vertical);
+                int height = Search.PreferredHeight + Search.Margin.Vertical;
+                searchField.MinimumSize = new Size(width, height);
+                searchField.Height = height;
             };
-            setSearchMinimum();
-            Search.FontChanged += delegate { setSearchMinimum(); };
+            sizeSearchField();
+            Search.FontChanged += delegate { sizeSearchField(); };
             searchField.ClientSizeChanged += delegate
             {
                 int limit = Math.Max(1, searchField.ClientSize.Width - Search.Margin.Horizontal

@@ -546,16 +546,34 @@ internal static class FormulaProbe
         app=Headers();using(var host=new ComColumnVisibilityHost(app))using(var form=new ColumnFilterForm(host.Collect()))
         {
             form.Show();
+            var search = form.Search;
+            var caption = search.Parent.Parent.Controls.OfType<System.Windows.Forms.Label>()
+                .Single(label => label.Text == "搜索列名");
+            Action<string> checkSearchLayout = delegate(string scenario)
+            {
+                System.Windows.Forms.Application.DoEvents();
+                var inputBounds = search.RectangleToScreen(search.ClientRectangle);
+                var captionBounds = caption.RectangleToScreen(caption.ClientRectangle);
+                int centerOffset = Math.Abs(captionBounds.Top + captionBounds.Bottom - inputBounds.Top - inputBounds.Bottom);
+                Check("search caption and editor align " + scenario,
+                    caption.Visible && captionBounds.Right <= inputBounds.Left && centerOffset <= 2);
+                Check("search editor fits " + scenario, search.Visible && search.CanFocus &&
+                    search.ClientSize.Width >= 48 && search.ClientSize.Height > 0 &&
+                    search.Parent.RectangleToScreen(search.Parent.ClientRectangle).Contains(inputBounds) &&
+                    form.RectangleToScreen(form.ClientRectangle).Contains(inputBounds));
+            };
             foreach (int width in new[] { form.Width, form.MinimumSize.Width })
             {
                 form.Width = width;
-                System.Windows.Forms.Application.DoEvents();
-                var field = form.Search;
-                var inputBounds = field.RectangleToScreen(field.ClientRectangle);
-                Check("search editor fits at window width " + width, field.Visible && field.CanFocus &&
-                    field.ClientSize.Width >= 48 && field.ClientSize.Height > 0 &&
-                    field.Parent.RectangleToScreen(field.Parent.ClientRectangle).Contains(inputBounds) &&
-                    form.RectangleToScreen(form.ClientRectangle).Contains(inputBounds));
+                checkSearchLayout("at window width " + width);
+            }
+            var originalFont = search.Font;
+            using (var largerFont = new System.Drawing.Font(originalFont.FontFamily, 14, originalFont.Style))
+            {
+                search.Font = largerFont;
+                checkSearchLayout("with a larger editor font at minimum width");
+                search.Font = originalFont;
+                checkSearchLayout("after restoring the editor font at minimum width");
             }
             form.Search.Text="不匹配";Check("zero matches disabled",!form.OnlyMatches.Enabled);
             form.Search.Text="日期";form.OnlyMatches.PerformClick();form.Search.Clear();

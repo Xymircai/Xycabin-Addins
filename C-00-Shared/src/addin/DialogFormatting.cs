@@ -107,7 +107,7 @@ namespace Excel_Iterate
             var counts=new Dictionary<string,int>();var fieldNames=new Dictionary<Control,string>();
             for(Type type=form.GetType();type!=null&&type!=typeof(Form);type=type.BaseType)foreach(var field in type.GetFields(BindingFlags.Instance|BindingFlags.Public|BindingFlags.NonPublic|BindingFlags.DeclaredOnly))if(typeof(Control).IsAssignableFrom(field.FieldType)){var control=field.GetValue(form) as Control;if(control!=null&&!fieldNames.ContainsKey(control))fieldNames[control]=field.Name;}
             foreach(Control c in Walk(form)) {
-                string fieldName;fieldNames.TryGetValue(c,out fieldName);string stem=!string.IsNullOrEmpty(c.Name)?c.Name:!string.IsNullOrEmpty(fieldName)?fieldName:(c is UiCheckOption?"CheckBox":c is UiRadioOption?"RadioButton":c.GetType().Name)+"."+Stable(c.Text);
+                string fieldName;fieldNames.TryGetValue(c,out fieldName);string stem=!string.IsNullOrEmpty(c.Name)?c.Name:!string.IsNullOrEmpty(fieldName)?fieldName:(c is UiCheckOption||c is UiToggleSwitch?"CheckBox":c is UiRadioOption?"RadioButton":c.GetType().Name)+"."+Stable(c.Text);
                 int count;counts.TryGetValue(stem,out count);counts[stem]=count+1;string key=stem+"."+count;
                 bool caption=(c is Label||c is ButtonBase||c is GroupBox)&&!DynamicLabel(c,stem);
                 if(c is Panel||c is SplitContainer||c is TableLayoutPanel||c is FlowLayoutPanel)continue;

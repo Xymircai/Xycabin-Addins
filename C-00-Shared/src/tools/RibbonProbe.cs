@@ -222,24 +222,31 @@ namespace WpsShared.Tools
                 Assert(ids.Add(control.GetAttribute("id")), "Duplicate Ribbon id");
             Assert(document.SelectNodes("//r:box", ns).Count == 0, "Direct native group rows");
             XmlNodeList groups = document.SelectNodes("//r:group", ns);
-            Assert(groups.Count == 6, "Four primary groups and two Agent-Evo groups");
-            Assert(((XmlElement)groups[3]).GetAttribute("label") == "扩展" && ((XmlElement)groups[4]).GetAttribute("label") == "详情" && ((XmlElement)groups[5]).GetAttribute("label") == "操作", "Extension detail and operation groups");
+            bool excelHost = Id.AssemblyName == "Excel_Iterate";
+            string[] groupLabels = excelHost ? new[] { "数据", "操作", "扩展", "详情", "操作" } :
+                new[] { "链接", "操作", "反馈", "扩展", "详情", "操作" };
+            Assert(groups.Count == groupLabels.Length, "Product primary groups and two Agent-Evo groups");
+            for (int i = 0; i < groupLabels.Length; i++)
+                Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order " + groupLabels[i]);
             Assert(document.SelectNodes("//r:tab", ns).Count == 2, "Two tabs");
             XmlElement extra = (XmlElement)document.SelectSingleNode("//r:tab[@id='tabAgentEvo']", ns);
             Assert(extra.GetAttribute("label") == "Agent-Evo" && extra.GetAttribute("getVisible") == "GetAgentTabVisible", "Extra tab visibility");
-            string[] groupLabels = Id.AssemblyName == "Excel_Iterate" ? new string[] { "数据", "操作", "反馈" } : new string[] { "链接", "操作", "反馈" };
-            for (int i = 0; i < 3; i++) Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order");
             XmlElement group = (XmlElement)groups[0];
-            string[] rowIds = Id.AssemblyName == "Excel_Iterate" ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
+            string[] rowIds = excelHost ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
             Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
             for (int i = 0; i < rowIds.Length; i++)
             {
                 XmlElement item = (XmlElement)group.ChildNodes[i];
                 Assert(item.GetAttribute("id") == rowIds[i] && item.GetAttribute("size") == "large", "Large primary command " + rowIds[i]);
             }
-            int[] rootCounts = Id.AssemblyName == "Excel_Iterate" ? new int[] { 5, 1 } : new int[] { 2, 1 };
-            for (int i = 1; i < 3; i++) { Assert(groups[i].ChildNodes.Count == rootCounts[i - 1], "Action/feedback root counts"); foreach (XmlElement item in groups[i].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action/feedback root"); }
-            if (Id.AssemblyName != "Excel_Iterate") Assert(((XmlElement)group.ChildNodes[1]).GetAttribute("label") == "链接Excel", "Word new label");
+            Assert(groups[1].ChildNodes.Count == (excelHost ? 5 : 2), "Action group command count");
+            foreach (XmlElement item in groups[1].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action command");
+            if (!excelHost)
+            {
+                Assert(groups[2].ChildNodes.Count == 1 && ((XmlElement)groups[2].FirstChild).GetAttribute("size") == "large",
+                    "Word primary feedback command");
+                Assert(((XmlElement)group.ChildNodes[1]).GetAttribute("label") == "链接Excel", "Word new label");
+            }
             foreach (XmlElement menu in document.SelectNodes("//r:menu", ns))
             {
                 Assert(menu.GetAttribute("itemSize") == "normal" && !menu.HasAttribute("onAction"), "Native menu contract");
@@ -248,7 +255,6 @@ namespace WpsShared.Tools
                     Assert((child.LocalName == "menu" || child.LocalName == "button") && !child.HasAttribute("size"), "Unsized nested control");
             }
             // Excel 还包括文件批量处理，Word 使用同一组 PDF 入口。
-            bool excelHost = Id.AssemblyName == "Excel_Iterate";
             XmlElement files=(XmlElement)document.SelectSingleNode("//r:menu[@id='menuFileOperations']",ns);
             Assert(files.GetAttribute("label")=="文件操作"&&((XmlElement)files.ParentNode).GetAttribute("id")=="grpAction"&&files.ChildNodes.Count==(excelHost?2:1),"File operations large menu");
             if(excelHost)

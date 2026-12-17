@@ -205,21 +205,27 @@ namespace WpsUiChecks
                             CheckLayout(filter,"column filtering "+factor);
                             DataGridView grid=(DataGridView)Get(filter,"Grid");
                             Check("column filter has checkboxes "+factor,grid.Columns[0] is DataGridViewCheckBoxColumn && grid.Rows.Count==30);
+                            Check("column filter starts all unchecked "+factor,grid.Rows.Cast<DataGridViewRow>().All(r=>!Convert.ToBoolean(r.Cells[0].Value)) && ((Button)Get(filter,"SelectAll")).Text=="全选");
+                            Check("column filter reset removed "+factor,filter.GetType().GetField("Reset",All)==null);
                             Check("column header full hover text "+factor,grid.Rows[0].Cells[2].ToolTipText.Length>80);
                             Check("no implicit Enter column commit "+factor,filter.AcceptButton==null && filter.CancelButton==null && filter.KeyPreview);
-                            grid.Rows[0].Cells[0].Value=false;
+                            ComboBox modeCombo = (ComboBox)Get(filter, "Mode");
+                            int modeNeed = modeCombo.Items.Cast<object>().Max(v => TextRenderer.MeasureText(modeCombo.GetItemText(v), modeCombo.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width) + SystemInformation.VerticalScrollBarWidth + 8;
+                            Check("column filter mode combo fits all items " + factor, modeCombo.Width >= modeNeed);
+                            Check("column filter defaults to contains mode " + factor, modeCombo.SelectedIndex == 1);
                             TextBox search = (TextBox)Get(filter, "Search");
                             search.Text = "数据";
+                            Check("default contains mode finds both related titles " + factor, grid.Rows[4].Visible && grid.Rows[5].Visible && !grid.Rows[0].Visible);
+                            modeCombo.SelectedIndex = 0;
                             Check("exact match excludes partial headers "+factor,!grid.Rows[4].Visible && !((Button)Get(filter,"OnlyMatches")).Enabled);
-                            ((ComboBox)Get(filter, "Mode")).SelectedIndex = 1;
+                            modeCombo.SelectedIndex = 1;
                             Check("keyword finds both related titles " + factor, grid.Rows[4].Visible && grid.Rows[5].Visible && !grid.Rows[0].Visible);
                             Check("search preserves unmatched choices " + factor, !Convert.ToBoolean(grid.Rows[0].Cells[0].Value));
                             ((Button)Get(filter,"SelectAll")).PerformClick();
-                            Check("visible select all excludes hidden rows " + factor, !Convert.ToBoolean(grid.Rows[0].Cells[0].Value));
+                            Check("visible select all excludes hidden rows " + factor, !Convert.ToBoolean(grid.Rows[0].Cells[0].Value) && Convert.ToBoolean(grid.Rows[4].Cells[0].Value));
                             search.Clear();
                             Check("clear search restores all rows " + factor, grid.Rows.GetRowCount(DataGridViewElementStates.Visible) == 30);
-                            ((Button)Get(filter,"Reset")).PerformClick(); Check("restore original checks "+factor,Convert.ToBoolean(grid.Rows[0].Cells[0].Value));
-                            ((Button)Get(filter,"SelectAll")).PerformClick(); Check("select all checks "+factor,Convert.ToBoolean(grid.Rows[1].Cells[0].Value));
+                            ((Button)Get(filter,"SelectAll")).PerformClick(); Check("select all checks all rows "+factor,Convert.ToBoolean(grid.Rows[0].Cells[0].Value) && Convert.ToBoolean(grid.Rows[1].Cells[0].Value));
                             filter.GetType().GetMethod("OnKeyDown",Private).Invoke(filter,new object[]{new KeyEventArgs(Keys.Escape)});
                             Check("column Esc closes without apply "+factor,filter.IsDisposed || !filter.Visible);
                         }
@@ -1187,7 +1193,8 @@ namespace WpsUiChecks
             using (Graphics g = Graphics.FromImage(bitmap))
             {
                 g.Clear(Color.FromArgb(243, 247, 255));
-                g.DrawString(tab.GetAttribute("label") + " · " + assembly.GetName().Version + " 功能区布局", title, Brushes.DarkSlateGray, 24, 22);
+                var ver = assembly.GetName().Version;
+                g.DrawString(tab.GetAttribute("label") + " · " + ver.ToString(ver.Revision > 0 ? 4 : 3) + " 功能区布局", title, Brushes.DarkSlateGray, 24, 22);
                 g.DrawString("主命令并排显示，图标在上，名称在下。按生成的 Ribbon XML 放大至 150% 预览。", note, Brushes.SlateGray, 24, 62);
                 int x = 24;
                 foreach (XmlElement group in groups)

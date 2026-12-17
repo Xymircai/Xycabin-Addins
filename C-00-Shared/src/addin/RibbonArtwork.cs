@@ -11,6 +11,8 @@ namespace Excel_Iterate
 {
     internal static partial class UiIcons
     {
+        internal static volatile bool UpdateBadgeVisible;
+
         // WPS requests an opaque OLE bitmap. Draw directly at its calibrated
         // physical size to avoid softening fine strokes with a second resize.
         public static Bitmap CreateCommandRibbon(string id, string kind, int width, int height)
@@ -307,6 +309,18 @@ namespace Excel_Iterate
                     case "btnCurrentPdf": if (kind!="document") return false; Page(Red); Mark(Red,"next"); break;
                     case "btnWatermarkPdf": if (kind!="document") return false; Page(Red); Mark(Red,"pen"); break;
                     case "btnLinkAssistant": if (kind!="link") return false; Chain(Blue,16,16,1); break;
+#if !WPS_WORD
+                    case "menuWorkbookTools":
+                        if (kind!="table") return false;
+                        Book(Blue); Line(Blue,23,5,28,5); Line(Blue,24,27,28,27); Line(Blue,28,5,28,27); break;
+                    case "btnSaveSheetsAs": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"next"); break;
+                    case "btnRenameSheets": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"pen"); break;
+                    case "btnAboutAuthor":
+                        if (kind!="web") return false;
+                        Ring(Iris,16,16,13); Ring(Iris,16,12,3.5f);
+                        Line(Iris,10,23,10,21); Line(Iris,10,21,14,18); Line(Iris,14,18,18,18);
+                        Line(Iris,18,18,22,21); Line(Iris,22,21,22,23); break;
+#endif
                     case "btnGenerateDirectory":
                         if (kind!="directory") return false;
                         foreach (int y in new[] { 7,16,25 }) { Line(Amber,4,y,6,y); Line(Amber,12,y,28,y); }
@@ -314,7 +328,13 @@ namespace Excel_Iterate
                     case "btnUpdateCheck":
                         if (kind!="update") return false;
                         Ring(Blue,16,16,12.5f);
-                        Line(Blue,16,22,16,10); Line(Blue,10.5f,15.5f,16,10,21.5f,15.5f); break;
+                        Line(Blue,16,22,16,10); Line(Blue,10.5f,15.5f,16,10,21.5f,15.5f);
+                        if (UiIcons.UpdateBadgeVisible)
+                        {
+                            using (var halo = new SolidBrush(Color.White)) g.FillEllipse(halo, 20.5f, 1.5f, 10f, 10f);
+                            using (var dot = new SolidBrush(Color.FromArgb(228, 44, 58))) g.FillEllipse(dot, 22f, 3f, 7f, 7f);
+                        }
+                        break;
                     case "btnUpdateLinks": if (kind!="update") return false; RefreshLinks(); break;
                     case "btnLinkToExcel": if (kind!="paste") return false; Sheet(Royal); Mark(Royal,"link"); break;
                     case "btnSelectAllTables": if (kind!="table") return false; Sheet(Royal); Mark(Royal,"check"); break;

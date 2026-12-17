@@ -23,6 +23,9 @@ namespace Excel_Iterate
     internal static class DialogTree
     {
         private static readonly Dictionary<string,string> Windows=new Dictionary<string,string> {
+#if !WPS_WORD
+            {"btnSaveSheetsAs","workbooks.saveSheetsAs"},{"btnRenameSheets","workbooks.renameSheets"},
+#endif
             {"btnTracePrecedents","trace.precedents"},{"btnTraceDependents","trace.dependents"},
             {"btnFilterColumns","columns.filter"},{"menuIFErrorWrap","formula.iferror"},{"menuRoundWrap","formula.round"},{"btnCustomFunction","formula.custom"},
             {"menuArithmetic","formula.add"},{"btnWrapAbs","formula.abs"},{"btnUnwrapFormula","formula.unwrap"},
@@ -34,9 +37,7 @@ namespace Excel_Iterate
             {"btnTextExtractFilter","conversion.text"},{"btnReferenceStyleConversion","formula.references"},
             {"btnBatchInsertTrimDelete","conversion.batchInsertTrimDelete"},{"btnWorksheetBatch","conversion.worksheetBatch"},
             {"btnCompanyWorkbooks","company.workbooks"},{"btnConsolidatedWorkbooks","company.consolidated"},{"btnNotesLinks","notes.links"},{"btnSingleSummary","summary.single"},
-#if WPS_EXCEL
             {"btnUpdateCheck","extension.updateCheck"},
-#endif
             {"btnCurrentPdf","file.pdf.current"},{"btnConvertPdf","file.pdf.convert"},{"btnWatermarkPdf","file.pdf.watermark"},{"btnSplitPdf","file.pdf.split"},{"btnMergePdf","file.pdf.merge"},
             {"btnViewLinks","word.links"},{"btnAgentReadme","agent.developer"},{"btnAgentUserGuide","agent.user"},
             {"btnAgentSort","agent.sort"},{"btnAgentNames","agent.name"},{"btnAgentFormats","agent.format"},{"btnAgentRequirements","agent.notes"},{"btnFileNames","file.names"},{"btnAgentDialogSizes","agent.dialogsizes"}

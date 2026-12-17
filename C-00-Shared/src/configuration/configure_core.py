@@ -477,19 +477,19 @@ def _build_single_model():
 
 
 def check_installer_version(val):
-    """校验 INSTALLER_VERSION：必须四段式数字、每段 0~65534；通过返回去空格后的值。
+    """校验 INSTALLER_VERSION：必须三段式数字 A.B.C（每段 0~65534）；通过返回去空格后的值。
 
     不补零、不推导 —— 配置里写什么就是什么，写错当场 die()（退出码 2）。
     这里是版本规则的唯一实现：本文件生成 .g.cs 用它，build.py /
     gen_manifest.py 也是 import 本文件后复用它（版本逻辑不另开文件）。
     """
     if not isinstance(val, str) or not val.strip():
-        die("INSTALLER_VERSION 不能为空，必须是四段式数字，例如 \"0.9.5.0\""
+        die("INSTALLER_VERSION 不能为空，必须是三段式数字，例如 \"1.0.1\""
             "（当前是：" + repr(val) + "）")
     s = val.strip()
     parts = s.split(".")
-    if len(parts) != 4:
-        die("INSTALLER_VERSION 必须是四段式数字（用英文句点分隔），例如 \"0.9.5.0\"；"
+    if len(parts) != 3:
+        die("INSTALLER_VERSION 必须是三段式数字（用英文句点分隔），例如 \"1.0.1\"；"
             "当前 " + repr(val) + " 是 " + str(len(parts)) + " 段")
     for p in parts:
         if not p or not all(c in "0123456789" for c in p):
@@ -499,6 +499,20 @@ def check_installer_version(val):
             die("INSTALLER_VERSION 每段不能超过 65534（.NET 程序集版本上限）；"
                 "当前这段是 " + p + "（完整值 " + repr(val) + "）")
     return s
+
+
+def next_version(val):
+    """按 R-16 迭代规则计算下一三段版本号：默认第三段 +1，逢 9 进 1（1.0.9 -> 1.1.0，1.9.9 -> 2.0.0）。"""
+    major, minor, patch = [int(p) for p in check_installer_version(val).split(".")]
+    patch += 1
+    if patch > 9:
+        patch = 0
+        minor += 1
+        if minor > 9:
+            minor = 0
+            major += 1
+    result = "%d.%d.%d" % (major, minor, patch)
+    return check_installer_version(result)
 
 
 def api_platforms():
@@ -569,9 +583,7 @@ def build_installer_text():
         if not isinstance(val, str):
             die(name + " 必须是字符串（留空请写 \"\"），当前是：" + repr(val))
     ver = check_installer_version(INSTALLER_VERSION)
-    # 只省略值为 0 的修订号，保留非零修订号以便区分补丁。
-    base, revision = ver.rsplit(".", 1)
-    line = (prefix + " " if prefix else "") + "Version: " + (base if int(revision) == 0 else ver)
+    line = (prefix + " " if prefix else "") + "Version: " + ver
     return (INSTALLER_FEATURE_TEXT, line,
             INSTALLER_WINDOW_TITLE, INSTALLER_TITLE, INSTALLER_SUBTITLE)
 
@@ -581,10 +593,10 @@ def build_installer_text():
 #          build.py / gen_manifest.py 会 import 本文件后调用这两个函数
 # =============================================================================
 #
-# 版本号只认上面的 INSTALLER_VERSION。这里做的事是把它"下发"到
-# src\addin\AssemblyInfo.cs（程序集版本）与 VSTO 清单（gen_manifest.py
-# 读 get_version()）。本函数不补零、不推导 —— 配置写什么就是什么；
-# 版本变更只按用户明确指定的新版本修改，本配置器不自动递增。
+# 版本号只认上面的三段式 INSTALLER_VERSION（如 "1.0.1"）。每次修改交付按 R-16
+# 默认递增 0.0.1（逢 9 进 1）；本配置器不自动改写自身源码以避免同轮重试重复递增。
+# 底层 .NET AssemblyVersion 与 VSTO 清单受 CLR/ClickOnce 规范限制必须提供四段，
+# 由 get_assembly_version() 自动补 ".0" 投影，对外界面/文档/网站统一呈现三段。
 #
 ASSEMBLY_INFO_CS = os.path.join(ROOT, "AC-Original Code", "src", "addin", "AssemblyInfo.cs")
 
@@ -612,11 +624,16 @@ def _line_eol(line):
 
 # rule=R-16
 def get_version():
-    """返回四段式版本号，如 "0.9.5.0"（VSTO 清单与程序集都用这个）。
+    """返回三段式规范版本号，如 "1.0.1"（配置、界面、网站与文档统一使用）。
 
     唯一来源 = INSTALLER_VERSION；顺带做一次格式校验（不合法当场 die）。
     """
     return check_installer_version(INSTALLER_VERSION)
+
+
+def get_assembly_version():
+    """返回底层 .NET/VSTO 编译与清单所需的四段投影版本号（三段后补 ".0"）。"""
+    return get_version() + ".0"
 
 
 def sync_assembly_info(path=ASSEMBLY_INFO_CS, ver=None):
@@ -627,7 +644,9 @@ def sync_assembly_info(path=ASSEMBLY_INFO_CS, ver=None):
     返回 (changed, ver)：changed=False 表示本来就是对的、没动文件。
     """
     if ver is None:
-        ver = get_version()
+        ver = get_assembly_version()
+    elif len(ver.split(".")) == 3:
+        ver = check_installer_version(ver) + ".0"
     text, bom = _read_text_file(path)
     lines = text.splitlines(True)          # 保留原行尾，LF/CRLF 原样回去
     out = []

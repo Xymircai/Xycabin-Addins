@@ -172,7 +172,14 @@ internal static class AgentDocumentCoreProbe
         
         return Utf8(text.Replace("\n", Environment.NewLine));
     }
-    private static void ActualResources(string project)
+    private static string ResolveProjectRoot(string dll)
+    {
+        string parent = Directory.GetParent(Path.GetDirectoryName(dll)).FullName;
+        if (string.Equals(Path.GetFileName(parent), "AD-Temporary Space", StringComparison.OrdinalIgnoreCase))
+            parent = Directory.GetParent(parent).FullName;
+        return parent;
+    }
+    private static void ActualResources(string project, string buildDir)
     {
         XmlDocument index = Xml(Resource("WpsShared.Agent.Assets.xml"));
         Check(index.DocumentElement.Name == "documentAssets" && index.DocumentElement.GetAttribute("version") == "1", "real embedded assets manifest is version one");
@@ -181,7 +188,7 @@ internal static class AgentDocumentCoreProbe
             bool guide = doc.GetAttribute("name") == "UserGuide";
             byte[] source = Resource(doc.GetAttribute("resource"));
             Check(Hash(source) == doc.GetAttribute("sha256"), "real document resource matches manifest digest: " + doc.GetAttribute("name"));
-            Check(Hash(SourceDocument(Path.Combine(project, "build", doc.GetAttribute("name") == "DevExperience" ? "EmbeddedDevExperience.md" : "EmbeddedUserGuide.md"))) == Hash(source), "embedded Markdown matches current normalized source: " + doc.GetAttribute("name"));
+            Check(Hash(SourceDocument(Path.Combine(buildDir, doc.GetAttribute("name") == "DevExperience" ? "EmbeddedDevExperience.md" : "EmbeddedUserGuide.md"))) == Hash(source), "embedded Markdown matches current normalized source: " + doc.GetAttribute("name"));
             string wholeSource = Path.Combine(Directory.GetParent(project).FullName, doc.GetAttribute("path").Replace('/', Path.DirectorySeparatorChar));
             Check(Hash(SourceDocument(wholeSource)) == Hash(source), "embedded document is the whole C-04 source: " + doc.GetAttribute("path"));
             string output = (string)Invoke("ExportDocument", guide, Encoding.UTF8.GetString(source));
@@ -232,14 +239,15 @@ internal static class AgentDocumentCoreProbe
                 foreach (string name in new[] { "WordUpdater.dll", "Excel_Iterate.dll" })
                 { string candidate = Path.Combine(AppDomain.CurrentDomain.BaseDirectory, name); if (WpsShared.SourcePaths.Exists(candidate)) { if (dll != null) throw new ArgumentException("Specify the intended add-in DLL."); dll = candidate; } }
             if (dll == null) throw new FileNotFoundException("Specify the add-in DLL.");
-            string project = args.Length > 1 ? Path.GetFullPath(args[1]) : Directory.GetParent(Path.GetDirectoryName(dll)).FullName;
+            string buildDir = Path.GetDirectoryName(dll);
+            string project = args.Length > 1 ? Path.GetFullPath(args[1]) : ResolveProjectRoot(dll);
             assembly = Assembly.LoadFrom(dll); files = assembly.GetType(assembly.GetName().Name + ".AgentLocalFiles", true);
             originalCache = files.GetField("CacheRoot", All).GetValue(null); originalBrowser = files.GetField("BrowserLauncher", All).GetValue(null); originalChooser = files.GetField("OpenWithDialog", All).GetValue(null);
             temporary = Path.Combine(Path.GetTempPath(), "agent-document-core-" + Guid.NewGuid().ToString("N")); Directory.CreateDirectory(temporary);
             files.GetField("CacheRoot", All).SetValue(null, Path.Combine(temporary, "缓存 中文"));
             files.GetField("BrowserLauncher", All).SetValue(null, new Action<string>(path => { throw new Exception("Core probe must not launch a browser."); }));
             files.GetField("OpenWithDialog", All).SetValue(null, new Func<IntPtr, string, int>((owner, path) => { throw new Exception("Core probe must not show application chooser."); }));
-            FixtureCases(); ActualResources(project); AccessFlow();
+            FixtureCases(); ActualResources(project, buildDir); AccessFlow();
             Console.WriteLine("AgentDocumentCoreProbe: " + checks + " PASS, 0 FAIL; resource/cache core only, no forms, launcher, COM or WPS"); return 0;
         }
         catch (Exception error) { Console.WriteLine("FAIL: " + error); return 1; }

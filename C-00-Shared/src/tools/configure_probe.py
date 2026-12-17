@@ -51,18 +51,28 @@ def main():
     boxes = document.findall('.//{*}box')
     check(not boxes, 'controls are direct group children')
     excel = any(item['id'] == 'menuOneClickFormula' for item in model)
-    check([group[1] for group in groups] == (['数据','操作','反馈'] if excel else ['链接','操作','反馈']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
-    # Exercise presentation with an isolated module. Packaging must retain all four parts.
+    check([group[1] for group in groups] == (['数据','操作'] if excel else ['链接','操作','反馈']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
+    # Exercise three-segment presentation, CLR 4-part projection, and R-16 +0.0.1 base-10 carry.
     setup = load_configure()._core
     setup.INSTALLER_VERSION_LINE_PREFIX = 'Excel-Iterate' if excel else 'WordUpdater'
     setup.INSTALLER_COPYRIGHT = 'Test credit'
-    for version, display in [('1.0.0.0', '1.0.0'), ('1.0.0.12', '1.0.0.12')]:
+    for version in ('1.0.0', '1.0.1', '1.1.0'):
         setup.INSTALLER_VERSION = version
-        check(setup.build_installer_text()[1] == setup.INSTALLER_VERSION_LINE_PREFIX + ' Version: ' + display,
+        check(setup.build_installer_text()[1] == setup.INSTALLER_VERSION_LINE_PREFIX + ' Version: ' + version,
               'installer version is separate from the banner credit')
-        check(setup.get_version() == version, 'display formatting preserves package metadata')
+        check(setup.get_version() == version, 'canonical version stays three-segment')
+        check(setup.get_assembly_version() == version + '.0', 'CLR assembly version appends .0 internally')
+    check(setup.next_version('1.0.0') == '1.0.1' and setup.next_version('1.0.8') == '1.0.9'
+          and setup.next_version('1.0.9') == '1.1.0' and setup.next_version('1.9.9') == '2.0.0',
+          'R-16 version progression increments 0.0.1 with carry at 9')
+    rejected_four = False
+    with contextlib.redirect_stderr(io.StringIO()):
+        try: setup.check_installer_version('1.0.0.0')
+        except SystemExit: rejected_four = True
+    check(rejected_four, 'four-segment INSTALLER_VERSION is rejected')
     setup.INSTALLER_VERSION_LINE_PREFIX = setup.INSTALLER_COPYRIGHT = ''
-    check(setup.build_installer_text()[1] == 'Version: 1.0.0.12', 'empty prefix and credit')
+    setup.INSTALLER_VERSION = '1.0.1'
+    check(setup.build_installer_text()[1] == 'Version: 1.0.1', 'empty prefix and credit')
     # Product-level PDF navigation contract, independent of display names/customization.
     file_menu = document.find('.//{*}menu[@id="menuFileOperations"]')
     check(file_menu is not None, 'file operations entrance exists')

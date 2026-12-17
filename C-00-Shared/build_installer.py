@@ -23,7 +23,7 @@ def main():
     config.main()
     info = write_project_info()
     verify()
-    version = config.get_version()
+    version = config.get_assembly_version()
     metadata = BUILD / 'InstallerAssemblyInfo.g.cs'
     metadata.write_text('\n'.join([
         '[assembly: System.Reflection.AssemblyVersion("%s")]' % version,

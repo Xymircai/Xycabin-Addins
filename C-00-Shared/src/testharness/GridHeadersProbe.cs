@@ -81,7 +81,7 @@ partial class Feature099Probe
 #if WPS_WORD
             "word.links",
 #else
-            "trace.precedents","trace.dependents","trace.errorsources","columns.filter","file.names","file.ocrprefixes","file.ocrfields","merge.headers","migration.data","elimination.receivable","elimination.revenuecost",
+            "trace.precedents","trace.dependents","trace.errorsources","columns.filter","file.names","file.ocrprefixes","file.ocrfields","merge.headers","migration.data","elimination.receivable","elimination.revenuecost","workbooks.renameSheets",
 #endif
             "agent.dialogsizes"};
         foreach(string id in ids)
@@ -96,6 +96,9 @@ partial class Feature099Probe
             {
                 Ui.AutoFitColumns(grid);var sizes=form as DialogSizesForm;if(sizes!=null)sizes.FitColumns();
                 AssertGridHeaders(grid,id+" default");
+                if(id=="workbooks.renameSheets")
+                    Check(grid.Rows.Cast<DataGridViewRow>().SelectMany(row=>row.Cells.Cast<DataGridViewCell>()).All(
+                        cell=>cell.InheritedStyle.Alignment==DataGridViewContentAlignment.MiddleCenter),id+" centers every body cell");
                 Check(grid.Columns.Cast<DataGridViewColumn>().All(c=>c.HeaderCell.InheritedStyle.Font.Bold),id+" default headers are bold");
             }
             if(id=="file.names"||id=="file.ocrprefixes")RenderGridHeaders(form,id,"default-offline");

@@ -636,7 +636,9 @@ namespace Excel_IterateSetup
 
         private static MaintenanceEntry Maintenance(string dir)
         {
-            return new MaintenanceEntry(Id.AssemblyName, InstallerText.Title + "（WPS 加载项）", typeof(MainForm).Assembly.GetName().Version.ToString(), dir, MaintenanceLauncher());
+            var v = typeof(MainForm).Assembly.GetName().Version;
+            string displayVer = v.Revision > 0 ? v.ToString(4) : v.ToString(3);
+            return new MaintenanceEntry(Id.AssemblyName, InstallerText.Title + "（WPS 加载项）", displayVer, dir, MaintenanceLauncher());
         }
 
         private void PrepareMaintenance(string dir)

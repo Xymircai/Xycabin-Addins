@@ -70,6 +70,8 @@ namespace Excel_Iterate
                     case "formula.resultAsText":form=PreviewValueConversion(CellConversionKind.ResultAsText);break;
                     case "formula.valuesOnly":form=PreviewValueConversion(CellConversionKind.ValuesOnly);break;
                     case "links.assistant":form=new LinkAssistantForm(null);break;
+                    case "workbooks.saveSheetsAs":form=new SaveSheetsAsForm(null,null,null);break;
+                    case "workbooks.renameSheets":form=new RenameSheetsForm(null,null,null,null);break;
                     case "file.organize":form=new OrganizeFilesForm();break;
                     case "file.names":form=new FileNamesForm(null);break;
                     case "file.ocrprefixes":form=new OcrPrefixesForm(OcrCombined.ExampleRules(),null);break;
@@ -89,8 +91,8 @@ namespace Excel_Iterate
                     case "migration.preset.relocate":form=new MigrationRelocateDialog(new MigrationPreset(),new List<string>());break;
                     case "elimination.receivable":form=new EliminationForm(EliminationKind.Receivable);break;
                     case "elimination.revenuecost":form=new EliminationForm(EliminationKind.RevenueCost);break;
-                    case "extension.updateCheck":form=new UpdateCheckForm(typeof(Connect).Assembly.GetName().Version,null);break;
 #endif
+                    case "extension.updateCheck":form=new UpdateCheckForm(typeof(Connect).Assembly.GetName().Version,null);break;
                     case "file.pdf.current":form=new PdfToolsForm("current");break;
                     case "file.pdf.convert":form=new PdfToolsForm("convert");break;
                     case "file.pdf.watermark":form=new PdfToolsForm("watermark");break;

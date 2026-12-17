@@ -100,6 +100,63 @@ namespace Excel_Iterate
             thread.SetApartmentState(ApartmentState.STA); thread.Start();
             return lifetime;
         }
+        internal static ModelessWindow ShowBalloonNotification(string tooltipText, string title, string body, Func<System.Drawing.Icon> createIcon, Action onClick, int durationMs = 10000, int lifetimeMs = 15000)
+        {
+            var lifetime = new ModelessWindow();
+            var thread = new Thread(delegate()
+            {
+                int workerId = Thread.CurrentThread.ManagedThreadId;
+                ThreadExceptionEventHandler onError = delegate(object sender, ThreadExceptionEventArgs args)
+                { if (Thread.CurrentThread.ManagedThreadId == workerId) { UiDiagnostics.Record("modeless-balloon-event", args.Exception); Application.ExitThread(); } };
+                Application.ThreadException += onError;
+                NotifyIcon tray = null;
+                System.Drawing.Icon trayIcon = null;
+                System.Windows.Forms.Timer timer = null;
+                var context = new ApplicationContext();
+                bool opened = false;
+                bool closed = false;
+                Action cleanup = delegate
+                {
+                    if (closed) return;
+                    closed = true;
+                    try { if (timer != null) { timer.Stop(); timer.Dispose(); timer = null; } } catch { }
+                    try { if (tray != null) { tray.Visible = false; tray.Dispose(); tray = null; } } catch { }
+                    try { if (trayIcon != null) { trayIcon.Dispose(); trayIcon = null; } } catch { }
+                    try { context.ExitThread(); } catch { }
+                };
+                try
+                {
+                    trayIcon = createIcon == null ? null : createIcon();
+                    tray = new NotifyIcon { Icon = trayIcon, Text = tooltipText ?? "", Visible = true };
+                    Action activate = delegate
+                    {
+                        if (opened) return;
+                        opened = true;
+                        cleanup();
+                        if (onClick != null) onClick();
+                    };
+                    tray.BalloonTipClicked += delegate { activate(); };
+                    tray.Click += delegate { activate(); };
+                    tray.BalloonTipClosed += delegate { cleanup(); };
+                    var elapsed = Stopwatch.StartNew();
+                    timer = new System.Windows.Forms.Timer { Interval = 100 };
+                    timer.Tick += delegate { if (lifetime.Closing || elapsed.ElapsedMilliseconds >= lifetimeMs) cleanup(); };
+                    timer.Start();
+                    if (lifetime.Closing) { cleanup(); return; }
+                    tray.ShowBalloonTip(durationMs, title ?? "", body ?? "", ToolTipIcon.Info);
+                    Application.Run(context);
+                }
+                catch (Exception error) { UiDiagnostics.Record("modeless-balloon", error); }
+                finally
+                {
+                    cleanup();
+                    Application.ThreadException -= onError;
+                    context.Dispose();
+                }
+            }) { IsBackground = true, Name = "Addin update balloon UI" };
+            thread.SetApartmentState(ApartmentState.STA); thread.Start();
+            return lifetime;
+        }
         private sealed class Owner : IWin32Window
         {
             private readonly IntPtr handle; internal Owner(IntPtr value) { handle = value; }

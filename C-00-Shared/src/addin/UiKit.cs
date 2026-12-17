@@ -455,6 +455,132 @@ namespace Excel_Iterate
             button.Font = MakeFont(10f, FontStyle.Regular, button.Font);
         }
 
+        // Scheme D (Frosted Sky Minimal): subtle top sheen, crisp sky border, comfortable typography.
+        public static void StyleFrostedGlass(RoundedButton button, bool primary)
+        {
+            button.LiquidGlass = true;
+            button.Radius = 9;
+            if (primary)
+            {
+                button.BaseColor = Color.FromArgb(36, 99, 223);
+                button.HoverColor = Color.FromArgb(45, 110, 235);
+                button.DownColor = Color.FromArgb(26, 77, 181);
+                button.ForeColor = Color.White;
+                button.BorderColor = Color.FromArgb(26, 77, 181);
+                button.Font = MakeFont(10.5f, FontStyle.Bold, button.Font);
+            }
+            else
+            {
+                button.BaseColor = Color.White;
+                button.HoverColor = Color.FromArgb(233, 242, 255);
+                button.DownColor = Color.FromArgb(219, 233, 255);
+                button.ForeColor = Color.FromArgb(30, 68, 132);
+                button.BorderColor = Color.FromArgb(182, 206, 242);
+                button.Font = MakeFont(10.5f, FontStyle.Bold, button.Font);
+            }
+            button.Invalidate();
+        }
+
+        internal static int MeasureTextWidth(Control control, string text, Font font = null)
+        {
+            return TextRenderer.MeasureText(text ?? "", font ?? control.Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width;
+        }
+
+        internal static float EffectiveScale(Control control, float baseFontSize)
+        {
+            float dpi = ScaleOf(control);
+            float fontScale = control != null && !control.IsDisposed && control.Font != null && baseFontSize > 0
+                ? control.Font.Size / baseFontSize
+                : 1f;
+            return Math.Max(dpi, fontScale);
+        }
+
+        internal static void FitButtonWidth(Button button, int minLogicalWidth = 0, int horizontalPad = 24)
+        {
+            if (button == null || button.IsDisposed) return;
+            float scale = EffectiveScale(button, 9.5f);
+            int textWidth = MeasureTextWidth(button, button.Text);
+            int pad = (int)Math.Round(horizontalPad * scale);
+            int minRequired = textWidth + pad;
+            int target = Math.Max((int)Math.Round(minLogicalWidth * scale), minRequired);
+            if (button.MinimumSize.Width < minRequired)
+                button.MinimumSize = new Size(minRequired, button.MinimumSize.Height);
+            if (button.Width < target)
+                button.Width = target;
+        }
+
+        internal static void FitComboWidth(ComboBox combo, int minLogicalWidth = 0, int horizontalPad = 22)
+        {
+            if (combo == null || combo.IsDisposed) return;
+            float scale = EffectiveScale(combo, 10f);
+            int maxText = MeasureTextWidth(combo, combo.Text);
+            foreach (object item in combo.Items)
+            {
+                string label = combo.GetItemText(item);
+                int w = MeasureTextWidth(combo, label);
+                if (w > maxText) maxText = w;
+            }
+            int arrow = Math.Max(SystemInformation.VerticalScrollBarWidth, (int)Math.Round(20 * scale));
+            int needed = maxText + arrow + (int)Math.Round(horizontalPad * scale);
+            int target = Math.Max((int)Math.Round(minLogicalWidth * scale), needed);
+            if (combo.MinimumSize.Width < needed)
+                combo.MinimumSize = new Size(needed, combo.MinimumSize.Height);
+            if (combo.Width < target)
+                combo.Width = target;
+            if (combo.DropDownWidth < target)
+                combo.DropDownWidth = target;
+        }
+
+        internal static TableLayoutPanel TaskHeading(string title, Label note)
+        {
+            var caption = Label(title, 13f, true);
+            caption.AutoSize = note.AutoSize = true;
+            caption.ForeColor = Color.White;
+            note.ForeColor = Color.FromArgb(216, 233, 255);
+            caption.UseMnemonic = note.UseMnemonic = false;
+            var bar = new TableLayoutPanel
+            {
+                Dock = DockStyle.Top, Margin = new Padding(0, 0, 0, 8),
+                AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink,
+                ColumnCount = 2, RowCount = 1, BackColor = BlueDown,
+                Padding = new Padding(15, 10, 15, 10)
+            };
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            bar.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            caption.Dock = note.Dock = DockStyle.None;
+            caption.Anchor = AnchorStyles.Left;
+            note.Anchor = AnchorStyles.Right;
+            bar.Controls.Add(caption, 0, 0);
+            bar.Controls.Add(note, 1, 0);
+            return bar;
+        }
+
+        [DllImport("user32.dll", EntryPoint = "SendMessageW", CharSet = CharSet.Unicode)]
+        private static extern IntPtr SendCueBanner(IntPtr hwnd, int msg, IntPtr wParam, string lParam);
+
+        internal static void SetCueBanner(TextBox box, string text)
+        {
+            if (box == null || box.IsDisposed) return;
+            Action apply = delegate
+            {
+                if (!box.IsDisposed && box.IsHandleCreated)
+                    SendCueBanner(box.Handle, 0x1501, new IntPtr(1), text ?? "");
+            };
+            box.HandleCreated += delegate { apply(); };
+            apply();
+        }
+
+        internal static void EmphasizeTaskButton(RoundedButton button, bool primary)
+        {
+            button.BaseColor = primary ? Blue : Color.White;
+            button.HoverColor = primary ? BlueHover : Color.FromArgb(237, 244, 255);
+            button.DownColor = primary ? BlueDown : Color.FromArgb(214, 230, 255);
+            button.ForeColor = primary ? Color.White : Blue;
+            button.BorderColor = primary ? Color.Empty : Color.FromArgb(179, 205, 247);
+            button.Invalidate();
+        }
+
         public static void StyleGrid(DataGridView grid)
         {
             grid.BackgroundColor = Color.White;
@@ -1203,6 +1329,130 @@ namespace Excel_Iterate
         protected override void ScaleControl(SizeF factor, BoundsSpecified specified) { metrics.Reset(); base.ScaleControl(factor, specified); }
     }
 
+    internal sealed class UiToggleSwitch : CheckBox
+    {
+        private bool hover, keyboard;
+        private int targetHeight;
+
+        internal UiToggleSwitch()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint |
+                ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            AutoSize = false;
+            Cursor = Cursors.Hand;
+            Font = Ui.MakeFont(10f, FontStyle.Regular, null);
+            ForeColor = Ui.Ink;
+        }
+
+        internal void SyncMetrics(int alignedHeight)
+        {
+            targetHeight = alignedHeight;
+            Size preferred = MeasureNatural();
+            if (Width != preferred.Width || Height != preferred.Height)
+                Size = preferred;
+            Invalidate();
+        }
+
+        private Size MeasureNatural()
+        {
+            float scale = Ui.EffectiveScale(this, 10f);
+            int trackW = Math.Max(36, (int)Math.Round(42 * scale));
+            int trackH = Math.Max(20, (int)Math.Round(22 * scale));
+            int gap = Math.Max(6, (int)Math.Round(8 * scale));
+            int pad = Math.Max(4, (int)Math.Round(6 * scale));
+            Size text = TextRenderer.MeasureText(Text ?? "", Font, Size.Empty,
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+            int width = pad + trackW + gap + text.Width + pad;
+            int minH = Math.Max(trackH + (int)Math.Round(8 * scale), text.Height + (int)Math.Round(8 * scale));
+            int height = Math.Max(minH, targetHeight);
+            return new Size(width, height);
+        }
+
+        public override Size GetPreferredSize(Size proposal) { return MeasureNatural(); }
+        protected override void OnTextChanged(EventArgs e) { base.OnTextChanged(e); SyncMetrics(targetHeight); }
+        protected override void OnFontChanged(EventArgs e) { base.OnFontChanged(e); SyncMetrics(targetHeight); }
+        protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); SyncMetrics(targetHeight); }
+        protected override void OnCheckedChanged(EventArgs e) { base.OnCheckedChanged(e); Invalidate(); }
+        protected override void OnMouseEnter(EventArgs e) { hover = true; base.OnMouseEnter(e); Invalidate(); }
+        protected override void OnMouseLeave(EventArgs e) { hover = false; base.OnMouseLeave(e); Invalidate(); }
+        protected override void OnMouseDown(MouseEventArgs mevent) { keyboard = false; base.OnMouseDown(mevent); Invalidate(); }
+        protected override void OnKeyDown(KeyEventArgs kevent) { keyboard = true; base.OnKeyDown(kevent); Invalidate(); }
+        protected override void OnGotFocus(EventArgs e) { base.OnGotFocus(e); Invalidate(); }
+        protected override void OnLostFocus(EventArgs e) { keyboard = false; base.OnLostFocus(e); Invalidate(); }
+
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            Graphics g = e.Graphics;
+            bool contrast = SystemInformation.HighContrast;
+            Color bg = contrast ? SystemColors.Window : (Parent != null ? Parent.BackColor : Ui.Canvas);
+            g.Clear(bg);
+            g.SmoothingMode = SmoothingMode.AntiAlias;
+            float scale = Ui.EffectiveScale(this, 10f);
+            float trackW = Math.Max(36f, 42f * scale);
+            float trackH = Math.Max(20f, 22f * scale);
+            float leftPad = Math.Max(3f, 4f * scale);
+            float trackY = (Height - trackH) / 2f;
+            var track = new RectangleF(leftPad, trackY, trackW, trackH);
+            float radius = trackH / 2f;
+
+            using (var path = Ui.RoundRect(track, radius))
+            {
+                if (contrast)
+                {
+                    using (var fill = new SolidBrush(Checked ? SystemColors.Highlight : SystemColors.Window))
+                        g.FillPath(fill, path);
+                    using (var pen = new Pen(SystemColors.WindowText, Math.Max(1f, scale)))
+                        g.DrawPath(pen, path);
+                }
+                else if (Checked)
+                {
+                    Color top = Enabled ? (hover ? Color.FromArgb(46, 114, 232) : Color.FromArgb(56, 126, 242)) : Color.FromArgb(156, 184, 230);
+                    Color bottom = Enabled ? (hover ? Ui.BlueHover : Ui.Blue) : Color.FromArgb(136, 168, 220);
+                    using (var fill = new LinearGradientBrush(track, top, bottom, 90f))
+                        g.FillPath(fill, path);
+                    using (var pen = new Pen(Enabled ? Color.FromArgb(24, 74, 178) : Color.FromArgb(140, 170, 218), Math.Max(1f, scale * 0.85f)))
+                        g.DrawPath(pen, path);
+                }
+                else
+                {
+                    Color fillColor = Enabled ? (hover ? Color.FromArgb(180, 198, 226) : Color.FromArgb(198, 212, 234)) : Color.FromArgb(218, 228, 242);
+                    using (var fill = new SolidBrush(fillColor))
+                        g.FillPath(fill, path);
+                    using (var pen = new Pen(Color.FromArgb(170, 188, 216), Math.Max(1f, scale * 0.85f)))
+                        g.DrawPath(pen, path);
+                }
+            }
+
+            float knobPad = Math.Max(2.5f, 3f * scale);
+            float knobD = Math.Max(10f, trackH - knobPad * 2f);
+            float knobX = Checked ? (track.Right - knobPad - knobD) : (track.Left + knobPad);
+            float knobY = track.Top + knobPad;
+            if (!contrast)
+            {
+                using (var shadow = new SolidBrush(Color.FromArgb(36, 20, 48, 96)))
+                    g.FillEllipse(shadow, knobX, knobY + Math.Max(0.8f, scale * 0.8f), knobD, knobD);
+            }
+            Color knobColor = contrast ? (Checked ? SystemColors.HighlightText : SystemColors.WindowText)
+                : (Enabled ? Color.White : Color.FromArgb(245, 248, 253));
+            using (var knobBrush = new SolidBrush(knobColor))
+                g.FillEllipse(knobBrush, knobX, knobY, knobD, knobD);
+
+            int gap = Math.Max(6, (int)Math.Round(8 * scale));
+            int textX = (int)Math.Ceiling(track.Right) + gap;
+            var textBounds = new Rectangle(textX, 0, Math.Max(1, Width - textX), Height);
+            Color ink = contrast ? SystemColors.WindowText : (Enabled ? ForeColor : Ui.DisabledInk);
+            TextRenderer.DrawText(g, Text ?? "", Font, textBounds, ink,
+                TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+
+            if (Focused && (keyboard || contrast) && Width > 6 && Height > 6)
+            {
+                using (var focusPath = Ui.RoundRect(new RectangleF(1f, 1f, Width - 2f, Height - 2f), 6f * scale))
+                using (var pen = new Pen(contrast ? SystemColors.Highlight : Ui.Blue, Math.Max(1f, scale)))
+                    g.DrawPath(pen, focusPath);
+            }
+        }
+    }
+
     internal sealed class UiNumber : NumericUpDown
     {
         private Control arrows, edit;
@@ -1441,6 +1691,7 @@ namespace Excel_Iterate
         public Color DisabledBackColor { get; set; }
         public Color DisabledForeColor { get; set; }
         public bool ShowFocusRect { get; set; }
+        public bool LiquidGlass { get; set; }
         public int Radius { get { return _radius; } set { _radius = Math.Max(0, value); Invalidate(); } }
 
         internal bool InlineEditor { get; private set; }
@@ -1559,7 +1810,81 @@ namespace Excel_Iterate
             PaintOpaqueBackground(g);
             g.SmoothingMode = SmoothingMode.AntiAlias;
             Rectangle rect = InlineEditor ? new Rectangle(0, 0, Width - 1, Height - 1) : new Rectangle(1, 1, Width - 3, Height - 3);
-            using (GraphicsPath path = Ui.RoundRect(rect, _radius * g.DpiX / 96f))
+            float scale = g.DpiX / 96f;
+            float radius = _radius * scale;
+            if (LiquidGlass && !SystemInformation.HighContrast && rect.Width > 4 && rect.Height > 4)
+            {
+                bool primary = BaseColor.GetBrightness() < 0.65f;
+                if (Enabled && !_pressed && !InlineEditor && rect.Height > 6)
+                {
+                    var shadowRect = new RectangleF(rect.X, rect.Y + Math.Max(1f, scale), rect.Width, rect.Height);
+                    using (GraphicsPath shadowPath = Ui.RoundRect(shadowRect, radius))
+                    using (SolidBrush shadowBrush = new SolidBrush(Color.FromArgb(primary ? 42 : 18, 29, 88, 205)))
+                        g.FillPath(shadowBrush, shadowPath);
+                }
+                using (GraphicsPath path = Ui.RoundRect(rect, radius))
+                {
+                    if (!Enabled)
+                    {
+                        using (var fill = new LinearGradientBrush(rect, Color.FromArgb(241, 246, 254), Color.FromArgb(230, 238, 251), 90f))
+                            g.FillPath(fill, path);
+                        using (var border = new Pen(Color.FromArgb(199, 216, 242)))
+                            g.DrawPath(border, path);
+                    }
+                    else if (primary)
+                    {
+                        Color top = _pressed ? Color.FromArgb(35, 92, 201) : _hover ? Color.FromArgb(77, 143, 248) : Color.FromArgb(60, 130, 246);
+                        Color mid = _pressed ? Color.FromArgb(29, 81, 184) : _hover ? Color.FromArgb(45, 110, 235) : Color.FromArgb(36, 99, 223);
+                        Color bottom = _pressed ? Color.FromArgb(24, 71, 166) : _hover ? Color.FromArgb(35, 95, 214) : Color.FromArgb(29, 86, 201);
+                        using (var fill = new LinearGradientBrush(rect, top, bottom, 90f))
+                        {
+                            fill.InterpolationColors = new ColorBlend
+                            {
+                                Colors = new[] { top, mid, bottom },
+                                Positions = new[] { 0f, 0.6f, 1f }
+                            };
+                            g.FillPath(fill, path);
+                        }
+                        var saved = g.Save();
+                        g.SetClip(path);
+                        var sheen = new RectangleF(rect.X, rect.Y, rect.Width, Math.Max(4f, rect.Height * 0.46f));
+                        using (var gloss = new LinearGradientBrush(sheen, Color.FromArgb(_pressed ? 24 : 58, 255, 255, 255), Color.FromArgb(0, 255, 255, 255), 90f))
+                            g.FillRectangle(gloss, sheen);
+                        g.Restore(saved);
+                        var inner = new RectangleF(rect.X + 1f, rect.Y + 1f, rect.Width - 2f, rect.Height - 2f);
+                        if (inner.Width > 2 && inner.Height > 2)
+                            using (GraphicsPath innerPath = Ui.RoundRect(inner, Math.Max(1f, radius - 1f)))
+                            using (Pen rim = new Pen(Color.FromArgb(95, 255, 255, 255)))
+                                g.DrawPath(rim, innerPath);
+                        using (Pen border = new Pen(Color.FromArgb(26, 77, 181)))
+                            g.DrawPath(border, path);
+                    }
+                    else
+                    {
+                        Color top = _pressed ? Color.FromArgb(236, 244, 255) : Color.White;
+                        Color bottom = _pressed ? Color.FromArgb(220, 235, 255) : _hover ? Color.FromArgb(233, 242, 255) : Color.FromArgb(244, 248, 255);
+                        Color edge = _pressed ? Color.FromArgb(74, 131, 223) : _hover ? Color.FromArgb(107, 158, 235) : Color.FromArgb(182, 206, 242);
+                        using (var fill = new LinearGradientBrush(rect, top, bottom, 90f))
+                            g.FillPath(fill, path);
+                        var inner = new RectangleF(rect.X + 1f, rect.Y + 1f, rect.Width - 2f, rect.Height - 2f);
+                        if (inner.Width > 2 && inner.Height > 2)
+                            using (GraphicsPath innerPath = Ui.RoundRect(inner, Math.Max(1f, radius - 1f)))
+                            using (Pen rim = new Pen(Color.FromArgb(220, 255, 255, 255)))
+                                g.DrawPath(rim, innerPath);
+                        using (Pen border = new Pen(edge))
+                            g.DrawPath(border, path);
+                    }
+                    if (ShowFocusRect && Focused && ShowFocusCues)
+                        using (Pen pen = new Pen(primary ? Color.White : Ui.Accent, Math.Max(1.5f, 1.5f * scale)))
+                        using (GraphicsPath focus = Ui.RoundRect(new Rectangle(4, 4, Width - 9, Height - 9), Math.Max(2, _radius - 3)))
+                            g.DrawPath(pen, focus);
+                }
+                Color textColor = !Enabled ? DisabledForeColor : (!primary && _hover ? Color.FromArgb(22, 72, 178) : ForeColor);
+                TextRenderer.DrawText(g, Text, Font, rect, textColor,
+                    TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix);
+                return;
+            }
+            using (GraphicsPath path = Ui.RoundRect(rect, radius))
             using (SolidBrush brush = new SolidBrush(!Enabled ? DisabledBackColor : _pressed ? DownColor : _hover ? HoverColor : BaseColor))
             {
                 g.FillPath(brush, path);

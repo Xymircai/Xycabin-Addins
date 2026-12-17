@@ -203,8 +203,8 @@ internal static class AgentExtensionProbe
             foreach (bool guide in new bool[] { false, true })
             {
                 string full = (string)docs.GetMethod("Read", All).Invoke(null, new object[] { guide });
-                string project = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(args[0])));
-                string expected = WpsShared.SourcePaths.ReadAllText(Path.Combine(project, "build", guide ? "EmbeddedUserGuide.md" : "EmbeddedDevExperience.md"), Encoding.UTF8);
+                string buildDir = Path.GetDirectoryName(Path.GetFullPath(args[0]));
+                string expected = WpsShared.SourcePaths.ReadAllText(Path.Combine(buildDir, guide ? "EmbeddedUserGuide.md" : "EmbeddedDevExperience.md"), Encoding.UTF8);
                 
                 // Match the compiler's universal-newline UTF-8 input normalization.
                 expected = expected.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", Environment.NewLine);
@@ -314,6 +314,8 @@ internal static class AgentExtensionProbe
             files.GetField("BrowserLauncher", All).SetValue(null, new Action<string>(delegate(string pathToHome) { home = pathToHome; }));
             connectType.GetMethod("OnAgentHome").Invoke(connect, new object[] { null });
             string projectRoot = Path.GetDirectoryName(Path.GetDirectoryName(Path.GetFullPath(args[0])));
+            if (string.Equals(Path.GetFileName(projectRoot), "AD-Temporary Space", StringComparison.OrdinalIgnoreCase))
+                projectRoot = Path.GetDirectoryName(projectRoot);
             string websitePath = args.Length > 1 ? Path.GetFullPath(args[1]) : Path.Combine(Directory.GetParent(projectRoot).FullName, "C-03-Website·Xycabin", "AA-Program", "XyCabin.html");
             Check(home != null && WpsShared.SourcePaths.ReadAllText(home, Encoding.UTF8) == CorePage(WpsShared.SourcePaths.ReadAllText(websitePath, Encoding.UTF8)), "home callback opens complete embedded site");
             Check(home.Contains(Path.Combine("Xy", "AgentEvo", "Home")) && Path.GetFileName(home) == "index.html", "home independent of install and shadow-cache paths");

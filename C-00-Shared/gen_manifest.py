@@ -9,7 +9,7 @@ from project_support import ROOT, BUILD, PROJECT, CONFIGURE_NAME, assembly_metad
 from xml.sax.saxutils import escape
 
 # 版本号不在这里维护 —— 唯一准绳是 AA-Program 配置器的 INSTALLER_VERSION
-# （四段式）。改版本只改那里，此处自动跟随。
+# （三段式），底层 VSTO 清单自动调用 get_assembly_version() 补足四段。
 # 配置器有 __name__ == "__main__" 保护，可以安全地当模块导入。
 def _load_configure():
     import importlib.util
@@ -27,7 +27,7 @@ def _load_configure():
     return mod
 
 
-ADDIN_VERSION = _load_configure().get_version()
+ADDIN_VERSION = _load_configure().get_assembly_version()
 ASSEMBLY = PROJECT["assembly"]
 MAIN_DLL = ASSEMBLY + ".dll"
 PRODUCT = escape(PROJECT["display_name"], {'"': "&quot;"})

@@ -56,7 +56,7 @@ def verify(build=None, verifier=None):
     build = Path(build) if build is not None else BUILD
     verifier = Path(verifier) if verifier is not None else BUILD / 'ValidateXmlSig.exe'
     config = load_configure()
-    version = config.get_version()
+    version = config.get_assembly_version()
     configured = getattr(config, 'SIGNING_CERT_THUMBPRINT', '')
     if not isinstance(configured, str):
         raise ValueError('SIGNING_CERT_THUMBPRINT must be a string')

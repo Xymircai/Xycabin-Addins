@@ -175,12 +175,12 @@ internal static class DialogSizesProbe
             Type factory=asm.GetType(ns+"DialogPreviewFactory",true);
             Check(!Directory.Exists(root),"default measurement creates no preferences, business files or logs");
             Check((Size)Field(Call(catalog,"Find","agent.dialogsizes"),"Default")==new Size(1520,640),"settings default is 1520 logical client width");
-            // 5 个 PDF 工具窗口位于 #endif 之后的公共区段，两个宿主都会加载。
+            // 检查更新与 5 个 PDF 工具窗口位于 #endif 之后的公共区段，两个宿主都会加载。
             bool isExcel = !ns.StartsWith("Word");
-            Check(definitions.Length==(isExcel?55:17),"complete host-specific catalog count");
+            Check(definitions.Length==(isExcel?57:18),"complete host-specific catalog count");
             foreach (string id in new[] { "company.consolidated", "notes.links" })
                 Check((Call(catalog,"Find",id)!=null)==isExcel,"batch workbook window registered only for Excel: "+id);
-            Check((Call(catalog,"Find","extension.updateCheck")!=null)==isExcel,"update check dialog registered only for Excel");
+            Check(Call(catalog,"Find","extension.updateCheck")!=null,"update check dialog registered for both hosts");
             foreach (string id in new[] { "formula.add", "formula.abs", "formula.unwrap", "formula.formulaAsText",
                 "formula.restoreTextFormula", "formula.resultAsText", "formula.valuesOnly" })
                 Check((Call(catalog,"Find",id)!=null)==isExcel, "formula operation has one Excel catalog entry " + id);
@@ -190,6 +190,8 @@ internal static class DialogSizesProbe
                 Check(Call(catalog,"Find",id)!=null,"registered preset window: "+id);
             Check((Call(catalog,"Find","conversion.text")!=null)==!ns.StartsWith("Word")&&(Call(catalog,"Find","formula.references")!=null)==!ns.StartsWith("Word"),"conversion dialogs registered only for Excel");
             Check((Call(catalog,"Find","conversion.worksheetBatch")!=null)==!ns.StartsWith("Word"),"worksheet batch dialog registered only for Excel");
+            Check((Call(catalog,"Find","workbooks.saveSheetsAs")!=null)==!ns.StartsWith("Word"),"save sheets dialog registered only for Excel");
+            Check((Call(catalog,"Find","workbooks.renameSheets")!=null)==!ns.StartsWith("Word"),"rename sheets dialog registered only for Excel");
             Check((Call(catalog,"Find","conversion.batchInsertTrimDelete")!=null)==!ns.StartsWith("Word"),"batch text editor registered only for Excel");
             foreach(object d in definitions){Check(identities.Add((string)Field(d,"Id")),"unique stable identity");Size size=(Size)Field(d,"Default"),min=(Size)Field(d,"Minimum");Check(size.Width>=min.Width&&size.Height>=min.Height,"default meets client minimum");}
             object empty=Call(store,"Read");Check(((Dictionary<string,Size>)Field(empty,"Values")).Count==0,"missing preferences use defaults");

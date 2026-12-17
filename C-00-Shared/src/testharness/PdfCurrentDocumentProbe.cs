@@ -102,7 +102,7 @@ internal static class PdfCurrentDocumentProbe
                         if (word)
                         {
                             Set(request, "Ranges", "2");
-                            string report = (string)assembly.GetType(ns + ".PdfWorkerBridge").GetMethod("Run", All).Invoke(null, new object[] { request, new Func<bool>(() => false) });
+                            string report = (string)assembly.GetType(ns + ".PdfWorkerBridge").GetMethod("Run", All).Invoke(null, new object[] { request, new Func<bool>(() => false), null, null });
                             Check(WpsShared.SourcePaths.Exists(Path.Combine(output, "current-word.pdf")), "Word page selection publication failed: " + report);
                         }
                     }

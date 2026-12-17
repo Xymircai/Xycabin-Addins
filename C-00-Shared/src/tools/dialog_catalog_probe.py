@@ -47,20 +47,20 @@ def self_test():
 # rule=R-26
 def main():
  project=json.loads((ROOT/'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
- expected={'AgentDocumentForm','DeveloperPasswordForm','UiMessageForm','DialogSizesForm','CommandCustomizationForm','RequirementsForm','PdfToolsForm'}
+ expected={'AgentDocumentForm','DeveloperPasswordForm','UiMessageForm','DialogSizesForm','CommandCustomizationForm','RequirementsForm','PdfToolsForm','UpdateCheckForm'}
  expected |= {'LinkViewForm'} if project['host']=='Word' else {'TrackerForm','ErrorSourceForm','ColumnFilterForm','FormulaOptionsForm','CustomFunctionForm','CellConversionForm','WorksheetBatchForm','LinkAssistantForm','OrganizeFilesForm','RenameFilesForm','FileNamesForm','OcrPrefixesForm','OcrFieldsForm','MergeHeadersForm','SingleSummaryForm','CompanyWorkbookForm','ConsolidatedWorkbookForm','NotesLinksForm','BatchProgressForm','BatchPresetNameForm','BatchPresetManagerForm','DataMigrationForm','MigrationNameDialog','MigrationRelocateDialog','MigrationPresetManager','EliminationForm'}
  found=set()
- if project['host']=='Excel':expected.add('UpdateCheckForm')
+ if project['host']=='Excel': expected.update({'SaveSheetsAsForm','RenameSheetsForm'})
  for name in project['sources']:
   text=source_path(name, addin=True).read_text(encoding='utf-8-sig')
   found.update(re.findall(r'class\s+(\w+Form)\s*:\s*(?:Form|FileToolForm)\b',text))
   found.update(re.findall(r'class\s+(Migration\w+)\s*:\s*Form\b',text))
  found.discard('FileToolForm')
  if found!=expected:raise ValueError('弹窗登记需要复核：'+str(found^expected))
- checks={'AgentDocumentForm.cs':['agent.user','agent.developer','agent.developerpassword'],'UiKit.cs':['message.ok','message.yesno','message.okcancel'], 'DialogSizeEditor.cs':['agent.dialogsizes','agent.developerpassword'], 'AgentCustomization.cs':['agent.notes','agent.'], 'DialogFormatting.cs':['agent.format'],'PdfToolsForm.cs':['file.pdf.']}
+ checks={'AgentDocumentForm.cs':['agent.user','agent.developer','agent.developerpassword'],'UiKit.cs':['message.ok','message.yesno','message.okcancel'], 'DialogSizeEditor.cs':['agent.dialogsizes','agent.developerpassword'], 'AgentCustomization.cs':['agent.notes','agent.'], 'DialogFormatting.cs':['agent.format'],'PdfToolsForm.cs':['file.pdf.'],'UpdateCheckForm.cs':['extension.updateCheck']}
  if project['host']=='Word':checks['LinkViewForm.cs']=['word.links']
  else:checks.update({'TrackerForm.cs':['trace.precedents','trace.dependents'],'ErrorSourceForm.cs':['trace.errorsources'],'ColumnFilterForm.cs':['columns.filter'],'FormulaOptionsForm.cs':['"formula." + operation.ToString().ToLowerInvariant()'],'CustomFunctionForm.cs':['formula.custom'],'CellConversionForm.cs':['conversion.text','formula.references','conversion.batchInsertTrimDelete'],'WorksheetBatchForm.cs':['conversion.worksheetBatch'],'LinkAssistant.cs':['links.assistant'],'FileToolForms.cs':['file.organize','file.rename'],'Connect.FileNames.cs':['file.names'],'MergeHeadersForm.cs':['merge.headers'],'SingleSummaryForm.cs':['summary.single'],'CompanyWorkbookForm.cs':['company.workbooks'],'BatchProgress.cs':['audit.batch.progress'],'BatchPresetUi.cs':['batch.preset.name','batch.preset.manager'],'DataMigrationForm.cs':['migration.data','migration.preset.name','migration.preset.manager','migration.preset.relocate'],'EliminationForm.cs':['elimination.receivable','elimination.revenuecost']})
- if project['host']=='Excel':checks['UpdateCheckForm.cs']=['extension.updateCheck']
+ if project['host']=='Excel': checks.update({'SaveSheetsAsForm.cs':['workbooks.saveSheetsAs'], 'RenameSheetsForm.cs':['workbooks.renameSheets']})
  for name,tokens in checks.items():
   text=source_text(name)
   if any(token not in text for token in tokens):raise ValueError('缺少稳定尺寸标识：'+name)
@@ -68,8 +68,13 @@ def main():
  sys.dont_write_bytecode=True
  spec=importlib.util.spec_from_file_location('program',ROOT/'AA-Program'/('C1-Exceliterate_Configure.py' if project['host']=='Excel' else 'C2-Wordupdater_Configure.py'));module=importlib.util.module_from_spec(spec);spec.loader.exec_module(module)
  buttons=module.EXTRA_TABS[0]['buttons']
- assert [b['label'] for b in buttons]==['调用API','开发流程','自定配置','实验计划']
- assert [b['group'][1] for b in buttons]==['详情','详情','操作','操作']
+ labels=['调用API','开发流程','自定配置','实验计划']
+ groups=['详情','详情','操作','操作']
+ if project['host']=='Excel':
+  labels.append('问题反馈')
+  groups.append('操作')
+ assert [b['label'] for b in buttons]==labels
+ assert [b['group'][1] for b in buttons]==groups
  assert buttons[2]['children'][3]['callback']=='OnOpenAgentDialogSizes'
  assert buttons[3]['children'][0]['enabled'] is False
  developer=(ROOT.parent/'C-04-Devlog/B2-DevExperience.md').read_text(encoding='utf-8-sig')

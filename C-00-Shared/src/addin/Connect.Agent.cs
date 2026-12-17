@@ -74,6 +74,20 @@ namespace Excel_Iterate
             }
             log("Agent-Evo：" + (Visible ? "显示" : "隐藏")); return "";
         }
+        internal void InvalidateControl(string controlId)
+        {
+            if (string.IsNullOrEmpty(controlId)) return;
+            foreach (object ribbon in new List<object>(ribbons))
+            {
+                try
+                {
+                    var typed = ribbon as Microsoft.Office.Core.IRibbonUI;
+                    if (typed != null) typed.InvalidateControl(controlId);
+                    else { dynamic r = ribbon; r.InvalidateControl(controlId); }
+                }
+                catch (Exception ex) { log("刷新控件失败 [" + controlId + "]：" + ex.Message); }
+            }
+        }
         internal void Clear() { ribbons.Clear(); }
     }
 
@@ -128,6 +142,10 @@ namespace Excel_Iterate
         }
         public bool GetAgentTabVisible(object control) { return AgentController.Visible; }
         public bool GetAgentExtensionPressed(object control) { return AgentController.Visible; }
+        internal static void InvalidateRibbonControl(string controlId)
+        {
+            if (agentController != null) agentController.InvalidateControl(controlId);
+        }
 
         internal static void CloseAgentExtension()
         {

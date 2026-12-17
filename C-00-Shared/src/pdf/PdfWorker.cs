@@ -348,6 +348,29 @@ internal static class PdfWorker
         catch { doc.Dispose(); throw; }
     }
     [DllImport("user32.dll")] private static extern uint GetWindowThreadProcessId(IntPtr hwnd, out uint pid);
+    [ComImport, Guid("00000016-0000-0000-C000-000000000046"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IOleMessageFilter
+    {
+        [PreserveSig] int HandleInComingCall(int kind, IntPtr caller, int elapsed, IntPtr info);
+        [PreserveSig] int RetryRejectedCall(IntPtr callee, int elapsed, int reason);
+        [PreserveSig] int MessagePending(IntPtr callee, int elapsed, int kind);
+    }
+    [DllImport("ole32.dll")] private static extern int CoRegisterMessageFilter(IOleMessageFilter filter, out IOleMessageFilter previous);
+    private sealed class BusyMessageFilter : IOleMessageFilter
+    {
+        public int HandleInComingCall(int kind, IntPtr caller, int elapsed, IntPtr info) { return 0; }
+        public int RetryRejectedCall(IntPtr callee, int elapsed, int reason)
+        { return reason == 2 && !File.Exists(cancelFile) && elapsed < 5000 ? 120 : -1; }
+        public int MessagePending(IntPtr callee, int elapsed, int kind) { return 2; }
+    }
+    private static bool SameComObject(object a, object b)
+    {
+        if (ReferenceEquals(a, b)) return true;
+        if (a == null || b == null || !Marshal.IsComObject(a) || !Marshal.IsComObject(b)) return false;
+        IntPtr x = IntPtr.Zero, y = IntPtr.Zero;
+        try { x = Marshal.GetIUnknownForObject(a); y = Marshal.GetIUnknownForObject(b); return x == y; }
+        finally { if (x != IntPtr.Zero) Marshal.Release(x); if (y != IntPtr.Zero) Marshal.Release(y); }
+    }
     private static void Release(object value) { if (value != null && Marshal.IsComObject(value)) Marshal.ReleaseComObject(value); }
     private static string OfficePdf(string path, string output, string basis)
     {
@@ -362,18 +385,26 @@ internal static class PdfWorker
     }
     private static bool CanOpenOfficeSource(bool word, uint pid, bool newProcess, int documentCount)
     {
-        // WPS Writer can have no application HWND before opening its first document.
-        // An empty, unidentified Writer may own a document, never the application process.
+        // Only a genuinely new empty host may be owned/quit by this worker.
         return documentCount == 0 && (newProcess || (word && pid == 0));
+    }
+    private static bool CanQuitOfficeHost(bool ownProcess, int remainingDocuments)
+    {
+        return ownProcess && remainingDocuments == 0;
     }
     private static void ExportOfficePdf(string path, string temp)
     {
         string ext = Path.GetExtension(path).ToLowerInvariant();
         bool word = new[] { ".doc", ".docx", ".rtf", ".odt", ".wps" }.Contains(ext);
         if (!word && !new[] { ".xls", ".xlsx", ".xlsm", ".xlsb", ".ods", ".et" }.Contains(ext)) throw new ArgumentException("不支持的转换格式：" + ext);
-        object app = null, items = null, doc = null, previous = null; bool ownProcess = false, securitySet = false; object security = null;
+        if (!File.Exists(path)) throw new FileNotFoundException("来源文件不存在：" + path, path);
+        bool emptySource = new FileInfo(path).Length == 0;
+        object app = null, items = null, doc = null, previous = null; bool ownProcess = false, securitySet = false, alertsSet = false, screenSet = false, filterRegistered = false;
+        object security = null, previousAlerts = null, previousScreen = null;
+        IOleMessageFilter previousFilter = null;
         try
         {
+            try { filterRegistered = CoRegisterMessageFilter(new BusyMessageFilter(), out previousFilter) == 0; } catch (Exception) { }
             var existing = new HashSet<int>(Process.GetProcesses().Select(p => { int id = p.Id; p.Dispose(); return id; }));
             foreach (string id in word ? new[] { "KWPS.Application", "WPS.Application", "Word.Application" } : new[] { "KET.Application", "et.Application", "Excel.Application" })
             {
@@ -382,58 +413,100 @@ internal static class PdfWorker
             }
             if (app == null) throw new InvalidOperationException("未找到可用的 WPS／Office，无法导出此格式。");
             dynamic a = app; uint pid = 0;
-            try { GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(a.Hwnd)), out pid); ownProcess = pid != 0 && !existing.Contains((int)pid); }
+            try { GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(a.Hwnd)), out pid); }
             catch (Exception error) { Log("application-hwnd unavailable " + Details(error)); }
-            Log("host pid=" + pid + " newProcess=" + ownProcess);
+            bool newProcess = pid != 0 && !existing.Contains((int)pid);
             items = word ? (object)a.Documents : (object)a.Workbooks;
             int documentCount = Convert.ToInt32(((dynamic)items).Count);
-            if (!CanOpenOfficeSource(word, pid, ownProcess, documentCount))
-            {
-                ownProcess = false;
-                throw new SourceOpenException("批次已暂停：转换宿主已有文档或无法安全识别；不会打开、导出或退出该宿主。");
-            }
-            if (!ownProcess) Log("empty-writer without application HWND; document-only ownership, application Quit disabled");
-            for (int i = 1; i <= Convert.ToInt32(((dynamic)items).Count); i++)
+            ownProcess = CanOpenOfficeSource(word, pid, newProcess, documentCount) && newProcess;
+            Log("host pid=" + pid + " newProcess=" + newProcess + " docs=" + documentCount + " ownProcess=" + ownProcess);
+            for (int i = 1; i <= documentCount; i++)
             {
                 object opened = ((dynamic)items).Item(i);
-                try { if (string.Equals(Convert.ToString(((dynamic)opened).FullName), path, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("来源正在 WPS／Office 中打开，请先关闭该文件再转换。"); }
+                try { if (string.Equals(Convert.ToString(((dynamic)opened).FullName), path, StringComparison.OrdinalIgnoreCase)) throw new SourceOpenException("来源正在 WPS／Office 中打开，请先保存并关闭该文件再转换：" + path); }
                 finally { Release(opened); }
             }
-            // Fail closed if macros cannot be disabled; restore the setting even on export failure.
+            if (!ownProcess && documentCount > 0)
+            {
+                try { previous = word ? (object)a.ActiveDocument : (object)a.ActiveWorkbook; }
+                catch (Exception error) { Log("capture-previous unavailable " + Details(error)); }
+            }
+            // Fail closed if macros cannot be disabled; restore settings even on export failure.
             Log("open-source " + path);
             security = a.AutomationSecurity; securitySet = true; a.AutomationSecurity = 3;
-            if (word) doc = ((dynamic)items).Open(FileName: path, ConfirmConversions: false, ReadOnly: true, AddToRecentFiles: false, PasswordDocument: "", WritePasswordDocument: "", Visible: false, NoEncodingDialog: true);
-            else doc = ((dynamic)items).Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: "", WriteResPassword: "", IgnoreReadOnlyRecommended: true, AddToMru: false);
+            try { previousAlerts = a.DisplayAlerts; alertsSet = true; a.DisplayAlerts = word ? (object)0 : (object)false; }
+            catch (Exception error) { Log("suppress-alerts unavailable " + Details(error)); alertsSet = false; }
+            if (!word)
+            {
+                try { previousScreen = a.ScreenUpdating; screenSet = true; a.ScreenUpdating = false; }
+                catch (Exception error) { Log("suppress-screen unavailable " + Details(error)); screenSet = false; }
+            }
+            try
+            {
+                if (word) doc = ((dynamic)items).Open(FileName: path, ConfirmConversions: false, ReadOnly: true, AddToRecentFiles: false, PasswordDocument: "", WritePasswordDocument: "", Visible: false, NoEncodingDialog: true);
+                else doc = ((dynamic)items).Open(Filename: path, UpdateLinks: 0, ReadOnly: true, Password: "", WriteResPassword: "", IgnoreReadOnlyRecommended: true, AddToMru: false);
+            }
+            catch (Exception openError)
+            {
+                if (emptySource)
+                    throw new InvalidDataException("来源文件为空白（0 字节），WPS 无法直接打开转换；请先打开该文件保存有效内容后重试：" + Path.GetFileName(path), openError);
+                throw;
+            }
+            if (doc == null)
+                throw new InvalidOperationException(emptySource
+                    ? "来源文件为空白（0 字节），无法打开转换；请先保存有效内容后重试：" + Path.GetFileName(path)
+                    : "WPS／Office 未能打开来源文件：" + Path.GetFileName(path));
             if (word)
             {
                 object window = null;
                 try
                 {
                     window = ((dynamic)doc).ActiveWindow;
-                    GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)window).Hwnd)), out pid);
-                    Log("document-window pid=" + pid);
-                    if (pid != 0 && existing.Contains((int)pid))
+                    uint docPid;
+                    GetWindowThreadProcessId(new IntPtr(Convert.ToInt64(((dynamic)window).Hwnd)), out docPid);
+                    Log("document-window pid=" + docPid);
+                    if (docPid != 0 && existing.Contains((int)docPid))
                     {
                         ownProcess = false;
-                        throw new SourceOpenException("批次已暂停：来源窗口属于已有宿主，不继续导出或退出该宿主。");
+                        Log("shared WPS Prometheus host detected; document-only close, application Quit disabled");
                     }
                 }
-                catch (SourceOpenException) { throw; }
                 catch (Exception error) { Log("document-hwnd unavailable " + Details(error)); }
                 finally { Release(window); }
+            }
+            else if (!ownProcess)
+            {
+                object windows = null, win = null;
+                try
+                {
+                    windows = ((dynamic)doc).Windows;
+                    if (Convert.ToInt32(((dynamic)windows).Count) > 0)
+                    {
+                        win = ((dynamic)windows).Item(1);
+                        ((dynamic)win).Visible = false;
+                    }
+                }
+                catch (Exception error) { Log("hide-book-window unavailable " + Details(error)); }
+                finally { Release(win); Release(windows); }
             }
             CheckCancel();
             Log("export-source " + path);
             if (word) ((dynamic)doc).ExportAsFixedFormat(temp, 17, false);
             else ((dynamic)doc).ExportAsFixedFormat(0, temp, 0, true, false, Type.Missing, Type.Missing, false);
             CheckCancel();
+            if (!File.Exists(temp) || new FileInfo(temp).Length == 0)
+                throw new InvalidDataException(emptySource
+                    ? "来源文件为空白（0 字节），未生成 PDF 页面；请先写入并保存内容后重试：" + Path.GetFileName(path)
+                    : "WPS／Office 未输出有效的 PDF 内容：" + Path.GetFileName(path));
         }
         finally
         {
-            Cleanup(() => { if (doc != null) { if (word) ((dynamic)doc).Close(0); else ((dynamic)doc).Close(false); } }, "关闭本批次来源 " + path);
+            Cleanup(() => { if (doc != null && !SameComObject(doc, previous)) { if (word) ((dynamic)doc).Close(0); else ((dynamic)doc).Close(false); } }, "关闭本批次来源 " + path);
             Cleanup(() => Release(doc), "释放来源引用 " + path);
             Cleanup(() => Release(items), "释放文档集合 " + path);
             Cleanup(() => { if (app != null && securitySet) ((dynamic)app).AutomationSecurity = security; }, "恢复宏设置 " + path);
+            Cleanup(() => { if (app != null && alertsSet) ((dynamic)app).DisplayAlerts = previousAlerts; }, "恢复提示设置 " + path);
+            Cleanup(() => { if (app != null && screenSet) ((dynamic)app).ScreenUpdating = previousScreen; }, "恢复屏幕刷新 " + path);
             Cleanup(() => { if (previous != null) ((dynamic)previous).Activate(); }, "恢复原活动文档 " + path);
             Cleanup(() => Release(previous), "释放原文档引用 " + path);
             Cleanup(() => { if (ownProcess && app != null)
@@ -442,12 +515,22 @@ internal static class PdfWorker
                     try
                     {
                         remaining = word ? (object)((dynamic)app).Documents : (object)((dynamic)app).Workbooks;
-                        if (Convert.ToInt32(((dynamic)remaining).Count) == 0) ((dynamic)app).Quit();
+                        if (CanQuitOfficeHost(ownProcess, Convert.ToInt32(((dynamic)remaining).Count))) ((dynamic)app).Quit();
                         else cleanupWarnings.Add("宿主中仍有文档，保留进程，不调用 Quit。");
                     }
                     finally { Release(remaining); }
                 } }, "退出自建宿主 " + path);
             Cleanup(() => Release(app), "释放宿主引用 " + path);
+            if (filterRegistered)
+            {
+                try
+                {
+                    IOleMessageFilter removed;
+                    CoRegisterMessageFilter(previousFilter, out removed);
+                    if (previousFilter != null && Marshal.IsComObject(previousFilter)) Marshal.ReleaseComObject(previousFilter);
+                }
+                catch (Exception) { }
+            }
         }
     }
 }

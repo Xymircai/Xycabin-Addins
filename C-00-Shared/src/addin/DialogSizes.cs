@@ -36,7 +36,7 @@ namespace Excel_Iterate
             new DialogDefinition("trace.precedents", "追踪引用", "数据 / 追踪引用",1240,680,760,500),
             new DialogDefinition("trace.dependents", "追踪从属", "数据 / 追踪从属",1240,680,760,500),
             new DialogDefinition("trace.errorsources", "错误来源", "数据 / 追踪引用 / 显示错误来源",1100,620,760,460),
-            new DialogDefinition("columns.filter", "按列筛选", "数据 / 筛选增强",760,560,540,380),
+            new DialogDefinition("columns.filter", "按列筛选", "数据 / 筛选增强",800,560,540,380),
             new DialogDefinition("formula.iferror", "IFERROR 参数", "操作 / 一键公式",620,420,560,CompactFormulaMinimumHeight),
             new DialogDefinition("formula.round", "ROUND 参数", "操作 / 一键公式",620,420,560,CompactFormulaMinimumHeight),
             new DialogDefinition("formula.add", "数值计算", "操作 / 一键公式",620,420,560,CompactFormulaMinimumHeight),
@@ -52,6 +52,8 @@ namespace Excel_Iterate
             new DialogDefinition("formula.resultAsText", "转文本格式", "操作 / 一键公式",700,320,620,CompactFormulaMinimumHeight),
             new DialogDefinition("formula.valuesOnly", "仅保留数值", "操作 / 一键公式",700,320,620,CompactFormulaMinimumHeight),
             new DialogDefinition("links.assistant", "链接助手", "操作 / 链接助手",1340,650,640,480),
+            new DialogDefinition("workbooks.saveSheetsAs", "另存簿表", "操作 / 簿表工具",800,560,640,420),
+            new DialogDefinition("workbooks.renameSheets", "命名簿表", "操作 / 簿表工具",1040,640,760,480),
             new DialogDefinition("file.organize", "文件批量整理", "操作 / 文件操作 / 批量处理",840,480,550,310),
             new DialogDefinition("file.names", "文件提取名称", "操作 / 文件操作 / 批量处理",1200,760,900,620),
             new DialogDefinition("file.ocrprefixes", "设置OCR前缀", "操作 / 文件操作 / 批量处理 / 文件提取名称",680,440,540,340),
@@ -71,8 +73,8 @@ namespace Excel_Iterate
             new DialogDefinition("migration.preset.relocate", "定位缺失的工作簿", "数据 / 审计工具箱 / 批量复制数据 / 预设",860,460,620,360),
             new DialogDefinition("elimination.receivable", "往来抵消", "数据 / 合并抵消 / 往来抵消",1180,700,900,580),
             new DialogDefinition("elimination.revenuecost", "收入成本抵消", "数据 / 合并抵消 / 收入成本抵消",1180,700,900,580),
-            new DialogDefinition("extension.updateCheck", "检查更新", "扩展 / 检查更新",500,640,400,320),
 #endif
+            new DialogDefinition("extension.updateCheck", "检查更新", "扩展 / 检查更新",500,640,400,320),
             new DialogDefinition("file.pdf.current", "当前文档转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("file.pdf.convert", "批量文件转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("file.pdf.watermark", "PDF 添加水印", "操作 / 文件操作 / PDF 工具",960,700,800,600),
@@ -262,7 +264,7 @@ namespace Excel_Iterate
             Initialize();var d=DialogCatalog.Find(id);if(d==null)throw new ArgumentException("未登记的弹窗："+id);
             // Category colour is local to the caption, never the primary action.
             if (id.StartsWith("agent.") || id.StartsWith("formula.")) accent = Ui.Indigo;
-            else if (id.StartsWith("file.pdf.")) accent = Ui.Danger;
+            else if (id.StartsWith("file.pdf.")) accent = Ui.Blue;
             else if (id.StartsWith("file.")) accent = Ui.Amber;
             else if (id.StartsWith("migration.") || id.StartsWith("conversion.")) accent = Ui.Lake;
             else if (id.StartsWith("company.") || id.StartsWith("batch.") || id == "notes.links"

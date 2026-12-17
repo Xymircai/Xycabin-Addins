@@ -69,7 +69,7 @@ namespace Excel_Iterate
     {
         internal string SourceSheet, TargetSheet, NameField, CodeField, FullNameField, TargetCodeField, TargetNameField, Output;
         internal int HeaderRow, FirstRow, LastRow, TargetHeaderRow, TargetRow;
-        internal bool UpdateLead;
+        internal bool UpdateLead, UpdateStructureFields;
         internal int RemoveTailCharacters;
         internal void Validate()
         {
@@ -88,7 +88,7 @@ namespace Excel_Iterate
     internal sealed class CompanyWorkbookRecord
     {
         internal int Row;
-        internal string Name, Code, FullName, OutputPath;
+        internal string Name, Code, FullName, OutputPath, Sequence;
     }
     internal static class CompanyWorkbookRules
     {

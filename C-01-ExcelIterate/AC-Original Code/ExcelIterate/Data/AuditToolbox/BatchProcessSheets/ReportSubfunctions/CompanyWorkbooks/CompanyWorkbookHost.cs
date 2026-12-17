@@ -160,6 +160,7 @@ namespace Excel_Iterate
                     if (!string.Equals(Path.GetExtension(file),Path.GetExtension(Snapshot),StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("过程表文件名后缀须与模板一致，不会自动修改架构表中的文件名。");
                     if (duplicates.Contains(file)) throw new InvalidOperationException("过程表文件名称重复："+file);
                     if (string.IsNullOrWhiteSpace(row.FullName)) throw new InvalidOperationException("公司全称为空。");
+                    if (request.UpdateStructureFields && string.IsNullOrWhiteSpace(row.Sequence)) throw new InvalidOperationException("序号为空。");
                     if (!allowEmptyShortName && string.IsNullOrWhiteSpace(row.Code)) throw new InvalidOperationException("简称为空，请补齐架构表后重新读取。");
                     row.OutputPath = Path.Combine(Path.GetFullPath(request.Output),file);
                     if(row.OutputPath.Length>=240)throw new InvalidOperationException("输出路径过长。");
@@ -318,11 +319,28 @@ namespace Excel_Iterate
             File.Delete(probe);
             return result;
         }
+        private static int[] LeadColumns(IDictionary<string, int> headers, CompanyWorkbookRequest request)
+        {
+            var fields = new List<string> { request.TargetCodeField, request.TargetNameField };
+            if (request.UpdateStructureFields)
+            {
+                fields.Add("序号");
+                fields.Add(headers.ContainsKey("文件名称") ? "文件名称" : "过程表文件名称");
+            }
+            int[] columns = fields.Select(field => CompanyWorkbookRules.Column(headers, field)).ToArray();
+            if (columns.Distinct().Count() != columns.Length) throw new InvalidOperationException("Lead 目标字段不能指向同一列。");
+            return columns;
+        }
+        private static string[] LeadValues(CompanyWorkbookRequest request, CompanyWorkbookRecord record)
+        {
+            if (request.UpdateStructureFields)
+                return new[] { record.Code, record.FullName, record.Sequence, Path.GetFileName(record.OutputPath) };
+            return new[] { record.Code, record.FullName };
+        }
         private static void CheckTarget(object sheet, CompanyWorkbookRequest request)
         {
             var headers = HeadersOn(sheet, request.TargetHeaderRow);
-            int code = CompanyWorkbookRules.Column(headers, request.TargetCodeField), full = CompanyWorkbookRules.Column(headers, request.TargetNameField);
-            if (code == full) throw new InvalidOperationException("两个目标字段不能指向同一列。");
+            int[] columns = LeadColumns(headers, request);
             using (var bag = new ComBag())
             {
                 dynamic s = sheet;
@@ -330,7 +348,7 @@ namespace Excel_Iterate
                 if (request.TargetRow > Convert.ToInt32(rows.Count)) throw new InvalidOperationException("Lead 写入行超出工作表范围。");
                 if (Convert.ToBoolean(s.ProtectContents)) throw new InvalidOperationException("目标工作表受保护，请先在模板中解除保护。");
                 dynamic cells = bag.Own(s.Cells);
-                foreach (int column in new[] { code, full })
+                foreach (int column in columns)
                 {
                     dynamic cell = bag.Own(cells.Item(request.TargetRow, column));
                     if (Convert.ToBoolean(cell.MergeCells) || Convert.ToBoolean(cell.HasArray))
@@ -348,8 +366,10 @@ namespace Excel_Iterate
                 CheckTarget(sheet, request);
                 var headers = HeadersOn(sheet, request.TargetHeaderRow);
                 dynamic cells = bag.Own(sheet.Cells);
-                WriteText(bag.Own(cells.Item(request.TargetRow, CompanyWorkbookRules.Column(headers, request.TargetCodeField))), record.Code);
-                WriteText(bag.Own(cells.Item(request.TargetRow, CompanyWorkbookRules.Column(headers, request.TargetNameField))), record.FullName);
+                int[] columns = LeadColumns(headers, request);
+                string[] values = LeadValues(request, record);
+                for (int i = 0; i < columns.Length; i++)
+                    WriteText(bag.Own(cells.Item(request.TargetRow, columns[i])), values[i]);
             }
         }
         internal static void WriteText(object cell, string value)
@@ -400,9 +420,11 @@ namespace Excel_Iterate
                                 dynamic sheet = verify.Own(sheets.Item(request.TargetSheet));
                                 var headers = HeadersOn(sheet, request.TargetHeaderRow);
                                 object cells = verify.Own(sheet.Cells);
-                                if (Read(cells, request.TargetRow, CompanyWorkbookRules.Column(headers, request.TargetCodeField)) != record.Code
-                                    || Read(cells, request.TargetRow, CompanyWorkbookRules.Column(headers, request.TargetNameField)) != record.FullName)
-                                    throw new InvalidOperationException("保存后重开核验 Lead 字段失败。");
+                                int[] columns = LeadColumns(headers, request);
+                                string[] values = LeadValues(request, record);
+                                for (int i = 0; i < columns.Length; i++)
+                                    if (Read(cells, request.TargetRow, columns[i]) != values[i])
+                                        throw new InvalidOperationException("保存后重开核验 Lead 字段失败，列：" + SummaryColumns.Letter(columns[i]));
                                 }
                             }
                             ((dynamic)outputBook).Close(false); closed = true;

@@ -126,6 +126,8 @@ public sealed class CompanyFakeBook
 }
 public sealed class CompanyFakeBooks
 {
+    public bool UseCompanyHeaders;
+    public int CorruptIdentityColumn;
     public CompanyFakeBook LastSelection;
     public readonly CompanyFakeBook Template = new CompanyFakeBook();
     public readonly Dictionary<string, CompanyFakeBook> Outputs = new Dictionary<string, CompanyFakeBook>();
@@ -140,7 +142,15 @@ public sealed class CompanyFakeBooks
         if (!Path.GetFileName(path).StartsWith(".company-", StringComparison.Ordinal)) return Template;
         if (!Outputs.ContainsKey(path)) Outputs[path] = new CompanyFakeBook();
         var book = Outputs[path]; book.ReadOnly = readOnly; book.Closed = false; book.FailSave = FailSave;
-        book.Worksheets.Lead.Cells.Item(1, 2).Value2 = "code"; book.Worksheets.Lead.Cells.Item(1, 3).Value2 = "full";
+        book.Worksheets.Lead.Cells.Item(1, 2).Value2 = UseCompanyHeaders ? "公司简称" : "code";
+        book.Worksheets.Lead.Cells.Item(1, 3).Value2 = UseCompanyHeaders ? "公司全称" : "full";
+        if (UseCompanyHeaders)
+        {
+            book.Worksheets.Lead.Cells.Item(1, 1).Value2 = "序号";
+            book.Worksheets.Lead.Cells.Item(1, 4).Value2 = "文件名称";
+            book.Worksheets.Lead.Cells.Item(3, 1).Value2 = "其他行";
+        }
+        if (readOnly && CorruptIdentityColumn > 0) book.Worksheets.Lead.Cells.Item(2, CorruptIdentityColumn).Value2 = "旧模板内容";
         return book;
     }
 }
@@ -158,8 +168,51 @@ public sealed class CompanyFakeApp
 }
 internal static class CompanyWorkbookHostChecks
 {
+    private static void StructureLeadFields(string folder, Action<bool, string> check, Action<Action, string> reject)
+    {
+        var app = new CompanyFakeApp(); app.Workbooks.UseCompanyHeaders = true;
+        var cells = app.Workbooks.Template.Worksheets.Lead.Cells;
+        string[] headers = { "序号", "公司简称", "公司全称", "文件名称" };
+        for (int i = 0; i < headers.Length; i++) cells.Item(1, i + 1).Value2 = headers[i];
+        string template = Path.Combine(folder, "four-field-template.xlsx"); File.WriteAllText(template, "fixture");
+        var task = new CompanyStructureTask { Row = 2, Sequence = "01-", ShortName = "合肥高新控股",
+            FullName = "合肥高新控股集团有限公司", FileName = "！01-合肥高新控股集团有限公司.xlsx" };
+        var request = new CompanyWorkbookRequest { TargetSheet = "lead", TargetHeaderRow = 1, TargetRow = 2,
+            TargetCodeField = "公司简称", TargetNameField = "公司全称", Output = folder, UpdateLead = true, UpdateStructureFields = true };
+        using (var host = new CompanyWorkbookHost(app, template))
+        {
+            var records = host.PreviewStructure(request, CompanyStructureTasks.Records(new[] { task }), false, false);
+            host.Generate(request, records[0], CompanyWorkbookHost.UpdateLead);
+            var output = app.Workbooks.Outputs.Values.Single().Worksheets.Lead.Cells;
+            check(Convert.ToString(output.Item(2, 1).Value2) == "01-" && Convert.ToString(output.Item(2, 4).Value2) == task.FileName,
+                "architecture generation updates Lead sequence and exact filename including the full-width exclamation mark");
+            check(Convert.ToString(output.Item(2, 2).Value2) == task.ShortName && Convert.ToString(output.Item(2, 3).Value2) == task.FullName,
+                "architecture generation writes company short and full names in the same Lead row");
+            check(Convert.ToString(output.Item(3, 1).Value2) == "其他行" && Convert.ToString(output.Item(2, 1).NumberFormat) == "0.00",
+                "four-field writing preserves other rows and cell formatting");
+            foreach (int column in new[] { 1, 4 })
+            {
+                string title = headers[column - 1]; cells.Item(1, column).Value2 = "";
+                reject(delegate { host.ValidateStructureTarget(request); }, "missing Lead identity header blocks preflight column " + column);
+                cells.Item(1, column).Value2 = title;
+                cells.Item(2, column).MergeCells = true;
+                reject(delegate { host.ValidateStructureTarget(request); }, "merged Lead identity cell blocks preflight column " + column);
+                cells.Item(2, column).MergeCells = false;
+                task.FileName = "corrupt-identity-" + column + ".xlsx";
+                var row = host.PreviewStructure(request, CompanyStructureTasks.Records(new[] { task }), false, false)[0];
+                app.Workbooks.CorruptIdentityColumn = column;
+                reject(delegate { host.Generate(request, row, CompanyWorkbookHost.UpdateLead); }, "saved Lead identity mismatch blocks publication column " + column);
+                check(!File.Exists(row.OutputPath), "mismatched Lead identity has no published output column " + column);
+                app.Workbooks.CorruptIdentityColumn = 0;
+            }
+            cells.Item(1, 4).Value2 = "过程表文件名称";
+            host.ValidateStructureTarget(request);
+            check(true, "Lead filename header also accepts the architecture field name");
+        }
+    }
     internal static void Run(string folder, Action<bool, string> check, Action<Action, string> reject)
     {
+        StructureLeadFields(folder, check, reject);
         var currentApp = new CompanyFakeApp();
         reject(delegate { CompanyWorkbookHost.FromCurrent(currentApp); }, "current template requires open workbook");
         var original = new CompanyFakeBook { FileFormat = 51, Path = "", Name = "Book1" };

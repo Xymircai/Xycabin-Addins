@@ -121,7 +121,7 @@ namespace Excel_Iterate
             AddRow("目标表中替换字段", Label("编码"), code, PickButton("code"), Label("全称"), full, PickButton("full"));
             AddRow("目标工作表", target, Label("表头行"), leadHeader, PickButton("targetHeader"));
             AddRow("目标字段", Label("编码"), targetCode, PickButton("targetCode"), Label("全称"), targetName, PickButton("targetName"));
-            AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：仅替换该行两个字段，其他行保留"));
+            AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：在指定行写入 Lead 字段"));
 
             if (DialogPreviewFactory.IsConstructing || FormatSession.Capture(this).Formats.Keys.Any(key =>
                 key.StartsWith("company.workbooks::", StringComparison.Ordinal)))
@@ -378,7 +378,7 @@ namespace Excel_Iterate
             return new CompanyWorkbookRequest { SourceSheet = source.Text, TargetSheet = target.Text, NameField = naming.Text, CodeField = code.Text, FullNameField = full.Text,
                 TargetCodeField = targetCode.Text, TargetNameField = targetName.Text, Output = output.Text, HeaderRow = (int)header.Value,
                 FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = (int)leadHeader.Value, TargetRow = (int)leadRow.Value, UpdateLead = (update.Checked || StructureMode.Checked) && !namesOnly,
-                RemoveTailCharacters = (int)RemoveTailCharacters.Value };
+                RemoveTailCharacters = (int)RemoveTailCharacters.Value, UpdateStructureFields = StructureMode.Checked };
         }
         private List<CompanyWorkbookRecord> PreviewRecords(CompanyWorkbookRequest value, bool namesOnly)
         {
@@ -685,6 +685,7 @@ namespace Excel_Iterate
                     boxes[i].Items.AddRange(values);
                     Select(boxes[i], previous[i]);
                     if (boxes[i].SelectedIndex < 0) Select(boxes[i], isTarget ? (i == 0 ? "编码&简称" : "全称") : (i == 0 ? "公司名称" : i == 1 ? "编码&简称" : "全称"));
+                    if (isTarget && boxes[i].SelectedIndex < 0) Select(boxes[i], i == 0 ? "公司简称" : "公司全称");
                 }
             }
             catch (Exception error) { Append("读取字段失败：" + error.Message); }

@@ -178,6 +178,13 @@ internal static class CompanyWorkbookProbe
                 Check(form.NamePreview.Rows.Count == 0, "changing naming rules invalidates the old preview");
                 form.ResetProgress("新任务");
                 Check(form.Progress.Value == 0 && form.ProgressCounts.Text.Contains("0 / 0") && !form.ProgressTiming.Text.Contains("预计剩余"), "production progress reset clears stale completion and ETA");
+                var buildRequest = typeof(CompanyWorkbookForm).GetMethod("BuildRequest", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                form.StructureMode.Checked = true;
+                var structureRequest = (CompanyWorkbookRequest)buildRequest.Invoke(form, new object[] { false });
+                Check(structureRequest.UpdateLead && structureRequest.UpdateStructureFields, "architecture mode enables four-field Lead writing through the form entry point");
+                form.StructureMode.Checked = false;
+                Check(!((CompanyWorkbookRequest)buildRequest.Invoke(form, new object[] { false })).UpdateStructureFields,
+                    "ordinary company-list mode keeps its configured Lead fields");
             }
             Console.WriteLine("PASS: " + checks + " offline validation checks; no Excel/VSTO runtime validation.");
             Directory.Delete(folder, true); return 0;

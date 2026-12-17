@@ -67,7 +67,7 @@ namespace Excel_Iterate
         }
         internal static List<CompanyWorkbookRecord> Records(IEnumerable<CompanyStructureTask> tasks)
         {
-            return tasks.Select(t => new CompanyWorkbookRecord { Row = t.Row, Name = t.FileName, Code = t.ShortName ?? "", FullName = t.FullName }).ToList();
+            return tasks.Select(t => new CompanyWorkbookRecord { Row = t.Row, Sequence = t.Sequence, Name = t.FileName, Code = t.ShortName ?? "", FullName = t.FullName }).ToList();
         }
         internal static List<CompanyParentLinkTask> DirectParentLinks(IList<CompanyStructureTask> all,IList<CompanyStructureTask> selected)
         {

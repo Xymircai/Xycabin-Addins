@@ -1,7 +1,8 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Drawing;
 using System.Diagnostics;
+using System.Linq;
 using System.Windows.Forms;
 
 namespace Excel_Iterate
@@ -11,24 +12,24 @@ namespace Excel_Iterate
         private readonly TextBox template = new TextBox { ReadOnly = true, Width = 520 }, output = new TextBox { ReadOnly = true, Width = 520 };
         private readonly ComboBox source = Choice(), target = Choice(), naming = Choice(), code = Choice(), full = Choice(), targetCode = Choice(), targetName = Choice();
         private readonly NumericUpDown header = Number(1), first = Number(0), last = Number(0), leadHeader = Number(1), leadRow = Number(0);
-        private readonly CheckBox update = new CheckBox { Text = "同时更新 Lead 的指定行", Checked = true, AutoSize = true };
-        internal readonly CheckBox StripExcelSuffix = new CheckBox { Text = "自动去除末尾 Excel 后缀", Checked = true, AutoSize = true, Name = "companyStripExcelSuffix" };
+        private readonly CheckBox update = BatchFormStyle.Toggle("同时更新 Lead 的指定行", true);
         internal readonly NumericUpDown RemoveTailCharacters = new NumericUpDown { Minimum = 0, Maximum = 32767, Width = 85, Name = "companyRemoveTailCharacters" };
-        internal readonly RichTextBox NamePreview = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, WordWrap = false, Name = "companyNamePreview" };
-        private readonly TabControl details = new TabControl { Dock = DockStyle.Fill };
-        private readonly TabPage namesTab = new TabPage("文件名预览"), logTab = new TabPage("运行日志");
-        private readonly CheckBox confirmed = new CheckBox { Text = "已确认上述来源范围及 Lead 唯一写入行；仅更新指定的两个字段", AutoSize = true };
+        internal readonly ResultGrid NamePreview = new ResultGrid { Dock = DockStyle.Fill, ReadOnly = true, RowHeadersVisible = false, AllowUserToAddRows = false, AllowUserToDeleteRows = false, Name = "companyNamePreview" };
+        private readonly Action<bool> showLog;
+        private readonly AppleSurface progressCard;
+        private readonly RoundedButton namingJump, leadJump;
         private readonly RichTextBox log = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White };
-        internal readonly ProgressBar Progress = new ProgressBar { Dock = DockStyle.Top, Style = ProgressBarStyle.Continuous, Height = 18, Name = "companyTaskProgress" };
-        internal readonly Label ProgressCounts = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressCounts" };
-        internal readonly Label ProgressTiming = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressTiming" };
-        internal readonly Label CurrentTask = new Label { Height = 24, Dock = DockStyle.Top, Name = "companyCurrentTask", AutoEllipsis = true };
-        private readonly TableLayoutPanel progressArea = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 4, Padding = new Padding(0, 6, 0, 6) };
+        internal readonly ProgressBar Progress = new AppleMotionBar { Dock = DockStyle.Top, Style = ProgressBarStyle.Continuous, Height = 10, Name = "companyTaskProgress" };
+        internal readonly Label ProgressCounts = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressCounts", ForeColor = ApplePalette.Ink, Font = Ui.MakeFont(9.2f, FontStyle.Bold, null) };
+        internal readonly Label ProgressTiming = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressTiming", ForeColor = ApplePalette.InkSecondary };
+        internal readonly Label CurrentTask = new Label { AutoSize = true, MinimumSize = new Size(0, 20), Dock = DockStyle.Top, Name = "companyCurrentTask", AutoEllipsis = true, ForeColor = ApplePalette.InkTertiary, Margin = new Padding(0, 2, 0, 0) };
+        private readonly TableLayoutPanel progressArea = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 4, Padding = Padding.Empty, BackColor = Color.White };
+        private readonly AppleBanner banner = new AppleBanner("单体模板生成", "按公司名单生成工作簿，逐份回填 Lead。", "template", "参数配置", "预览核对", "批量生成");
         private readonly CompanyWorkbookProgress taskProgress = new CompanyWorkbookProgress();
         private readonly Stopwatch elapsed = new Stopwatch();
-        private readonly FlowLayoutPanel inputs = new FlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false };
-        private readonly RoundedButton start = Ui.Button("开始生成", 115), cancel = Ui.Button("取消任务", 100);
-        internal readonly RoundedButton PreviewNames = Ui.Button("预览文件名", 120);
+        private readonly FlowLayoutPanel inputs = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.White };
+        private readonly RoundedButton start = BatchFormStyle.ActionButton("开始生成", 116), cancel = BatchFormStyle.ActionButton("取消任务", 102);
+        internal readonly RoundedButton PreviewNames = BatchFormStyle.ActionButton("预览文件名", 122);
         private readonly Dictionary<string, Control> selectionButtons = new Dictionary<string, Control>();
         private readonly Label selectionInfo = Label("在表中选择会打开临时只读模板副本；取消保留原参数，原模板修改后须重新选择模板。");
         private readonly Timer timer = new Timer { Interval = 30 };
@@ -40,6 +41,28 @@ namespace Excel_Iterate
         private bool ticking, cancelled, closePending, loading, preparing;
         internal event Action<bool> BusyChanged;
         internal Func<string, CompanyWorkbookHost> OpenTemplate;
+        internal Func<CompanyWorkbookHost> OpenCurrentTemplate;
+        internal readonly CheckBox StructureMode = BatchFormStyle.Toggle("使用架构表", false);
+        private CompanyStructurePicker structurePicker;
+        internal Func<string, CompanyWorkbookHost> OpenStructure;
+        internal CompanyStructurePicker Structure
+        {
+            get
+            {
+                if (structurePicker == null)
+                {
+                    structurePicker = new CompanyStructurePicker { Visible = false, SimpleMode = true,
+                        OpenSource = OpenStructure, Log = Append };
+                    if (inputWidth > 0) structurePicker.Width = inputWidth;
+                    structurePicker.Changed += delegate { InvalidateNames(); };
+                    inputs.Controls.Add(structurePicker);
+                }
+                return structurePicker;
+            }
+        }
+        internal bool RememberConfigurationEnabled;
+        private readonly RoundedButton structureSettings = BatchFormStyle.ActionButton("更改模板与输出设置", 180);
+        private bool showStructureSetup;
         internal Func<bool> CanRun;
         internal bool Running { get { return records != null; } }
         private static ComboBox Choice() { return new ComboBox { Width = 180, DropDownWidth = 300, DropDownStyle = ComboBoxStyle.DropDownList }; }
@@ -49,52 +72,101 @@ namespace Excel_Iterate
         internal CompanyWorkbookForm()
         {
             Text = "单体模板生成"; DialogSizing.Prepare(this, "company.workbooks", "table", Ui.Blue);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 4 };
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var browse = Ui.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
-            AddRow("模板文件", template, browse);
+            BatchFormStyle.ApplyCanvas(this);
+            BatchFormStyle.Paths(this, template, output);
+            BatchFormStyle.StyleLog(log);
+            BatchFormStyle.DangerSoft(cancel);
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14, 12, 14, 10), ColumnCount = 1, RowCount = 5 };
+            root.SuspendLayout();
+            inputs.SuspendLayout();
+            root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            var browse = BatchFormStyle.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
+            var current = BatchFormStyle.Button("使用当前工作簿", 145);
+            current.Click += delegate { LoadTemplate(null); };
+            inputs.Controls.Add(BatchFormStyle.Section("模板与输出"));
+            AddRow("模板文件", template, browse, current);
+            var chooseOutput = BatchFormStyle.Button("选择文件夹…", 115); chooseOutput.Click += delegate
+            { string selected = HostDialogService.Folder(this, "选择过程表输出文件夹", true); if (!string.IsNullOrEmpty(selected)) output.Text = selected; };
+            AddRow("输出文件夹", output, chooseOutput);
+            structureSettings.Visible=false;structureSettings.Click+=delegate{showStructureSetup=!showStructureSetup;SetStructureMode();};
+            AddRow("任务来源", StructureMode, structureSettings);
+            StructureMode.CheckedChanged += delegate { SetStructureMode(); };
             presets = new BatchPresetActions(this, "company", CapturePreset, ApplyPreset,
                 delegate { return !Running && !ticking && !preparing && (CanRun == null || CanRun()); }, Append);
+            banner.AttachAccessory(presets.Gear);
+            var namesHeading = BatchFormStyle.Section("公司来源与文件命名"); namesHeading.Tag = "命名分组"; inputs.Controls.Add(namesHeading);
             AddRow("来源工作表", source, Label("表头行"), header, PickButton("sourceHeader"));
             AddRow("来源数据行", Label("起始（必填）"), first, Label("结束（必填，含此行）"), last, PickButton("data"));
             AddRow("命名名称", naming, PickButton("naming"));
-            AddRow("名称处理", Label("从原文末尾去除"), RemoveTailCharacters, Label("个字符，再"), StripExcelSuffix);
-            AddRow("命名顺序", Label("先去除指定字符，再去掉 Excel 后缀，最后统一添加模板后缀；默认去除 0 个字符。"));
-            AddRow("生成方式", update);
+            AddRow("名称处理", Label("自动去除末尾 Excel 后缀，再从末尾去除"), RemoveTailCharacters, Label("个字符"));
+            inputs.Controls.Add(BatchFormStyle.Section("Lead 写入位置"));
             AddRow("目标表中替换字段", Label("编码"), code, PickButton("code"), Label("全称"), full, PickButton("full"));
             AddRow("目标工作表", target, Label("表头行"), leadHeader, PickButton("targetHeader"));
             AddRow("目标字段", Label("编码"), targetCode, PickButton("targetCode"), Label("全称"), targetName, PickButton("targetName"));
             AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：仅替换该行两个字段，其他行保留"));
-            var chooseOutput = Ui.Button("选择文件夹…", 115); chooseOutput.Click += delegate
-            { string selected = HostDialogService.Folder(this, "选择过程表输出文件夹", true); if (!string.IsNullOrEmpty(selected)) output.Text = selected; };
-            AddRow("输出文件夹", output, chooseOutput);
-            AddRow("选区结果", selectionInfo);
-            AddRow("核对", confirmed);
-            AddRow("来源说明", Label("每个公司数据行生成一个工作簿。数据范围不含表头；选中哪些列不限制实际读取字段。"));
-            AddRow("字段说明", Label("字段请选择实际表头单元格；新选区会替换原工作表、表头行与字段。程序按字段读取编码、全称及文件名。下拉与手填行号仍可使用。"));
-            AddRow("目标说明", Label("仅更新生成副本的指定数据行中编码、全称两个字段。原始模板不会写入或覆盖。"));
-            AddRow("说明", Label("读取磁盘模板快照；空行提示跳过，其他异常阻断；已有文件绝不覆盖。\n只复制模式保留原文件字节；更新 Lead 模式会经宿主保存，请先用小样本核验。"));
+
+            if (DialogPreviewFactory.IsConstructing || FormatSession.Capture(this).Formats.Keys.Any(key =>
+                key.StartsWith("company.workbooks::", StringComparison.Ordinal)))
+                Structure.Visible = false;
             progressArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             for (int i = 0; i < 4; i++) progressArea.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             progressArea.Controls.Add(ProgressCounts, 0, 0); progressArea.Controls.Add(Progress, 0, 1);
             progressArea.Controls.Add(ProgressTiming, 0, 2); progressArea.Controls.Add(CurrentTask, 0, 3);
-            namesTab.Controls.Add(NamePreview); logTab.Controls.Add(log); details.TabPages.Add(namesTab); details.TabPages.Add(logTab);
-            var parameterArea = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2 };
-            parameterArea.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); parameterArea.RowStyles.Add(new RowStyle(SizeType.AutoSize)); parameterArea.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
-            parameterArea.Controls.Add(presets.Header(new Label { AutoSize = true, Text = "设置可保存为预设，应用后请重新预览。", ForeColor = Ui.InkDim, Anchor = AnchorStyles.Left }), 0, 0);
-            parameterArea.Controls.Add(inputs, 0, 1);
-            root.Controls.Add(parameterArea, 0, 0); root.Controls.Add(progressArea, 0, 1); root.Controls.Add(details, 0, 2);
-            var actions = Ui.ActionBar(); var close = Ui.Button("关闭", 90);
-            actions.Controls.Add(PreviewNames); actions.Controls.Add(start); actions.Controls.Add(cancel); actions.Controls.Add(close); root.Controls.Add(actions, 0, 3); Controls.Add(root);
+            progressCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 7, 12, 7), Margin = new Padding(0, 0, 0, 8) };
+            progressCard.Controls.Add(progressArea);
+            NamePreview.Columns.Add("row", "来源行"); NamePreview.Columns.Add("company", "公司名称");
+            NamePreview.Columns.Add("raw", "原命名字段"); NamePreview.Columns.Add("file", "将生成的文件名");
+            NamePreview.Columns["company"].AutoSizeMode = NamePreview.Columns["raw"].AutoSizeMode = NamePreview.Columns["file"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
+            Ui.StyleGrid(NamePreview);
+            BatchFormStyle.PathColumn(NamePreview.Columns["file"]);
+            AppleGridEnhancer.Attach(NamePreview);
+            var previewCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = Padding.Empty };
+            previewCard.Controls.Add(NamePreview);
+            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 8, 0, 0) };
+            logCard.Controls.Add(log);
+            var details = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0, 0, 0, 6) };
+            details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            details.RowStyles.Add(new RowStyle(SizeType.Percent, 68)); details.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
+            details.Controls.Add(previewCard, 0, 0); details.Controls.Add(logCard, 0, 1);
+            var parameterCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 0, 0, 8) };
+            var sections = new BatchSections(inputs);
+            sections.AddSection("模板与输出", browse, template, output, current, chooseOutput);
+            sections.AddSection("任务来源", StructureMode, structureSettings);
+            namingJump = sections.AddSection("名单与命名", source, header, first, last, naming, RemoveTailCharacters);
+            leadJump = sections.AddSection("Lead 写入", target, code, full, targetCode, targetName, leadHeader, leadRow);
+            parameterCard.Controls.Add(sections);
+            root.Controls.Add(banner, 0, 0); root.Controls.Add(parameterCard, 0, 1); root.Controls.Add(progressCard, 0, 2); root.Controls.Add(details, 0, 3);
+            var actions = Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas;
+            showLog = BatchFormStyle.LogToggle(details, 1, logCard, actions);
+            var caption = BatchFormStyle.ResultHeader(previewCard, "文件名预览", BatchFormStyle.FocusList(root, parameterCard));
+            ExcelTaskUi.EmptyGrid(NamePreview, "选好模板和命名字段后，点击“预览文件名”核对输出文件。");
+            Action syncButtons = delegate
+            {
+                bool ready = NamePreview.Rows.Count > 0;
+                caption.Text = ready ? "文件名预览   ·   " + NamePreview.Rows.Count + " 家" : "文件名预览";
+                BatchFormStyle.Highlight(PreviewNames, start, ready);
+                if (!Running && !ticking && !preparing)
+                {
+                    banner.Steps.ActiveIndex = ready ? 1 : 0;
+                    banner.Status.SetStatus(ready ? "已预览 " + NamePreview.Rows.Count + " 家" : "待配置",
+                        ready ? AppleTone.Ready : AppleTone.Neutral);
+                }
+            };
+            NamePreview.RowsAdded += delegate { syncButtons(); };
+            NamePreview.RowsRemoved += delegate { syncButtons(); };
+            BatchFormStyle.Highlight(PreviewNames, start, false); root.Controls.Add(BatchFormStyle.Footer(actions, cancel, PreviewNames, start), 0, 4); Controls.Add(root);
             PreviewNames.Click += delegate { PreviewFileNames(); };
-            start.Click += delegate { Start(); }; cancel.Click += delegate { RequestCancel(); }; close.Click += delegate { Close(); };
+            start.Click += delegate { Start(); }; cancel.Click += delegate { RequestCancel(); };
             cancel.Enabled = false;
             source.SelectedIndexChanged += delegate { RefreshFields(false); };
             target.SelectedIndexChanged += delegate { RefreshFields(true); };
             header.ValueChanged += delegate { RefreshFields(false); }; leadHeader.ValueChanged += delegate { RefreshFields(true); };
             update.CheckedChanged += delegate { SetLeadEnabled(); };
-            StripExcelSuffix.CheckedChanged += delegate { InvalidateNames(); };
             RemoveTailCharacters.ValueChanged += delegate { InvalidateNames(); };
             naming.SelectedIndexChanged += delegate { InvalidateNames(); };
             first.ValueChanged += delegate { InvalidateNames(); }; last.ValueChanged += delegate { InvalidateNames(); };
@@ -103,11 +175,19 @@ namespace Excel_Iterate
             leadRow.ValueChanged += delegate { InvalidateNames(); };
             timer.Tick += delegate { Tick(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e)
-            { if (Running || ticking || preparing) { e.Cancel = true; closePending = true; RequestCancel(); } };
+            { if (Running || ticking || preparing) { e.Cancel = true; closePending = true; RequestCancel(); } else RememberConfiguration(); };
             Disposed += delegate { timer.Stop(); timer.Dispose(); if (progressView != null) progressView.Close(); ReleaseHost(); };
             inputs.ClientSizeChanged += delegate { FitInputRows(); };
+            FontChanged += delegate { FitInputRows(); };
+            progressArea.ClientSizeChanged += delegate
+            {
+                int pw = Math.Max(80, progressArea.ClientSize.Width - 4);
+                ProgressCounts.MaximumSize = ProgressTiming.MaximumSize = CurrentTask.MaximumSize = new Size(pw, 0);
+            };
             Shown += delegate { FitInputRows(); };
             ResetProgress("等待开始");
+            inputs.ResumeLayout(false);
+            root.ResumeLayout(true);
         }
         internal void ResetProgress(string state)
         {
@@ -121,19 +201,40 @@ namespace Excel_Iterate
                 { "naming", naming }, { "code", code }, { "full", full }, { "update", update },
                 { "target", target }, { "targetHeader", leadHeader }, { "targetRow", leadRow },
                 { "targetCode", targetCode }, { "targetName", targetName }, { "output", output },
-                { "stripSuffix", StripExcelSuffix }, { "removeTail", RemoveTailCharacters }
+                { "removeTail", RemoveTailCharacters }
             };
         }
         internal BatchPreset CapturePreset()
         {
             ValidateChildren();
-            return new BatchPreset { Feature = "company", Context = template.Text, Values = BatchPresetStore.Capture(PresetFields()) };
+            var values = BatchPresetStore.Capture(PresetFields());values["structureMode"]=StructureMode.Checked.ToString();
+            foreach(var entry in Structure.Configuration())values[entry.Key]=entry.Value;
+            return new BatchPreset { Feature = "company", Context = template.Text, Values = values };
+        }
+        internal static string LastConfigurationFile
+        { get { return System.IO.Path.Combine(System.IO.Path.GetDirectoryName(BatchPresetStore.Library("company")),"company-last-settings.json"); } }
+        internal void RememberConfiguration()
+        {
+            if(!RememberConfigurationEnabled||!StructureMode.Checked||host==null||string.IsNullOrWhiteSpace(targetCode.Text)||string.IsNullOrWhiteSpace(targetName.Text)||leadRow.Value<=leadHeader.Value||!System.IO.Directory.Exists(output.Text)||!System.IO.Path.IsPathRooted(template.Text))return;
+            try{host.ValidateStructureTarget(BuildRequest(false));var preset=CapturePreset();preset.Name="上次有效架构配置";BatchPresetStore.Write(LastConfigurationFile,preset,true);}
+            catch(Exception error){Append("上次配置未能记住："+error.Message);}
+        }
+        internal void RestoreLastConfiguration()
+        {
+            if(!RememberConfigurationEnabled||!System.IO.File.Exists(LastConfigurationFile))return;
+            try{ApplyPreset(BatchPresetStore.Read(LastConfigurationFile,"company"));Append("已沿用上次模板「"+template.Text+"」、输出目录「"+output.Text+"」和写入位置；选择架构表后重新预览即可。");}
+            catch(Exception error){Append("上次配置暂不能恢复，请选择一次已有预设或模板："+error.Message);}
         }
         internal void ApplyPreset(BatchPreset preset)
         {
             if (Running || ticking || preparing || (CanRun != null && !CanRun())) throw new InvalidOperationException("任务执行期间不能应用预设。");
             BatchPresetStore.Validate(preset, "company");
-            var fields = PresetFields(); var values = preset.Values;
+            var fields = PresetFields(); var values = new Dictionary<string,string>(preset.Values);
+            string mode;bool external=StructureMode.Checked;
+            if(values.TryGetValue("structureMode",out mode)){bool savedMode;if(!bool.TryParse(mode,out savedMode))throw new InvalidOperationException("架构表模式预设无效。");external=external||savedMode;values.Remove("structureMode");}
+            var structureSettings=new Dictionary<string,string>();foreach(string key in CompanyStructurePicker.ConfigurationKeys){string value;if(values.TryGetValue(key,out value)){structureSettings[key]=value;values.Remove(key);}}
+            CompanyStructurePicker.ValidateConfiguration(structureSettings);
+            values.Remove("stripSuffix");
             BatchPresetStore.ValidateFields(fields, values);
             CompanyWorkbookHost candidate = null;
             preparing = true; SetBusy(true);
@@ -146,12 +247,12 @@ namespace Excel_Iterate
             }
             var reading = candidate ?? host;
             if (reading == null) throw new InvalidOperationException("请先选择模板；原模板位置：" + preset.Context);
-            bool updating = bool.Parse(values["update"]);
-            if (!reading.Sheets.Contains(values["source"]) || (updating && !reading.Sheets.Contains(values["target"]))) throw new InvalidOperationException("模板缺少预设工作表，请选择对应模板或手动配置。");
-            var sourceHeaders = reading.Headers(values["source"], int.Parse(values["header"]));
+            bool updating = external || bool.Parse(values["update"]);
+            if ((!external && !reading.Sheets.Contains(values["source"])) || (updating && !reading.Sheets.Contains(values["target"]))) throw new InvalidOperationException("模板缺少预设工作表，请选择对应模板或手动配置。");
+            var sourceHeaders = external ? new Dictionary<string,int>() : reading.Headers(values["source"], int.Parse(values["header"]));
             var targetHeaders = updating ? reading.Headers(values["target"], int.Parse(values["targetHeader"])) : new Dictionary<string, int>();
             foreach (string key in new[] { "naming", "code", "full" })
-                if ((updating || key == "naming") && values[key].Length > 0 && !sourceHeaders.ContainsKey(values[key])) throw new InvalidOperationException("来源表缺少预设字段：" + values[key]);
+                if (!external && (updating || key == "naming") && values[key].Length > 0 && !sourceHeaders.ContainsKey(values[key])) throw new InvalidOperationException("来源表缺少预设字段：" + values[key]);
             foreach (string key in new[] { "targetCode", "targetName" })
                 if (updating && values[key].Length > 0 && !targetHeaders.ContainsKey(values[key])) throw new InvalidOperationException("当前目标表缺少预设字段：" + values[key]);
             loading = true;
@@ -164,6 +265,8 @@ namespace Excel_Iterate
                 foreach (var box in new[] { naming, code, full }) { box.Items.Clear(); box.Items.AddRange(new List<string>(sourceHeaders.Keys).ToArray()); }
                 foreach (var box in new[] { targetCode, targetName }) { box.Items.Clear(); box.Items.AddRange(new List<string>(targetHeaders.Keys).ToArray()); }
                 BatchPresetStore.Apply(fields, values);
+                StructureMode.Checked=external;
+                Structure.ApplyConfiguration(structureSettings);
             }
             finally { loading = false; }
             if (candidate != null)
@@ -171,7 +274,7 @@ namespace Excel_Iterate
                 var previous = host; host = candidate; candidate = null; template.Text = preset.Context;
                 if (previous != null) try { previous.Dispose(); } catch (Exception error) { Append("旧读取副本清理失败：" + error.Message); }
             }
-            confirmed.Checked = false; InvalidateNames(); SetLeadEnabled(); ResetProgress("预设已应用，请重新预览");
+            InvalidateNames(); SetLeadEnabled(); showStructureSetup=false;SetStructureMode();ResetProgress("预设已应用，请重新预览");
             selectionInfo.Text = "预设仅应用参数，当前模板：" + template.Text + "；保存时模板：" + preset.Context;
             }
             finally
@@ -182,9 +285,40 @@ namespace Excel_Iterate
         }
         private void RenderProgress(string state, bool running)
         {
+            progressCard.Visible = running || taskProgress.Total > 0;
             Progress.Maximum = Math.Max(1, taskProgress.Total); Progress.Value = taskProgress.Completed;
+            var motion = Progress as AppleMotionBar; if (motion != null) motion.Active = running;
             ProgressCounts.Text = taskProgress.Counts(state);
             ProgressTiming.Text = taskProgress.Timing(elapsed.Elapsed, running);
+            if (running)
+            {
+                banner.Steps.ActiveIndex = 2;
+                banner.Status.SetStatus(cancelled ? "正在收尾" : "生成中 " + taskProgress.Completed + "/" + Math.Max(1, taskProgress.Total),
+                    cancelled ? AppleTone.Warning : AppleTone.Active);
+            }
+            else if ((state ?? "").Contains("失败"))
+            {
+                banner.Status.SetStatus("存在异常", AppleTone.Danger);
+            }
+            else if ((state ?? "").Contains("全部完成"))
+            {
+                banner.Steps.ActiveIndex = 2;
+                banner.Status.SetStatus("全部完成", AppleTone.Ready);
+            }
+            else if ((state ?? "").Contains("取消"))
+            {
+                banner.Status.SetStatus("已取消", AppleTone.Warning);
+            }
+            else if (NamePreview.Rows.Count > 0)
+            {
+                banner.Steps.ActiveIndex = 1;
+                banner.Status.SetStatus("已预览 " + NamePreview.Rows.Count + " 家", AppleTone.Ready);
+            }
+            else
+            {
+                banner.Steps.ActiveIndex = 0;
+                banner.Status.SetStatus(host == null ? "待选模板" : "待预览", AppleTone.Neutral);
+            }
             if (progressView != null) progressView.State.Update(taskProgress.Total, taskProgress.Completed, state, CurrentTask.Text);
             // Paint before the next STA COM operation without pumping other commands.
             progressArea.Refresh();
@@ -201,21 +335,56 @@ namespace Excel_Iterate
         private void InvalidateNames()
         {
             if (Running || preparing) return;
-            NamePreview.Clear(); confirmed.Checked = false;
+            NamePreview.Rows.Clear();
+            progressCard.Visible = false;
+            banner.Steps.ActiveIndex = 0;
+            banner.Status.SetStatus(host == null ? "待选模板" : "待预览", AppleTone.Neutral);
         }
         private CompanyWorkbookRequest BuildRequest(bool namesOnly)
         {
             return new CompanyWorkbookRequest { SourceSheet = source.Text, TargetSheet = target.Text, NameField = naming.Text, CodeField = code.Text, FullNameField = full.Text,
                 TargetCodeField = targetCode.Text, TargetNameField = targetName.Text, Output = output.Text, HeaderRow = (int)header.Value,
-                FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = (int)leadHeader.Value, TargetRow = (int)leadRow.Value, UpdateLead = update.Checked && !namesOnly,
-                StripExcelSuffix = StripExcelSuffix.Checked, RemoveTailCharacters = (int)RemoveTailCharacters.Value };
+                FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = (int)leadHeader.Value, TargetRow = (int)leadRow.Value, UpdateLead = (update.Checked || StructureMode.Checked) && !namesOnly,
+                RemoveTailCharacters = (int)RemoveTailCharacters.Value };
+        }
+        private List<CompanyWorkbookRecord> PreviewRecords(CompanyWorkbookRequest value, bool namesOnly)
+        {
+            if(!StructureMode.Checked)return host.Preview(value,Append);
+            var rows=CompanyStructureTasks.Records(Structure.Selected());
+            foreach(var row in rows)Structure.Report(row.Row,"待预检");
+            int blocked=0;
+            var valid=host.PreviewStructure(value,rows,namesOnly,false,delegate(CompanyWorkbookRecord row,string reason){blocked++;Structure.Report(row.Row,"阻止："+reason);Append("阻止架构表第"+row.Row+"行「"+row.Name+"」："+reason+"；该项不生成。");});
+            foreach(var row in valid)Structure.Report(row.Row,"通过");
+            Append("架构任务预检：选中"+rows.Count+"项，通过"+valid.Count+"项，阻止"+blocked+"项；只生成通过项。");
+            return valid;
+        }
+        private void SetStructureMode()
+        {
+            if (StructureMode.Checked) Structure.Visible = true;
+            else if (structurePicker != null) structurePicker.Visible = false;
+            if(StructureMode.Checked&&(host==null||target.SelectedIndex<0||string.IsNullOrWhiteSpace(targetCode.Text)||string.IsNullOrWhiteSpace(targetName.Text)||leadRow.Value<=leadHeader.Value||!System.IO.Directory.Exists(output.Text)))showStructureSetup=true;
+            structureSettings.Visible=StructureMode.Checked;structureSettings.Text=showStructureSetup?"收起模板与输出设置":"更改模板与输出设置";
+            var hidden=new HashSet<string>{"命名分组","来源工作表","来源数据行","命名名称","名称处理","目标表中替换字段"};
+            var setup=new HashSet<string>{"模板文件","目标工作表","目标字段","Lead 写入行"};
+            foreach(Control row in inputs.Controls)
+            {
+                string title=row.Tag as string;if(title!=null&&hidden.Contains(title))row.Visible=!StructureMode.Checked;
+                if(title!=null&&setup.Contains(title))row.Visible=!StructureMode.Checked||showStructureSetup;
+                if(title=="目标字段")foreach(Control cell in row.Controls)if(cell is Label&&(cell.Text=="编码"||cell.Text=="简称"))cell.Text=StructureMode.Checked?"简称":"编码";
+            }
+            namingJump.Visible = !StructureMode.Checked;
+            leadJump.Visible = !StructureMode.Checked || showStructureSetup;
+            InvalidateNames();
+            FitInputRows();
         }
         internal void ShowNamePreview(IList<CompanyWorkbookRecord> rows)
         {
-            var text = new System.Text.StringBuilder("共 " + rows.Count + " 个文件；后缀与模板一致。\r\n来源行｜来源名称 → 最终文件名\r\n");
+            NamePreview.Rows.Clear();
             foreach (var row in rows)
-                text.Append(row.Row).Append("｜").Append((row.Name ?? "").Replace("\r", "\\r").Replace("\n", "\\n").Replace("\t", "\\t")).Append(" → ").Append(System.IO.Path.GetFileName(row.OutputPath)).AppendLine();
-            NamePreview.Text = text.ToString();
+            {
+                int index = NamePreview.Rows.Add(row.Row, row.FullName, row.Name, System.IO.Path.GetFileName(row.OutputPath));
+                NamePreview.Rows[index].Cells["file"].ToolTipText = row.OutputPath;
+            }
         }
         private void PreviewFileNames()
         {
@@ -226,18 +395,18 @@ namespace Excel_Iterate
                 if (host == null) throw new InvalidOperationException("请先选择模板。");
                 ValidateChildren();
                 var previewRequest = BuildRequest(true);
-                preparing = true; SetBusy(true); cancel.Enabled = false; NamePreview.Clear(); confirmed.Checked = false;
-                var preview = host.Preview(previewRequest, Append);
-                ShowNamePreview(preview); details.SelectedTab = namesTab;
+                preparing = true; SetBusy(true); cancel.Enabled = false; NamePreview.Rows.Clear();
+                var preview = PreviewRecords(previewRequest,true);
+                ShowNamePreview(preview); showLog(false);
                 elapsed.Reset(); taskProgress.Reset(preview.Count); CurrentTask.Text = "尚未开始生成。"; RenderProgress("文件名已预览，等待生成", false);
                 Append("文件名预览完成，共 " + preview.Count + " 项；未生成工作簿。生成前还会校验 Lead 配置和数据。");
             }
-            catch (Exception error) { NamePreview.Text = "预览失败，请查看运行日志。"; details.SelectedTab = logTab; Append("预览文件名失败：" + error.Message); }
+            catch (Exception error) { NamePreview.Rows.Clear(); showLog(true); Append("预览文件名失败：" + error.Message); }
             finally { preparing = false; SetBusy(false); if (closePending) Close(); }
         }
         private Control PickButton(string kind)
         {
-            var button = Ui.Button("在表中选择…", 116); button.Name = "companyPick_" + kind;
+            var button = BatchFormStyle.Button("在表中选择…", 116); button.Name = "companyPick_" + kind;
             button.Click += delegate { PickParameter(kind); };
             selectionButtons.Add(kind, button); return button;
         }
@@ -307,35 +476,69 @@ namespace Excel_Iterate
                 ComboBox box = kind == "naming" ? naming : kind == "code" ? code : kind == "full" ? full : kind == "targetCode" ? targetCode : targetName;
                 Select(box, selected.Field);
             }
-            NamePreview.Clear(); confirmed.Checked = false;
+            NamePreview.Rows.Clear();
             selectionInfo.Text = "已选择：" + selected.Sheet + " / 第 " + selected.Row + (selected.LastRow > selected.Row ? "—" + selected.LastRow : "") + " 行，列 " + SummaryColumns.Letter(selected.Column)
                 + (string.IsNullOrEmpty(selected.Field) ? "" : "，字段「" + selected.Field + "」") + "。请重新预览并核对。";
             Append(selectionInfo.Text);
         }
         private void AddRow(string title, params Control[] controls)
         {
-            var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 3, 0, 3) };
-            row.Controls.Add(new Label { Text = title, AutoSize = true, UseMnemonic = false, Tag = "companyRowTitle", MinimumSize = new Size(105, 0), Margin = new Padding(3, 6, 3, 3) });
-            row.Controls.AddRange(controls); inputs.Controls.Add(row);
+            var row = new FlowLayoutPanel { AutoSize = true, AutoSizeMode = AutoSizeMode.GrowAndShrink, WrapContents = true, FlowDirection = FlowDirection.LeftToRight, Margin = new Padding(0, 2, 0, 2), BackColor = Color.White, Tag = title };
+            row.SuspendLayout();
+            row.Controls.Add(new Label { Text = title, AutoSize = true, UseMnemonic = false, ForeColor = ApplePalette.Ink, Tag = "companyRowTitle", MinimumSize = new Size(105, 0), Margin = new Padding(3, 7, 3, 3) });
+            row.Controls.AddRange(controls);
+            inputs.Controls.Add(row);
+            row.ResumeLayout(false);
         }
+        private int inputWidth;
+        private float inputScale;
+        private Font inputFont;
         private void FitInputRows()
         {
+            float scale = ApplePalette.DeviceScale(inputs);
             int width = Math.Max(1, inputs.ClientSize.Width - SystemInformation.VerticalScrollBarWidth - inputs.Padding.Horizontal);
-            int titleWidth = 105;
+            if (width == inputWidth && scale == inputScale && ReferenceEquals(Font, inputFont)) return;
+            inputWidth = width;
+            inputScale = scale;
+            inputFont = Font;
+            int titleWidth = (int)Math.Round(108 * scale);
             foreach (Control row in inputs.Controls)
                 foreach (Control control in row.Controls)
                     if (Equals(control.Tag, "companyRowTitle"))
-                        titleWidth = Math.Max(titleWidth, TextRenderer.MeasureText(control.Text, control.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + 4);
-            foreach (Control row in inputs.Controls)
+                        titleWidth = Math.Max(titleWidth, TextRenderer.MeasureText(control.Text, control.Font, Size.Empty, TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix).Width + (int)Math.Round(14 * scale));
+            int bodyMax = Math.Max(120, width - titleWidth - (int)Math.Round(18 * scale));
+            inputs.SuspendLayout();
+            try
             {
-                row.MaximumSize = new Size(width, 0);
-                row.Width = width;
-                foreach (Control control in row.Controls)
+                int pathWidth = Math.Max(180, bodyMax - (int)Math.Round(288 * scale));
+                template.Width = output.Width = Math.Min((int)Math.Round(610 * scale), pathWidth);
+                foreach (Control row in inputs.Controls)
                 {
-                    if (Equals(control.Tag, "companyRowTitle")) control.MinimumSize = control.MaximumSize = new Size(titleWidth, 0);
-                    else if (control is Label) control.MaximumSize = new Size(Math.Min(control.MinimumSize.Width > 0 ? control.MinimumSize.Width : width - 12, width), 0);
+                    row.SuspendLayout();
+                    try
+                    {
+                        if (row is CompanyStructurePicker)
+                        {
+                            row.Width = width;
+                            continue;
+                        }
+                        row.MaximumSize = new Size(width, 0);
+                        row.Width = width;
+                        foreach (Control control in row.Controls)
+                        {
+                            if (Equals(control.Tag, "companyRowTitle"))
+                            {
+                                control.MaximumSize = Size.Empty;
+                                control.MinimumSize = new Size(titleWidth, (int)Math.Round(24 * scale));
+                            }
+                            else if (control is Label || control is CheckBox)
+                                control.MaximumSize = new Size(bodyMax, 0);
+                        }
+                    }
+                    finally { row.ResumeLayout(false); }
                 }
             }
+            finally { inputs.ResumeLayout(true); }
         }
         internal void Append(string message) { if (!log.IsDisposed) { log.AppendText(DateTime.Now.ToString("HH:mm:ss") + " " + message + Environment.NewLine); log.SelectionStart = log.TextLength; log.ScrollToCaret(); } if (progressView != null) progressView.State.Log(message); }
         internal void Shutdown()
@@ -357,23 +560,38 @@ namespace Excel_Iterate
             string[] paths = HostDialogService.OpenFiles(this, "Excel 模板 (*.xlsx;*.xls)|*.xlsx;*.xls");
             if (paths.Length == 0) return;
             if (paths.Length != 1) { Append("请每次只选择一个原始模板。"); return; }
+            LoadTemplate(paths[0]);
+        }
+        private void LoadTemplate(string path)
+        {
+            if (CanRun != null && !CanRun()) { Append("宿主正在执行其他任务，请稍后再试。"); return; }
             {
                 try
                 {
                     SetBusy(true);
                     ResetProgress("等待配置");
-                    ReleaseHost(); template.Clear();
+                    CompanyWorkbookHost candidate;
+                    if (path == null)
+                    {
+                        if (OpenCurrentTemplate == null) throw new InvalidOperationException("当前工作簿读取服务尚未连接。");
+                        candidate = OpenCurrentTemplate();
+                    }
+                    else
+                    {
+                        if (OpenTemplate == null) throw new InvalidOperationException("模板读取服务尚未连接。");
+                        candidate = OpenTemplate(path);
+                    }
+                    ReleaseHost(); host = candidate; template.Text = host.TemplateSource;
                     loading = true; source.Items.Clear(); target.Items.Clear(); naming.Items.Clear(); code.Items.Clear(); full.Items.Clear(); targetCode.Items.Clear(); targetName.Items.Clear();
                     if (OpenTemplate == null) throw new InvalidOperationException("模板读取服务尚未连接。");
-                    host = OpenTemplate(paths[0]); template.Text = paths[0];
+
                     source.Items.AddRange(host.Sheets.ToArray()); target.Items.AddRange(host.Sheets.ToArray());
                     Select(source, "公司主题汇总"); Select(target, "lead");
-                    confirmed.Checked = false;
-                    Append("已读取磁盘模板快照，共 " + host.Sheets.Count + " 张表；如修改原模板，请重新选择以刷新快照。");
-                    if (source.SelectedIndex < 0 || target.SelectedIndex < 0) Append("默认来源表或 lead 不存在，请从实际工作表中选择。");
+                    Append("已读取模板快照，共 " + host.Sheets.Count + " 张表；如修改原模板，请重新选择以刷新快照。");
+                    if ((!StructureMode.Checked && source.SelectedIndex < 0) || target.SelectedIndex < 0) Append(StructureMode.Checked?"请从实际模板中选择目标工作表；架构模式不要求公司汇总表。":"默认来源表或 lead 不存在，请从实际工作表中选择。");
                 }
-                catch (Exception error) { Append("读取模板失败 [" + paths[0] + "]：" + error); }
-                finally { loading = false; SetBusy(false); RefreshFields(false); RefreshFields(true); }
+                catch (Exception error) { showLog(true); Append("读取模板失败 [" + (path ?? "当前工作簿") + "]：" + error); }
+                finally { loading = false; SetBusy(false); RefreshFields(false); RefreshFields(true);SetStructureMode(); }
             }
         }
         private static void Select(ComboBox box, string value)
@@ -388,7 +606,6 @@ namespace Excel_Iterate
             var boxes = isTarget ? new[] { targetCode, targetName } : new[] { naming, code, full };
             string[] previous = Array.ConvertAll(boxes, b => b.Text);
             foreach (var box in boxes) box.Items.Clear();
-            confirmed.Checked = false;
             if (host == null || (isTarget ? target : source).SelectedIndex < 0) return;
             try
             {
@@ -407,7 +624,7 @@ namespace Excel_Iterate
             foreach (string key in new[] { "targetHeader", "targetCode", "targetName", "leadRow", "code", "full" }) selectionButtons[key].Enabled = update.Checked; }
         private void SetBusy(bool busy)
         {
-            inputs.Enabled = !busy; start.Enabled = PreviewNames.Enabled = !busy; cancel.Enabled = busy;
+            inputs.Parent.Enabled = !busy; start.Enabled = PreviewNames.Enabled = !busy; cancel.Enabled = busy;
             presets.Gear.Enabled = !busy;
             if (!busy) SetLeadEnabled();
             if (BusyChanged != null) BusyChanged(busy);
@@ -419,7 +636,6 @@ namespace Excel_Iterate
             try
             {
                 if (host == null) throw new InvalidOperationException("请先选择模板。");
-                if (!confirmed.Checked) throw new InvalidOperationException("请核对并勾选确认来源范围及目标写入行。");
                 ValidateChildren();
                 request = BuildRequest(false);
                 if (progressView != null) progressView.Close();
@@ -428,18 +644,19 @@ namespace Excel_Iterate
                 SetBusy(true);
                 cancel.Enabled = false;
                 ResetProgress("正在预检，尚未开始生成");
-                NamePreview.Clear();
+                NamePreview.Rows.Clear();
                 Append("正在预检模板、来源行、字段与输出目录…");
-                records = host.Preview(request, Append);
-                ShowNamePreview(records); details.SelectedTab = logTab;
+                records = PreviewRecords(request,false);
+                RememberConfiguration();
+                ShowNamePreview(records); showLog(true);
                 taskProgress.Reset(records.Count); elapsed.Restart();
                 cancel.Enabled = !cancelled;
                 RenderProgress(cancelled ? "正在取消" : "开始生成", true);
-                Append("预检通过，共 " + records.Count + " 家；来源「" + request.SourceSheet + "」，目标「" + request.TargetSheet + "」第 " + request.TargetRow + " 行。开始生成。");
+                Append("预检通过，共 " + records.Count + " 家；来源「" + (StructureMode.Checked?"架构表任务":request.SourceSheet) + "」，目标「" + request.TargetSheet + "」第 " + request.TargetRow + " 行。开始生成。");
                 if (progressView.State.Cancelled) RequestCancel();
                 timer.Start();
             }
-            catch (Exception error) { records = null; NamePreview.Clear(); details.SelectedTab = logTab; ResetProgress("预检失败，未开始生成"); Append("预检失败：" + error); if (progressView != null) progressView.State.Finish("预检失败，未生成文件"); SetBusy(false); }
+            catch (Exception error) { records = null; NamePreview.Rows.Clear(); showLog(true); ResetProgress("预检失败，未开始生成"); Append("预检失败：" + error); if (progressView != null) progressView.State.Finish("预检失败，未生成文件"); SetBusy(false); }
             finally { preparing = false; if (closePending && !Running) Close(); }
         }
         private void Tick()

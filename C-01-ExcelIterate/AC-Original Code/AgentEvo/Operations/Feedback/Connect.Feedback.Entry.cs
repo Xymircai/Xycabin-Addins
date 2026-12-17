@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// 功能：Excel-Iterate → 反馈 → 问题反馈
+// 功能：Agent-Evo → 操作 → 问题反馈
 // 控件：btnFeedback
 namespace Excel_Iterate
 {

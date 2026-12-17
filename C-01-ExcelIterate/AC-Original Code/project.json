@@ -43,6 +43,9 @@
     "@shared/src/addin/PdfToolsForm.cs",
     "@shared/src/addin/PdfFileSelection.cs",
     "@shared/src/addin/PdfCurrentDocument.cs",
+    "@shared/src/addin/Connect.UpdateCheck.cs",
+    "@shared/src/addin/UpdateCheckClient.cs",
+    "@shared/src/addin/UpdateCheckForm.cs",
     "AC-Original Code/ExcelIterate/Data/TracePrecedents/Connect.TracePrecedents.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/TraceDependents/Connect.TraceDependents.Entry.cs",
     "AC-Original Code/ExcelIterate/Data/FilterEnhanced/Connect.FilterEnhanced.Entry.cs",
@@ -73,12 +76,14 @@
     "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/CurrentPdf/Connect.CurrentPdf.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
-    "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
-    "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/Connect.WorkbookTools.Entry.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/Connect.SaveSheetsAs.Entry.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/Connect.RenameSheets.Entry.cs",
+    "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
+    "AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
     "AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
     "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
-    "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs",
-    "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/Connect.AgentApi.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/Connect.AgentCloud.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu/Connect.AgentBaidu.Entry.cs",
@@ -166,7 +171,13 @@
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/FileOcrSelection.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/FileNames/CloudOcr.cs",
     "AC-Original Code/ExcelIterate/Data/FilterEnhanced/QuickAdvancedFilter/QuickAdvancedFilter.cs",
-    "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/DirectoryNavigation.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/DirectoryNavigation.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/_Shared/WorkbookToolSources.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAs.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAsForm.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsPlan.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsHost.cs",
+    "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsForm.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/OrganizeFiles/FileOrganizer.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/RenameFiles/FileRenamer.cs",
     "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/RenameFiles/RenameFilesForm.cs",
@@ -306,9 +317,21 @@
       "additional_sources": [
         "src/testharness/BreakLinksProbe.cs",
         "src/testharness/NameLinksProbe.cs",
-        "src/testharness/WorksheetHyperlinksProbe.cs"
+        "src/testharness/WorksheetHyperlinksProbe.cs",
+        "src/testharness/SheetToolsChecks.cs"
       ],
       "background": []
+    },
+    {
+      "name": "WorkbookToolsLiveProbe",
+      "source": "src/tools/WorkbookToolsLiveProbe.cs",
+      "additional_sources": [
+        "@shared/src/tools/LiveProbeSafety.cs"
+      ],
+      "references": [
+        "@addin"
+      ],
+      "offline": false
     },
     {
       "name": "NameLinksLiveProbe",
@@ -619,8 +642,8 @@
     },
     {
       "name": "UpdateCheckProbe",
-      "source": "src/testharness/UpdateCheckProbe.cs",
-      "references": ["@addin", "System.Windows.Forms.dll", "System.Drawing.dll"]
+      "source": "@shared/src/testharness/UpdateCheckProbe.cs",
+      "references": ["@addin", "System.Windows.Forms.dll", "System.Drawing.dll", "lib/Interop.Microsoft.Office.Core.dll"]
     },
     {
       "name": "NotesLinksProbe",
@@ -1079,19 +1102,58 @@
       ]
     },
     "btnGenerateDirectory": {
-      "directory": "AC-Original Code/ExcelIterate/Operations/GenerateDirectory",
-      "entry": "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
+      "directory": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory",
+      "entry": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
       "implementation": [
-        "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/DirectoryNavigation.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/DirectoryNavigation.cs",
         "AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs"
       ],
       "tests": [
         "src/testharness/WorkbookToolsProbe.cs"
       ]
     },
+    "btnSaveSheetsAs": {
+      "directory": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs",
+      "entry": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/Connect.SaveSheetsAs.Entry.cs",
+      "implementation": [
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAs.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAsForm.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/_Shared/WorkbookToolSources.cs",
+        "AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs"
+      ],
+      "tests": [
+        "src/testharness/WorkbookToolsProbe.cs",
+        "src/tools/WorkbookToolsLiveProbe.cs"
+      ]
+    },
+    "btnRenameSheets": {
+      "directory": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets",
+      "entry": "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/Connect.RenameSheets.Entry.cs",
+      "implementation": [
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsPlan.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsHost.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsForm.cs",
+        "AC-Original Code/ExcelIterate/Operations/WorkbookTools/_Shared/WorkbookToolSources.cs",
+        "AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs",
+        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs"
+      ],
+      "tests": [
+        "src/testharness/WorkbookToolsProbe.cs",
+        "src/tools/WorkbookToolsLiveProbe.cs"
+      ]
+    },
     "btnFeedback": {
-      "directory": "AC-Original Code/ExcelIterate/Feedback/Feedback",
-      "entry": "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
+      "directory": "AC-Original Code/AgentEvo/Operations/Feedback",
+      "entry": "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
+      "implementation": [],
+      "tests": [
+        "src/testharness/WorkbookToolsProbe.cs"
+      ]
+    },
+    "btnAboutAuthor": {
+      "directory": "AC-Original Code/ExcelIterate/Extensions/AboutAuthor",
+      "entry": "AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
       "implementation": [],
       "tests": [
         "src/testharness/WorkbookToolsProbe.cs"
@@ -1112,11 +1174,11 @@
       "directory": "AC-Original Code/ExcelIterate/Extensions/UpdateCheck",
       "entry": "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
       "implementation": [
-        "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs",
-        "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
-        "AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs"
+        "@shared/src/addin/Connect.UpdateCheck.cs",
+        "@shared/src/addin/UpdateCheckClient.cs",
+        "@shared/src/addin/UpdateCheckForm.cs"
       ],
-      "tests": ["src/testharness/UpdateCheckProbe.cs"]
+      "tests": ["@shared/src/testharness/UpdateCheckProbe.cs"]
     },
     "btnAgentBaidu": {
       "directory": "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu",
@@ -1684,8 +1746,12 @@
       "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/OrganizeFiles/Connect.OrganizeFiles.Entry.cs",
       "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/RenameFiles/Connect.RenameFiles.Entry.cs",
       "AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs",
-      "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
-      "AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs",
+      "AC-Original Code/ExcelIterate/Operations/WorkbookTools/Connect.WorkbookTools.Entry.cs",
+      "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
+      "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/Connect.SaveSheetsAs.Entry.cs",
+      "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/Connect.RenameSheets.Entry.cs",
+      "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
+      "AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
       "AC-Original Code/ExcelIterate/Operations/OneClickFormula/_Shared/Connect.FormulaExecution.cs",
       "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs"
     ],
@@ -1836,7 +1902,7 @@
     "WorkbookFeatures.cs": [
       "src/addin/WorkbookFeatures.cs",
       "AC-Original Code/ExcelIterate/Data/FilterEnhanced/QuickAdvancedFilter/QuickAdvancedFilter.cs",
-      "AC-Original Code/ExcelIterate/Operations/GenerateDirectory/DirectoryNavigation.cs"
+      "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/DirectoryNavigation.cs"
     ],
     "FileOperations.cs": [
       "AC-Original Code/ExcelIterate/Operations/FileOperations/BatchProcessing/OrganizeFiles/FileOrganizer.cs",
@@ -1891,12 +1957,15 @@
     "btnCurrentPdf": "CurrentPdf",
     "btnWatermarkPdf": "WatermarkPdf",
     "btnLinkAssistant": "LinkAssistant",
+    "menuWorkbookTools": "WorkbookTools",
     "btnGenerateDirectory": "GenerateDirectory",
-    "grpFeedback": "Feedback",
+    "btnSaveSheetsAs": "SaveSheetsAs",
+    "btnRenameSheets": "RenameSheets",
     "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
     "btnUpdateCheck": "UpdateCheck",
+    "btnAboutAuthor": "AboutAuthor",
     "tabAgentEvo": "AgentEvo",
     "grpAgentResources": "Details",
     "menuAgentApi": "AgentApi",

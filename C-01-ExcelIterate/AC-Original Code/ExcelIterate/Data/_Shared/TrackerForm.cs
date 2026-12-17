@@ -593,9 +593,13 @@ namespace Excel_Iterate
                         if(_progress!=null&&block.WorkbookCount>0)_progress.Value=Math.Max(0,Math.Min(100,(int)(100.0*(block.WorkbookIndex-1+(double)block.SheetIndex/block.SheetCount)/block.WorkbookCount)));
                         _lblSummary.Text="正在扫描："+block.SheetName;
                     });
-                _scanSession=session;_btnRefresh.Enabled=false;session.Start();
+                _scanSession=session;if(_btnRefresh!=null)_btnRefresh.Enabled=false;session.Start();
             }
-            catch(Exception error){result.Status=TrackerStatus.Error;result.ErrorMessage=error.Message;FillDependents(result);}
+            catch(Exception error)
+            {
+                if(_scanSession!=null){try{_scanSession.Dispose();}catch{}_scanSession=null;}
+                result.Status=TrackerStatus.Error;result.ErrorMessage=error.Message;FillDependents(result);
+            }
         }
 
         private void FillDependents(DependentResult result)

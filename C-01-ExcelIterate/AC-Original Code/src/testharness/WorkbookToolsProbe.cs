@@ -1322,6 +1322,7 @@ partial class WorkbookToolsProbe {
             fakeSheet.Values[2,1]=c;Reject(()=>session.ReadMappings(),"duplicate report identity refused");
             OutputFormatChecks();
             PreciseWidthChecks();
+            SheetToolsChecks();
             RenameOutputChecks(folder);
             LinkOutputChecks(folder,a,b,c);
             DirectoryOutputChecks(folder);

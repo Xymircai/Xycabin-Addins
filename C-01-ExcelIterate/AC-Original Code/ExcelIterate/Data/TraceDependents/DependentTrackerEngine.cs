@@ -104,20 +104,22 @@ namespace Excel_Iterate
             if (ri.IsRange)
                 addrMatch = InRange(targetAddr, ri.CellAddressA1, ri.RangeEndA1);
             else
-                addrMatch = ri.CellAddressA1 == targetAddr;
+                addrMatch = string.Equals(ri.CellAddressA1, targetAddr, StringComparison.OrdinalIgnoreCase);
             if (!addrMatch) return false;
 
             switch (ri.RefType)
             {
                 case RefType.SameSheet:
                     // 同表引用指向扫描表自身
-                    return scanWbName == targetWbName && scanSheetName == targetSheetName;
+                    return string.Equals(scanWbName, targetWbName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(scanSheetName, targetSheetName, StringComparison.OrdinalIgnoreCase);
                 case RefType.CrossSheet:
-                    return scanWbName == targetWbName && ri.SheetName == targetSheetName;
+                    return string.Equals(scanWbName, targetWbName, StringComparison.OrdinalIgnoreCase)
+                        && string.Equals(ri.SheetName, targetSheetName, StringComparison.OrdinalIgnoreCase);
                 case RefType.CrossWorkbook:
                     // 跨簿引用的簿名可能含/不含扩展名，做前缀匹配
                     return MatchWbName(ri.WorkbookName, targetWbName)
-                        && ri.SheetName == targetSheetName;
+                        && string.Equals(ri.SheetName, targetSheetName, StringComparison.OrdinalIgnoreCase);
                 default:
                     return false;
             }
@@ -126,7 +128,8 @@ namespace Excel_Iterate
         private static bool MatchWbName(string refWbName, string targetWbName)
         {
             if (string.IsNullOrEmpty(refWbName) || string.IsNullOrEmpty(targetWbName)) return false;
-            return refWbName == targetWbName || targetWbName.StartsWith(refWbName + ".");
+            return string.Equals(refWbName, targetWbName, StringComparison.OrdinalIgnoreCase)
+                || targetWbName.StartsWith(refWbName + ".", StringComparison.OrdinalIgnoreCase);
         }
 
         internal static string NormalizeAddr(string addr)

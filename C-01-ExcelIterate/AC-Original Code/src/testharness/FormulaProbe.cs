@@ -412,7 +412,7 @@ internal static class FormulaProbe
             Check("staged choices zero writes",app.Sheet.HiddenWrites==0);
             var applied=ColumnVisibilityEngine.Apply(host,items,Recovery,true);
             if(applied.Failed)Console.WriteLine(applied.Details);
-            Check("apply restricted to A:P, restore hidden match",!applied.Failed && !host.ReadHidden(2) && host.ReadHidden(5) && !host.ReadHidden(8) && host.ReadHidden(16) && host.ReadHidden(17) && app.Sheet.HiddenWrites==14);
+            Check("apply restricted to A:P, restore hidden match",!applied.Failed && !host.ReadHidden(2) && host.ReadHidden(5) && !host.ReadHidden(8) && host.ReadHidden(16) && host.ReadHidden(17) && applied.Changed==14 && app.Sheet.HiddenWrites<=2);
             Check("explicit range records undo",applied.Undo!=null);
             if(applied.Undo!=null) using(applied.Undo)
             {
@@ -449,7 +449,9 @@ internal static class FormulaProbe
             var choices=host.Collect(); Check("whole selected row covers UsedRange only",choices.Count==4 && choices[0].Header=="日期" && choices[3].Letter=="D");
             using(ColumnFilterForm form=new ColumnFilterForm(choices))
             {
-                form.Grid.Rows[2].Cells[0].Value=false; form.Grid.Rows[3].Cells[0].Value=false;
+                Check("open starts all unchecked", form.Pending().All(c => !c.Visible) && form.SelectAll.Text == "全选");
+                Check("reset button removed", typeof(ColumnFilterForm).GetField("Reset") == null);
+                form.Grid.Rows[0].Cells[0].Value=true; form.Grid.Rows[1].Cells[0].Value=true;
                 Check("checks are pending only",app.Sheet.HiddenWrites==0);
                 var result=ColumnVisibilityEngine.Apply(host,form.Pending(),Recovery);
                 Check("A B visible C D hidden",!result.Failed && result.Changed==2 && !host.ReadHidden(1) && !host.ReadHidden(2) && app.Sheet.Hidden[3] && app.Sheet.Hidden[4]);
@@ -463,7 +465,6 @@ internal static class FormulaProbe
             form.Show(); form.Grid.Sort(form.Grid.Columns[1],System.ComponentModel.ListSortDirection.Descending);
             foreach(System.Windows.Forms.DataGridViewRow gridRow in form.Grid.Rows) gridRow.Cells[0].Value=Convert.ToString(gridRow.Cells[1].Value)=="A" || Convert.ToString(gridRow.Cells[1].Value)=="B";
             var pending=form.Pending(); Check("sorted grid checks follow column identity",pending[0].Visible && pending[1].Visible && !pending[2].Visible && !pending[3].Visible);
-            form.Reset.PerformClick(); pending=form.Pending(); Check("sorted grid restores original checks by identity",pending[0].Visible && !pending[1].Visible && pending[2].Visible && pending[3].Visible);
             form.Close(); Check("sorted cancellation zero writes",app.Sheet.HiddenWrites==0);
         }
         app=Headers(); app.Sheet.Hidden[2]=true; app.Sheet.Set(1,3,"",false); app.Sheet.Set(1,4,"数据",false);
@@ -544,17 +545,60 @@ internal static class FormulaProbe
         using(var host=new ComColumnVisibilityHost(app)) {var list=host.Collect();Check("multiple tables non-A origin",list.Count==3&&list[0].Letter=="H"&&list[0].Header=="别表");app.Sheet.ListObjects.Items[1].Range=new FakeRange(app.Sheet,20,8,5,3);bool refused=false;try{host.Recheck();}catch{refused=true;}Check("table row-range mutation rejected",refused);}
         app=Headers();using(var host=new ComColumnVisibilityHost(app))using(var form=new ColumnFilterForm(host.Collect()))
         {
-            form.Show();form.Search.Text="不匹配";Check("zero matches disabled",!form.OnlyMatches.Enabled);
+            form.Show();
+            Check("default mode is contains", form.Mode.SelectedIndex == 1);
+            form.Search.Text="不匹配";Check("zero matches disabled",!form.OnlyMatches.Enabled);
             form.Search.Text="日期";form.OnlyMatches.PerformClick();form.Search.Clear();
             Check("only matched column is pending, zero writes",form.Pending().Count(c=>c.Visible)==1 && form.Pending()[0].Visible && app.Sheet.HiddenWrites==0);
             form.SelectAll.PerformClick();Check("first all sets every candidate",form.Pending().All(c=>c.Visible)&&form.SelectAll.Text=="取消全选");form.SelectAll.PerformClick();Check("second all clears every candidate",form.Pending().All(c=>!c.Visible));
             form.Search.Text="数据";form.SelectAll.PerformClick();Check("search all touches only matches",form.Pending().Count(c=>c.Visible)==1&&form.Pending()[1].Visible);
-            form.Search.Text="编制人";Check("search change resets select action",form.SelectAll.Text=="全选");form.SelectAll.PerformClick();form.SelectAll.PerformClick();Check("searched toggle leaves other checks",form.Pending()[1].Visible&&!form.Pending()[2].Visible);
-            form.Reset.PerformClick();Check("restore resets select action",form.SelectAll.Text=="全选");
+            form.Search.Text="编制人";Check("search change resets select action",form.SelectAll.Text=="全选");form.SelectAll.PerformClick();form.SelectAll.PerformClick();
+            form.Search.Clear();Check("searched toggle leaves other checks after clearing search",form.Pending()[1].Visible&&!form.Pending()[2].Visible);
             form.Address.Text="A3:P3";Check("range invalidates old snapshot",!form.Apply.Enabled && form.HeaderRow.Value==3);
             ColumnScope requested=null;form.ReadRequested+=scope=>requested=scope;
             form.HeaderRow.Value=5;form.ReadHeaders.PerformClick();
             Check("manual row overrides pasted range",requested!=null&&requested.Columns=="A:P"&&requested.Row==5);form.Close();
+        }
+        // Regression for searching A in A1/A2/A3/B/B/B/C/C/C, checking A1/A2 and applying directly.
+        app=new FakeApp();
+        string[] multiHeaders = { "A1", "A2", "A3", "B", "B", "B", "C", "C", "C" };
+        for(int c=1;c<=multiHeaders.Length;c++){app.Sheet.Set(1,c,multiHeaders[c-1],false);app.Sheet.Set(2,c,c,false);}
+        app.Selection=new FakeRange(app.Sheet,1,1,1,1);
+        using(var host=new ComColumnVisibilityHost(app))using(var form=new ColumnFilterForm(host.Collect()))
+        {
+            form.Show();
+            Check("multi-header open starts unchecked", form.Pending().All(c => !c.Visible));
+            form.Search.Text="A";
+            Check("contains search shows A1 A2 A3 only", form.Grid.Rows[0].Visible && form.Grid.Rows[1].Visible && form.Grid.Rows[2].Visible && !form.Grid.Rows[3].Visible);
+            form.Grid.Rows[0].Cells[0].Value=true; form.Grid.Rows[1].Cells[0].Value=true; // check A1 and A2
+            var applied = ColumnVisibilityEngine.Apply(host, form.Pending(), Recovery);
+            Check("apply while searched keeps only A1 and A2 visible", !applied.Failed && !host.ReadHidden(1) && !host.ReadHidden(2) && host.ReadHidden(3) && host.ReadHidden(4) && host.ReadHidden(5) && host.ReadHidden(6) && host.ReadHidden(7) && host.ReadHidden(8) && host.ReadHidden(9));
+            form.Close();
+        }
+        // High-column-count benchmark regression: L:DL (105 columns, row 7), searching "2025年度" and applying via bulk COM reads & coalesced multi-area writes.
+        app = new FakeApp();
+        for (int c = 12; c <= 116; c++)
+            app.Sheet.Set(7, c, (c % 10 == 0) ? ("2025年度-指标" + c) : ("2024年度-指标" + c), false);
+        using (var host = new ComColumnVisibilityHost(app))
+        {
+            host.StartRead(ColumnScope.Parse("L:DL", 7), false);
+            var list = host.Collect();
+            int readRequests = app.Sheet.Requests;
+            Check("105-column bulk read uses < 10 COM range calls", list.Count == 105 && readRequests < 10);
+            using (var form = new ColumnFilterForm(list))
+            {
+                form.Show();
+                form.Search.Text = "2025年度";
+                form.OnlyMatches.PerformClick();
+                app.Sheet.Requests = 0;
+                app.Sheet.HiddenWrites = 0;
+                var applied105 = ColumnVisibilityEngine.Apply(host, form.Pending(), Recovery, recordUndo: true);
+                Check("105-column apply coalesces writes and uses minimal COM calls",
+                    !applied105.Failed && applied105.Changed == 95 && app.Sheet.HiddenWrites <= 3 && app.Sheet.Requests < 40);
+                Check("105-column apply leaves exact 2025年度 columns visible",
+                    Enumerable.Range(12, 105).All(c => host.ReadHidden(c) == (c % 10 != 0)));
+                form.Close();
+            }
         }
         app=new FakeApp();app.Selection=new FakeRange(app.Sheet,99,12,1,1);using(var host=new ComColumnVisibilityHost(app)){bool refused=false;try{host.Collect();}catch{refused=true;}Check("isolated blank selection refused",refused);}
     }
@@ -699,9 +743,18 @@ public sealed class FakeSheet
     {
         get
         {
-            Requests++; string[] parts = address.Split(':'); int r1, c1, r2, c2;
-            Parse(parts[0], out r1, out c1); Parse(parts[parts.Length - 1], out r2, out c2);
-            return new FakeRange(this, r1, c1, r2 - r1 + 1, c2 - c1 + 1);
+            Requests++;
+            string[] areaTokens = address.Split(',');
+            var areas = new FakeRange[areaTokens.Length];
+            for (int i = 0; i < areaTokens.Length; i++)
+            {
+                string[] parts = areaTokens[i].Trim().Split(':'); int r1, c1, r2, c2;
+                Parse(parts[0], out r1, out c1); Parse(parts[parts.Length - 1], out r2, out c2);
+                areas[i] = new FakeRange(this, r1, c1, r2 - r1 + 1, c2 - c1 + 1);
+            }
+            if (areas.Length == 1) return areas[0];
+            areas[0].CustomAreas = areas;
+            return areas[0];
         }
     }
     private static void Parse(string address, out int row, out int col)
@@ -745,7 +798,20 @@ public sealed class FakeRange
     {
         get { bool yes = false, no = false; for (int r = 0; r < Rows.Count; r++) for (int c = 0; c < Columns.Count; c++) { if (Worksheet.Cell(Row + r, Column + c).IsFormula) yes = true; else no = true; } return yes && no ? null : (object)yes; }
     }
-    public bool MergeCells { get { return Cell.Merge != null; } }
+    public object MergeCells
+    {
+        get
+        {
+            bool yes = false, no = false;
+            for (int r = 0; r < Rows.Count; r++)
+                for (int c = 0; c < Columns.Count; c++)
+                {
+                    if (Worksheet.Cell(Row + r, Column + c).Merge != null) yes = true; else no = true;
+                    if (yes && no) return DBNull.Value;
+                }
+            return yes;
+        }
+    }
     public FakeRange MergeArea { get { return Cell.Merge; } }
     public bool HasArray { get { if (Cell.PropertyError) throw new Exception("属性失败"); return Cell.Array; } }
     public bool HasSpill { get { if (Cell.SpillMissing) throw new COMException("missing", unchecked((int)0x80020003)); return Cell.Spill; } }
@@ -757,8 +823,33 @@ public sealed class FakeRange
     public FakeRange EntireColumn { get { return this; } }
     public object Hidden
     {
-        get { if(Worksheet.HiddenUnreadable)return null; bool hidden; return Worksheet.Hidden.TryGetValue(Column,out hidden) && hidden; }
-        set { Worksheet.HiddenWrites++; bool hidden=(bool)value; if(!hidden && Worksheet.HiddenRestoreFail==Column)throw new Exception("restore Hidden failed"); Worksheet.Hidden[Column]=hidden; if(hidden && Worksheet.HiddenFail==Column)throw new Exception("Hidden setter mutated then failed"); }
+        get
+        {
+            if (Worksheet.HiddenUnreadable) return null;
+            bool yes = false, no = false;
+            foreach (FakeRange area in CustomAreas ?? new[] { this })
+                for (int c = 0; c < area.Columns.Count; c++)
+                {
+                    bool hidden;
+                    bool isHidden = Worksheet.Hidden.TryGetValue(area.Column + c, out hidden) && hidden;
+                    if (isHidden) yes = true; else no = true;
+                    if (yes && no) return DBNull.Value;
+                }
+            return yes;
+        }
+        set
+        {
+            Worksheet.HiddenWrites++;
+            bool hidden = (bool)value;
+            foreach (FakeRange area in CustomAreas ?? new[] { this })
+                for (int c = 0; c < area.Columns.Count; c++)
+                {
+                    int col = area.Column + c;
+                    if (!hidden && Worksheet.HiddenRestoreFail == col) throw new Exception("restore Hidden failed");
+                    Worksheet.Hidden[col] = hidden;
+                    if (hidden && Worksheet.HiddenFail == col) throw new Exception("Hidden setter mutated then failed");
+                }
+        }
     }
     public object Formula2
     {

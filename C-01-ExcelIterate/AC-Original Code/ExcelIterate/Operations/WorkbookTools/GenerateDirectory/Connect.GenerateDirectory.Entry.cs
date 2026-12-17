@@ -7,7 +7,7 @@ using System.Reflection;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
-// 功能：Excel-Iterate → 操作 → 生成目录
+// 功能：Excel-Iterate → 操作 → 簿表工具 → 生成目录
 // 控件：btnGenerateDirectory
 namespace Excel_Iterate
 {

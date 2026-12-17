@@ -146,7 +146,7 @@ BUTTONS = [
      'children': [{'id': 'btnFilterColumns',
                    'label': '按列筛选',
                    'screentip': '按指定表头行选择要显示的列',
-                   'supertip': '可框选 A3:P3，或输入 A:P 并指定第 3 行。搜索后点击“仅勾选匹配列”，再点击“应用”。',
+                   'supertip': '可框选 A3:P3，或输入 A:P 并指定第 3 行。默认按「包含」搜索，搜索状态下点击「应用」仅保留当前搜索结果中已勾选的列；清空搜索框可跨关键词保留勾选。',
                    'builtin_icon': 'filter',
                    'action': 'feature',
                    'callback': 'OnFilterColumns'},
@@ -382,23 +382,15 @@ BUTTONS = [
     },
     {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名，或按文件类型、工作表单元格名称仅保留/仅删除。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
     {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant", "screentip": "扫描 xlsx 的外部引用和工作表超链接。在 C 列填写目标或「断开链接」，结果自动保存"},
-    {"id": "btnGenerateDirectory", "group": ("grpAction", "操作"), "label": "生成目录", "size": "large", "builtin_icon": "directory", "action": "feature", "callback": "OnGenerateDirectory", "screentip": "链接全部工作表，隐藏表点击后显示并跳转"},
-    {
-        "id": "btnFeedback",
-        "group": ("grpFeedback", "反馈"),
-        "label": "问题反馈",
-        "size": "large",
-        "icon": None,
-        "builtin_icon": "mail",
-        "screentip": "有BUG或新增功能请发送邮箱至2783935558@qq.com，我会尽快回复（尽量）。",
-        "supertip": (
-            "点此打开 QQ 邮箱网页版，登录后即可撰写反馈邮件。"
-        ),
-        "action": "url",
-        "callback": None,
-        "url": "https://wx.mail.qq.com",
-        "hidden": False,
-    },
+    {"id": "menuWorkbookTools", "group": ("grpAction", "操作"), "type": "menu",
+     "label": "簿表工具", "size": "large", "builtin_icon": "table", "children": [
+        {"id": "btnGenerateDirectory", "label": "生成目录", "builtin_icon": "directory", "action": "feature",
+         "callback": "OnGenerateDirectory", "screentip": "链接全部工作表，隐藏表点击后显示并跳转"},
+        {"id": "btnSaveSheetsAs", "label": "另存簿表", "builtin_icon": "table", "action": "feature",
+         "callback": "OnSaveSheetsAs", "screentip": "按勾选或表名包含的文字，将工作表复制到新工作簿"},
+        {"id": "btnRenameSheets", "label": "命名簿表", "builtin_icon": "table", "action": "feature",
+         "callback": "OnRenameSheets", "screentip": "预览多个工作簿的表名，按旧表名批量改名并保存"},
+    ]},
 ]
 
 # --- 操作完成后弹窗文案的自定义模板 ---
@@ -432,7 +424,10 @@ BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
     "label": "检查更新", "size": "large", "builtin_icon": "update",
     "action": "feature", "callback": "OnCheckForUpdates",
     "screentip": "检查 Excel-Iterate 是否有新版本",
-    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。可开启启动时自动检查。"})
+    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"})
+BUTTONS.append({"id": "btnAboutAuthor", "group": ("grpExtension", "扩展"),
+    "label": "关于作者", "size": "large", "action": "url", "builtin_icon": "web",
+    "url": "https://www.gyrsmsj.com"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -464,6 +459,9 @@ EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAge
         {"id":"btnAgentOcrPlaceholder","label":"OCR识别","action":"feature","callback":"OnAgentOcrPlaceholder","builtin_icon":"document","enabled":False},
         {"id":"btnAgentRequirements","label":"需求记录","action":"feature","callback":"OnAgentRequirements","builtin_icon":"document"},
     ]},
+    {"id": "btnFeedback", "group": ("grpAgentOperations", "操作"), "label": "问题反馈",
+     "size": "large", "builtin_icon": "mail", "action": "url", "url": "https://wx.mail.qq.com",
+     "screentip": "有BUG或功能建议欢迎发送邮件至2783935558@qq.com，作者会尽快回复"},
 ]}]
 
 RESULT_TEMPLATES = {}
@@ -482,15 +480,14 @@ RESULT_TEMPLATES = {}
 # （一键重建并打包.bat 会自动做；手动的话最后跑 python build_installer.py）。
 #
 #   INSTALLER_FEATURE_TEXT  点击顶部「功能说明」阅读的内容。留空即隐藏该入口。
-#   INSTALLER_VERSION       版本号，必须是四段式数字，如 "0.9.5.0"
-#                           （每段 0~65534；不许留空、不许写成三段或五段）
+#   INSTALLER_VERSION       版本号，必须是三段式数字，如 "1.0.1"
+#                           （每段 0~65534；不许留空、不许写成四段或两段）
 #                           ★ 全项目唯一的版本准绳：AssemblyInfo.cs 与 VSTO
-#                             清单都由它自动跟随，别在别处手写版本号
-#                           ★ 版本规则：只按用户明确指定的版本修改，不自动递增。
+#                             清单自动由 get_assembly_version() 补足底层四段
+#                           ★ 版本规则（R-16）：每次修改交付默认递增 0.0.1，逢 9 进 1（如 1.0.9→1.1.0）。
 #   INSTALLER_COPYRIGHT     顶部「功能说明」左侧的署名。留空即隐藏。
 #   INSTALLER_VERSION_LINE_PREFIX  操作栏左侧版本号前的产品名，可留空。
-#   示例  Excel-Iterate Version: 1.0.0
-#   仅在界面上省略为零的第四段。程序集、清单和卸载登记都保留完整版本。
+#   示例  Excel-Iterate Version: 1.0.1
 #
 INSTALLER_FEATURE_TEXT = (
     "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n"
@@ -498,7 +495,7 @@ INSTALLER_FEATURE_TEXT = (
     "「追踪从属」反向找出引用当前单元格的全部单元格；"
     "点击记录跳转并高亮闪烁。\r\n"
     "「一键公式」封装与计算；「筛选增强」列显示与快捷高筛；\r\n"
-    "「链接助手」批量换链；「生成目录」快速跳转工作表。"
+    "「链接助手」批量换链；「簿表工具」生成目录、另存工作表及批量命名。"
 )
 
 # -----------------------------------------------------------------------------
@@ -519,7 +516,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "1.0.0.0"
+INSTALLER_VERSION = "1.0.5"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。
@@ -557,6 +554,8 @@ try:
 finally:
     _sys.dont_write_bytecode = _old_bytecode
 get_version = _core.get_version
+get_assembly_version = _core.get_assembly_version
+next_version = _core.next_version
 sync_assembly_info = _core.sync_assembly_info
 check_installer_version = _core.check_installer_version
 main = _core.main

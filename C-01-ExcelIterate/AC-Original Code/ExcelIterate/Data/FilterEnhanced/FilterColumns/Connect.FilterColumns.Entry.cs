@@ -106,7 +106,8 @@ namespace Excel_Iterate
                     {
                         FormulaCommandResult result = ColumnVisibilityEngine.Apply(bound, choices, recovery, recordUndo: true);
                         RememberWorksheetEdit(ColumnUndoSource, result.Undo);
-                        if (result.Changed > 0) form.RefreshVisibility(bound.RefreshVisibility());
+                        if (!result.Failed && result.Changed > 0) form.RefreshVisibility(bound.ApplySnapshot(choices));
+                        else if (result.Changed > 0) form.RefreshVisibility(bound.RefreshVisibility());
                         form.Hint.Text = result.Details;
                     }
                     catch (Exception error) { form.Hint.Text = error.Message; Log(error.Message); }

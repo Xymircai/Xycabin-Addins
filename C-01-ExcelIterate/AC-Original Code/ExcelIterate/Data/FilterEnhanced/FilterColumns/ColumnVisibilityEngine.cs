@@ -57,6 +57,10 @@ namespace Excel_Iterate
         bool EnableEvents { get; set; }
         bool ScreenUpdating { get; set; }
     }
+    internal interface IBatchColumnVisibilityHost : IColumnVisibilityHost
+    {
+        void WriteHiddenBatch(IList<ColumnChoice> changes, List<ColumnChoice> attempted);
+    }
     internal static class ColumnVisibilityEngine
     {
         internal static FormulaCommandResult Apply(IColumnVisibilityHost host, IList<ColumnChoice> choices, string recoveryDirectory, bool recordUndo = false)
@@ -70,28 +74,39 @@ namespace Excel_Iterate
                 IList<ColumnChoice> original = host.Collect();
                 if (choices.Count != original.Count) throw new InvalidOperationException("列清单已变化，请重新打开窗口。");
                 bool anyVisible = false;
+                List<ColumnChoice> changes = new List<ColumnChoice>();
                 for (int i = 0; i < choices.Count; i++)
                 {
                     if (choices[i].Number != original[i].Number || choices[i].OriginalHidden != original[i].OriginalHidden)
                         throw new InvalidOperationException("列身份或快照不一致，请重新打开窗口。");
                     anyVisible |= choices[i].Visible;
+                    if (!choices[i].Visible != choices[i].OriginalHidden) changes.Add(choices[i]);
                 }
                 if (!anyVisible) throw new InvalidOperationException("请至少保留一列勾选。");
-                host.Recheck(); // Includes all headers, original visibility, bounds and protection.
                 var com = host as ComColumnVisibilityHost;
-                if (recordUndo && com != null) undo = com.CaptureUndo(choices);
                 events = host.EnableEvents; screen = host.ScreenUpdating; captured = true;
                 host.EnableEvents = false; host.ScreenUpdating = false;
                 if (host.EnableEvents || host.ScreenUpdating) throw new InvalidOperationException("无法关闭事件或屏幕刷新，未修改列。");
-                host.Recheck();
-                foreach (ColumnChoice choice in choices)
+                host.Recheck(); // Single bulk recheck after suppressing events/redraw covers headers, visibility, bounds and protection.
+                if (recordUndo && com != null && changes.Count > 0) undo = com.CaptureUndo(changes);
+                if (changes.Count > 0)
                 {
-                    bool target = !choice.Visible;
-                    if (target == choice.OriginalHidden) continue;
-                    if (host.ReadHidden(choice.Number) != choice.OriginalHidden) throw new InvalidOperationException(choice.Letter + " 列状态已变化。");
-                    attempted.Add(choice);
-                    host.WriteHidden(choice.Number, target);
-                    if (host.ReadHidden(choice.Number) != target) throw new InvalidOperationException(choice.Letter + " 列写入核对失败。");
+                    var batchHost = host as IBatchColumnVisibilityHost;
+                    if (batchHost != null)
+                    {
+                        batchHost.WriteHiddenBatch(changes, attempted);
+                    }
+                    else
+                    {
+                        foreach (ColumnChoice choice in changes)
+                        {
+                            bool target = !choice.Visible;
+                            if (host.ReadHidden(choice.Number) != choice.OriginalHidden) throw new InvalidOperationException(choice.Letter + " 列状态已变化。");
+                            attempted.Add(choice);
+                            host.WriteHidden(choice.Number, target);
+                            if (host.ReadHidden(choice.Number) != target) throw new InvalidOperationException(choice.Letter + " 列写入核对失败。");
+                        }
+                    }
                 }
                 result.Changed = attempted.Count;
                 result.Undo = undo; undo = null;
@@ -140,7 +155,7 @@ namespace Excel_Iterate
     }
 
     // Bound to the opening selection; all calls run on the host's UI thread.
-    internal sealed class ComColumnVisibilityHost : IColumnVisibilityHost
+    internal sealed class ComColumnVisibilityHost : IBatchColumnVisibilityHost
     {
         private readonly object app;
         private object sheet;
@@ -150,8 +165,10 @@ namespace Excel_Iterate
         internal string RangeDescription { get; private set; }
         private IList<ColumnChoice> collected;
         private readonly List<string> signatures = new List<string>();
+        private readonly List<string> cachedFormulas = new List<string>();
         private bool disposed, explicitScope;
         private List<ColumnChoice> reading;
+        private const int BulkChunkSize = 256;
         internal int ReadCount { get { return reading == null ? 0 : reading.Count; } }
         internal bool HasSnapshot { get { return collected != null; } }
         internal ComColumnVisibilityHost(object application) { app = application; }
@@ -292,7 +309,7 @@ namespace Excel_Iterate
         }
         internal ColumnScope StartRead(ColumnScope scope, bool preferSelection)
         {
-            reading = null; collected = null; signatures.Clear();
+            reading = null; collected = null; signatures.Clear(); cachedFormulas.Clear();
             Bind();
             if (scope == null)
             {
@@ -324,20 +341,32 @@ namespace Excel_Iterate
             reading = new List<ColumnChoice>(count);
             return scope;
         }
-        // Each slice runs on the original host STA. Only publish complete snapshots.
+        // Read header values/formulas/merge state and column hidden flags in bulk chunks to avoid O(N) COM round-trips.
         internal IList<ColumnChoice> ReadSlice(int milliseconds)
         {
             if (reading == null) throw new InvalidOperationException("请重新读取表头。");
             var clock = System.Diagnostics.Stopwatch.StartNew();
             while (reading.Count < count)
             {
-                int c = firstColumn + reading.Count;
-                string header, signature, display;
-                Header(c, out header, out signature, out display);
-                bool hidden = ReadHidden(c);
-                signatures.Add(signature);
-                reading.Add(new ColumnChoice { Number = c, Letter = CellAddress.ColumnLetters(c), Header = header,
-                    Display = display, OriginalHidden = hidden, Visible = !hidden });
+                int offset = reading.Count;
+                int chunk = milliseconds <= 0 ? 1 : Math.Min(BulkChunkSize, count - offset);
+                int startCol = firstColumn + offset;
+                string[] headers, sigs, displays, formulas;
+                ReadHeadersChunk(startCol, chunk, out headers, out sigs, out displays, out formulas);
+                bool[] hidden = new bool[chunk];
+                ReadHiddenRange(startCol, chunk, hidden, 0);
+                for (int i = 0; i < chunk; i++)
+                {
+                    int c = startCol + i;
+                    signatures.Add(sigs[i]);
+                    cachedFormulas.Add(formulas[i]);
+                    reading.Add(new ColumnChoice
+                    {
+                        Number = c, Letter = CellAddress.ColumnLetters(c),
+                        Header = headers[i], Display = displays[i],
+                        OriginalHidden = hidden[i], Visible = !hidden[i]
+                    });
+                }
                 if (reading.Count < count && clock.ElapsedMilliseconds >= milliseconds) return null;
             }
             Bind();
@@ -351,7 +380,58 @@ namespace Excel_Iterate
             if (reading == null) StartRead(null, false);
             return ReadSlice(int.MaxValue);
         }
-        private void Header(int column, out string text, out string signature, out string display)
+        private static object ExtractRowCell(object raw, int expectedCount, int index)
+        {
+            if (expectedCount == 1) return raw;
+            Array arr = raw as Array;
+            if (arr == null) return raw;
+            int rBase = arr.GetLowerBound(0), cBase = arr.GetLowerBound(1);
+            return arr.GetValue(rBase, cBase + index);
+        }
+        private static string BuildSignature(object value, object formula, string text)
+        {
+            return (value == null ? "null" : value.GetType().FullName + ":" + Convert.ToString(value, CultureInfo.InvariantCulture))
+                + "\n" + Convert.ToString(formula, CultureInfo.InvariantCulture) + "\n" + text;
+        }
+        private void ReadHeadersChunk(int startCol, int chunk, out string[] headers, out string[] sigs, out string[] displays, out string[] formulas)
+        {
+            headers = new string[chunk];
+            sigs = new string[chunk];
+            displays = new string[chunk];
+            formulas = new string[chunk];
+            string addr = chunk == 1
+                ? CellAddress.Name(row, startCol)
+                : CellAddress.Name(row, startCol) + ":" + CellAddress.Name(row, startCol + chunk - 1);
+            object range = ((dynamic)sheet).Range[addr];
+            object rawValues, rawFormulas, mergeAll;
+            try
+            {
+                rawValues = ((dynamic)range).Value2;
+                rawFormulas = ((dynamic)range).Formula;
+                mergeAll = ((dynamic)range).MergeCells;
+            }
+            finally { Release(range); }
+            bool hasMerge = !(mergeAll is bool && !(bool)mergeAll);
+            for (int i = 0; i < chunk; i++)
+            {
+                object value = ExtractRowCell(rawValues, chunk, i);
+                object formula = ExtractRowCell(rawFormulas, chunk, i);
+                if (!hasMerge && (value == null || value is string))
+                {
+                    string display = value == null ? "" : (string)value;
+                    string text = display.Length == 0 ? "（空标题）" : display;
+                    displays[i] = display;
+                    headers[i] = text;
+                    formulas[i] = Convert.ToString(formula, CultureInfo.InvariantCulture) ?? "";
+                    sigs[i] = BuildSignature(value, formula, text);
+                }
+                else
+                {
+                    Header(startCol + i, out headers[i], out sigs[i], out displays[i], out formulas[i]);
+                }
+            }
+        }
+        private void Header(int column, out string text, out string signature, out string display, out string formulaText)
         {
             object cell = ((dynamic)sheet).Range[CellAddress.Name(row, column)], merge = null, anchor = null;
             try
@@ -370,18 +450,70 @@ namespace Excel_Iterate
                 display = source.Text as string;
                 if (display == null) throw new InvalidOperationException("无法可靠读取标题显示内容。");
                 text = (display.Length == 0 ? "（空标题）" : display) + annotation;
-                signature = (value == null ? "null" : value.GetType().FullName + ":" + Convert.ToString(value, CultureInfo.InvariantCulture)) + "\n" + Convert.ToString(formula, CultureInfo.InvariantCulture) + "\n" + text;
+                formulaText = Convert.ToString(formula, CultureInfo.InvariantCulture) ?? "";
+                signature = BuildSignature(value, formula, text);
             }
             finally { Release(anchor); Release(merge); Release(cell); }
         }
+        private void ReadHiddenRange(int startCol, int len, bool[] output, int offset)
+        {
+            if (len <= 0) return;
+            if (len == 1)
+            {
+                output[offset] = ReadHidden(startCol);
+                return;
+            }
+            string addr = CellAddress.Name(1, startCol) + ":" + CellAddress.Name(1, startCol + len - 1);
+            object range = ((dynamic)sheet).Range[addr], entire = null;
+            object raw;
+            try
+            {
+                entire = ((dynamic)range).EntireColumn;
+                raw = ((dynamic)entire).Hidden;
+            }
+            finally { Release(entire); Release(range); }
+            if (raw is bool)
+            {
+                bool uniform = (bool)raw;
+                for (int i = 0; i < len; i++) output[offset + i] = uniform;
+                return;
+            }
+            if (raw == null || raw == DBNull.Value)
+            {
+                int half = len / 2;
+                ReadHiddenRange(startCol, half, output, offset);
+                ReadHiddenRange(startCol + half, len - half, output, offset + half);
+                return;
+            }
+            throw new InvalidOperationException("无法可靠读取 整列 Hidden 属性。");
+        }
+        internal IList<ColumnChoice> ApplySnapshot(IList<ColumnChoice> applied)
+        {
+            var byNumber = new Dictionary<int, bool>(applied.Count);
+            for (int i = 0; i < applied.Count; i++) byNumber[applied[i].Number] = applied[i].Visible;
+            var current = new List<ColumnChoice>(collected.Count);
+            for (int i = 0; i < collected.Count; i++)
+            {
+                ColumnChoice choice = collected[i];
+                bool visible;
+                bool h = byNumber.TryGetValue(choice.Number, out visible) ? !visible : choice.OriginalHidden;
+                current.Add(new ColumnChoice { Number = choice.Number, Letter = choice.Letter, Header = choice.Header, Display = choice.Display,
+                    OriginalHidden = h, Visible = !h });
+            }
+            collected = current;
+            return collected;
+        }
         internal IList<ColumnChoice> RefreshVisibility()
         {
+            bool[] hidden = new bool[count];
+            ReadHiddenRange(firstColumn, count, hidden, 0);
             var current = new List<ColumnChoice>(collected.Count);
-            foreach (ColumnChoice choice in collected)
+            for (int i = 0; i < collected.Count; i++)
             {
-                bool hidden = ReadHidden(choice.Number);
+                ColumnChoice choice = collected[i];
+                bool h = hidden[i];
                 current.Add(new ColumnChoice { Number = choice.Number, Letter = choice.Letter, Header = choice.Header, Display = choice.Display,
-                    OriginalHidden = hidden, Visible = !hidden });
+                    OriginalHidden = h, Visible = !h });
             }
             collected = current;
             return current;
@@ -397,10 +529,109 @@ namespace Excel_Iterate
                 if (current != tableSignature || headerRow != row || start != firstColumn || width != count)
                     throw new InvalidOperationException("表格范围已变化，请重新读取表头。");
             }
-            for (int i = 0; i < count; i++)
+            bool[] hidden = new bool[count];
+            ReadHiddenRange(firstColumn, count, hidden, 0);
+            for (int offset = 0; offset < count; offset += BulkChunkSize)
             {
-                string text, signature, display; Header(firstColumn + i, out text, out signature, out display);
-                if (signature != signatures[i] || ReadHidden(firstColumn + i) != collected[i].OriginalHidden) throw new InvalidOperationException(collected[i].Letter + " 列标题或显示状态已变化，请重新读取表头。");
+                int chunk = Math.Min(BulkChunkSize, count - offset);
+                string[] headers, sigs, displays, formulas;
+                ReadHeadersChunk(firstColumn + offset, chunk, out headers, out sigs, out displays, out formulas);
+                for (int i = 0; i < chunk; i++)
+                {
+                    int idx = offset + i;
+                    if (sigs[i] != signatures[idx] || hidden[idx] != collected[idx].OriginalHidden)
+                        throw new InvalidOperationException(collected[idx].Letter + " 列标题或显示状态已变化，请重新读取表头。");
+                }
+            }
+        }
+        public void WriteHiddenBatch(IList<ColumnChoice> changes, List<ColumnChoice> attempted)
+        {
+            if (changes == null || changes.Count == 0) return;
+            foreach (bool target in new[] { true, false })
+            {
+                var group = new List<ColumnChoice>();
+                for (int i = 0; i < changes.Count; i++)
+                    if (!changes[i].Visible == target) group.Add(changes[i]);
+                if (group.Count == 0) continue;
+                group.Sort((a, b) => a.Number.CompareTo(b.Number));
+                var runs = new List<KeyValuePair<int, int>>();
+                var runMembers = new List<List<ColumnChoice>>();
+                int runStart = group[0].Number, runEnd = runStart;
+                var currentMembers = new List<ColumnChoice> { group[0] };
+                for (int i = 1; i < group.Count; i++)
+                {
+                    if (group[i].Number == runEnd + 1)
+                    {
+                        runEnd = group[i].Number;
+                        currentMembers.Add(group[i]);
+                    }
+                    else
+                    {
+                        runs.Add(new KeyValuePair<int, int>(runStart, runEnd));
+                        runMembers.Add(currentMembers);
+                        runStart = runEnd = group[i].Number;
+                        currentMembers = new List<ColumnChoice> { group[i] };
+                    }
+                }
+                runs.Add(new KeyValuePair<int, int>(runStart, runEnd));
+                runMembers.Add(currentMembers);
+
+                // Pack runs into comma-separated multi-area ranges (<=220 chars) so WPS performs one layout reflow per batch.
+                int rIdx = 0;
+                while (rIdx < runs.Count)
+                {
+                    var batchAddresses = new List<string>();
+                    var batchMembers = new List<ColumnChoice>();
+                    int length = 0;
+                    while (rIdx < runs.Count)
+                    {
+                        var pair = runs[rIdx];
+                        string token = pair.Key == pair.Value
+                            ? CellAddress.Name(1, pair.Key)
+                            : CellAddress.Name(1, pair.Key) + ":" + CellAddress.Name(1, pair.Value);
+                        int added = batchAddresses.Count == 0 ? token.Length : token.Length + 1;
+                        if (batchAddresses.Count > 0 && length + added > 220) break;
+                        batchAddresses.Add(token);
+                        batchMembers.AddRange(runMembers[rIdx]);
+                        length += added;
+                        rIdx++;
+                    }
+                    attempted.AddRange(batchMembers);
+                    string address = string.Join(",", batchAddresses.ToArray());
+                    bool verifiedMulti = false;
+                    if (batchAddresses.Count > 1)
+                    {
+                        try
+                        {
+                            object range = ((dynamic)sheet).Range[address], entire = null;
+                            try
+                            {
+                                entire = ((dynamic)range).EntireColumn;
+                                ((dynamic)entire).Hidden = target;
+                                object check = ((dynamic)entire).Hidden;
+                                verifiedMulti = check is bool && (bool)check == target;
+                            }
+                            finally { Release(entire); Release(range); }
+                        }
+                        catch (COMException) { verifiedMulti = false; }
+                    }
+                    if (!verifiedMulti)
+                    {
+                        foreach (string runAddr in batchAddresses)
+                        {
+                            object range = ((dynamic)sheet).Range[runAddr], entire = null;
+                            try
+                            {
+                                entire = ((dynamic)range).EntireColumn;
+                                ((dynamic)entire).Hidden = target;
+                                object check = ((dynamic)entire).Hidden;
+                                if (!(check is bool) || (bool)check != target)
+                                    throw new InvalidOperationException(runAddr + " 列写入核对失败。");
+                            }
+                            finally { Release(entire); Release(range); }
+                        }
+                    }
+                }
             }
         }
         public bool ReadHidden(int column)
@@ -429,7 +660,9 @@ namespace Excel_Iterate
                 {
                     if (choice.OriginalHidden == !choice.Visible) continue;
                     if (target == null) target = batch.AddSheet(sheet);
-                    target.Changes.Add(new ColumnHiddenChange(sheet, row, choice));
+                    int idx = choice.Number - firstColumn;
+                    string cached = (idx >= 0 && idx < cachedFormulas.Count) ? cachedFormulas[idx] : null;
+                    target.Changes.Add(new ColumnHiddenChange(sheet, row, choice, cached));
                 }
                 if (target != null) return batch;
             }
@@ -444,11 +677,11 @@ namespace Excel_Iterate
             private readonly string headerFormula;
             public string Address { get; private set; }
 
-            internal ColumnHiddenChange(object sheet, int row, ColumnChoice choice)
+            internal ColumnHiddenChange(object sheet, int row, ColumnChoice choice, string cachedFormula = null)
             {
                 number = choice.Number; original = choice.OriginalHidden;
                 Address = CellAddress.Name(row, number);
-                headerFormula = ReadHeader(sheet);
+                headerFormula = cachedFormula ?? ReadHeader(sheet);
             }
             private string ReadHeader(object sheet)
             {

@@ -109,7 +109,9 @@ namespace Excel_Iterate
                 object cell=owned.Own(((dynamic)app).ActiveCell);
                 if(cell==null){result.Status=TrackerStatus.NoActiveCell;return;}
                 target=new SourceBookSnapshot(book);result.TargetWorkbookName=target.Name;
-                dynamic active=owned.Own(((dynamic)app).ActiveSheet);result.TargetSheetName=Convert.ToString(active.Name);
+                dynamic active=owned.Own(((dynamic)app).ActiveSheet);
+                if(active==null){result.Status=TrackerStatus.NoActiveCell;return;}
+                result.TargetSheetName=Convert.ToString(active.Name);
                 result.TargetCellAddress=DependentTrackerEngine.NormalizeAddr(Convert.ToString(((dynamic)cell).Address(false,false)));
                 watch=new SourceChangeWatch(app);
                 dynamic books=owned.Own(((dynamic)app).Workbooks);int count=Convert.ToInt32(books.Count);
@@ -141,12 +143,13 @@ namespace Excel_Iterate
         public bool MoveNext()
         {
             Validate();if(!Valid)return false;
-            if(sheetIndex<0||rowOffset>=rows)
+            while(sheetIndex<0||rowOffset>=rows)
             {
                 sheetIndex++;if(sheetIndex>=sheets.Count)return false;
                 using(var bag=new ComBag())
                 {
                     dynamic used=bag.Own(((dynamic)sheets[sheetIndex].Value).UsedRange);
+                    if(used==null){rows=0;rowOffset=0;continue;}
                     firstRow=Convert.ToInt32(used.Row);firstColumn=Convert.ToInt32(used.Column);
                     dynamic rowRange=bag.Own(used.Rows),columnRange=bag.Own(used.Columns);
                     rows=Convert.ToInt32(rowRange.Count);columns=Convert.ToInt32(columnRange.Count);

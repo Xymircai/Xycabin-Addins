@@ -40,6 +40,8 @@ internal static class DisciplineProbe
         string cur = root;
         for (int i = 0; i < 6 && cur != null; i++)
         {
+            string nested = Path.Combine(cur, "AC-Original Code", "src", "addin");
+            if (Directory.Exists(nested)) { addin = nested; break; }
             string candidate = Path.Combine(cur, "src", "addin");
             if (Directory.Exists(candidate)) { addin = candidate; break; }
             cur = Path.GetDirectoryName(cur);

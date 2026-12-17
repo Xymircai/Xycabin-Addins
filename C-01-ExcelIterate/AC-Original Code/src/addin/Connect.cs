@@ -69,6 +69,8 @@ namespace Excel_Iterate
                     ConversionInteraction.Shutdown();
                     ClearWorksheetUndo();
                     CloseWorksheetBatchForm();
+                    CloseSaveSheetsAsForm();
+                    CloseRenameSheetsForm();
                     CloseDataMigrationForm();
                     CloseCompanyWorkbookForm();
                     CloseConsolidatedWorkbookForm();

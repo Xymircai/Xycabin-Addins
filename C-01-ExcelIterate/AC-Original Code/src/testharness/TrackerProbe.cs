@@ -184,10 +184,11 @@ namespace Excel_Iterate.TestHarness
             AssertWb("=[工作簿1]Sheet1!A1", 0, "工作簿1", null);
             Console.WriteLine();
 
-            // ===== 用例16-17：宿主锁死守卫 + 预览构造自检 =====
-            Console.WriteLine("--- 用例16-17：宿主锁死守卫（TopMost 源码扫描）+ 预览构造 ---");
+            // ===== 用例16-18：宿主锁死守卫 + 预览构造自检 + 追踪从属窗口扫描回归 =====
+            Console.WriteLine("--- 用例16-18：宿主锁死守卫 + 预览构造 + 追踪从属窗口扫描回归 ---");
             SourceGuardChecks();
             PreviewConstructionChecks();
+            DependentsScanChecks();
             Console.WriteLine();
 
             // ===== 总结 =====
@@ -215,15 +216,19 @@ namespace Excel_Iterate.TestHarness
             var dir = new DirectoryInfo(AppContext.BaseDirectory);
             string root = null;
             for (var d = dir; d != null; d = d.Parent)
-                if (WpsShared.SourcePaths.Exists(Path.Combine(d.FullName, "project.json"))) { root = d.FullName; break; }
+                if (WpsShared.SourcePaths.Exists(Path.Combine(d.FullName, "AC-Original Code", "project.json"))
+                    || WpsShared.SourcePaths.Exists(Path.Combine(d.FullName, "project.json"))) { root = d.FullName; break; }
             if (root == null)
             {
                 Assert("定位仓库根（含 project.json）", false, "从 " + dir.FullName + " 向上未找到");
                 return;
             }
+            string addinDir = Directory.Exists(Path.Combine(root, "AC-Original Code", "src", "addin"))
+                ? Path.Combine(root, "AC-Original Code", "src", "addin")
+                : Path.Combine(root, "src", "addin");
             var regex = new Regex(@"TopMost\s*=\s*true");
             int hits = 0; string detail = "";
-            foreach (string file in WpsShared.SourcePaths.GetFiles(Path.Combine(root, "src", "addin"), "*.cs", SearchOption.AllDirectories))
+            foreach (string file in WpsShared.SourcePaths.GetFiles(addinDir, "*.cs", SearchOption.AllDirectories))
             {
                 foreach (string raw in WpsShared.SourcePaths.ReadAllLines(file))
                 {
@@ -242,7 +247,7 @@ namespace Excel_Iterate.TestHarness
             // 工具窗样式守卫：只扫 TrackerForm.cs。其它窗体（AgentDocumentForm /
             // ErrorSourceForm 等）有各自显示路径（带 owner 或专用线程），不在本守卫范围。
             var toolRegex = new Regex(@"ShowInTaskbar\s*=\s*false|MinimizeBox\s*=\s*false");
-            string trackerFile = Path.Combine(root, "src", "addin", "TrackerForm.cs");
+            string trackerFile = Path.Combine(addinDir, "TrackerForm.cs");
             int toolHits = 0; string toolDetail = "";
             if (WpsShared.SourcePaths.Exists(trackerFile))
             {
@@ -329,5 +334,124 @@ namespace Excel_Iterate.TestHarness
                 finally { DialogPreviewFactory.IsConstructing = old; }
             }
         }
+
+        // ===== 用例18：追踪从属真实非预览窗口扫描回归 =====
+        // 复现缺陷：Dependents 模式无「刷新」按钮（_btnRefresh==null），
+        // StartDependentsScan 若未判空会直接抛 NullReferenceException 导致界面无任何结果。
+        static void DependentsScanChecks()
+        {
+            object[,] matrix = (object[,])Array.CreateInstance(typeof(object), new[] { 3, 5 }, new[] { 1, 1 });
+            matrix[1, 1] = "=B1+C1";
+            matrix[1, 2] = 1;
+            matrix[1, 3] = 1;
+            matrix[1, 5] = "=b1*2";
+            matrix[2, 1] = "=B2+C2";
+            matrix[2, 2] = 2;
+            matrix[2, 3] = 2;
+            var trial = new FakeDepSheetWithIndexer("TRIAL", matrix);
+            var empty = new FakeDepSheetWithIndexer("EmptySheet", null);
+            var book = new FakeDepWorkbook { Name = "数据表格-10行.xlsx", FullName = @"C:\Mock\数据表格-10行.xlsx" };
+            book.Worksheets.Add(empty);
+            book.Worksheets.Add(trial);
+            var app = new FakeDepApp
+            {
+                ActiveWorkbook = book,
+                ActiveSheet = trial,
+                ActiveCell = new FakeDepRange { CellAddress = "B1" }
+            };
+            app.Workbooks.Add(book);
+
+            var parking = new Panel { Width = 1000, Height = 700 };
+            using (parking)
+            using (var form = new TrackerForm(app, TrackerMode.Dependents))
+            {
+                form.TopLevel = false;
+                form.FormBorderStyle = FormBorderStyle.None;
+                parking.Controls.Add(form);
+                IntPtr parkingHandle = parking.Handle;
+                form.Show();
+                IntPtr formHandle = form.Handle;
+                var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+                var summary = (Label)typeof(TrackerForm).GetField("_lblSummary", flags).GetValue(form);
+                var emptyLbl = (Label)typeof(TrackerForm).GetField("_lblEmpty", flags).GetValue(form);
+                var grid = (DataGridView)typeof(TrackerForm).GetField("_grid", flags).GetValue(form);
+                typeof(TrackerForm).GetMethod("StartDependentsScan", flags).Invoke(form, null);
+                var deadline = DateTime.UtcNow.AddSeconds(5);
+                while (DateTime.UtcNow < deadline)
+                {
+                    Application.DoEvents();
+                    var session = typeof(TrackerForm).GetField("_scanSession", flags).GetValue(form);
+                    if (session == null && !summary.Text.StartsWith("正在扫描") && !summary.Text.Contains("后台解析")) break;
+                    System.Threading.Thread.Sleep(15);
+                }
+                Assert("追踪从属非预览扫描无报错", !summary.Text.Contains("扫描出错"), "实际摘要：" + summary.Text);
+                Assert("追踪从属命中 A1 与 E1 共 2 处", summary.Text.Contains("从属 2 处") && grid.Rows.Count == 2,
+                    "摘要=" + summary.Text + " 行数=" + grid.Rows.Count);
+                if (grid.Rows.Count == 2)
+                {
+                    string a0 = Convert.ToString(grid.Rows[0].Cells[3].Value);
+                    string a1 = Convert.ToString(grid.Rows[1].Cells[3].Value);
+                    Assert("追踪从属结果单元格为 A1 和 E1", a0 == "A1" && a1 == "E1", "实际：" + a0 + ", " + a1);
+                }
+                Assert("追踪从属有结果时隐藏空状态提示", !emptyLbl.Visible, "emptyLbl.Visible=" + emptyLbl.Visible);
+                form.Hide();
+            }
+        }
+    }
+
+    public sealed class FakeDepCount { public int Count; }
+    public sealed class FakeDepRange
+    {
+        public int Row, Column;
+        public FakeDepCount Rows, Columns;
+        public object Formula;
+        public string CellAddress = "B1";
+        public string Address(bool rowAbs, bool colAbs) { return CellAddress; }
+    }
+    public sealed class FakeDepSheetWithIndexer
+    {
+        public string Name;
+        public FakeDepRange UsedRange;
+        public FakeDepRangeIndexer Range;
+        public FakeDepSheetWithIndexer(string name, object[,] grid)
+        {
+            Name = name;
+            if (grid != null)
+            {
+                UsedRange = new FakeDepRange
+                {
+                    Row = 1, Column = 1,
+                    Rows = new FakeDepCount { Count = grid.GetLength(0) },
+                    Columns = new FakeDepCount { Count = grid.GetLength(1) },
+                    Formula = grid
+                };
+                Range = new FakeDepRangeIndexer(UsedRange);
+            }
+        }
+    }
+    public sealed class FakeDepRangeIndexer
+    {
+        private readonly FakeDepRange _range;
+        public FakeDepRangeIndexer(FakeDepRange range) { _range = range; }
+        public FakeDepRange this[string addr] { get { return _range; } }
+    }
+    public sealed class FakeDepList
+    {
+        private readonly List<object> _items = new List<object>();
+        public void Add(object item) { _items.Add(item); }
+        public int Count { get { return _items.Count; } }
+        public object Item(int index) { return _items[index - 1]; }
+    }
+    public sealed class FakeDepWorkbook
+    {
+        public string Name, FullName;
+        public FakeDepList Worksheets = new FakeDepList();
+    }
+    public sealed class FakeDepApp
+    {
+        public FakeDepWorkbook ActiveWorkbook;
+        public object ActiveSheet;
+        public FakeDepRange ActiveCell;
+        public FakeDepList Workbooks = new FakeDepList();
     }
 }

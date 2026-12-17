@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -114,19 +114,29 @@ namespace Excel_Iterate
             if (columns.FirstRow < 1 || selected.Any(c => c < 1 || c > 16384) || selected.Distinct().Count() != selected.Length) throw new InvalidOperationException("架构表的来源列须有效且互不重复。");
             using (var bag = new ComBag())
             {
-                dynamic sheet = Sheet(name, bag), used = bag.Own(sheet.UsedRange), usedRows = bag.Own(used.Rows);
-                int last = Convert.ToInt32(used.Row) + Convert.ToInt32(usedRows.Count) - 1;
+                int last = selected.Max(column => ReportLastRow(name, column));
                 if ((long)last - columns.FirstRow > 100000) throw new InvalidOperationException("架构表范围过大，请整理实际数据范围。");
-                object cells = bag.Own(sheet.Cells);
-                for (int row = columns.FirstRow; row <= last; row++)
+                if (last >= columns.FirstRow)
                 {
-                    try
+                    dynamic sheet = Sheet(name, bag);
+                    int count = last - columns.FirstRow + 1;
+                    var values = new object[selected.Length];
+                    for (int c = 0; c < selected.Length; c++)
                     {
-                        string full = Read(cells,row,columns.FullName), file = Read(cells,row,columns.FileName), code = Read(cells,row,columns.ShortName);
-                        if (string.IsNullOrWhiteSpace(full) && string.IsNullOrWhiteSpace(file) && string.IsNullOrWhiteSpace(code)) continue;
-                        result.Add(new CompanyStructureTask { Row=row, Sequence=Read(cells,row,columns.Sequence), ShortName=code, FullName=full, FileName=file, Level=Read(cells,row,columns.Level), ParentFullName=Read(cells,row,columns.ParentName) });
+                        string letter = SummaryColumns.Letter(selected[c]);
+                        dynamic range = bag.Own(sheet.Range[letter + columns.FirstRow + ":" + letter + last]);
+                        values[c] = range.Value2;
                     }
-                    catch (Exception error) { throw new InvalidOperationException("架构表第"+row+"行："+error.Message,error); }
+                    for (int i = 0; i < count; i++)
+                    {
+                        try
+                        {
+                            string[] row = Array.ConvertAll(values, value => CompanyWorkbookRules.Text(SummaryArrays.Pick(value, i, count, 0, 1)));
+                            if (string.IsNullOrWhiteSpace(row[1]) && string.IsNullOrWhiteSpace(row[2]) && string.IsNullOrWhiteSpace(row[3])) continue;
+                            result.Add(new CompanyStructureTask { Row = columns.FirstRow + i, Sequence = row[0], ShortName = row[1], FullName = row[2], FileName = row[3], Level = row[4], ParentFullName = row[5] });
+                        }
+                        catch (Exception error) { throw new InvalidOperationException("架构表第" + (columns.FirstRow + i) + "行：" + error.Message, error); }
+                    }
                 }
             }
             if (result.Count == 0) throw new InvalidOperationException("所选架构表范围没有公司任务。");
@@ -243,13 +253,12 @@ namespace Excel_Iterate
                 dynamic used = bag.Own(s.UsedRange);
                 dynamic columns = bag.Own(used.Columns);
                 int last = Convert.ToInt32(used.Column) + Convert.ToInt32(columns.Count) - 1;
-                dynamic cells = bag.Own(s.Cells);
+                dynamic range = bag.Own(s.Range["A" + row + ":" + SummaryColumns.Letter(last) + row]);
+                object values = range.Value2;
                 var result = new Dictionary<string, int>(StringComparer.Ordinal);
                 for (int c = 1; c <= last; c++)
-                    using (var one = new ComBag())
                     {
-                        dynamic cell = one.Own(cells.Item(row, c));
-                        string raw = CompanyWorkbookRules.Text(cell.Value2), value = raw.Trim();
+                        string raw = CompanyWorkbookRules.Text(SummaryArrays.Pick(values, 0, 1, c - 1, last)), value = raw.Trim();
                         if (value.Length == 0) continue;
                         if (result.ContainsKey(value)) throw new InvalidOperationException("工作表「" + Convert.ToString(s.Name) + "」第 " + row + " 行表头重复：" + value);
                         result.Add(value, c);
@@ -263,10 +272,11 @@ namespace Excel_Iterate
             using (var bag = new ComBag())
                 return CompanyWorkbookRules.Text(((dynamic)bag.Own(((dynamic)cells).Item(row, column))).Value2);
         }
-        internal List<CompanyWorkbookRecord> Preview(CompanyWorkbookRequest request, Action<string> log)
+        internal List<CompanyWorkbookRecord> Preview(CompanyWorkbookRequest request, Action<string> log, CompanyWorkbookHost sourceHost = null)
         {
             request.Validate();
-            var headers = Headers(request.SourceSheet, request.HeaderRow);
+            var source = sourceHost ?? this;
+            var headers = source.Headers(request.SourceSheet, request.HeaderRow);
             int name = CompanyWorkbookRules.Column(headers, request.NameField);
             int code = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.CodeField) : 0;
             int full = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.FullNameField) : 0;
@@ -277,7 +287,7 @@ namespace Excel_Iterate
             var result = new List<CompanyWorkbookRecord>();
             using (var bag = new ComBag())
             {
-                dynamic sheet = Sheet(request.SourceSheet, bag);
+                dynamic sheet = source.Sheet(request.SourceSheet, bag);
                 dynamic allRows = bag.Own(sheet.Rows);
                 if (request.LastRow > Convert.ToInt32(allRows.Count)) throw new InvalidOperationException("来源结束行超出工作表范围。");
                 if (request.LastRow - request.FirstRow > 100000) throw new InvalidOperationException("单批最多读取 100001 行，请缩小范围。");

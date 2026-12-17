@@ -29,7 +29,17 @@ namespace Excel_Iterate
         private bool selectParents;
         private RoundedButton defaultSelection;
         internal bool SelectParents { get { return selectParents; } set {selectParents=value;if(defaultSelection!=null)defaultSelection.Text=value?"选择合并主体":"选择末级公司";if(Tasks.Rows.Count>0)SetSelection(0);} }
-        internal bool SimpleMode { get { return simpleMode; } set { simpleMode=value;if(mappingBody!=null)mappingBody.Visible=!value;InvalidateRows(); } }
+        internal bool SimpleMode
+        {
+            get { return simpleMode; }
+            set
+            {
+                simpleMode = value;
+                if (mappingBody != null)
+                    for (int i = 2; i < mappingBody.Controls.Count; i++) mappingBody.Controls[i].Visible = !value;
+                InvalidateRows();
+            }
+        }
         internal static readonly string[] ConfigurationKeys = { "structureSheet", "structureFirst", "structureSequence", "structureShort", "structureFull", "structureFile", "structureLevel" };
         private static TextBox Column(string text) { return new TextBox { Text = text, Width = 40 }; }
         internal static List<CompanyStructureTask> Choose(Form owner,Func<string,CompanyWorkbookHost> open,bool useLevel)
@@ -92,14 +102,36 @@ namespace Excel_Iterate
             path.ResumeLayout(false);
             root.ResumeLayout(true);
         }
-        private void Attempt(Action action){try{action();}catch(Exception error){if(Log!=null)Log("架构任务："+error.Message);}}
+        private void Attempt(Action action)
+        {
+            if (loading) return;
+            Enabled = false; UseWaitCursor = true;
+            try { Refresh(); action(); }
+            catch (Exception error)
+            {
+                string message = "架构任务：" + error.Message;
+                if (Log != null) Log(message);
+                else UiDialog.Show(FindForm(), message, "架构表读取", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; Enabled = true; }
+        }
         internal void LoadSource(string path)
         {
             if(OpenSource==null)throw new InvalidOperationException("架构表读取服务尚未连接。");
             InvalidateRows();
-            var candidate=OpenSource(path);var previous=source;source=candidate;
-            loadedPath = path; file.Text=path;sheet.Items.Clear();sheet.Items.AddRange(candidate.Sheets.ToArray());if(sheet.Items.Count>0)sheet.SelectedIndex=preferredSheet!=null&&sheet.Items.Contains(preferredSheet)?sheet.Items.IndexOf(preferredSheet):0;
-            if(previous!=null)previous.Dispose();ReadTasks();
+            var candidate = OpenSource(path);
+            if (candidate == null) throw new InvalidOperationException("无法打开架构表。");
+            var previous = source; source = candidate;
+            loading = true;
+            try
+            {
+                loadedPath = path; file.Text = path;
+                sheet.Items.Clear(); sheet.Items.AddRange(candidate.Sheets.ToArray());
+                if (sheet.Items.Count > 0)
+                    sheet.SelectedIndex = preferredSheet != null && sheet.Items.Contains(preferredSheet) ? sheet.Items.IndexOf(preferredSheet) : 0;
+            }
+            finally { loading = false; if (previous != null) previous.Dispose(); }
+            ReadTasks();
         }
         private static int ColumnNumber(string text)
         {

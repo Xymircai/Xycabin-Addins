@@ -15,20 +15,55 @@ public sealed class CompanyPickRange
 }
 public sealed class CompanyFakeCell
 {
+    public int Row { get; set; }
+    public CompanyFakeEnd End { get; set; }
     public object Value2 { get; set; }
     public object NumberFormat { get; set; }
     public bool MergeCells { get; set; }
     public bool HasArray { get; set; }
     public bool HasFormula { get { return false; } }
 }
+public sealed class CompanyFakeEnd
+{
+    private readonly CompanyFakeCells cells;
+    private readonly int column;
+    public CompanyFakeEnd(CompanyFakeCells cells, int column) { this.cells = cells; this.column = column; }
+    public CompanyFakeCell this[int direction] { get { return new CompanyFakeCell { Row = cells.LastRow(column) }; } }
+}
+public sealed class CompanyFakeRanges
+{
+    private readonly CompanyFakeCells cells;
+    public CompanyFakeRanges(CompanyFakeCells cells) { this.cells = cells; }
+    public CompanyFakeCell this[string address]
+    {
+        get
+        {
+            var match = System.Text.RegularExpressions.Regex.Match(address, @"^([A-Z]+)(\d+):([A-Z]+)(\d+)$");
+            int column = 0; foreach (char letter in match.Groups[1].Value) column = column * 26 + letter - 'A' + 1;
+            int lastColumn = 0; foreach (char letter in match.Groups[3].Value) lastColumn = lastColumn * 26 + letter - 'A' + 1;
+            int first = int.Parse(match.Groups[2].Value), last = int.Parse(match.Groups[4].Value);
+            object[,] values = new object[last - first + 1, lastColumn - column + 1];
+            for (int row = first; row <= last; row++)
+                for (int c = column; c <= lastColumn; c++) values[row - first, c - column] = cells.Item(row, c).Value2;
+            cells.RangeReads++;
+            return new CompanyFakeCell { Value2 = values };
+        }
+    }
+}
 public sealed class CompanyFakeCells
 {
+    public int RangeReads;
     private readonly Dictionary<string, CompanyFakeCell> data = new Dictionary<string, CompanyFakeCell>();
     public CompanyFakeCell Item(int row, int column)
     {
         string key = row + ":" + column;
-        if (!data.ContainsKey(key)) data[key] = new CompanyFakeCell { NumberFormat = "0.00" };
+        if (!data.ContainsKey(key)) data[key] = new CompanyFakeCell { NumberFormat = "0.00", Row = row, End = new CompanyFakeEnd(this, column) };
         return data[key];
+    }
+    public int LastRow(int column)
+    {
+        return data.Where(pair => pair.Key.EndsWith(":" + column) && pair.Value.Value2 != null)
+            .Select(pair => pair.Value.Row).DefaultIfEmpty(1).Max();
     }
 }
 public sealed class CompanyFakeCount { public int Count { get; set; } }
@@ -49,6 +84,7 @@ public sealed class CompanyFakeSheet
     public void Activate() { }
     public CompanyFakeUsed UsedRange { get { return new CompanyFakeUsed(); } }
     public CompanyFakeCells Cells { get; private set; }
+    public CompanyFakeRanges Range { get { return new CompanyFakeRanges(Cells); } }
     public CompanyFakeSheet() { Cells = new CompanyFakeCells(); }
 }
 public sealed class CompanyFakeSheets
@@ -140,6 +176,7 @@ internal static class CompanyWorkbookHostChecks
         using(var architectureHost=new CompanyWorkbookHost(architectureApp,architectureFile))
         {
             var tasks=architectureHost.StructureRows("source",new CompanyStructureColumns{Sequence=1,ShortName=2,FullName=3,FileName=4,Level=5});CompanyStructureTasks.Classify(tasks,false);
+            check(ac.RangeReads == 6, "architecture loads each selected column in one range call");
             check(tasks.Count==2&&!tasks[0].Leaf&&tasks[1].Leaf,"architecture reader pairs fields by original row");
             var external=new CompanyWorkbookRequest{TargetSheet="lead",TargetHeaderRow=1,TargetRow=3,TargetCodeField="code",TargetNameField="full",Output=folder,UpdateLead=true};
             var rows=architectureHost.PreviewStructure(external,CompanyStructureTasks.Records(new[]{tasks[1]}),false,false);
@@ -159,6 +196,15 @@ internal static class CompanyWorkbookHostChecks
             var unique=architectureHost.PreviewStructure(external,new[]{same,same2,valid},false,false,delegate(CompanyWorkbookRecord row,string reason){duplicateBlocks++;});
             check(unique.Count==1&&duplicateBlocks==2,"duplicate filenames block every conflicting item without picking first");
             reject(delegate{architectureHost.PreviewStructure(external,new[]{new CompanyWorkbookRecord{Row=6,Name="wrong.xlsx",Code="简称",FullName="全称"}},false,false);},"template format mismatch cannot silently rename architecture output");
+            for (int row = 5; row <= 1004; row++)
+            {
+                ac.Item(row, 1).Value2 = row.ToString();
+                ac.Item(row, 3).Value2 = "批量公司" + row;
+            }
+            ac.RangeReads = 0;
+            var bulkTasks = architectureHost.StructureRows("source", new CompanyStructureColumns { Sequence = 1, ShortName = 2, FullName = 3, FileName = 4, Level = 5 });
+            check(bulkTasks.Count == 1002 && bulkTasks.Last().Row == 1004 && ac.RangeReads == 6,
+                "a thousand more architecture records still use six range reads and preserve source row numbers");
         }
         var request = new CompanyWorkbookRequest { SourceSheet = "source", TargetSheet = "lead", NameField = "name", CodeField = "code", FullNameField = "full", TargetCodeField = "code", TargetNameField = "full", Output = folder, HeaderRow = 1, FirstRow = 3, LastRow = 5, TargetHeaderRow = 1, TargetRow = 8, UpdateLead = true };
         var app = new CompanyFakeApp(); var cells = app.Workbooks.Template.Worksheets.Source.Cells;
@@ -177,6 +223,35 @@ internal static class CompanyWorkbookHostChecks
         using (var host = new CompanyWorkbookHost(app, template))
         {
             snapshot = host.Snapshot;
+            var parentApp = new CompanyFakeApp();
+            var parentCells = parentApp.Workbooks.Template.Worksheets.Lead.Cells;
+            parentCells.Item(1, 1).Value2 = "name"; parentCells.Item(1, 2).Value2 = "code"; parentCells.Item(1, 3).Value2 = "full";
+            parentCells.Item(3, 1).Value2 = "FromParent.xlsx";
+            parentCells.Item(3, 2).Value2 = "P01"; parentCells.Item(3, 3).Value2 = "Parent company";
+            string parentPath = Path.Combine(folder, "parent.xlsx"); File.WriteAllText(parentPath, "parent fixture");
+            using (var parent = new CompanyWorkbookHost(parentApp, parentPath))
+            {
+                var parentRequest = new CompanyWorkbookRequest { SourceSheet = "lead", HeaderRow = 1, FirstRow = 3, LastRow = 3,
+                    NameField = "name", CodeField = "code", FullNameField = "full", TargetSheet = "lead", TargetHeaderRow = 1,
+                    TargetRow = 8, TargetCodeField = "code", TargetNameField = "full", UpdateLead = true, Output = folder };
+                var parentRows = host.Preview(parentRequest, delegate { }, parent);
+                check(parentRows.Count == 1 && parentRows[0].Code == "P01" && parentRows[0].FullName == "Parent company",
+                    "company records come from parent Lead instead of template contents");
+                check(Path.GetFileName(parentRows[0].OutputPath) == "FromParent.xls", "output format comes from template when parent uses a different format");
+                host.Generate(parentRequest, parentRows[0], CompanyWorkbookHost.UpdateLead);
+                check(app.Workbooks.Outputs.Values.Any(book => Convert.ToString(book.Worksheets.Lead.Cells.Item(8, 2).Value2) == "P01"),
+                    "generated template receives parent Lead values");
+                app.Workbooks.Outputs.Clear();
+                using (var parentForm = new CompanyWorkbookForm())
+                {
+                    parentForm.OpenTemplate = delegate { return parent; };
+                    parentForm.LoadParent(parentPath);
+                    var field = typeof(CompanyWorkbookForm).GetField("source", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                    var choice = (System.Windows.Forms.ComboBox)field.GetValue(parentForm);
+                    check(choice.Items.Count == 1 && choice.Text == "lead", "parent selection defaults source to Lead without template source sheets");
+                    typeof(CompanyWorkbookForm).GetField("parentHost", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).SetValue(parentForm, null);
+                }
+            }
             check(!app.Workbooks.Template.Windows.Window.Visible, "background template reader stays hidden");
             cells.Item(2, 1).Value2 = "newname"; cells.Item(2, 2).Value2 = "newcode"; cells.Item(2, 3).Value2 = "newfull";
             using (var form = new CompanyWorkbookForm())
@@ -184,6 +259,7 @@ internal static class CompanyWorkbookHostChecks
                 var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
                 Func<string, object> field = delegate(string key) { return typeof(CompanyWorkbookForm).GetField(key, flags).GetValue(form); };
                 typeof(CompanyWorkbookForm).GetField("host", flags).SetValue(form, host);
+                typeof(CompanyWorkbookForm).GetField("parentHost", flags).SetValue(form, host);
                 ((System.Windows.Forms.TextBox)field("template")).Text = host.TemplateSource;
                 try
                 {
@@ -221,7 +297,7 @@ internal static class CompanyWorkbookHostChecks
                     check(invalidTemplateApp.Workbooks.Template.Closed && !app.Workbooks.Template.Closed, "invalid candidate closes its own read copy and retains old reader");
                     check(form.CapturePreset().Values["first"] == before && ReferenceEquals(typeof(CompanyWorkbookForm).GetField("host", flags).GetValue(form), host), "failed relocated preset leaves old parameters and binding unchanged");
                 }
-                finally { typeof(CompanyWorkbookForm).GetField("host", flags).SetValue(form, null); }
+                finally { typeof(CompanyWorkbookForm).GetField("host", flags).SetValue(form, null); typeof(CompanyWorkbookForm).GetField("parentHost", flags).SetValue(form, null); }
             }
             var stages = new List<string>();
             var selected = host.Pick("sourceHeader", request, delegate(object b) { check(stages.Count == 3 && stages[2] == null, "preparation ends before native selection"); return new CompanyPickRange { Parent = ((CompanyFakeBook)b).Worksheets.Source, Row = 1, Column = 1 }; }, stages.Add);

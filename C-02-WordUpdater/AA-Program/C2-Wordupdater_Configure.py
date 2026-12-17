@@ -273,6 +273,11 @@ BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
     "action": "feature", "callback": "OnToggleAgentExtension",
     "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent",
     "screentip": "显示或隐藏 Agent-Evo", "supertip": "包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"})
+BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
+    "label": "检查更新", "size": "large", "builtin_icon": "update",
+    "action": "feature", "callback": "OnCheckForUpdates",
+    "screentip": "检查 WordUpdater 是否有新版本",
+    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -332,15 +337,14 @@ RESULT_TEMPLATES = {
 # （一键重建并打包.bat 会自动做；手动的话最后跑 python build_installer.py）。
 #
 #   INSTALLER_FEATURE_TEXT  点击顶部「功能说明」阅读的内容。留空即隐藏该入口。
-#   INSTALLER_VERSION       版本号，必须是四段式数字，如 "0.9.5.0"
-#                           （每段 0~65534；不许留空、不许写成三段或五段）
+#   INSTALLER_VERSION       版本号，必须是三段式数字，如 "1.0.1"
+#                           （每段 0~65534；不许留空、不许写成四段或两段）
 #                           ★ 全项目唯一的版本准绳：AssemblyInfo.cs 与 VSTO
-#                             清单都由它自动跟随，别在别处手写版本号
-#                           ★ 版本规则：只按用户明确指定的版本修改，不自动递增。
+#                             清单自动由 get_assembly_version() 补足底层四段
+#                           ★ 版本规则（R-16）：每次修改交付默认递增 0.0.1，逢 9 进 1（如 1.0.9→1.1.0）。
 #   INSTALLER_COPYRIGHT     顶部「功能说明」左侧的署名。留空即隐藏。
 #   INSTALLER_VERSION_LINE_PREFIX  操作栏左侧版本号前的产品名，可留空。
-#   示例  WordUpdater Version: 1.0.0
-#   仅在界面上省略为零的第四段。程序集、清单和卸载登记都保留完整版本。
+#   示例  WordUpdater Version: 1.0.1
 #
 INSTALLER_FEATURE_TEXT = (
     "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n"
@@ -348,7 +352,7 @@ INSTALLER_FEATURE_TEXT = (
     "「更新/查看链接」批量更新、总览全文链接并定位；"
     "「其他」全选表格、问题反馈等。"
 )
-INSTALLER_VERSION = "1.0.0.0"
+INSTALLER_VERSION = "1.0.2"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。
@@ -386,6 +390,8 @@ try:
 finally:
     _sys.dont_write_bytecode = _old_bytecode
 get_version = _core.get_version
+get_assembly_version = _core.get_assembly_version
+next_version = _core.next_version
 sync_assembly_info = _core.sync_assembly_info
 check_installer_version = _core.check_installer_version
 main = _core.main

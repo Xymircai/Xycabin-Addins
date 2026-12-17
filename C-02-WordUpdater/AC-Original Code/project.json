@@ -41,6 +41,9 @@
     "@shared/src/addin/PdfToolsForm.cs",
     "@shared/src/addin/PdfFileSelection.cs",
     "@shared/src/addin/PdfCurrentDocument.cs",
+    "@shared/src/addin/Connect.UpdateCheck.cs",
+    "@shared/src/addin/UpdateCheckClient.cs",
+    "@shared/src/addin/UpdateCheckForm.cs",
     "AC-Original Code/WordUpdater/Links/UpdateLinks/Connect.UpdateLinks.Entry.cs",
     "AC-Original Code/WordUpdater/Links/LinkToExcel/Connect.LinkToExcel.Entry.cs",
     "AC-Original Code/WordUpdater/Links/ViewLinks/Connect.ViewLinks.Entry.cs",
@@ -51,6 +54,7 @@
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
     "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
+    "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/Connect.AgentApi.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/Connect.AgentCloud.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu/Connect.AgentBaidu.Entry.cs",
@@ -283,6 +287,16 @@
       "source": "@shared/src/testharness/PdfWorkerHostProbe.cs",
       "references": [],
       "offline": false
+    },
+    {
+      "name": "UpdateCheckProbe",
+      "source": "@shared/src/testharness/UpdateCheckProbe.cs",
+      "references": [
+        "@addin",
+        "System.Windows.Forms.dll",
+        "System.Drawing.dll",
+        "lib/Interop.Microsoft.Office.Core.dll"
+      ]
     }
   ],
   "pdf_worker": true,
@@ -400,6 +414,18 @@
       "tests": [
         "@shared/src/testharness/Feature099Probe.cs",
         "@shared/src/testharness/HostDialogProbe.cs"
+      ]
+    },
+    "btnUpdateCheck": {
+      "directory": "AC-Original Code/WordUpdater/Extensions/UpdateCheck",
+      "entry": "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.UpdateCheck.cs",
+        "@shared/src/addin/UpdateCheckClient.cs",
+        "@shared/src/addin/UpdateCheckForm.cs"
+      ],
+      "tests": [
+        "@shared/src/testharness/UpdateCheckProbe.cs"
       ]
     },
     "btnAgentBaidu": {
@@ -695,6 +721,7 @@
     "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
+    "btnUpdateCheck": "UpdateCheck",
     "tabAgentEvo": "AgentEvo",
     "grpAgentResources": "Details",
     "menuAgentApi": "AgentApi",

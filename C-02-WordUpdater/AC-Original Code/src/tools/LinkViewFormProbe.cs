@@ -90,6 +90,8 @@ namespace WordUpdater.Tools
                 string addin = null;
                 for (int i = 0; i < 6 && dir != null; i++)
                 {
+                    string nested = Path.Combine(dir, "AC-Original Code", "src", "addin");
+                    if (Directory.Exists(nested)) { addin = nested; break; }
                     string candidate = Path.Combine(dir, "src", "addin");
                     if (Directory.Exists(candidate)) { addin = candidate; break; }
                     dir = Path.GetDirectoryName(dir);

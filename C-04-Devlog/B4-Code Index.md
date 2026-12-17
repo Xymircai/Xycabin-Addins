@@ -12,7 +12,7 @@
 
 # 一. Excel-Iterate 功能代码索引
 
-项目根目录：`C-01-ExcelIterate/`。当前收录 57 个末级入口，含禁用占位项。
+项目根目录：`C-01-ExcelIterate/`。当前收录 60 个末级入口，含禁用占位项。
 
 工程底座：[ThisAddIn.cs](<../C-01-ExcelIterate/AC-Original Code/src/addin/ThisAddIn.cs>)、[Connect.cs](<../C-01-ExcelIterate/AC-Original Code/src/addin/Connect.cs>)、[UiKit.cs](<../C-00-Shared/src/addin/UiKit.cs>)、[HostDialogService.cs](<../C-00-Shared/src/addin/HostDialogService.cs>)。
 
@@ -48,10 +48,9 @@ AC-Original Code/
    │  ├─ TracePrecedents/（追踪引用）
    │  └─ _Shared/（同项目共用业务代码）
    ├─ Extensions/（扩展）
+   │  ├─ AboutAuthor/（关于作者）
    │  ├─ AgentExtension/（Agent扩展）
    │  └─ UpdateCheck/（检查更新）
-   ├─ Feedback/（反馈）
-   │  └─ Feedback/（问题反馈）
    ├─ Operations/（操作）
    │  ├─ FileOperations/（文件操作）
    │  │  ├─ BatchProcessing/（批量处理）
@@ -62,7 +61,6 @@ AC-Original Code/
    │  │  └─ FileConversion/（PDF 工具）
    │  │     ├─ CurrentPdf/（转为 PDF）
    │  │     └─ WatermarkPdf/（编辑 PDF）
-   │  ├─ GenerateDirectory/（生成目录）
    │  ├─ LinkAssistant/（链接助手）
    │  ├─ OneClickConversion/（一键转换）
    │  │  ├─ BatchInsertTrimDelete/（批量插入与删截）
@@ -83,6 +81,11 @@ AC-Original Code/
    │  │  │  ├─ IFErrorWrap/（IFERROR封装）
    │  │  │  ├─ RoundWrap/（ROUND封装）
    │  │  │  └─ WrapAbs/（ABS封装）
+   │  │  └─ _Shared/（同项目共用业务代码）
+   │  ├─ WorkbookTools/（簿表工具）
+   │  │  ├─ GenerateDirectory/（生成目录）
+   │  │  ├─ RenameSheets/（命名簿表）
+   │  │  ├─ SaveSheetsAs/（另存簿表）
    │  │  └─ _Shared/（同项目共用业务代码）
    │  └─ _Shared/（同项目共用业务代码）
    └─ _Shared/（同项目共用业务代码）
@@ -125,10 +128,12 @@ AC-Original Code/
 | 操作 → 文件操作 → PDF 工具 → 转为 PDF | `btnCurrentPdf` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/CurrentPdf/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/CurrentPdf/>) | [Connect.CurrentPdf.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/CurrentPdf/Connect.CurrentPdf.Entry.cs>)；`OnCurrentPdf()` | [Connect.Pdf.cs（共享）](<../C-00-Shared/src/addin/Connect.Pdf.cs>) → [PdfToolsForm.cs（共享）](<../C-00-Shared/src/addin/PdfToolsForm.cs>) → [PdfCurrentDocument.cs（共享）](<../C-00-Shared/src/addin/PdfCurrentDocument.cs>) → [PdfFileSelection.cs（共享）](<../C-00-Shared/src/addin/PdfFileSelection.cs>) |
 | 操作 → 文件操作 → PDF 工具 → 编辑 PDF | `btnWatermarkPdf` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/WatermarkPdf/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/WatermarkPdf/>) | [Connect.WatermarkPdf.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs>)；`OnWatermarkPdf()` | [Connect.Pdf.cs（共享）](<../C-00-Shared/src/addin/Connect.Pdf.cs>) → [PdfToolsForm.cs（共享）](<../C-00-Shared/src/addin/PdfToolsForm.cs>) → [PdfCurrentDocument.cs（共享）](<../C-00-Shared/src/addin/PdfCurrentDocument.cs>) → [PdfFileSelection.cs（共享）](<../C-00-Shared/src/addin/PdfFileSelection.cs>) |
 | 操作 → 链接助手 | `btnLinkAssistant` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/>) | [Connect.LinkAssistant.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/Connect.LinkAssistant.Entry.cs>)；`OnLinkAssistant()` | [LinkAssistant.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistant.cs>) → [ExcelTaskUi.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs>) → [LinkAssistantBackground.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkAssistantBackground.cs>) → [HiddenWorkbookApplication.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/HiddenWorkbookApplication.cs>) → [WpsBackgroundSession.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WpsBackgroundSession.cs>) → [MigrationWpsStartup.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/MigrationWpsStartup.cs>) → [MigrationComBridge.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/MigrationComBridge.cs>) → [LinkOperationLog.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkOperationLog.cs>) → [LinkBatch.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBatch.cs>) → [LinkTempFileCleanup.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkTempFileCleanup.cs>) → [LinkBreakActions.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkBreakActions.cs>) → [LinkNameAnalysis.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkNameAnalysis.cs>) → [LinkPackageBreak.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPackageBreak.cs>) → [XlsxLinkPackage.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/XlsxLinkPackage.cs>) → [WorksheetHyperlinkPackage.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/WorksheetHyperlinkPackage.cs>) → [LinkPathList.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathList.cs>) → [LinkPathListView.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/LinkAssistant/LinkPathListView.cs>) → [WorkbookSaving.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorkbookSaving.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) |
-| 操作 → 生成目录 | `btnGenerateDirectory` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/>) | [Connect.GenerateDirectory.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/Connect.GenerateDirectory.Entry.cs>)；`OnGenerateDirectory()` | [DirectoryNavigation.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/GenerateDirectory/DirectoryNavigation.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) |
-| 反馈 → 问题反馈 | `btnFeedback` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Feedback/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
+| 操作 → 簿表工具 → 生成目录 | `btnGenerateDirectory` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/>) | [Connect.GenerateDirectory.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/Connect.GenerateDirectory.Entry.cs>)；`OnGenerateDirectory()` | [DirectoryNavigation.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/DirectoryNavigation.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) |
+| 操作 → 簿表工具 → 另存簿表 | `btnSaveSheetsAs` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/>) | [Connect.SaveSheetsAs.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/Connect.SaveSheetsAs.Entry.cs>)；`OnSaveSheetsAs()` | [SaveSheetsAs.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAs.cs>) → [SaveSheetsAsForm.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/SaveSheetsAsForm.cs>) → [WorkbookToolSources.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/_Shared/WorkbookToolSources.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) → [ExcelTaskUi.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs>) |
+| 操作 → 簿表工具 → 命名簿表 | `btnRenameSheets` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/>) | [Connect.RenameSheets.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/Connect.RenameSheets.Entry.cs>)；`OnRenameSheets()` | [RenameSheetsPlan.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsPlan.cs>) → [RenameSheetsHost.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsHost.cs>) → [RenameSheetsForm.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/RenameSheetsForm.cs>) → [WorkbookToolSources.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Operations/WorkbookTools/_Shared/WorkbookToolSources.cs>) → [WorksheetIdentity.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/WorksheetIdentity.cs>) → [ExcelTaskUi.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs>) |
 | 扩展 → Agent扩展 | `btnAgentExtension` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/>) | [Connect.AgentExtension.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs>)；`OnToggleAgentExtension()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) |
-| 扩展 → 检查更新 | `btnUpdateCheck` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [UpdateCheckClient.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckClient.cs>) → [ExcelTaskUi.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs>) → [UpdateCheckForm.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/UpdateCheckForm.cs>) |
+| 扩展 → 检查更新 | `btnUpdateCheck` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [Connect.UpdateCheck.cs（共享）](<../C-00-Shared/src/addin/Connect.UpdateCheck.cs>) → [UpdateCheckClient.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckClient.cs>) → [UpdateCheckForm.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckForm.cs>) |
+| 扩展 → 关于作者 | `btnAboutAuthor` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/>) | [Connect.AboutAuthor.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs>)；`OnOpenUrl_btnAboutAuthor()` | 逻辑直接位于入口文件。 |
 
 ## 2. Agent-Evo 选项卡
 
@@ -164,9 +169,10 @@ AC-Original Code/
       │  ├─ AgentFormats/（自定格式）
       │  ├─ AgentNames/（自定名称）
       │  └─ AgentSort/（自定排序）
-      └─ AgentExperiments/（实验计划）
-         ├─ AgentOcrPlaceholder/（OCR识别）
-         └─ AgentRequirements/（需求记录）
+      ├─ AgentExperiments/（实验计划）
+      │  ├─ AgentOcrPlaceholder/（OCR识别）
+      │  └─ AgentRequirements/（需求记录）
+      └─ Feedback/（问题反馈）
 ~~~
 
 ### (2). 末级功能源码定位表
@@ -193,10 +199,11 @@ AC-Original Code/
 | 操作 → 自定配置 → 交互弹窗 | `btnAgentDialogSizes` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentCustomization/AgentDialogSizes/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentCustomization/AgentDialogSizes/>) | [Connect.AgentDialogSizes.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentCustomization/AgentDialogSizes/Connect.AgentDialogSizes.Entry.cs>)；`OnOpenAgentDialogSizes()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) → [DialogSizeEditor.cs（共享）](<../C-00-Shared/src/addin/DialogSizeEditor.cs>) → [DialogSizes.cs（共享）](<../C-00-Shared/src/addin/DialogSizes.cs>) → [DialogPreviewFactory.cs（共享）](<../C-00-Shared/src/addin/DialogPreviewFactory.cs>) |
 | 操作 → 实验计划 → OCR识别（禁用占位，尚未开放） | `btnAgentOcrPlaceholder` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/>) | [Connect.AgentOcrPlaceholder.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/Connect.AgentOcrPlaceholder.Entry.cs>)；`OnAgentOcrPlaceholder()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) |
 | 操作 → 实验计划 → 需求记录 | `btnAgentRequirements` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/>) | [Connect.AgentRequirements.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/Connect.AgentRequirements.Entry.cs>)；`OnAgentRequirements()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) → [AgentCustomization.cs（共享）](<../C-00-Shared/src/addin/AgentCustomization.cs>) |
+| 操作 → 问题反馈 | `btnFeedback` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
 
 # 二. WordUpdater 功能代码索引
 
-项目根目录：`C-02-WordUpdater/`。当前收录 28 个末级入口，含禁用占位项。
+项目根目录：`C-02-WordUpdater/`。当前收录 29 个末级入口，含禁用占位项。
 
 工程底座：[ThisAddIn.cs](<../C-02-WordUpdater/AC-Original Code/src/addin/ThisAddIn.cs>)、[Connect.cs](<../C-02-WordUpdater/AC-Original Code/src/addin/Connect.cs>)、[UiKit.cs](<../C-00-Shared/src/addin/UiKit.cs>)、[HostDialogService.cs](<../C-00-Shared/src/addin/HostDialogService.cs>)。
 
@@ -208,7 +215,8 @@ AC-Original Code/
 AC-Original Code/
 └─ WordUpdater/（WordUpdater）
    ├─ Extensions/（扩展）
-   │  └─ AgentExtension/（Agent扩展）
+   │  ├─ AgentExtension/（Agent扩展）
+   │  └─ UpdateCheck/（检查更新）
    ├─ Feedback/（反馈）
    │  └─ Feedback/（问题反馈）
    ├─ Links/（链接）
@@ -236,6 +244,7 @@ AC-Original Code/
 | 操作 → 文件操作 → PDF 工具 → 编辑 PDF | `btnWatermarkPdf` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/>) | [Connect.WatermarkPdf.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs>)；`OnWatermarkPdf()` | [Connect.Pdf.cs（共享）](<../C-00-Shared/src/addin/Connect.Pdf.cs>) → [PdfToolsForm.cs（共享）](<../C-00-Shared/src/addin/PdfToolsForm.cs>) → [PdfCurrentDocument.cs（共享）](<../C-00-Shared/src/addin/PdfCurrentDocument.cs>) → [PdfFileSelection.cs（共享）](<../C-00-Shared/src/addin/PdfFileSelection.cs>) |
 | 反馈 → 问题反馈 | `btnFeedback` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Feedback/Feedback/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Feedback/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
 | 扩展 → Agent扩展 | `btnAgentExtension` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/>) | [Connect.AgentExtension.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs>)；`OnToggleAgentExtension()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) |
+| 扩展 → 检查更新 | `btnUpdateCheck` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [Connect.UpdateCheck.cs（共享）](<../C-00-Shared/src/addin/Connect.UpdateCheck.cs>) → [UpdateCheckClient.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckClient.cs>) → [UpdateCheckForm.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckForm.cs>) |
 
 ## 2. Agent-Evo 选项卡
 

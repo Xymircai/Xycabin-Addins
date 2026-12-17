@@ -47,6 +47,7 @@
 | --- | --- |
 | 表单、卡片及输入 | 按字段语义选择 Label、TextBox、ComboBox、NumericUpDown、Button 和 CheckBox。按最长有效文本测量标签、表头与按钮。 |
 | 数据表与菜单树 | `DataGridView` 承载行和列、`TreeView` 承载层级。可编辑下拉用 `DataGridViewComboBoxCell` 保存每行选项，`Tag` 绑定业务身份。 |
+| 网格只读与单击编辑 | 不允许修改的列设 `ReadOnly=true` 并逐列核对。可编辑文本列在 `CellClick` 中仅当命中该列、单元格非只读且网格未处于只读状态时设置 `CurrentCell` 并调用 `BeginEdit(true)`，使单击一次即可输入，避免全局改变 `EditMode`。 |
 | 进度、状态及临时菜单 | 区分持久结果和临时提示。将选项草稿保存在对象身份上，从确定事件统一提交。给 Esc、关闭、外部点击及失去焦点定义收尾。 |
 | 网格宽度及滚动 | 测量文字、字距、箭头、最小列宽与 DPI。窄窗启用横向滚动。先核对句柄及 `IsDisposed`、`Disposing`，在 `OnHandleCreated` 消费缓冲日志。抵消矩阵达到 5000 行时核对虚拟列表的 `CellValueNeeded`。 |
 
@@ -79,11 +80,12 @@
 
 ### (3). PDF 当前文档与后台转换
 
-1. 用 `Connect.Pdf`、`PdfToolsForm`、`PdfCurrentDocument` 及固定版本引擎接线。用 `WPS_WORD` 区分宿主。登记 `file.pdf.current`、`convert`、`watermark`、`split`、`merge` 对应的完整窗口 ID。
+1. 用 `Connect.Pdf`、`PdfToolsForm`、`PdfCurrentDocument` 及固定版本引擎接线。用 `WPS_WORD` 区分宿主。登记 `file.pdf.current`、`convert`、`watermark`、`split`、`merge` 对应的完整窗口 ID。顶部页签使用 `FrostedSkyTabs`、按钮使用 `Ui.StyleFrostedGlass` 雾蓝极简玻璃质感并按 DPI 动态测量字宽，避免高缩放截断；工具栏精简为「添加文件」「添加文件夹」「包含子文件夹」，移除、清空与顺序调整留在来源列表右键菜单。
 2. 在宿主 STA 捕获文档、Excel 原工作表与连续选区，按 HWND 和 PID 核对归属。执行时选择输出目录，核对对象、活动目标、路径和可保存状态，再调用宿主保存。新文档使用原生保存对话框。保存取消或文件校验失败时停止。
 3. Excel 按整簿、原工作表或原连续选区导出。选区导出忽略打印区域并保持原工作表打印设置。Word 导出全篇后按需提取页码范围。后台接收临时 PDF 路径。批量转换前检查 Office 源占用，遇到 `RPC_E_CALL_REJECTED` 或 `RPC_E_SERVERCALL_RETRYLATER` 提示暂停，交还原窗口。
-4. 在自建临时目录完成批量转换或合并，全部通过再发布，同名自动编号。失败或取消清理本批临时输出。水印接收 RGB、居中或平铺。禁用请求和结果 XML 的 DTD。
-5. 运行 `PdfToolsProbe`。执行 `PdfCurrentDocumentProbe --live` 前核对新实例的 HWND、PID 和空文档集合。处理分页样本时记录 WPS 版本、打印范围、缩放、源行高列宽、输出页数及问题所在页。用户步骤和 PDF-001 见 [统一使用说明](A-UserGuide.md)。
+4. `PdfWorker.exe` 必须使用 `/target:winexe`（GUI 子系统）编译，杜绝 Windows Terminal 附着弹出黑框终端；`PdfWorkerBridge.Run` 先以 `UseShellExecute=false, CreateNoWindow=true` 启动进程外 `PdfWorker.exe`，遇 WPS 宿主子进程策略返回 `ERROR_ACCESS_DENIED`（native=5）或 `UnauthorizedAccessException` 时不再走 `UseShellExecute=true`，而是直接静默回落至加载 `PdfWorker.exe.config` 的隔离 `AppDomain` 在独立 STA 线程执行并在结束后 `AppDomain.Unload`。「打开输出目录」优先通过 `SHParseDisplayName` + `SHOpenFolderAndSelectItems`（`shell32.dll`）与 `Shell.Application` 进程外 COM 直接通知系统资源管理器，不从 WPS 派生子进程从而避免拒绝访问。`PdfWorker` 导出 Office 源时注册 `IOleMessageFilter` 并兼容 WPS 单实例 COM 复用：仅关闭本次新打开的只读文档、恢复原活动文档与宿主开关，仅当 `CanQuitOfficeHost` 为真时才调用 `Quit`，并在 0 字节空文件导出失败时给出明确提示。
+5. 在自建临时目录完成批量转换或合并，全部通过再发布，同名自动编号。失败或取消清理本批临时输出。水印接收 RGB、居中或平铺。禁用请求和结果 XML 的 DTD。
+6. 运行 `PdfToolsProbe` 与 `PdfWorkerHostProbe`（覆盖直接启动与隔离 `AppDomain` 回落路径、精简工具栏及 `CanQuitOfficeHost`）。执行 `PdfCurrentDocumentProbe --live` 前核对新实例的 HWND、PID 和空文档集合。处理分页样本时记录 WPS 版本、打印范围、缩放、源行高列宽、输出页数及问题所在页。用户步骤和 PDF-001 见 [统一使用说明](A-UserGuide.md)。
 
 ## 5. 四种拖动及配置生效
 
@@ -129,13 +131,15 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 
 ### (3). 列筛选与快捷高筛
 
-按列筛选先取同一工作表内的连续显式范围。单个活动格按 ListObject、AutoFilter、CurrentRegion 顺序识别，正式表读取 HeaderRowRange。整列保留左右边界。ColumnScope 处理 A:P、A3:P3 和绝对地址。StartRead 绑定工作表，ReadSlice 在宿主 STA 按时间分段，完成后才公布快照。表头按显示文字匹配，合并范围注释只供核对。默认精确匹配，可切换包含。“仅勾选匹配列”对范围内全部列更新草稿。写入前两次核对目标身份、表头、原有隐藏状态和工作表保护，至少保留一列。失败按逆序回滚，成功写入登记原范围的撤销记录。
+按列筛选先取同一工作表内的连续显式范围。单个活动格按 ListObject、AutoFilter、CurrentRegion 顺序识别，正式表读取 HeaderRowRange。整列保留左右边界。ColumnScope 处理 A:P、A3:P3 和绝对地址。StartRead 绑定工作表，ReadSlice 在宿主 STA 按时间分段，完成后才公布快照。表头按显示文字匹配，合并范围注释只供核对。默认采用“包含”模式，可切换“精确匹配”；搜索框有关键字时，点击“应用”只保留当前搜索结果中已勾选的列并自动隐藏未搜索到的列，清空搜索框可跨关键词保留原勾选。“仅勾选匹配列”按当前匹配集合更新勾选草稿（若搜索结果中已手动勾选子集则保留该子集并取消未匹配列）。按钮、下拉框与数字框通过 `Ui.FitButtonWidth` / `Ui.FitComboWidth` 在 `Load`、`FontChanged`、`DpiChanged` 时按实测字宽自适应，并由 `SyncSearchField` 约束持久化宽度避免跨设备高缩放截断或挤掉搜索框。写入前两次核对目标身份、表头、原有隐藏状态和工作表保护，至少保留一列。失败按逆序回滚，成功写入登记原范围的撤销记录。
 
 快捷高筛在同一连续表收集条件。要求有效且唯一的表头，同一行条件用 AND，不同行用 OR，去重并跳过全空条件行。自动补所选列的表头，将比较与通配条件交给 `AdvancedFilter`。新建结果表写值与数字格式，重名编号，失败时清理本次未完成的输出。
 
 ## 2. 工作簿、目录与表头匹配合并
 
 1. 在首位生成目录，重名时编号，展示工作表名称和生成时状态。用隐藏名称绑定目标 Range，以 `SheetFollowHyperlink` 处理隐藏表的显示和跳转。为单引号表名双写引号，检查结构保护与目标删除。退出时解绑事件。
+
+   簿表工具在宿主 STA 读取表清单。另存用 WPS 原生整组 `Copy` 写入新簿的可见占位表之前，比较目标表序后删除占位表。选中项全隐藏时使结果第一张可见。命名先按工作簿核对完整表名及文件摘要，再用临时名称处理互换和大小写修改。保存前留整簿原文件备份，失败时尽量还原表名并报告待核对文件。验收同时检查自动保存、原先打开的窗口和读取过的文件状态。
 2. 通过 `MergeHeadersEngine` 匹配和规划，`MergeHeadersHost` 处理 COM、快照、读回及备份，`MergeHeadersForm` 展示源、目标、列映射和报告。接受已保存的 `.xlsx`。单批最多 20 个源、50 万格，超限分批。匹配时修剪表头首尾空白，忽略大小写。列缺失时标出供确认，每列独立从该列末个数据行追加。
 3. 用 `FormulaRefRewriter` 跳过常量、函数、科学记数及定义名。同表相对列按映射，绝对列锁定，绝对行锁定，相对行按行差平移。跨表、跨簿保留前缀及列，相对行同样平移。未映射列沿用原列字母，越界保持相应轴并报告。
 4. 执行前保存目标，在同目录「ExcelIterate合并备份」保存副本并捕获本批区间。提交后逐格核对，失败或取消从快照恢复。确认结束撤销状态并保留文件备份。用 `MergeHeadersProbe` 检查列匹配和公式，再用 `MergeLiveProbe` 核对宿主的预检、写入、样式及还原。

@@ -381,7 +381,7 @@ def version_rows(block, label):
     if section is None:
         return [label + ': 缺少版本摘要章节']
     for line in section.group(1).splitlines():
-        row = re.match(r'^\s*\|\s*(\d+\.\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|\s*$', line)
+        row = re.match(r'^\s*\|\s*(\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|\s*$', line)
         if not row:
             continue
         version, summary = row.groups()
@@ -536,9 +536,9 @@ def self_test():
     gate = markdown_gate()
     rules = document_rules()
     assert gate.hierarchy('# 一. 甲\n## 1. 乙\n', 'ok')[0] == []
-    assert version_rows('## 2. 版本摘要\n| 0.9.1.0 | 甲 |\n| 0.9.2.0 | 乙 |\n', 'ok') == []
-    assert version_rows('## 2. 版本摘要\n| 0.9.2.0 | 甲 |\n| 0.9.1.0 | 乙 |\n', 'bad')
-    assert version_rows('## 2. 版本摘要\n| 0.9.1.0 | ' + '中' * 201 + ' |\n', 'long')
+    assert version_rows('## 2. 版本摘要\n| 0.9.1 | 甲 |\n| 0.9.2 | 乙 |\n', 'ok') == []
+    assert version_rows('## 2. 版本摘要\n| 0.9.2 | 甲 |\n| 0.9.1 | 乙 |\n', 'bad')
+    assert version_rows('## 2. 版本摘要\n| 0.9.1 | ' + '中' * 201 + ' |\n', 'long')
     assert check_no_comments('<!-- x -->', 'bad')
     assert RULE_LINE.findall('**R-01** 甲\n**R-02** 乙\n') == ['R-01', 'R-02']
     assert check_gate_inventory('无清单正文') == ['B3: 缺少 ### (1). 统一重建门禁总览 门禁清单']

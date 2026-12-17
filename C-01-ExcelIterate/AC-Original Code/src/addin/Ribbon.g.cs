@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-13 20:26:13
+// 生成时间：2026-12-17 09:37:39
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -60,7 +60,7 @@ namespace Excel_Iterate
       <tab id=""tabEtTrace"" label=""Excel-Iterate"">
         <group id=""grpTrace"" label=""数据"">
           <menu id=""menuFilterEnhanced"" label=""筛选增强"" size=""large"" getImage=""GetImage_menuFilterEnhanced"" screentip=""按指定行的表头筛选列，或用选中的条件快捷高筛"" itemSize=""normal"">
-            <button id=""btnFilterColumns"" label=""按列筛选"" getImage=""GetImage_btnFilterColumns"" screentip=""按指定表头行选择要显示的列"" supertip=""可框选 A3:P3，或输入 A:P 并指定第 3 行。搜索后点击“仅勾选匹配列”，再点击“应用”。"" onAction=""OnFilterColumns"" />
+            <button id=""btnFilterColumns"" label=""按列筛选"" getImage=""GetImage_btnFilterColumns"" screentip=""按指定表头行选择要显示的列"" supertip=""可框选 A3:P3，或输入 A:P 并指定第 3 行。默认按「包含」搜索，搜索状态下点击「应用」仅保留当前搜索结果中已勾选的列；清空搜索框可跨关键词保留勾选。"" onAction=""OnFilterColumns"" />
             <button id=""btnQuickAdvancedFilter"" label=""快捷高筛"" getImage=""GetImage_btnQuickAdvancedFilter"" onAction=""OnQuickAdvancedFilter"" />
           </menu>
           <button id=""btnTracePrecedents"" label=""追踪引用"" size=""large"" getImage=""GetImage_btnTracePrecedents"" screentip=""解析当前单元格公式，逐项展开被引用单元格的详情"" supertip=""选中含公式的单元格后点击，列出该公式直接引用的全部单元格：&#13;&#10;工作簿、工作表、地址、引用类型（同表/跨表/跨簿）、绝对/相对。&#13;&#10;&#13;&#10;双击列表某条记录可跳转并高亮闪烁；跨簿未打开时会提示后打开再跳。"" onAction=""OnTracePrecedents"" />
@@ -120,14 +120,16 @@ namespace Excel_Iterate
             </menu>
           </menu>
           <button id=""btnLinkAssistant"" label=""链接助手"" size=""large"" getImage=""GetImage_btnLinkAssistant"" screentip=""扫描 xlsx 的外部引用和工作表超链接。在 C 列填写目标或「断开链接」，结果自动保存"" onAction=""OnLinkAssistant"" />
-          <button id=""btnGenerateDirectory"" label=""生成目录"" size=""large"" getImage=""GetImage_btnGenerateDirectory"" screentip=""链接全部工作表，隐藏表点击后显示并跳转"" onAction=""OnGenerateDirectory"" />
-        </group>
-        <group id=""grpFeedback"" label=""反馈"">
-          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" screentip=""有BUG或新增功能请发送邮箱至2783935558@qq.com，我会尽快回复（尽量）。"" supertip=""点此打开 QQ 邮箱网页版，登录后即可撰写反馈邮件。"" onAction=""OnOpenUrl_btnFeedback"" />
+          <menu id=""menuWorkbookTools"" label=""簿表工具"" size=""large"" getImage=""GetImage_menuWorkbookTools"" itemSize=""normal"">
+            <button id=""btnGenerateDirectory"" label=""生成目录"" getImage=""GetImage_btnGenerateDirectory"" screentip=""链接全部工作表，隐藏表点击后显示并跳转"" onAction=""OnGenerateDirectory"" />
+            <button id=""btnSaveSheetsAs"" label=""另存簿表"" getImage=""GetImage_btnSaveSheetsAs"" screentip=""按勾选或表名包含的文字，将工作表复制到新工作簿"" onAction=""OnSaveSheetsAs"" />
+            <button id=""btnRenameSheets"" label=""命名簿表"" getImage=""GetImage_btnRenameSheets"" screentip=""预览多个工作簿的表名，按旧表名批量改名并保存"" onAction=""OnRenameSheets"" />
+          </menu>
         </group>
         <group id=""grpExtension"" label=""扩展"">
           <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" screentip=""显示或隐藏 Agent-Evo"" supertip=""包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
-          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 Excel-Iterate 是否有新版本"" supertip=""对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。可开启启动时自动检查。"" onAction=""OnCheckForUpdates"" />
+          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 Excel-Iterate 是否有新版本"" supertip=""对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"" onAction=""OnCheckForUpdates"" />
+          <button id=""btnAboutAuthor"" label=""关于作者"" size=""large"" getImage=""GetImage_btnAboutAuthor"" onAction=""OnOpenUrl_btnAboutAuthor"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">
@@ -170,6 +172,7 @@ namespace Excel_Iterate
             <button id=""btnAgentOcrPlaceholder"" label=""OCR识别"" getImage=""GetImage_btnAgentOcrPlaceholder"" enabled=""false"" onAction=""OnAgentOcrPlaceholder"" />
             <button id=""btnAgentRequirements"" label=""需求记录"" getImage=""GetImage_btnAgentRequirements"" onAction=""OnAgentRequirements"" />
           </menu>
+          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" screentip=""有BUG或功能建议欢迎发送邮件至2783935558@qq.com，作者会尽快回复"" onAction=""OnOpenUrl_btnFeedback"" />
         </group>
       </tab>
     </tabs>
@@ -309,10 +312,13 @@ namespace Excel_Iterate
             d["btnCurrentPdf"] = 16;
             d["btnWatermarkPdf"] = 16;
             d["btnLinkAssistant"] = 32;
-            d["btnGenerateDirectory"] = 32;
-            d["btnFeedback"] = 32;
+            d["menuWorkbookTools"] = 32;
+            d["btnGenerateDirectory"] = 16;
+            d["btnSaveSheetsAs"] = 16;
+            d["btnRenameSheets"] = 16;
             d["btnAgentExtension"] = 32;
             d["btnUpdateCheck"] = 32;
+            d["btnAboutAuthor"] = 32;
             d["menuAgentApi"] = 32;
             d["menuAgentCloud"] = 16;
             d["btnAgentBaidu"] = 16;
@@ -341,6 +347,7 @@ namespace Excel_Iterate
             d["menuAgentExperiments"] = 32;
             d["btnAgentOcrPlaceholder"] = 16;
             d["btnAgentRequirements"] = 16;
+            d["btnFeedback"] = 32;
             return d;
         }
 
@@ -393,10 +400,13 @@ namespace Excel_Iterate
             d["btnCurrentPdf"] = BuiltinDocument;
             d["btnWatermarkPdf"] = BuiltinDocument;
             d["btnLinkAssistant"] = BuiltinLink;
+            d["menuWorkbookTools"] = BuiltinTable;
             d["btnGenerateDirectory"] = BuiltinDirectory;
-            d["btnFeedback"] = BuiltinMail;
+            d["btnSaveSheetsAs"] = BuiltinTable;
+            d["btnRenameSheets"] = BuiltinTable;
             d["btnAgentExtension"] = BuiltinAgent;
             d["btnUpdateCheck"] = BuiltinUpdate;
+            d["btnAboutAuthor"] = BuiltinWeb;
             d["menuAgentApi"] = BuiltinWeb;
             d["menuAgentCloud"] = BuiltinWeb;
             d["btnAgentBaidu"] = BuiltinWeb;
@@ -425,13 +435,14 @@ namespace Excel_Iterate
             d["menuAgentExperiments"] = BuiltinSettings;
             d["btnAgentOcrPlaceholder"] = BuiltinDocument;
             d["btnAgentRequirements"] = BuiltinDocument;
+            d["btnFeedback"] = BuiltinMail;
             return d;
         }
 
         private static Dictionary<string, string> MakeUrls()
         {
             var d = new Dictionary<string, string>();
-            d["btnFeedback"] = @"https://wx.mail.qq.com";
+            d["btnAboutAuthor"] = @"https://www.gyrsmsj.com";
             d["btnAgentBaidu"] = @"https://console.bce.baidu.com";
             d["btnAgentAliyun"] = @"https://home.console.aliyun.com/";
             d["btnAgentWorkBuddy"] = @"https://copilot.tencent.com/work/";
@@ -443,6 +454,7 @@ namespace Excel_Iterate
             d["btnAgentChatGPT"] = @"https://chatgpt.com/";
             d["btnAgentClaude"] = @"https://claude.ai/";
             d["btnAgentGemini"] = @"https://gemini.google.com/";
+            d["btnFeedback"] = @"https://wx.mail.qq.com";
             return d;
         }
 

@@ -14,6 +14,7 @@ namespace WordUpdater
         public string GetLabel_btnWatermarkPdf(object control) { return RibbonCustomization.Label("btnWatermarkPdf"); }
         public string GetLabel_btnFeedback(object control) { return RibbonCustomization.Label("btnFeedback"); }
         public string GetLabel_btnAgentExtension(object control) { return RibbonCustomization.Label("btnAgentExtension"); }
+        public string GetLabel_btnUpdateCheck(object control) { return RibbonCustomization.Label("btnUpdateCheck"); }
         public string GetLabel_menuAgentApi(object control) { return RibbonCustomization.Label("menuAgentApi"); }
         public string GetContent_menuAgentApi(object control) { return RibbonCustomization.Content("menuAgentApi"); }
         public string GetLabel_menuAgentCloud(object control) { return RibbonCustomization.Label("menuAgentCloud"); }

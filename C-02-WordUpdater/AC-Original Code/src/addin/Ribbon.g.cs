@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-13 20:19:36
+// 生成时间：2026-12-16 17:15:23
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -77,6 +77,7 @@ namespace WordUpdater
         </group>
         <group id=""grpExtension"" label=""扩展"">
           <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" screentip=""显示或隐藏 Agent-Evo"" supertip=""包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
+          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 WordUpdater 是否有新版本"" supertip=""对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"" onAction=""OnCheckForUpdates"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">
@@ -222,6 +223,7 @@ namespace WordUpdater
             d["btnWatermarkPdf"] = 16;
             d["btnFeedback"] = 32;
             d["btnAgentExtension"] = 32;
+            d["btnUpdateCheck"] = 32;
             d["menuAgentApi"] = 32;
             d["menuAgentCloud"] = 16;
             d["btnAgentBaidu"] = 16;
@@ -266,6 +268,7 @@ namespace WordUpdater
             d["btnWatermarkPdf"] = BuiltinDocument;
             d["btnFeedback"] = BuiltinMail;
             d["btnAgentExtension"] = BuiltinAgent;
+            d["btnUpdateCheck"] = BuiltinUpdate;
             d["menuAgentApi"] = BuiltinWeb;
             d["menuAgentCloud"] = BuiltinWeb;
             d["btnAgentBaidu"] = BuiltinWeb;

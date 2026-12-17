@@ -54,10 +54,14 @@ namespace Excel_Iterate
         public string GetLabel_btnCurrentPdf(object control) { return RibbonCustomization.Label("btnCurrentPdf"); }
         public string GetLabel_btnWatermarkPdf(object control) { return RibbonCustomization.Label("btnWatermarkPdf"); }
         public string GetLabel_btnLinkAssistant(object control) { return RibbonCustomization.Label("btnLinkAssistant"); }
+        public string GetLabel_menuWorkbookTools(object control) { return RibbonCustomization.Label("menuWorkbookTools"); }
+        public string GetContent_menuWorkbookTools(object control) { return RibbonCustomization.Content("menuWorkbookTools"); }
         public string GetLabel_btnGenerateDirectory(object control) { return RibbonCustomization.Label("btnGenerateDirectory"); }
-        public string GetLabel_btnFeedback(object control) { return RibbonCustomization.Label("btnFeedback"); }
+        public string GetLabel_btnSaveSheetsAs(object control) { return RibbonCustomization.Label("btnSaveSheetsAs"); }
+        public string GetLabel_btnRenameSheets(object control) { return RibbonCustomization.Label("btnRenameSheets"); }
         public string GetLabel_btnAgentExtension(object control) { return RibbonCustomization.Label("btnAgentExtension"); }
         public string GetLabel_btnUpdateCheck(object control) { return RibbonCustomization.Label("btnUpdateCheck"); }
+        public string GetLabel_btnAboutAuthor(object control) { return RibbonCustomization.Label("btnAboutAuthor"); }
         public string GetLabel_menuAgentApi(object control) { return RibbonCustomization.Label("menuAgentApi"); }
         public string GetContent_menuAgentApi(object control) { return RibbonCustomization.Content("menuAgentApi"); }
         public string GetLabel_menuAgentCloud(object control) { return RibbonCustomization.Label("menuAgentCloud"); }
@@ -90,5 +94,6 @@ namespace Excel_Iterate
         public string GetContent_menuAgentExperiments(object control) { return RibbonCustomization.Content("menuAgentExperiments"); }
         public string GetLabel_btnAgentOcrPlaceholder(object control) { return RibbonCustomization.Label("btnAgentOcrPlaceholder"); }
         public string GetLabel_btnAgentRequirements(object control) { return RibbonCustomization.Label("btnAgentRequirements"); }
+        public string GetLabel_btnFeedback(object control) { return RibbonCustomization.Label("btnFeedback"); }
     }
 }

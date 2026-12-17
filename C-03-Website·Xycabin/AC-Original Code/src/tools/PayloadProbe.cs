@@ -97,9 +97,10 @@ internal static class PayloadProbe
             if (args.Length != 6) throw new ArgumentException("Expected: project-root assembly installer site-html version helper-generated-assets-xml");
             string root = Path.GetFullPath(args[0]), name = args[1], installer = Path.GetFullPath(args[2]);
             string sitePath = Path.GetFullPath(args[3]), version = args[4];
+            string clrVersion = version.Split('.').Length == 3 ? version + ".0" : version;
             Assembly setup = Assembly.LoadFile(installer);
             FileVersionInfo file = FileVersionInfo.GetVersionInfo(installer);
-            if (setup.GetName().Version.ToString() != version || file.FileVersion != version || file.ProductVersion != version)
+            if (setup.GetName().Version.ToString() != clrVersion || file.FileVersion != clrVersion || (file.ProductVersion != clrVersion && file.ProductVersion != version))
                 throw new Exception("Installer version mismatch");
             string[] names = { name + ".dll", "Microsoft.Office.Tools.Common.v4.0.Utilities.dll", "Interop.Microsoft.Office.Core.dll", name + ".dll.manifest", name + ".vsto" };
             if (setup.GetManifestResourceNames().Length != 5) throw new Exception("Exactly five payloads required");
@@ -113,7 +114,7 @@ internal static class PayloadProbe
                         throw new Exception("Stale payload: " + resourceName);
                 }
             Assembly dll = Assembly.LoadFile(Path.Combine(root, "build", name + ".dll"));
-            if (dll.GetName().Version.ToString() != version) throw new Exception("DLL version mismatch");
+            if (dll.GetName().Version.ToString() != clrVersion) throw new Exception("DLL version mismatch");
             if (name == "Excel_Iterate" && Array.IndexOf(dll.GetManifestResourceNames(), "Excel_Iterate.MigrationComBinder.exe") >= 0)
                 throw new Exception("Excel payload still embeds the retired migration helper");
             VerifyDocumentAssets(root, dll, Path.GetFullPath(args[5]));

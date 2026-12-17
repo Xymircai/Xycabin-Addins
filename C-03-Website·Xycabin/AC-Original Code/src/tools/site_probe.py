@@ -86,7 +86,7 @@ def main():
         assert word_manifest['downloadPage'] == '/#guide/word/downloads'
         assert addin_update_manifest(combined, 'unknown') is None
         assets = installer_assets(page)['packages']
-        assets['excel']['version'] = '65535.0.0.0'
+        assets['excel']['version'] = '65535.0.0'
         assert addin_update_manifest(source, 'excel', assets) is None, "An invalid version must not be published"
     print('Add-in update manifests: version, product isolation, download route and missing-package checks PASS', flush=True)
     assert len(embedded["workflow"]) >= 1
@@ -137,7 +137,7 @@ def main():
         sections = re.split(r'(?m)^# ', devlog)
         block = next((s for s in sections if s.split('\n', 1)[0].strip().endswith(chapter)), None)
         assert block is not None, 'Website/devlog chapter missing: ' + product['id']
-        history = dict(re.findall(r'^\|\s*(\d+\.\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|\s*$', block, re.M))
+        history = dict(re.findall(r'^\|\s*(\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|\s*$', block, re.M))
         assert set(history) == {v['version'] for v in product['versions']}, 'Website/devlog version sets differ'
         for item in product['versions']:
             summary = item['summary']

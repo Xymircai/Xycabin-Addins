@@ -265,8 +265,8 @@ def payload(config, root):
                 product["versions"][0]["version"] = version
             product["version"] = version
         for version in [product["version"]] + [v["version"] for v in product["versions"]]:
-            if not re.fullmatch(r"\d+\.\d+\.\d+\.\d+", version):
-                raise ValueError("网站版本须为四段数字")
+            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
+                raise ValueError("网站版本须为三段数字")
         if not product["guides"] or not product["features"]:
             raise ValueError("每个项目至少需要一条功能与使用指南")
         indexes = product.get('feature_guides', [])
@@ -384,7 +384,7 @@ def addin_update_manifest(text, identity, packages=None):
     if not isinstance(asset, dict) or asset.get("filename") != filename or not asset.get("base64"):
         return None
     version = asset.get("version")
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,5}){3}", version):
+    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,5}){2}", version):
         return None
     if any(int(part) > 65534 for part in version.split(".")):
         return None

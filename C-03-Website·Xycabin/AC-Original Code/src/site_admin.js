@@ -431,7 +431,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon){
    field('直接下载地址','direct_download_url',item.direct_download_url||'',{hint:item.uploaded?'留空时使用通过审核的投稿文件。':'可填 HTTPS 链接或与文件名对应的站内地址。留空时使用已启用的附件。'});
    field('百度网盘地址','baidu_download_url',item.baidu_download_url||'',{hint:'填写百度网盘 HTTPS 分享链接。'});
    field('下载文件名','filename',item.filename||'',{readonly:item.uploaded});
-   if(item.builtin)field('直链安装包版本','direct_download_version',item.direct_download_version||'',{hint:'填写指定安装包的四段版本号。'});
+   if(item.builtin)field('直链安装包版本','direct_download_version',item.direct_download_version||'',{hint:'填写指定安装包的三段版本号。'});
    else field('文件版本','version',item.version==='待补充'?'':item.version||'',{maxLength:40});
   },async function(data){
    await api.request('/api/admin/resources/'+item.id+'/download-settings/',{method:'PATCH',data:data});

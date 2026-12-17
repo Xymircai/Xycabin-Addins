@@ -65,14 +65,19 @@ public sealed class CompanyFakeCells
         return data.Where(pair => pair.Key.EndsWith(":" + column) && pair.Value.Value2 != null)
             .Select(pair => pair.Value.Row).DefaultIfEmpty(1).Max();
     }
+    public int LastColumn()
+    {
+        return data.Where(pair => pair.Value.Value2 != null).Select(pair => int.Parse(pair.Key.Split(':')[1])).DefaultIfEmpty(3).Max();
+    }
 }
 public sealed class CompanyFakeCount { public int Count { get; set; } }
 public sealed class CompanyFakeUsed
 {
+    public int ColumnCount = 3;
     public int Row { get { return 1; } }
     public CompanyFakeCount Rows { get { return new CompanyFakeCount { Count = 5 }; } }
     public int Column { get { return 1; } }
-    public CompanyFakeCount Columns { get { return new CompanyFakeCount { Count = 3 }; } }
+    public CompanyFakeCount Columns { get { return new CompanyFakeCount { Count = ColumnCount }; } }
 }
 public sealed class CompanyFakeSheet
 {
@@ -82,7 +87,7 @@ public sealed class CompanyFakeSheet
     public CompanyFakeCount Rows { get { return new CompanyFakeCount { Count = 65536 }; } }
     public CompanyFakeCount Columns { get { return new CompanyFakeCount { Count = 256 }; } }
     public void Activate() { }
-    public CompanyFakeUsed UsedRange { get { return new CompanyFakeUsed(); } }
+    public CompanyFakeUsed UsedRange { get { return new CompanyFakeUsed { ColumnCount = Cells.LastColumn() }; } }
     public CompanyFakeCells Cells { get; private set; }
     public CompanyFakeRanges Range { get { return new CompanyFakeRanges(Cells); } }
     public CompanyFakeSheet() { Cells = new CompanyFakeCells(); }
@@ -168,6 +173,35 @@ internal static class CompanyWorkbookHostChecks
         check(!original.Closed && original.Windows.Window.Visible, "disposing snapshot leaves current workbook open and visible");
         original.FileFormat = 52;
         reject(delegate { CompanyWorkbookHost.FromCurrent(currentApp); }, "macro format cannot silently lose macros");
+        var fiveColumnApp = new CompanyFakeApp();
+        var fiveCells = fiveColumnApp.Workbooks.Template.Worksheets.Source.Cells;
+        string[] titles = { "序号", "公司简称", "级次", "公司全称", "过程表文件名称" };
+        for (int c = 0; c < titles.Length; c++) fiveCells.Item(1, c + 1).Value2 = titles[c];
+        object[] parentData = { "03-", "甲集团", "1级", "甲集团有限公司", "甲集团.xlsx" };
+        object[] childData = { "03-01-", "乙公司", "2级", "乙公司有限公司", "乙公司.xlsx" };
+        for (int c = 0; c < titles.Length; c++)
+        {
+            fiveCells.Item(2, c + 1).Value2 = parentData[c];
+            fiveCells.Item(4, c + 1).Value2 = childData[c];
+        }
+        fiveCells.Item(10000, 6).Value2 = "模板之外的备注";
+        string fiveColumnFile = Path.Combine(folder, "five-column-structure.xlsx"); File.WriteAllText(fiveColumnFile, "fixture");
+        using (var picker = new CompanyStructurePicker { SimpleMode = true, OpenSource = path => new CompanyWorkbookHost(fiveColumnApp, path) })
+        {
+            picker.LoadSource(fiveColumnFile);
+            var all = picker.All();
+            check(all.Count == 2 && all[0].Row == 2 && all[1].Row == 4, "five-column template reads the first data row and skips blank rows");
+            check(all[1].ShortName == "乙公司" && all[1].FullName == "乙公司有限公司" && all[1].Level == "2级" && all[1].FileName == "乙公司.xlsx",
+                "five-column template pairs short name, level, full name and filename correctly");
+            check(picker.Selected().Count == 1 && picker.Selected()[0].Sequence == "03-01-", "five-column template selects leaf companies");
+            check(all.All(task => task.ParentFullName == "") && fiveCells.RangeReads == 6,
+                "five-column template reads one header and five data ranges without consuming extra columns");
+            check(picker.Configuration()["structureFirst"] == "2" && picker.Configuration()["structureFile"] == "E", "five-column preset captures actual template mapping");
+        }
+        var legacyHeaders = new Dictionary<string, int> { { "序号", 1 }, { "简称", 3 }, { "级次", 4 }, { "公司名称", 5 }, { "过程表文件名称", 7 } };
+        var legacyColumns = CompanyStructureColumns.FromHeaders(legacyHeaders);
+        check(legacyColumns.FirstRow == 3 && legacyColumns.FileName == 7 && legacyColumns.ParentName == 6, "legacy architecture layout remains readable");
+        reject(delegate { CompanyStructureColumns.FromHeaders(new Dictionary<string, int> { { "序号", 1 } }); }, "incomplete architecture headers report an explicit format error");
         var architectureApp=new CompanyFakeApp();var ac=architectureApp.Workbooks.Template.Worksheets.Source.Cells;
         ac.Item(3,1).Value2="03-";ac.Item(3,2).Value2="父简称";ac.Item(3,3).Value2="父全称";ac.Item(3,4).Value2="03-父（合并）.xls";ac.Item(3,5).Value2="1级";
         ac.Item(4,1).Value2="03-01-";ac.Item(4,2).Value2="子简称";ac.Item(4,3).Value2="子全称";ac.Item(4,4).Value2="03-01-子.xls";ac.Item(4,5).Value2="2级";

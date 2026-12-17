@@ -110,8 +110,9 @@ namespace Excel_Iterate
         internal List<CompanyStructureTask> StructureRows(string name, CompanyStructureColumns columns)
         {
             var result = new List<CompanyStructureTask>();
-            var selected = new[] { columns.Sequence, columns.ShortName, columns.FullName, columns.FileName, columns.Level, columns.ParentName };
-            if (columns.FirstRow < 1 || selected.Any(c => c < 1 || c > 16384) || selected.Distinct().Count() != selected.Length) throw new InvalidOperationException("架构表的来源列须有效且互不重复。");
+            var selected = new List<int> { columns.Sequence, columns.ShortName, columns.FullName, columns.FileName, columns.Level };
+            if (columns.ParentName != 0) selected.Add(columns.ParentName);
+            if (columns.FirstRow < 1 || selected.Any(c => c < 1 || c > 16384) || selected.Distinct().Count() != selected.Count) throw new InvalidOperationException("架构表的来源列须有效且互不重复。");
             using (var bag = new ComBag())
             {
                 int last = selected.Max(column => ReportLastRow(name, column));
@@ -120,8 +121,8 @@ namespace Excel_Iterate
                 {
                     dynamic sheet = Sheet(name, bag);
                     int count = last - columns.FirstRow + 1;
-                    var values = new object[selected.Length];
-                    for (int c = 0; c < selected.Length; c++)
+                    var values = new object[selected.Count];
+                    for (int c = 0; c < selected.Count; c++)
                     {
                         string letter = SummaryColumns.Letter(selected[c]);
                         dynamic range = bag.Own(sheet.Range[letter + columns.FirstRow + ":" + letter + last]);
@@ -133,7 +134,7 @@ namespace Excel_Iterate
                         {
                             string[] row = Array.ConvertAll(values, value => CompanyWorkbookRules.Text(SummaryArrays.Pick(value, i, count, 0, 1)));
                             if (string.IsNullOrWhiteSpace(row[1]) && string.IsNullOrWhiteSpace(row[2]) && string.IsNullOrWhiteSpace(row[3])) continue;
-                            result.Add(new CompanyStructureTask { Row = columns.FirstRow + i, Sequence = row[0], ShortName = row[1], FullName = row[2], FileName = row[3], Level = row[4], ParentFullName = row[5] });
+                            result.Add(new CompanyStructureTask { Row = columns.FirstRow + i, Sequence = row[0], ShortName = row[1], FullName = row[2], FileName = row[3], Level = row[4], ParentFullName = row.Length > 5 ? row[5] : "" });
                         }
                         catch (Exception error) { throw new InvalidOperationException("架构表第" + (columns.FirstRow + i) + "行：" + error.Message, error); }
                     }

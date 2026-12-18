@@ -163,8 +163,8 @@ namespace Excel_Iterate
                             ? openBooks.Where(item => !item.Hidden).OrderBy(item => item.FullName, StringComparer.OrdinalIgnoreCase).ToList()
                             : MatchFiles(paths, openBooks);
                         if (targets.Count == 0) throw new InvalidOperationException("当前 WPS 中没有打开的工作簿。");
-                        if (targets.Count > 100 || (long)targets.Count * cells.Count > ConversionRangeAddress.MaximumCells)
-                            throw new InvalidOperationException("本批最多扫描 100 个工作簿、合计 100000 个单元格，请缩小范围。");
+                        if (targets.Count > 100)
+                            throw new InvalidOperationException("本批最多扫描 100 个工作簿，请缩小范围。");
                         foreach (BookItem item in targets)
                             report.Rows.Add(Scan(item, (object)books, request, cells, batch, bag, opened));
                     }

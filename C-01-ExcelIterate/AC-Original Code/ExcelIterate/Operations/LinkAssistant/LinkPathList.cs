@@ -84,7 +84,6 @@ namespace Excel_Iterate
 
     internal static class LinkPathList
     {
-        internal const int MaxCells = 100000;
         internal const string ScopeHint = "链接助手仅扫描 .xlsx 工作簿。";
 
         // 逐格展开区域取值。Value2 在单格时是标量、多格时是二维 object[,]；
@@ -93,7 +92,6 @@ namespace Excel_Iterate
         {
             var result = new List<LinkPathCell>();
             long total = (long)area.Rows * area.Columns;
-            if (total > MaxCells) throw new InvalidOperationException("单批最多读取 " + MaxCells + " 个单元格，请缩小区域。");
             Array matrix = values as Array;
             for (int row = 0; row < area.Rows; row++)
                 for (int col = 0; col < area.Columns; col++)
@@ -295,14 +293,27 @@ namespace Excel_Iterate
         {
             if (string.IsNullOrWhiteSpace(sheetName)) throw new InvalidOperationException("请选择工作表。");
             LinkPathArea area = LinkPathArea.Parse(address);
-            if ((long)area.Rows * area.Columns > LinkPathList.MaxCells)
-                throw new InvalidOperationException("单批最多读取 " + LinkPathList.MaxCells + " 个单元格，请缩小区域。");
+            const int ChunkCells = 16384;
+            int rowsPerChunk = Math.Max(1, ChunkCells / Math.Max(1, area.Columns));
+            var result = new List<LinkPathCell>();
             using (var bag = new ComBag())
             {
                 object sheet = FindSheet(bag, sheetName);
-                dynamic range = bag.Own(((dynamic)sheet).Range[area.Address]);
-                object values = range.Value2;
-                return LinkPathList.Cells(values, area, sheetName);
+                for (int offset = 0; offset < area.Rows; offset += rowsPerChunk)
+                {
+                    int height = Math.Min(rowsPerChunk, area.Rows - offset);
+                    LinkPathArea part = new LinkPathArea
+                    {
+                        Row = area.Row + offset, Column = area.Column, Rows = height, Columns = area.Columns
+                    };
+                    using (var chunk = new ComBag())
+                    {
+                        dynamic range = chunk.Own(((dynamic)sheet).Range[part.Address]);
+                        object values = range.Value2;
+                        result.AddRange(LinkPathList.Cells(values, part, sheetName));
+                    }
+                }
+                return result;
             }
         }
 

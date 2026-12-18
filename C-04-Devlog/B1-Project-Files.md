@@ -1,10 +1,10 @@
 **三项目档案与版本**
 
-最后更新：2026-12-17 ｜ Excel-Iterate **1.0.5** ｜ WordUpdater **1.0.2** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
+最后更新：2026-12-18 ｜ Excel-Iterate **1.1.1** ｜ WordUpdater **1.0.4** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
 
 # 一. Agent及开发者接手概览
 
-本仓库维护三个输出：WPS 文字加载项 WordUpdater、WPS 表格加载项 Excel-Iterate，以及两者共用的单文件离线网站 XyCabin。文档分为接手入口、使用说明、项目档案、开发经验、门禁、代码索引六类。加载项主选项卡的“扩展→Agent扩展”显示 Agent-Evo，提供概览/全文、网站和自定配置。本轮 Excel-Iterate 版本为 1.0.5，WordUpdater 版本为 1.0.2。
+本仓库维护三个输出：WPS 文字加载项 WordUpdater、WPS 表格加载项 Excel-Iterate，以及两者共用的单文件离线网站 XyCabin。文档分为接手入口、使用说明、项目档案、开发经验、门禁、代码索引六类。加载项主选项卡的“扩展→Agent扩展”显示 Agent-Evo，提供概览/全文、网站和自定配置。本轮 Excel-Iterate 版本为 1.1.1，WordUpdater 版本为 1.0.4。
 
 ## 1. 目录与阅读顺序
 
@@ -47,7 +47,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ## 2. 版本摘要
 
-版本来源与迭代规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 1.0.5，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
+版本来源与迭代规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 1.1.1，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
 
 | 版本    | 重要变更                                                                                                                                                                                                 |
 | ----- | ---------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
@@ -62,6 +62,12 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 | 1.0.3 | 1. 修复「追踪从属」在扫描启动时因未对已精简的刷新按钮判空导致的空引用异常（扫描出错），并补充空表安全跳过与地址/表名大小写无关匹配。 |
 | 1.0.4 | 1. 新增「簿表工具」，集中生成目录，并支持按勾选或表名字段复制工作表、按旧表名批量改名并保存；2. 「问题反馈」移至 Agent-Evo 且更新提示，扩展中新增「关于作者」。 |
 | 1.0.5 | 1. 「命名簿表」预览前三列只读，点击「新工作表名」单元格一次即可输入；2. 问题反馈悬停提示使用指定邮箱文案。 |
+| 1.0.6 | 1. PDF 工具「添加水印」新增水印设置与实时预览，可调字号、颜色、旋转、不透明度、对齐偏移和应用页范围；2. PDF 输出设置改为圆角卡片，移除「保留来源子目录结构」选项并固定保留。 |
+| 1.0.7 | 1. 往来抵消新增可选列角色「层级结构」，按有下级的合并主体分别生成差异表与结果表并另存为新工作簿；2. 一键转换全系列、批量插入与删截、工作表批量操作及链接路径清单取消 10 万格上限，改为分块读写。 |
+| 1.0.8 | 1. 合并抵消移除「条件值」输入，映射「参与抵消条件列」后仅列值为「是」、「Y」或「1」（忽略大小写与首尾空格）的行参与，空白及其他值不参与；2. 未映射条件列时仍全部参与。 |
+| 1.0.9 | 1. 重构往来抵消层级模型：层级结构改为数字段路径（01-、02-01-），核算主体为真实公司，按 -01- 母公司与至少两家成员识别合并报表，逐层嵌套生成 00-、02-、02-01- 差异/结果表；2. 报表名仅作显示/校验，误用于主体或客商时阻断。 |
+| 1.1.0 | 1. 取消功能区按钮的悬停说明浮窗，悬停时不再弹出提示；2. 「问题反馈」悬停仅显示加粗标题「开发者邮箱：2783935558@qq.com；若有建议，欢迎来信」。 |
+| 1.1.1 | 1. 往来抵消层级结构支持开头任意非数字前缀（如 ！02-01-），同一来源表须统一，前缀仅保留到工作表名（如 ！00-往来抵消差异/结果）而不改变层级归属与报表显示名；2. 新增往来抵消可选列角色「合并抵消金额」，按同主体内部抵消、净额法跨主体抵消与源行顺序逐行分摊并回写来源表、自动保存，写入前备份，取消或失败可还原。 |
 
 
 ## 3. 当前命令按钮概览
@@ -109,89 +115,93 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 #### a. 【现场基线】
 
-Excel-Iterate 1.0.5 以 main 的 92bf28d 及工作树修改为基础，交付物为 `AA-Program/Excel_Iterate_Setup.exe`。「操作」分组的「链接助手」右侧是「簿表工具」，含「生成目录」「另存簿表」和「命名簿表」；「命名簿表」预览前三列只读，点击「新工作表名」单元格一次即可输入。「问题反馈」位于 Agent-Evo 的「实验计划」右侧，悬停显示指定邮箱提示；「关于作者」位于主选项卡的「检查更新」右侧。两个簿表窗口复用链接助手的范围选择、浅蓝底白卡片及操作反馈样式。
+Excel-Iterate 1.1.1 以 1.1.0 交付为基础，交付物为 `AA-Program/Excel_Iterate_Setup.exe`。往来抵消层级结构解析支持开头任意连续非数字前缀（如 `！02-01-`、`#01-`），同一来源表参与行必须统一前缀；前缀不参与层级归属、分组、母公司识别和成员计算，仅保留到工作表名（如 `！00-往来抵消差异`、`！00-往来抵消结果`、`！02-往来抵消差异`、`！02-往来抵消结果`、深层 `！02-01-往来抵消差异/结果`），报表显示名仍为 `00-A1（合并）`/`02-B1（合并）`。列映射新增往来抵消可选角色「合并抵消金额」，表头含该文字自动识别，「合并抵消后金额」不误匹配；未映射时不回写。
 
 #### b. 【目标与验收】
 
-用带 A1、A2、A3、B、C、D 的自建工作簿核对两种另存方式、输出表序、格式和公式，并核对源文件和保存状态。命名先扫描后按旧表名填写新名，留空保留原名，打开簿与关闭簿均核对自动保存后的结果。批次中验证共有、部分共有、独有表名，两张表互换与仅改大小写，以及来源变化、命名冲突和失败回退。实机 COM 探针与安装后的功能区点击分别记录。验收时核对前三列只读、单击「新工作表名」一次进入编辑，以及「问题反馈」悬停提示的邮箱文字。
+用 `AD-Temporary Space/测试工作簿/往来抵消_层级结构测试.xlsx`（统一 `！` 前缀、B1/B2 样例）核对：层级表名带 `！`，成员、报表显示名及差异/结果行数不变；样例 B1 应收 1000、B1 应付 200、B2 应付 1500 回写 E2=1000、E3=200、E4=800、条件否行 0，B2 剩余 700，结果表净额仍为 800；多行按源行号分配、双方内部抵消加跨主体、方向反转、科目别名与跨年度均正确。层级与非层级模式回写后自动保存来源簿，写前备份，失败或「取消操作」按快照还原；只读/受保护或写入区域重叠时阻断。无 `！` 前缀保持 `00-`/`02-` 旧表名。
 
 #### c. 【执行规范】
 
-功能源码按菜单登记在 `Operations/WorkbookTools/`，两个窗口经 DialogCatalog、预览和弹窗尺寸树接入。批量命名按簿复核预览与磁盘指纹，先备份有路径的目标，改名后按原格式落盘；首次保存由用户选择路径。项目只在宿主 STA 操作 COM，关闭本次打开的文件并恢复宿主开关。按 R-16 同步配置器、B1 和 C3 的三段版本，按 R-17 运行 Excel 完整模式 BAT。
+功能源码位于 `Data/AuditToolbox/Elimination`（`EliminationDiff` 层级前缀/表名与行级分摊 `ComputeRowOffsets`，`EliminationSession` 计算编排，`Connect.Elimination` 回写/保存/撤销，`EliminationHost`/`MergeWorkbookGateway` 可写来源重开与快照），离线探针位于 `EliminationProbe`。按 R-16 同步 C1/C3 配置器、B1 版本表与 A-UserGuide；WordUpdater 生产代码未变，保持 1.0.4 不重建。按 R-17 固定正文后以 Excel 一键重建并打包 BAT 完整模式正式构建，随后回填证据并运行 `verify_devlog`。
 
 #### d. 【起手动作】
 
-先读 B0、B3 和下方最新回执，对照 B4 核对入口与实现。离线运行 `WorkbookToolsProbe` 与弹窗相关探针，实机运行 `WorkbookToolsLiveProbe` 核对自建样本。按说明保存文档并退出 WPS 后手动运行 `Excel_Iterate_Setup.exe`，再核对菜单位置、反馈及关于作者的浏览器入口。
+先读 B0、B3 和最新回执，对照 B4 核对实现；运行 `EliminationProbe`（281 项，含层级前缀、表名、阻断及合并抵消金额分配）、`RuntimeQualityProbe`（66）、`DisciplineProbe`（48）、`CellConversionProbe`（273）与测试工作簿端到端校验（9 项）。实机在 WPS 打开 `AD-Temporary Space/测试工作簿/往来抵消_层级结构测试.xlsx`，确认自动映射层级结构与合并抵消金额，执行后核对 E 列 1000/200/800、F 列公式、四张 `！` 表名以及取消操作还原。
 
 ### (2). 最近十轮交付证据
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 12 月 17 日 · Excel-Iterate 1.0.5 命名簿表前三列只读与单击编辑新表名**
+**第 1 轮 · 12 月 18 日 · Excel-Iterate 1.1.1 层级前缀符号保留与合并抵消金额回写**
+
+基于 1.1.0 交付与本地修改（按 R-16 递增 Excel-Iterate 至 1.1.1，同步 C1/C3 配置器、B1 版本表与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.4 且未重建）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 16:17:45 至 16:25:07，退出码 0。G-11 重建（173.5 秒）与 G-12 后台验证（267.8 秒，后台执行 32 项，含 1 项缺少 Node.js 跳过）均通过，运行标识为 `8c0d7bb31bbf4b0daa6ed1852e5d29a6`、`c7a7bc3280764ec384d3efa3dc483e0b`。`AA-Program/Excel_Iterate_Setup.exe` 为 7588864 字节，SHA-256 为 `B3D4B856886B68327239D07B1FD281B09F712C4F71891D91ECE4AE998E5521C6`。
+
+变更：往来抵消层级结构支持开头任意连续非数字前缀（如 `！02-01-`、`#01-`），同一来源表参与行须统一前缀，否则阻断；前缀不参与层级归属、分组、母公司识别和成员计算，仅保留到工作表名（`！00-往来抵消差异/结果`、`！02-往来抵消差异/结果`、深层 `！02-01-往来抵消差异/结果`），报表显示名仍为 `00-A1（合并）`/`02-B1（合并）`，非法工作表字符替换为下划线；无前缀保持旧表名。列映射新增往来抵消可选角色「合并抵消金额」，表头含 `合并抵消金额` 自动识别且不误匹配 `合并抵消后金额`；未映射不回写。执行时先按同主体内部抵消、再按现有净额法跨主体抵消，并按源行号顺序逐行分摊，样例 B1/B2 回写 E2=1000、E3=200、E4=800，B2 剩余 700，条件否行 0，结果表净额仍为 800；层级与非层级模式均支持来源簿 `Value2` 回写与自动保存、写前备份/快照、失败回滚和「取消操作」还原，只读/受保护或写入区域与来源列重叠时阻断，确认框与日志提示回写及备份。
+
+定向复测：`EliminationProbe` 281 项（新增 23 项层级前缀/表名/阻断、角色识别与合并抵消金额行级分摊断言）、`RuntimeQualityProbe` 66 项、`DisciplineProbe` 48 项、`CellConversionProbe` 273 项、`DialogSizesProbe --core` 170 项均通过；更新后的 `AD-Temporary Space/测试工作簿/往来抵消_层级结构测试.xlsx`（统一 `！` 前缀、合并抵消金额 E 列留空待回写）经生产 DLL 9 项端到端断言通过，清单双签名与五载荷核对通过。
+
+待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 下层级输出四张 `！` 表名、E 列回写与自动保存、只读/受保护阻断及取消操作还原待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/8c0d7bb31bbf4b0daa6ed1852e5d29a6/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/c7a7bc3280764ec384d3efa3dc483e0b/validation/G-12.log)
+
+**第 2 轮 · 12 月 18 日 · Excel-Iterate 1.1.0 取消功能区悬停说明浮窗**
+
+基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增 Excel-Iterate 至 1.1.0，同步 C1/C3 配置器、B1 版本表；WordUpdater 同步递增至 1.0.4）。因 BAT 末尾含交互提示，改为在 `C-01-ExcelIterate` 目录直接运行 BAT 内的同一链路 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html ...`，北京时间 11:30:17 至 11:34:06，两步退出码均为 0。G-11 重建（90.3 秒）与 G-12 后台验证（138.6 秒，含未执行项）均通过，运行标识为 `6dc4583d4ef94e438315734404f5f43c`、`605a94353c1542aca64ff2504c038cc4`。`AA-Program/Excel_Iterate_Setup.exe` 为 7563264 字节，SHA-256 为 `C687A2CC4749291DE013F794F509E47C0E39B497C0DAB89545C5784D41D7C91A`。
+
+变更：C1 配置器删除全部 `screentip`/`supertip`，仅「问题反馈」保留加粗标题「开发者邮箱：2783935558@qq.com；若有建议，欢迎来信」；生成的 `Ribbon.g.cs` 中仅 `btnFeedback` 含悬停属性。`SheetToolsChecks` 同步更新反馈文案断言，并新增“除 btnFeedback 外无悬停属性”断言。未自动安装、未连接用户 WPS；WPS 对无悬停属性按钮是否回退显示按钮名称气泡，待现场验收。[后台验证日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/605a94353c1542aca64ff2504c038cc4/validation/G-12.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json)
+
+**第 3 轮 · 12 月 18 日 · Excel-Iterate 1.0.9 合并抵消层级模型重构**
+
+基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增 Excel-Iterate 至 1.0.9，同步 C1/C3 配置器、B1 版本表与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.3 且未重建）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 01:05:02 至 01:08:42，退出码 0。G-11 重建（92.1 秒）与 G-12 后台验证（128.4 秒）均通过，运行标识为 `921f8baa26d34381b9b2a946bad88bbc`、`6771b031a0d04b51a2355fa6cff098c9`。`AA-Program/Excel_Iterate_Setup.exe` 为 7577600 字节，SHA-256 为 `00de68ad6324818db8bb19cddf9171b44eb9bcb6600d46db78d3553f6c8c8f87`。
+
+变更：往来抵消层级结构改为数字段路径（`01-`、`02-01-`、`02-01-01-`），核算主体列为真实公司名称；按前缀分组、至少两家真实主体且存在 `-01-` 母公司识别合并报表，支持根 `00-` 与多层逐层包含，工作表名按 `00-`、`02-`、`02-01-` 加差异/结果后缀，报表显示名（`前缀＋母公司名＋（合并）`）仅用于日志/校验，误用于主体或客商时阻断。定向复测：`EliminationProbe` 258 项（含用户示例 `00-A1（合并）`/`02-B1（合并）`、深层 `00-A1/02-B0/02-01-E1`、格式/重复/缺母公司/报表名误用阻断及条件规则）、`RuntimeQualityProbe` 66 项、`DisciplineProbe` 48 项、`DialogSizesProbe --core` 170 项均通过；新格式测试工作簿经生产 DLL 11 项端到端断言通过。
+
+待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 下层级合并报表输出与表名待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/921f8baa26d34381b9b2a946bad88bbc/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/6771b031a0d04b51a2355fa6cff098c9/validation/G-12.log)
+
+**第 4 轮 · 12 月 17 日 · Excel-Iterate 1.0.8 合并抵消移除条件值并固定真值筛选**
+
+基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增 Excel-Iterate 至 1.0.8，同步 C1/C3 配置器、B1 版本表与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.3 且未重建）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 23:49:25 至 23:53:03，退出码 0。G-11 重建（86.4 秒）与 G-12 后台验证（131.5 秒）均通过，运行标识为 `96ff69056900492ba1d36d2a4913a019`、`5892514633794bc68b01739257da94db`。`AA-Program/Excel_Iterate_Setup.exe` 为 7575552 字节，SHA-256 为 `4f680ae39eab01321db4d6a816a2317c990b5ade0717158683863bb6122c7254`。
+
+变更：往来抵消与收入成本抵消来源区删除「条件值」输入框；映射「参与抵消条件列」后固定只让去除首尾空格后等于「是」「Y」或「1」（不区分大小写）的行参与，空白、否及其他值不参与，未映射条件列仍全部参与；矩阵公式改为三值 SUMIFS 求和及 SUMPRODUCT 三值条件。定向复测：`EliminationProbe` 246 项（新增 12f 固定真值、空白排除及金额聚合断言）、`RuntimeQualityProbe` 66 项、`DisciplineProbe` 48 项、`CellConversionProbe` 255 项、`ConversionInteractionProbe` 492 项、`DialogSizesProbe --core` 170 项均通过。
+
+待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 下来源区控件显示与条件列固定真值筛选交互待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/96ff69056900492ba1d36d2a4913a019/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/5892514633794bc68b01739257da94db/validation/G-12.log)
+
+**第 5 轮 · 12 月 17 日 · Excel-Iterate 1.0.7 层级结构多簿抵消与批量上限取消**
+
+基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增 Excel-Iterate 至 1.0.7，同步 C1/C3 配置器、B1 版本表与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.3 且未重建）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 23:04:37 至 23:08:21，退出码 0。G-11 重建（93.6 秒）与 G-12 后台验证（130.8 秒）均通过，运行标识为 `867125cf2db34e40b87fd1e09143f8d5`、`ce2b81e396b341f2a812007d7cc8d66d`。`AA-Program/Excel_Iterate_Setup.exe` 为 7574528 字节，SHA-256 为 `9df6c69ef360a658054bac60f7e4a05c5c0fb7c4ecae48159f34410fce045834`。
+
+变更：往来抵消新增可选列角色「层级结构」，解析 `!`/`！` 前缀与数字层级编码，根 `00` 及有下级的非叶主体各生成一对差异/结果表并在新建工作簿中另存；未映射层级结构时保持原当前工作簿流程。取消一键转换全系列、批量插入与删截、工作表批量操作及链接助手路径清单的 10 万格上限，改为 1024 格分块读写；依赖整表快照、剪贴板或原生高级筛选的其他批量功能保留各自上限。G-12 执行项中 `EliminationProbe` 242 项、`CellConversionProbe` 255 项、`ConversionInteractionProbe` 492 项、`RuntimeQualityProbe` 66 项、`DisciplineProbe` 48 项及 `LiveProbeSafetyFixture` 42 项均通过；`verify_devlog`、60 个末级功能 R-30、签名与五载荷核对通过。
+
+待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 下层级新簿生成/取消清理、15 万格转换及保留上限功能待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/867125cf2db34e40b87fd1e09143f8d5/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/ce2b81e396b341f2a812007d7cc8d66d/validation/G-12.log)
+
+**第 6 轮 · 12 月 17 日 · Excel-Iterate 1.0.6 PDF 添加水印设置与预览及输出设置卡片**
+
+基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增 Excel-Iterate 至 1.0.6；因公共实现 `C-00-Shared` 变化，WordUpdater 同步递增至 1.0.3，并同步 C1/C2 配置器、C3 站点版本表与 A-UserGuide）。按 R-17 以完整模式依次运行 Excel 重建与验证链（等价于 BAT 的 `rebuild.py --background --mode full` 与 `validate.py --background --mode full`，因 BAT 末尾有交互暂停而直接调用），北京时间 16:56:14 至 17:00:18，退出码 0。G-11 重建（88.5 秒）与 G-12 后台验证（154.8 秒）均通过，重建与验证运行标识为 `8cc1334494d44cfda768ced61623a0bd`、`40a08f5ac7074c33b77f2d788a90e4b4`。`AA-Program/Excel_Iterate_Setup.exe` 为 7546368 字节，SHA-256 为 `26a045cad51d2fda639d850090eece64b9b9e651b1ed34a08a694d95f4bd7e54`。
+
+变更：PDF 工具输出目录、导出范围合并为圆角“输出设置”卡片，移除“保留来源子目录结构”开关并固定保留；“添加水印”页新增水印设置卡片（字号、颜色、旋转、不透明度、版式、垂直/水平对齐及毫米偏移、应用页范围）与右侧示意页实时预览，`PdfWorker` 同步支持对齐、偏移与页范围，旧请求保持兼容。预览为示意页，不渲染 PDF 真实内容。未自动安装、未连接用户 WPS；真实 WPS 中的界面与水印输出待现场验收。[构建日志](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-pdf-watermark/excel-build.log>)
+
+**第 7 轮 · 12 月 17 日 · Excel-Iterate 1.0.5 命名簿表前三列只读与单击编辑新表名**
 
 基于 `main` 的 `92bf28d` 与本地修改（按 R-16 递增三段版本至 1.0.5，同步 C1 配置器以及 C3 站点配置的当前版本与版本表）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 09:34:58 至 09:42:14，退出码 0。G-11 重建（175.7 秒）与 G-12 后台验证（259.8 秒）均通过，运行标识分别为 `899498d4eb224b9da13c523dabd29912` 和 `99106e1fb3a04eda18f89bc83398a70`。后台实际执行 32 项，无缓存复用，60 个末级功能归档，清单双签名与五份载荷核对通过。
 
 修复「命名簿表」预览前三列可编辑且「新工作表名」需点击两次才进入编辑的问题：`RenameSheetsForm.RefreshButtons` 不再切换整个表格的 `ReadOnly`（该操作会重置列级只读），改为只切换 `new` 列只读，使 `old`、`scope`、`books` 三列保持只读；新增 `grid.CellClick` 处理，点击「新工作表名」列单元格时设为当前格并在非编辑状态调用 `BeginEdit(true)` 一次进入居中编辑。定向复测全部通过：`WorkbookToolsProbe` 660 项 0 失败；`OptimizationUiProbe --workbook-tools` 使用真实 `RenameSheetsForm` 核对构造与刷新后的只读状态、三列只读且 `BeginEdit(false)` 不进入编辑、`new` 列单击一次进入居中编辑，并在 100%、125%、150%、200% 模拟缩放下核对两个簿表窗口默认和最小尺寸布局。生成的 `Ribbon.g.cs` 中 `btnFeedback` 的 `screentip` 为指定邮箱提示，未新增 `supertip`。`AA-Program/Excel_Iterate_Setup.exe` 为 7534592 字节，SHA-256 为 `fad6510816c09f76a88be59803e88e85d42b1eabf5935f135110cba1d1503b0c`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 中安装后的命名簿表点击与「问题反馈」悬停提示待现场验收。[重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-naming-single-click/rebuild-run-summary.json>) · [验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-naming-single-click/validate-run-summary.json>) · [重建关口日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/899498d4eb224b9da13c523dabd29912/rebuild/G-11.log>) · [后台验证日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/99106e1fb3a04eda18f89bc83398a70/validation/G-12.log>) · [工作簿工具探针](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-naming-single-click/workbook-tools-probe.log>) · [优化界面探针](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-naming-single-click/optimization-ui-probe.log>) · [命名簿表预览](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-naming-single-click/ui-checks/workbooks.renameSheets-default-100.png>)
 
-**第 2 轮 · 12 月 17 日 · Excel-Iterate 1.0.4 簿表工具及反馈入口**
+**第 8 轮 · 12 月 17 日 · Excel-Iterate 1.0.4 簿表工具及反馈入口**
 
 基于 main 的 92bf28d 与本地修改，以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 00:57:58 至 01:04:20，退出码 0。G-11（157.1 秒）和 G-12（224.8 秒）均通过，运行标识分别为 `336d4a6c33bd41cfb7070c216fa15721` 和 `2141d1d4a65e47b48e18ec53e791b7a1`。后台执行 32 项检查，60 个末级功能归档，清单双签名与五载荷核对通过。
 
 离线 WorkbookToolsProbe 660 项，WPS 12.0 自建工作簿探针 26 项通过。按勾选和表名字段复制、源簿状态、公式引用、批量改名后重新打开及首次保存均核对通过。两窗口默认与最小尺寸在 100%、125%、150%、200% 模拟缩放下通过布局核对，命名预览的正文和编辑框均居中。安装包大小 7533568 字节，SHA-256 为 `76721651aa513356ebb32e9db38549502c44fb856e3670223fa98bfc6434f3b6`。安装后的功能区点击和网页跳转留作现场验收。[BAT 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/excel-bat.log>) · [重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/rebuild-run-summary.json>) · [验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/validate-run-summary.json>) · [后台验证日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/2141d1d4a65e47b48e18ec53e791b7a1/validation/G-12.log>) · [WPS 自建样本日志](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/workbook-tools-live-final.log>) · [居中布局核对](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/workbook-tools-ui-final.log>) · [命名簿表预览](<../C-01-ExcelIterate/AD-Temporary Space/build/20261217-workbook-tools/ui-final/workbooks.renameSheets-default-100.png>)
 
-**第 3 轮 · 12 月 16 日 · Excel-Iterate 1.0.3 修复追踪从属空引用扫描报错**
+**第 9 轮 · 12 月 16 日 · Excel-Iterate 1.0.3 修复追踪从属空引用扫描报错**
 
 基于 `main` 的 `e6c07ea` 与本地修改（按 R-16 仅对受影响的 Excel-Iterate 递增三段版本至 1.0.3，WordUpdater 保持 1.0.2）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 20:51:32 至 20:57:04，退出码 0。G-11 重建（161.3 秒）与 G-12 后台验证（170.1 秒）均通过，运行标识分别为 `f3a08714941c48049c5b927e0469214e` 和 `8ee9da8de6fe4600ad2f2453b1d555bc`。后台实际执行 32 项，无缓存复用，57 个末级功能归档、清单双签名与五份载荷核对通过。
 
 修复「追踪从属」打开后即报「扫描出错：未将对象引用设置到对象的实例」：`TrackerForm` 在追踪从属模式下仅保留「取消扫描」按钮（`_btnRefresh` 为空），`StartDependentsScan` 对 `_btnRefresh.Enabled = false` 补充判空并在异常分支安全释放 `_scanSession`；同步在 `DependentSnapshotReader` 补充 `UsedRange == null` 空表跳过、在 `DependentTrackerEngine` 将单元格地址/工作表名/工作簿名比对改为大小写无关。定向复测全部通过：`TrackerProbe` 149 项 0 失败（新增非预览追踪从属窗口扫描回归，覆盖 `TRIAL!B1 → A1、E1` 含小写引用与空表跳过）、`UpdateCheckProbe` 178 项、`FormulaProbe` 完整模式 311 项、`PdfToolsProbe` 完整模式、`UiPreviewProbe` 四档缩放 10133 项 0 失败 0 跳过。`AA-Program/Excel_Iterate_Setup.exe` 为 7479808 字节，SHA-256 为 `a3b313273dd5820d8569cf10d256417bdcb025af10c4ee07fc940c46bc9ded8b`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 下 `数据表格-10行.xlsx` `TRIAL!B1` 追踪从属待现场验收。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v103/excel-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v103/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v103/validate-run-summary.json) · [后台验证日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/8ee9da8de6fe4600ad2f2453b1d555bc/validation/G-12.log) · [定向探针汇总](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v103/targeted-probes.log)
 
-**第 4 轮 · 12 月 16 日 · Excel-Iterate 1.0.2 消除 PDF 转换黑框终端与修复打开输出目录拒绝访问**
+**第 10 轮 · 12 月 16 日 · Excel-Iterate 1.0.2 消除 PDF 转换黑框终端与修复打开输出目录拒绝访问**
 
 基于 `main` 的 `e6c07ea` 与本地修改（按 R-16 递增三段版本至 1.0.2）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 17:16:20 至 17:23:06，退出码 0。G-11 重建（164.2 秒）与 G-12 后台验证（240.8 秒）均通过，运行标识分别为 `1d3ed474daeb47edb872144a30032051` 和 `b0f21b2058184ae08cd61a776fbfec5c`。后台实际执行 32 项，无缓存复用，57 个末级功能归档、清单双签名与五份载荷核对通过。
 
 针对实机转换 PDF 弹出 Windows Terminal 黑框（`file:///.../PdfWorker.exe`）与点击「打开输出目录」报拒绝访问两项问题完成根治：`build_worker.py` 将 `PdfWorker.exe` 编译目标改为无窗口 `/target:winexe`（GUI 子系统）；`PdfWorkerBridge.Run` 遇 WPS 拦截子进程（`ERROR_ACCESS_DENIED`）时跳过 `UseShellExecute` 直接静默回落隔离 `AppDomain`；「打开输出目录」改为优先通过 `SHParseDisplayName` + `SHOpenFolderAndSelectItems`（`shell32.dll`）与进程外 `Shell.Application` COM 直接通知资源管理器，不从 WPS 派生子进程。定向复测全部通过：`UpdateCheckProbe` 178 项、`FormulaProbe` 完整模式 311 项、`PdfToolsProbe` 完整模式（新增校验 `PdfWorker.exe` PE 子系统为 GUI=2 及 `SHParseDisplayName` 路径解析）、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放 10132 项 0 失败（跳过 1 项遮挡截图）。`AA-Program/Excel_Iterate_Setup.exe` 为 7479296 字节，SHA-256 为 `90743fe029aaa77c3a02bad1beb771eec15b1a5ebd069f7754f01ebfd08b4910`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 下无黑框转换与打开输出目录待现场验收。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v102/excel-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v102/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v102/validate-run-summary.json) · [后台验证日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/b0f21b2058184ae08cd61a776fbfec5c/validation/G-12.log) · [定向探针汇总](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v102/targeted-probes.log)
-
-**第 5 轮 · 12 月 16 日 · Excel-Iterate 1.0.1 按列筛选提速与默认未选、PDF 交互精简、更新提醒及三段版本规则**
-
-基于 `main` 的 `e6c07ea` 与本地修改（升级至三段版本 1.0.1，同步修订 R-05/R-16 为全局三段格式与逢 9 进 1 递增规则）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 16:36:33 至 16:40:52，退出码 0。G-11 重建（88.4 秒）与 G-12 后台验证（169.6 秒）均通过，运行标识分别为 `fb788241b0d4423b822febee28913c95` 和 `7a09cc60fc93451bab7a4000f2c99f2d`。后台实际执行 32 项，无缓存复用，57 个末级功能归档、清单双签名与五份载荷核对通过。
-
-按列筛选打开与重读时默认全部未勾选以匹配「全选」按钮并删除「恢复原勾选」，同步实现 256 列批量读取、`ReadHiddenRange` 二分读取、`WriteHiddenBatch` 多区域合并隐藏与写后复用核对、`ApplySnapshot` 与 `WM_SETREDRAW` 批量重绘以消除百列筛选卡顿。PDF 工具去除顶部与统计冗余小字及页签下方灰白条纹，将「包含子文件夹」改为与按钮居中对齐的胶囊滑动开关，并在「本次输出目录」右侧新增资源管理器「浏览…」按钮（留空默认处理时选目录）。检查更新默认勾选启动时自动检查，发现新版本通过独立 STA 托管的 Windows 右下角气泡、功能区红点角标与「跳过此版本」提醒。定向复测全部通过：`UpdateCheckProbe` 178 项、`FormulaProbe` 完整模式 311 项（含 105 列批量读取与合并写入基准回归）、`PdfToolsProbe` 完整模式、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放（100%/125%/150%/200%）10133 项 0 失败 0 跳过，截图视觉核查通过。`AA-Program/Excel_Iterate_Setup.exe` 为 7477760 字节，SHA-256 为 `b43ec0b5f286a4338b0a931bfab6741b6087d10db873f025ade585e43cda7d2c`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 下百列筛选耗时、系统通知与安装器待现场验收。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v101/excel-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v101/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v101/validate-run-summary.json) · [后台验证日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/7a09cc60fc93451bab7a4000f2c99f2d/validation/G-12.log) · [定向探针汇总](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-v101/targeted-probes.log)
-
-**第 6 轮 · 12 月 16 日 · Excel-Iterate 1.0.0 PDF 工具雾蓝玻璃改版、转换修复与按列筛选优化**
-
-基于 `main` 的 `e6c07ea` 与本地修改（同步补齐前期四目录迁移遗留探针路径及误回退的单体模板与单体汇总源码，保持版本 1.0.0）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，北京时间 12:07:22 至 12:11:01，退出码 0。G-11 重建（84.7 秒）与 G-12 后台验证（133.7 秒）均通过，运行标识分别为 `6252c14cbe7641bd905c2f5c5797cd5a` 和 `f3dfd7053c964345ab29118dfa01848a`。后台实际执行 32 项，无缓存复用，57 个末级功能归档、清单双签名与五份载荷核对通过。
-
-PDF 工具采用雾蓝极简液态玻璃页签与按钮并统一蓝色标题标识，「转为 PDF」与「编辑 PDF」工具栏均删除移除、清空、上移、下移四钮并收拢至列表右键菜单，后台执行补齐直接进程、ShellExecute 与隔离 AppDomain 三层路径并兼容 WPS 单实例 COM 复用。按列筛选默认「包含」搜索，搜索状态下点击「应用」仅保留当前搜索结果中已勾选的列，各按钮与下拉框按 DPI 与字号自适应防截断。检查更新与 WordUpdater 共用 `C-00-Shared` 实现。定向复测全部通过：`UpdateCheckProbe` 144 项、`FormulaProbe` 完整模式 307 项、`PdfToolsProbe` 完整模式（五窗口默认/最小尺寸、内嵌提取、进程外及隔离 AppDomain 回落）、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放（100%/125%/150%/200%）10158 项 0 失败（跳过 3 项遮挡截图），以及 `PdfWorker` 端到端转换合并、水印与拆分。`AA-Program/Excel_Iterate_Setup.exe` 为 7456768 字节，SHA-256 为 `99f7a5afe178bfc27c40f822d6a17db44f525b46d548c4f9c57ed775cf68466a`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 12.1 下 docx/xlsx 批量转 PDF、按列筛选与检查更新交互待现场验收。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-opt/excel-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-opt/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-opt/validate-run-summary.json) · [后台验证日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/f3dfd7053c964345ab29118dfa01848a/validation/G-12.log) · [定向探针汇总](../C-01-ExcelIterate/AD-Temporary Space/build/20261216-opt/targeted-probes.log)
-
-**第 7 轮 · 12 月 13 日 · Excel-Iterate 1.0.0 弹窗响应、拖动与按列筛选**
-
-基于 `main` 的 `e6c07ea` 与本地修改。首次 G-12 在预设详情控件提前创建句柄时失败，已改为通过详情控件自己的句柄调度格式刷新。完整运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat`，北京时间 20:24:29 至 20:29:08，退出码 0。G-11 重建、G-12 后台验证通过，运行标识分别为 `1f226ae7d13b45b8abb0f91266775854` 和 `ba48da709a904adebd98b5a496fb9999`。后台实际执行 32 项，无缓存复用，清单双签名与五份载荷核对通过。
-
-按列筛选支持 A:P、第 3 行、2026 精确匹配或包含，核对勾选、应用和撤销。批量插入与删截使用蓝白页签，键盘焦点为实线。独立桌面验证 55 个登记窗口和报表生成并链接模式。H-02 在 build/20261213-popups 中保留同条件离线计时，首次样本与 20 次重复样本分列。四档模拟缩放为 100%、125%、150%、200%。安装包 SHA-256 为 `6b79e54d61d55dc200b48a79ec2334b5d9181ddf71404e4ebe8fe0a63d47cfd8`。未安装、未连接 WPS、未推送或更新 Release。实际宿主前台行为与业务耗时待现场验证。
-
-**第 8 轮 · 12 月 13 日 · Excel-Iterate 1.0.0 安装器布局与平面图标**
-
-基于 `main` 的 `e6c07ea` 和本地修改。首次 G-12 提示内嵌站点配置和 B1 的版本说明不一致，已同步配置。重新以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat`，北京时间 11:38:43 至 11:43:32，退出码 0。G-11 重建和 G-12 后台验证均通过，运行标识分别为 `78f33c087e1947d39949cde87d4c9fd2` 和 `f6c4de7fe60e4a849fc74c02e69ed020`。后台实际执行 32 项，核对了清单双签名和五份载荷。
-
-Excel-Iterate 安装器使用绿白配色，检查更新改用蓝色圆环上箭头。署名与「功能说明」并排，操作栏左侧显示 Excel-Iterate Version: 1.0.0。覆盖本产品 78 个图标入口，两产品共 82 个独立命令，七档尺寸共 574 张。安装与维护窗口在默认和最小尺寸下检查了四档模拟缩放及本机 120 DPI，验证署名、版本、查看说明、Esc 和忙时关闭保护。未安装或连接 WPS，功能区实际渲染、点击和正式安装仍待现场验收。
-
-`AA-Program/Excel_Iterate_Setup.exe` 为 7401472 字节，SHA-256 为 `39c724496100cf0aa8ba9d6d11fb77529e866ce96504c2c6f6be2f178caa933d`。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-setup/excel2-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-setup/excel2-rebuild-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-setup/excel2-validate-summary.json) · [安装界面](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/Excel_Iterate-check.txt) · [本机缩放](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/Excel_Iterate-native.txt) · [离线预览](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/preview.html) · [图标检查](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-setup/ArtProof.log)
-
-**第 9 轮 · 12 月 13 日 · Excel-Iterate 1.0.0 彩色图标与窗口精简**
-
-基于 `main` 的 `e6c07ea` 和本地修改，以完整模式执行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat`，北京时间 11:00:14 至 11:05:46，退出码 0。G-11 重建和 G-12 后台验证通过，运行标识分别为 `ef85a6b3769b4d6098c3418935ab4ff2` 和 `e66c8994de3c464686c8f37f9933d500`。后台实际执行 32 项，已核对签名与五份载荷。
-
-覆盖 78 个功能区入口。55 个登记窗口共检查 440 种布局，涉及 391 组行内输入和按钮。追踪引用和追踪从属在 100% 下的顶部行高为 77 像素，扫描和短提示结束时收回占位。模拟工作簿复现 L9 引用 L25，确认空闲时 Esc 关闭，合并运行中保护有效。测试工作簿在替换冲突时限次重试并核对摘要。链接助手回归 641 项通过，200 个样本共识别 1200 条链接。
-
-`AA-Program/Excel_Iterate_Setup.exe` 为 7399424 字节，SHA-256 为 `b08e149ff894c40a8a026ceb92507d6b3eed61cb9e33bcff27ae03f75aa75262`。使用四档离线模拟缩放复测默认及最小窗口和安装器。未安装或连接真实 WPS，前台命令、文档操作及实际系统缩放待现场验收。[BAT 日志](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/excel2-bat.log) · [重建摘要](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/excel-rebuild-summary.json) · [验证摘要](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/excel-validate-summary.json) · [布局](../C-03-Website·Xycabin\AD-Temporary Space\build\20261213-icons/catalog.csv) · [打开耗时](../C-03-Website·Xycabin\AD-Temporary Space\build\20261213-icons/window-timings.csv) · [追踪样本](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/trace-example.log) · [工作簿样本](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/Bulk.log) · [辅助弹窗](../C-01-ExcelIterate\AD-Temporary Space\build\20261213-icons/Extra.log)
-
-**第 10 轮 · 12 月 13 日 · Excel-Iterate 1.0.0 窗口对齐与批量任务进度**
-
-以 `main` 的 `e6c07ea` 和本地修改运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat`，完整模式，北京时间 02:24:43 至 02:30:45，退出码 0。G-11 重建和 G-12 后台验证均通过，运行标识分别为 `630ebb5100fc470b818593ad431075ec` 和 `b5aa4a63d6ca4ae090be3f8b3cb821b5`。后台实际执行 32 项，已核对清单签名和五份载荷。
-
-55 个登记窗口按默认及最小尺寸、100% 至 200% 四档模拟缩放检查，440 个布局中识别的 391 组行内按钮与相邻输入框高度和上边缘一致。单体模板与 Notes 的文本框同行按钮在 100% 下均高 24 像素。核对参数聚焦、自动去除 .xlsx 和 .xls 后缀、蓝白数值按钮、批量复制预检和链接助手停止状态。另测 50 份、200 份样本工作簿，分别识别 300、1200 条链接，取消扫描保留原清单。合并抵消首次显示后读取清单，单次成功、失败重试、手选来源三种路径均通过。
-
-`AA-Program/Excel_Iterate_Setup.exe` 为 7380480 字节，SHA-256 为 `355cdd9defb575d7a481ae049115b8e3a9da394a14e8b200b2c173c7fdc43538`。本轮未安装或连接真实 WPS，前台功能区、文档读写及实际系统缩放待现场验收。[BAT 日志](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/excel4-bat.log) · [重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/excel-rebuild-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/excel-validate-summary.json) · [离线布局检查](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-ui/catalog.csv) · [交互检查](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/RenderDialogs-review.log) · [样本扫描](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/Bulk.log) · [首次加载](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-ui/FirstPaint.log)
 
 # 三. WordUpdater 项目档案
 
@@ -203,7 +213,7 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 ## 2. 版本摘要
 
-版本来源与迭代规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 1.0.2，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
+版本来源与迭代规则见[门禁](<B3-Spec Coding.md#1-文档编号与经验更新>)，当前为 1.0.4，沿用项目统一共享发布者（CN=Xymircai WPS Addins Dev，两产品同指纹）。公开配置见 C-00-Shared/signing/signing.json。证书缺失时由构建链从匹配的本机 PFX 导入当前用户个人证书库。
 
 | 版本    | 重要变更                                                                                                                                      |
 | ----- | ----------------------------------------------------------------------------------------------------------------------------------------- |
@@ -215,6 +225,8 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 | 1.0.0 | 1. 查看链接先显示窗口，再读取文档，扫描、更新和中断链接时显示进度；2. 改用平面图标，三个链接命令并排显示为大图标，精简底部操作栏，统一数值调节按钮、PDF 工具和 Agent-Evo 的样式。蓝白安装器将署名放在顶部，版本与操作按钮同排。 |
 | 1.0.1 | 1. 扩展组新增「检查更新」按钮，默认开启启动自动检查，发现新版时通过右下角通知与图标红点提醒并支持跳过版本；2. PDF 工具升级雾蓝极简玻璃页签与滑动开关，精简工具栏与说明小字，支持输出目录浏览及三层转换回落；3. 统一采用三段版本号。 |
 | 1.0.2 | 1. PDF 后台转换器改以无窗口模式编译，遇 WPS 子进程策略拦截时直接静默切换隔离域，消除转换时弹出黑框终端；2. 「打开输出目录」改用系统外壳 RPC/COM 打开资源管理器，修复 WPS 内点击报拒绝访问。 |
+| 1.0.3 | 1. PDF 工具「添加水印」新增水印设置与实时预览，可调字号、颜色、旋转、不透明度、对齐偏移和应用页范围；2. PDF 输出设置改为圆角卡片，移除「保留来源子目录结构」选项并固定保留。 |
+| 1.0.4 | 1. 取消功能区按钮的悬停说明浮窗，悬停时不再弹出提示；2. 「问题反馈」悬停仅显示加粗标题「开发者邮箱：2783935558@qq.com；若有建议，欢迎来信」。 |
 
 ## 3. 当前命令按钮概览
 
@@ -255,11 +267,11 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 #### a. 【现场基线】
 
-在仓库根的 `C-02-WordUpdater` 工作。当前分支为 `main`，以 `e6c07ea` 为基准叠加本地更新，版本为 1.0.2（全栈三段版本号），核心产物 `AA-Program/WordUpdater_Setup.exe`。扩展组新增「检查更新」按钮，默认启动自动检查，发现新版触发右下角通知、红点角标并支持「跳过此版本」。PDF 工具采用雾蓝极简玻璃页签、滑动开关与输出目录「浏览…」，`PdfWorker.exe` 改以 `/target:winexe` 编译并直切隔离域消除黑框弹窗，「打开输出目录」改走系统外壳 RPC/COM 修复 WPS 内拒绝访问。必读文件为 [产品配置](../C-02-WordUpdater/AA-Program/C2-Wordupdater_Configure.py) 和下方最近十轮交付证据。
+在仓库根的 `C-02-WordUpdater` 工作。当前分支为 `main`，以 `e6c07ea` 为基准叠加本地更新，版本为 1.0.4（全栈三段版本号），核心产物 `AA-Program/WordUpdater_Setup.exe`。功能区按钮已取消全部悬停说明，仅「问题反馈」悬停显示加粗标题「开发者邮箱：2783935558@qq.com；若有建议，欢迎来信」。扩展组新增「检查更新」按钮，默认启动自动检查，发现新版触发右下角通知、红点角标并支持「跳过此版本」。PDF 工具采用雾蓝极简玻璃页签、滑动开关与输出目录「浏览…」，`PdfWorker.exe` 改以 `/target:winexe` 编译并直切隔离域消除黑框弹窗，「打开输出目录」改走系统外壳 RPC/COM 修复 WPS 内拒绝访问。必读文件为 [产品配置](../C-02-WordUpdater/AA-Program/C2-Wordupdater_Configure.py) 和下方最近十轮交付证据。
 
 #### b. 【目标与验收】
 
-核对安装器显示 `WordUpdater Version: 1.0.2`，实测 WPS 内 PDF 转换不弹出黑框终端且「打开输出目录」正常打开资源管理器无拒绝访问；同步核对扩展组「检查更新」与自动检查通知、红点角标及 18 个登记窗口四档缩放。正式安装与真实 WPS 点击待现场验收。
+核对安装器显示 `WordUpdater Version: 1.0.4`，悬停全部按钮无浮窗、仅「问题反馈」显示邮箱标题，实测 WPS 内 PDF 转换不弹出黑框终端且「打开输出目录」正常打开资源管理器无拒绝访问；同步核对扩展组「检查更新」与自动检查通知、红点角标及 18 个登记窗口四档缩放。正式安装与真实 WPS 点击待现场验收。
 
 #### c. 【执行规范】
 
@@ -267,37 +279,45 @@ AA-Program放配置器、批处理与正式程序，AB-Graphic放界面截图、
 
 #### d. 【起手动作】
 
-核对配置三段版本 1.0.2 与本轮交付回执，运行 `UpdateCheckProbe` 与 `PdfToolsProbe`（含 `PdfWorker.exe` GUI 子系统与外壳 PIDL 解析断言），用 `Get-FileHash` 比对 `WordUpdater_Setup.exe` 摘要后，在完全退出 WPS 后手动安装验收。
+核对配置三段版本 1.0.4 与本轮交付回执，运行 `UpdateCheckProbe` 与 `PdfToolsProbe`（含 `PdfWorker.exe` GUI 子系统与外壳 PIDL 解析断言），用 `Get-FileHash` 比对 `WordUpdater_Setup.exe` 摘要后，在完全退出 WPS 后手动安装验收。
 
 ### (2). 最近十轮交付证据
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 12 月 16 日 · WordUpdater 1.0.2 消除 PDF 转换黑框终端与修复打开输出目录拒绝访问**
+**第 1 轮 · 12 月 18 日 · WordUpdater 1.0.4 取消功能区悬停说明浮窗**
+
+按 R-16 递增 WordUpdater 至 1.0.4，同步 C2/C3 配置器与 B1 版本表。在 `C-02-WordUpdater` 目录运行 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html ...`，北京时间 11:34:23 至 11:35:46，两步退出码均为 0。G-14 重建（49.3 秒）与 G-15 后台验证（32.7 秒，含未执行项）均通过，运行标识为 `d9e719e8fd91482db2ed302c1518ba7f`、`4ca6dddd94754b78bd03ed0fd0315f05`。`AA-Program/WordUpdater_Setup.exe` 为 5217280 字节，SHA-256 为 `73F921DDCEA4A859214FF7D49D2C154085FDD546EFFE0F967F06AEA4A2B0E22A`。变更同 Excel-Iterate 1.1.0：C2 配置器删除全部悬停说明，仅「问题反馈」保留邮箱标题。未安装、未连接用户 WPS，现场验收待办。[重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json)
+
+**第 2 轮 · 12 月 17 日 · WordUpdater 1.0.3 PDF 添加水印设置与预览及输出设置卡片**
+
+因公共实现 `C-00-Shared` 变化按 R-16／R-17 同步重建（WordUpdater 1.0.2 递增至 1.0.3）。以完整模式运行 Word 重建与验证链，北京时间 17:00:27 至 17:01:56，退出码 0。G-14 重建（50.3 秒）与 G-15 后台验证（38.3 秒）均通过，验证运行标识 `bc9ab42e108b4c67ab3181eb9da79cf7`。`AA-Program/WordUpdater_Setup.exe` 为 5215744 字节，SHA-256 为 `8dae6a06a85ed8094219cd42afdb5aeddd8bd625eec6ea4f1a2081eb921a55ba`。变更同 Excel-Iterate 1.0.6 的 PDF 工具改动。未安装、未连接用户 WPS，现场验收待办。[构建日志](<../C-02-WordUpdater/AD-Temporary Space/build/20261217-pdf-watermark/word-build.log>)
+
+**第 3 轮 · 12 月 16 日 · WordUpdater 1.0.2 消除 PDF 转换黑框终端与修复打开输出目录拒绝访问**
 
 基于 `main` 的 `e6c07ea` 与本地修改（按 R-16 递增三段版本至 1.0.2）。以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`，北京时间 17:14:01 至 17:16:20，退出码 0。G-14 重建（94.1 秒）与 G-15 后台验证（44.5 秒）均通过，运行标识分别为 `cb747d1fad6a494abe41fd72474f292d` 和 `db6fbc2bec3d404da3682cbd08d9e2dd`。后台实际执行 25 项，无缓存复用，29 个末级功能归档、18 个登记窗口、清单双签名与五份载荷核对通过。
 
 与 Excel-Iterate 共用 `C-00-Shared` 根治两项实机问题：`PdfWorker.exe` 改以无窗口 `/target:winexe`（GUI 子系统）编译并在 WPS 拦截子进程时跳过 `UseShellExecute` 直接静默回落隔离 `AppDomain`，彻底消除转换弹出黑框终端；「打开输出目录」改为优先调用 `SHParseDisplayName` + `SHOpenFolderAndSelectItems`（`shell32.dll`）与进程外 `Shell.Application` COM 直接通知资源管理器，避免 WPS 内点击报拒绝访问。定向复测全部通过：`UpdateCheckProbe` 178 项、`PdfToolsProbe` 完整模式（含 GUI 子系统 PE 校验与 PIDL 路径解析）、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放 1511 项 0 失败（跳过 1 项遮挡截图）。`AA-Program/WordUpdater_Setup.exe` 为 5201408 字节，SHA-256 为 `314ff4691d7d6df76aa575d8088557fe4a15a5fdd1a37373fd3666172a87dc0b`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 下无黑框转换与打开输出目录待现场验收。[BAT 日志](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v102/word-bat.log) · [重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v102/rebuild-run-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v102/validate-run-summary.json) · [后台验证日志](../C-02-WordUpdater/AD-Temporary Space/build/runs/db6fbc2bec3d404da3682cbd08d9e2dd/validation/G-15.log) · [定向探针汇总](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v102/targeted-probes.log)
 
-**第 2 轮 · 12 月 16 日 · WordUpdater 1.0.1 PDF 交互精简、更新提醒自动化与三段版本规则**
+**第 4 轮 · 12 月 16 日 · WordUpdater 1.0.1 PDF 交互精简、更新提醒自动化与三段版本规则**
 
 基于 `main` 的 `e6c07ea` 与本地修改（升级至三段版本 1.0.1，同步修订 R-05/R-16 为全局三段格式与逢 9 进 1 递增规则）。以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`，北京时间 16:35:07 至 16:36:33，退出码 0。G-14 重建（52.6 秒）与 G-15 后台验证（33.7 秒）均通过，运行标识分别为 `71c8df20c7564a1cb61aa1167ee5c612` 和 `a4b00bfb8f9a47ccafd395205c328235`。后台实际执行 25 项，无缓存复用，29 个末级功能归档、18 个登记窗口、清单双签名与五份载荷核对通过。
 
 与 Excel-Iterate 共用 `C-00-Shared` 升级：PDF 工具去除顶部与统计冗余小字及页签下方灰白条纹，将「包含子文件夹」改为居中对齐的胶囊滑动开关，并在「本次输出目录」右侧新增资源管理器「浏览…」按钮（留空默认处理时选目录）。检查更新默认勾选启动时自动检查，发现新版本通过独立 STA 托管的 Windows 右下角气泡、功能区红点角标与「跳过此版本」提醒，界面与安装器统一显示三段版本 1.0.1。定向复测全部通过：`UpdateCheckProbe` 178 项、`PdfToolsProbe` 完整模式、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放（100%/125%/150%/200%）1512 项 0 失败 0 跳过，截图视觉核查通过。`AA-Program/WordUpdater_Setup.exe` 为 5199872 字节，SHA-256 为 `12b2478f3066504ae242ed4e9b686f4bbc4259c6472c27850778e5a6e5ff6991`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 通知、红点角标、PDF 浏览目录与安装器待现场验收。[BAT 日志](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v101/word-bat.log) · [重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v101/rebuild-run-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v101/validate-run-summary.json) · [后台验证日志](../C-02-WordUpdater/AD-Temporary Space/build/runs/a4b00bfb8f9a47ccafd395205c328235/validation/G-15.log) · [定向探针汇总](../C-02-WordUpdater/AD-Temporary Space/build/20261216-v101/targeted-probes.log)
 
-**第 3 轮 · 12 月 16 日 · WordUpdater 1.0.0 新增检查更新按钮与 PDF 工具升级**
+**第 5 轮 · 12 月 16 日 · WordUpdater 1.0.0 新增检查更新按钮与 PDF 工具升级**
 
 基于 `main` 的 `e6c07ea` 与本地修改（同步补齐前期四目录迁移遗留探针路径，保持版本 1.0.0）。以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`，北京时间 12:05:59 至 12:07:22，退出码 0。G-14 重建（50.6 秒）与 G-15 后台验证（32.0 秒）均通过，运行标识分别为 `3cb5ae5389a24221b72ebcb3083bd944` 和 `06d43ec1c29440ee81178c006e9367e0`。后台实际执行 25 项，无缓存复用，29 个末级功能归档、18 个登记窗口、清单双签名与五份载荷核对通过。
 
 在 WordUpdater 主选项卡「扩展」分组「Agent扩展」右侧新增「检查更新」命令按钮，图标（蓝色圆环上箭头）与弹窗样式与 Excel-Iterate 保持一致，核心实现与探针由 `C-00-Shared` 共用并对接官网清单 `products.word`（1.0.0 发布日 12 月 13 日）。PDF 工具同步升级雾蓝极简液态玻璃页签与按钮、删除工具栏四钮并保留右键菜单兜底，以及三层执行与 WPS 单实例 COM 兼容。定向复测全部通过：`UpdateCheckProbe` 144 项、`PdfToolsProbe` 完整模式（五窗口预览、进程外及隔离 AppDomain 回落）、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放（100%/125%/150%/200%）1511 项 0 失败（跳过 1 项遮挡截图）。`AA-Program/WordUpdater_Setup.exe` 为 5185536 字节，SHA-256 为 `39753049a5dcf095c50fd45fd0c5f0d31efbdfd476ff9f0b48a80ef014794e3e`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 功能区点击、检查更新弹窗及 PDF 转换待现场验收。[BAT 日志](../C-02-WordUpdater/AD-Temporary Space/build/20261216-opt/word-bat.log) · [重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-opt/rebuild-run-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261216-opt/validate-run-summary.json) · [后台验证日志](../C-02-WordUpdater/AD-Temporary Space/build/runs/06d43ec1c29440ee81178c006e9367e0/validation/G-15.log) · [定向探针汇总](../C-02-WordUpdater/AD-Temporary Space/build/20261216-opt/targeted-probes.log)
 
-**第 4 轮 · 12 月 13 日 · WordUpdater 1.0.0 共享窗口恢复与拖动预览**
+**第 6 轮 · 12 月 13 日 · WordUpdater 1.0.0 共享窗口恢复与拖动预览**
 
 基于 `main` 的 `e6c07ea` 与本地修改。首次重建清理同名对照文件后重试。文档缓存替换曾报错，独立复测两次均通过。跨产品缓存检查期间遇到 Excel 源码变化，固定源码后重跑。完整运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat`，北京时间 20:18:29 至 20:20:32，退出码 0。G-14 重建、G-15 后台验证通过，运行标识分别为 `656da54bf3ca47bdbf9fe58770d9d92c` 和 `5514833594864d4fb71bdb2d6760ea54`。后台实际执行 25 项，无缓存复用，清单双签名与五份载荷核对通过。
 
 共享控件支持恢复最小化窗口和拖动参考线。GripProbe 在独立桌面核对窗口归属、恢复、松手提交、Esc、失去捕获和两种方向的分隔条。17 个登记窗口覆盖默认与最小尺寸，安装器检查安装与维护两种界面。四档模拟缩放为 100%、125%、150%、200%。安装包 SHA-256 为 `94f186275a3bff318f70dc98e08113b9f029412c982681ccfcd16e4092ace05d`。未安装、未连接 WPS、未推送或更新 Release。实际宿主前台行为与业务耗时待现场验证。
 
-**第 5 轮 · 12 月 13 日 · WordUpdater 1.0.0 安装器布局与平面图标**
+**第 7 轮 · 12 月 13 日 · WordUpdater 1.0.0 安装器布局与平面图标**
 
 基于 `main` 的 `e6c07ea` 和本地修改。首次 G-15 的配置测试仍要求三行小图标，已改为核对三个大图标的顺序、尺寸和命令 ID。重新以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat`，北京时间 11:36:44 至 11:38:43，退出码 0。G-14 重建和 G-15 后台验证均通过，运行标识分别为 `4959b54ed68c466b80fb2235f43eec5f` 和 `ceb0ed3e0e134dcc906e9ee3c66368d2`。后台实际执行 25 项，核对了清单双签名和五份载荷。
 
@@ -305,7 +325,7 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 `AA-Program/WordUpdater_Setup.exe` 为 5124096 字节，SHA-256 为 `a7062dfcd63bf91743ab0632f2dda280977ef952f95e6f31164c2ab1a631c1d1`。[BAT 日志](../C-02-WordUpdater/AD-Temporary Space/build/20261213-setup/word2-bat.log) · [重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261213-setup/word2-rebuild-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261213-setup/word2-validate-summary.json) · [安装界面](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/WordUpdater-check.txt) · [本机缩放](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/WordUpdater-native.txt) · [离线预览](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-setup/preview.html) · [图标检查](../C-01-ExcelIterate/AD-Temporary Space/build/20261213-setup/ArtProof.log)
 
-**第 6 轮 · 12 月 13 日 · WordUpdater 1.0.0 彩色图标与窗口精简**
+**第 8 轮 · 12 月 13 日 · WordUpdater 1.0.0 彩色图标与窗口精简**
 
 基于 `main` 的 `e6c07ea` 和本地修改，以完整模式执行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat`，北京时间 10:52:54 至 10:54:47，退出码 0。G-14 重建和 G-15 后台验证通过，运行标识分别为 `8bab7646e83e4db791c3099f595ddab5` 和 `fb823ee1e90e4ffc9ca4ee24b7b03b2f`。后台实际执行 25 项，已核对签名与五份载荷。
 
@@ -313,7 +333,7 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 `AA-Program/WordUpdater_Setup.exe` 为 5122048 字节，SHA-256 为 `6dc0f5e59e032615d226a432b9798cb546fab2cc6912a5e8f72be64de4f3f4a5`。使用四档离线模拟缩放复测默认及最小窗口和安装器。未安装或连接真实 WPS，前台命令、文档操作及实际系统缩放待现场验收。[BAT 日志](../C-02-WordUpdater\AD-Temporary Space\build\20261213-icons/word2-bat.log) · [重建摘要](../C-02-WordUpdater\AD-Temporary Space\build\20261213-icons/word-rebuild-summary.json) · [验证摘要](../C-02-WordUpdater\AD-Temporary Space\build\20261213-icons/word-validate-summary.json) · [布局](../C-03-Website·Xycabin\AD-Temporary Space\build\20261213-icons/catalog.csv) · [打开耗时](../C-03-Website·Xycabin\AD-Temporary Space\build\20261213-icons/window-timings.csv)
 
-**第 7 轮 · 12 月 13 日 · WordUpdater 1.0.0 查看链接与共享界面**
+**第 9 轮 · 12 月 13 日 · WordUpdater 1.0.0 查看链接与共享界面**
 
 以 `main` 的 `e6c07ea` 和本地修改运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat`，完整模式，北京时间 02:12:29 至 02:14:42，退出码 0。G-14 重建和 G-15 后台验证均通过，运行标识分别为 `94b941c4a4334e8f9e03b8f34de79f6e` 和 `ed7cc05f4e6248a89d1b5d7906c08e7d`。后台实际执行 25 项，已核对清单签名和五份载荷。
 
@@ -321,19 +341,11 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 `AA-Program/WordUpdater_Setup.exe` 为 5101056 字节，SHA-256 为 `8207839a88ed1ce0a142069dbf8c92573ee719894c8da2bf4b7f89ac479ca9fa`。本轮未安装或连接真实 WPS，前台功能区、文档读写及实际系统缩放待现场验收。[BAT 日志](../C-02-WordUpdater/AD-Temporary Space/build/20261213-ui/word3-bat.log) · [重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261213-ui/word-rebuild-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/20261213-ui/word-validate-summary.json) · [离线布局检查](../C-03-Website·Xycabin/AD-Temporary Space/build/20261213-ui/catalog.csv)
 
-**第 8 轮 · 12 月 12 日 · WordUpdater 0.9.9 联合重建**
+**第 10 轮 · 12 月 12 日 · WordUpdater 0.9.9 联合重建**
 
 以 `main` 的 `775d0e8` 及本地修改运行 `C-03-Website·Xycabin/AA-Program/一键重建并打包.bat`，选项 2 完整验证。北京时间 14:05:19 至 14:13:41，退出码 0。联合重建标识 `c576c7e8a87949fa8b42bf7e6300e1f8`，18 项构建关口和独立 G-23 均通过，G-23 标识 `7685904244334af7bacb0a2a1aa4a84a`。
 
 G-14、G-15、G-16 通过，Word 后台执行 25 项检查。WordUpdater 沿用 0.9.9，功能与回调保持不变，随本轮内嵌资源重新构建并验证五份载荷。未安装或连接真实 WPS，前台宿主操作待验收。`WordUpdater_Setup.exe` 为 5080064 字节，SHA-256 为 `4c797f2c08832bea4ab2fd57daba7c096cb740163f8dbc63047daf8e66f83e43`。[联合 BAT 日志](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-excel-1000/joint-bat.log) · [重建摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-excel-1000/last-run-summary.json) · [G-23 摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-excel-1000/validate-run-summary.json) · [交付记录](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-excel-1000/current-delivery.json)
-
-**第 9 轮 · 12 月 12 日 · PR #30 联合重建 WordUpdater**
-
-从 `main` 提交 `775d0e8` 运行 XyCabin `AA-Program/一键重建并打包.bat`，选项 2 完整验证。北京时间 11:43:08 至 11:51:35，退出码 0。联合重建标识 `9d89d519ee20448d80606bbdc275aa39`，G-23 标识 `1a8762e108eb4eeb959430465aa59620`。G-14 至 G-16 通过，Word 后台回归完成，清单双签名、五载荷及内嵌资源核验通过。未运行前台窗口和 WPS 实机验收。版本 0.9.9，`WordUpdater_Setup.exe` 为 5080576 字节，SHA-256 为 `26115bc840037d396895cbfdab4ae391108da5df3ee3f2e30ae7a10372a8cef0`。[联合 BAT 日志](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-pr30-release/joint-bat.log) · [重建摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-pr30-release/last-run-summary.json) · [G-23 摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-pr30-release/validate-run-summary.json) · [交付记录](../C-03-Website·Xycabin/AD-Temporary Space/build/20261212-pr30-release/current-delivery.json)
-
-**第 10 轮 · 12 月 5 日 · 随 PR #28 完整联合重建 WordUpdater**
-
-XyCabin 联合 BAT 完整验证，北京时间 01:28:29 至 01:33:32，退出码 0。联合重建标识 `699416d0ed0044caa38d1eaac64b54e7`，G-23 标识 `2362641ea9034676af9a73ac17a460d2`。G-14 与 G-15 通过，两份清单及五载荷通过联合核验。版本 0.9.9，`WordUpdater_Setup.exe` 为 5025280 字节，SHA-256 为 `e19896b004584fbae81f7baea1830d0994f6f4767e08543b80bb4d4f04378f44`。[联合 BAT 日志](../C-03-Website·Xycabin/AD-Temporary Space/build/20261205-pr28-release/joint-bat.log) · [重建摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261205-pr28-release/last-run-summary.json) · [G-23 摘要](../C-03-Website·Xycabin/AD-Temporary Space/build/20261205-pr28-release/validate-run-summary.json)
 
 # 四. XyCabin 项目档案
 

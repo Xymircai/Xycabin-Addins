@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-16 17:15:23
+// 生成时间：2026-12-18 11:35:09
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -59,25 +59,25 @@ namespace WordUpdater
     <tabs>
       <tab id=""tabWordUpdater"" label=""WordUpdater"">
         <group id=""grpLink"" label=""链接"">
-          <button id=""btnUpdateLinks"" label=""更新链接"" size=""large"" getImage=""GetImage_btnUpdateLinks"" screentip=""一键批量更新所选范围内的全部链接"" onAction=""OnUpdateLinks"" />
-          <button id=""btnLinkToExcel"" label=""链接Excel"" size=""large"" getImage=""GetImage_btnLinkToExcel"" screentip=""把复制的单元格区域逐格链接到你选中的表格区域"" supertip=""用法：先在 WPS 表格里复制一块区域（可按住 Ctrl 多选几个不连续单元格），&#13;&#10;再回到 WPS 文字，用鼠标拖选一个同样格数的矩形区域，然后点本按钮。&#13;&#10;&#13;&#10;只认你选中的这个矩形：格数必须刚好相等 —— 多了判溢出、少了判未填满，都会拒绝。&#13;&#10;源按「子区域顺序 + 区域内先行后列」展开，目标按「先行后列」展开，两边按位一一对应。&#13;&#10;想贴整张表，就先把整张表选上；只点一下光标 = 只链接 1 格。&#13;&#10;（按住 Ctrl 多选复制时，请保持 WPS 表格处于打开状态。）&#13;&#10;&#13;&#10;链接建立后，源数据变动时选中该表格「更新链接」"" onAction=""OnLinkToExcel"" />
-          <button id=""btnViewLinks"" label=""查看链接"" size=""large"" getImage=""GetImage_btnViewLinks"" screentip=""查看本文档引用了哪些Excel文件及其工作表/区域"" onAction=""OnViewLinks"" />
+          <button id=""btnUpdateLinks"" label=""更新链接"" size=""large"" getImage=""GetImage_btnUpdateLinks"" onAction=""OnUpdateLinks"" />
+          <button id=""btnLinkToExcel"" label=""链接Excel"" size=""large"" getImage=""GetImage_btnLinkToExcel"" onAction=""OnLinkToExcel"" />
+          <button id=""btnViewLinks"" label=""查看链接"" size=""large"" getImage=""GetImage_btnViewLinks"" onAction=""OnViewLinks"" />
         </group>
         <group id=""grpAction"" label=""操作"">
-          <button id=""btnSelectAllTables"" label=""全选表格"" size=""large"" getImage=""GetImage_btnSelectAllTables"" screentip=""选中本文档中的全部表格（正文不受影响）"" supertip=""自动滚动到每个表格并按住 Ctrl 逐个框选，效果等同手工 Ctrl 多选：选区里只有表格、不含正文。&#13;&#10;&#13;&#10;选中后即可用功能区的表格工具 / 字体等命令对所有表格统一调整。"" onAction=""OnSelectAllTables"" />
+          <button id=""btnSelectAllTables"" label=""全选表格"" size=""large"" getImage=""GetImage_btnSelectAllTables"" onAction=""OnSelectAllTables"" />
           <menu id=""menuFileOperations"" label=""文件操作"" size=""large"" getImage=""GetImage_menuFileOperations"" itemSize=""normal"">
             <menu id=""menuFileConversion"" label=""PDF 工具"" getImage=""GetImage_menuFileConversion"" itemSize=""normal"">
-              <button id=""btnCurrentPdf"" label=""转为 PDF"" getImage=""GetImage_btnCurrentPdf"" supertip=""在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。"" onAction=""OnCurrentPdf"" />
-              <button id=""btnWatermarkPdf"" label=""编辑 PDF"" getImage=""GetImage_btnWatermarkPdf"" supertip=""在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。"" onAction=""OnWatermarkPdf"" />
+              <button id=""btnCurrentPdf"" label=""转为 PDF"" getImage=""GetImage_btnCurrentPdf"" onAction=""OnCurrentPdf"" />
+              <button id=""btnWatermarkPdf"" label=""编辑 PDF"" getImage=""GetImage_btnWatermarkPdf"" onAction=""OnWatermarkPdf"" />
             </menu>
           </menu>
         </group>
         <group id=""grpFeedback"" label=""反馈"">
-          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" screentip=""有BUG或新增功能请发送邮箱至2783935558@qq.com，我会尽快回复（或许）。"" supertip=""点此打开 QQ 邮箱网页版，登录后即可撰写反馈邮件。"" onAction=""OnOpenUrl_btnFeedback"" />
+          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" screentip=""开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"" onAction=""OnOpenUrl_btnFeedback"" />
         </group>
         <group id=""grpExtension"" label=""扩展"">
-          <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" screentip=""显示或隐藏 Agent-Evo"" supertip=""包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
-          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" screentip=""检查 WordUpdater 是否有新版本"" supertip=""对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"" onAction=""OnCheckForUpdates"" />
+          <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
+          <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" onAction=""OnCheckForUpdates"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">

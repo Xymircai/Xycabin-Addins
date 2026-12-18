@@ -4,7 +4,7 @@
 //   改安装器顶部的功能说明、署名和操作栏版本前缀 -> 编辑 配置器脚本
 //   的「安装程序界面配置区」，然后重跑配置脚本并重新打包安装器。
 //
-// 生成时间：2026-12-17 09:37:39
+// 生成时间：2026-12-18 16:20:24
 // =====================================================================
 
 namespace Excel_IterateSetup
@@ -25,7 +25,7 @@ namespace Excel_IterateSetup
         internal const string FeatureText = "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n「追踪引用」解析公式逐项展开被引用单元格详情；\r\n「追踪从属」反向找出引用当前单元格的全部单元格；点击记录跳转并高亮闪烁。\r\n「一键公式」封装与计算；「筛选增强」列显示与快捷高筛；\r\n「链接助手」批量换链；「簿表工具」生成目录、另存工作表及批量命名。";
 
         /// <summary>底部操作栏左侧的产品名和显示版本。</summary>
-        internal const string VersionLabel = "Excel-Iterate Version: 1.0.5";
+        internal const string VersionLabel = "Excel-Iterate Version: 1.1.1";
 
         /// <summary>顶部功能说明左侧的署名，留空即隐藏。</summary>
         internal const string Copyright = "Xymircai Initial Development";

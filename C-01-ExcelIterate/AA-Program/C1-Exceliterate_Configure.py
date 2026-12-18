@@ -120,8 +120,8 @@ TIP_WRAP_WIDTH = None
 #                / "mail"=内置信封 / "view"=内置文档+放大镜
 #                / "table"=内置表格网格+对勾 / "formula"=内置 fx / "filter"=内置漏斗
 #                （配了 icon 时自定义图优先，图缺失或被删会自动退回内置图）
-#   screentip   鼠标悬停时的短标题（加粗，显示在方框最上面一行）
-#   supertip    鼠标悬停时的详细说明，可写多行（用三引号），会渲染成多行
+#   screentip   鼠标悬停时的加粗标题。本项目约定：除「问题反馈」外一律不配置，悬停不弹窗
+#   supertip    鼠标悬停时的详细说明。本项目约定：全部不配置
 #   tip_width   只对本按钮生效的"悬停提示每行宽度"（半角字符数，中文按 2 计），
 #               留 None 用全局 TIP_WRAP_WIDTH；两边都没配 = 不自动换行
 #   action      "feature"=调用已有功能；"url"=用默认浏览器打开网址
@@ -142,11 +142,8 @@ BUTTONS = [
      'label': '筛选增强',
      'size': 'large',
      'builtin_icon': 'filter',
-     'screentip': '按指定行的表头筛选列，或用选中的条件快捷高筛',
      'children': [{'id': 'btnFilterColumns',
                    'label': '按列筛选',
-                   'screentip': '按指定表头行选择要显示的列',
-                   'supertip': '可框选 A3:P3，或输入 A:P 并指定第 3 行。默认按「包含」搜索，搜索状态下点击「应用」仅保留当前搜索结果中已勾选的列；清空搜索框可跨关键词保留勾选。',
                    'builtin_icon': 'filter',
                    'action': 'feature',
                    'callback': 'OnFilterColumns'},
@@ -159,12 +156,6 @@ BUTTONS = [
 
         "icon": None,
         "builtin_icon": "view",
-        "screentip": "解析当前单元格公式，逐项展开被引用单元格的详情",
-        "supertip": (
-            "选中含公式的单元格后点击，列出该公式直接引用的全部单元格："
-            "\r\n工作簿、工作表、地址、引用类型（同表/跨表/跨簿）、绝对/相对。"
-            "\r\n\r\n双击列表某条记录可跳转并高亮闪烁；跨簿未打开时会提示后打开再跳。"
-        ),
         "action": "feature",
         "callback": "OnTracePrecedents",
         "url": None,
@@ -178,12 +169,6 @@ BUTTONS = [
 
         "icon": None,
         "builtin_icon": "view",
-        "screentip": "遍历所有已打开工作簿，找出哪些单元格的公式引用了当前单元格",
-        "supertip": (
-            "选中单元格后点击，遍历所有已打开工作簿的所有工作表公式，"
-            "\r\n反向找出引用了当前单元格的单元格并列出详情。"
-            "\r\n\r\n大表扫描时显示进度条并可取消；双击列表记录跳转高亮。"
-        ),
         "action": "feature",
         "callback": "OnTraceDependents",
         "url": None,
@@ -197,26 +182,11 @@ BUTTONS = [
         "size": "large",
         "icon": None,
         "builtin_icon": "table",
-        "screentip": "审计辅助工具集合：表头匹配合并、合并抵消、批量复制数据",
-        "supertip": (
-            "表头匹配合并：按表头列名（忽略大小写与首尾空格）匹配列，"
-            "\r\n把来源工作簿的列数据合并到目标工作簿同名列下。"
-            "\r\n\r\n合并抵消：往来抵消按单位对冲生成分录；收入成本抵消按（核算主体,客商,年度）三维聚合生成矩阵式底稿。"
-            "\r\n两者列映射角色均可改，写入前备份、可一键还原。"
-        ),
         "children": [
             {
                 "id": "btnMergeHeaders",
                 "label": "表头匹配合并",
                 "builtin_icon": "table",
-                "screentip": "按表头列名匹配，把多个来源工作簿的列追加到目标工作簿同名列下",
-                "supertip": (
-                    "选择目标工作簿与若干来源工作簿，按表头列名匹配列，"
-                    "\r\n把来源列的数据追加到目标工作簿同名列已有数据的下方。"
-                    "\r\n\r\n每一列各自追加到该列已有数据的末尾；目标缺失的列名会先列出并请你确认，"
-                    "\r\n不会自动新建列。公式按目标位置重写同表引用；跨表与跨簿前缀及列不变，相对行按行差偏移。"
-                    "\r\n写入前自动备份目标工作簿，完成后可点「取消操作」还原。"
-                ),
                 "action": "feature",
                 "callback": "OnMergeHeaders",
             },
@@ -225,18 +195,11 @@ BUTTONS = [
                 "id": "menuElimination",
                 "label": "合并抵消",
                 "builtin_icon": "table",
-                "screentip": "合并报表抵消分录辅助（往来抵消 / 收入成本抵消）",
-                "supertip": (
-                    "往来抵消按单位对冲出凭证式分录；收入成本抵消按三维聚合出矩阵式底稿（年度列动态、金额写活公式）。"
-                    "\r\n列映射角色可改，写入前备份、可一键还原。"
-                ),
                 "children": [
                     {
                         "id": "btnEliminationReceivable",
                         "label": "往来抵消",
                         "builtin_icon": "table",
-                        "screentip": "内部往来科目抵消",
-                        "supertip": "按（核算主体,对方单位,年度）双向合计后以小抵大，生成「往来抵消差异」与「往来抵消结果」两张表；年度取截止日前 4 位；三个科目对：应收应付、其他应收其他应付、预付账款合同负债。",
                         "action": "feature",
                         "callback": "OnEliminationReceivable",
                     },
@@ -244,8 +207,6 @@ BUTTONS = [
                         "id": "btnEliminationRevenueCost",
                         "label": "收入成本抵消",
                         "builtin_icon": "table",
-                        "screentip": "内部交易收入成本抵消",
-                        "supertip": "按（核算主体,客商,年度）三维聚合生成矩阵式抵消底稿：借 营业收入、贷 营业成本、贷 成本还原、贷 存货；年度列按数据动态生成，金额写活公式，写入前备份、可一键还原。",
                         "action": "feature",
                         "callback": "OnEliminationRevenueCost",
                     },
@@ -255,8 +216,6 @@ BUTTONS = [
                 "id": "btnDataMigration",
                 "label": "批量复制数据",
                 "builtin_icon": "table",
-                "screentip": "把源区域复制到多个目标工作簿的指定位置",
-                "supertip": "内部相对引用随目标位置平移，第三方外链来源及地址不变。\r\n复制公式、固定值、样式及完整合并区域；预检名称与覆盖内容。\r\n默认校验后更新目标原文件并自动备份，也可另存副本。",
                 "action": "feature",
                 "callback": "OnDataMigration",
             },
@@ -265,22 +224,17 @@ BUTTONS = [
                 "id": "menuBatchProcessSheets",
                 "label": "批量生成过程表",
                 "builtin_icon": "table",
-                "screentip": "按公司生成报表模板与链接",
-                "supertip": "展开子功能分别生成模板、处理单体汇总或 Notes 链接，也可直接运行报表生成并链接。",
                 "children": [
                     {
                         "type": "menu",
                         "id": "menuReportSubfunctions",
                         "label": "报表生成子功能",
                         "builtin_icon": "table",
-                        "screentip": "分别生成模板或批量链接",
                         "children": [
                             {
                                 "id": "btnCompanyWorkbooks",
                                 "label": "单体模板生成",
                                 "builtin_icon": "table",
-                                "screentip": "完整复制模板，按来源行命名并填写 Lead",
-                                "supertip": "选择 xlsx/xls 模板，配置来源字段、数据行范围及 Lead 唯一写入行；预检后逐公司生成完整副本，保留原模板且不覆盖已有文件。可选只复制模式。",
                                 "action": "feature",
                                 "callback": "OnCompanyWorkbooks",
                             },
@@ -288,8 +242,6 @@ BUTTONS = [
                                 "id": "btnConsolidatedWorkbooks",
                                 "label": "报表模板生成",
                                 "builtin_icon": "table",
-                                "screentip": "按架构表为合并主体生成模板并填写Lead",
-                                "supertip": "选择合并模板和架构表，默认勾选有下属公司的主体；写入本部及全部直系子公司，保留公式，原文件不变，同名输出不覆盖。",
                                 "action": "feature",
                                 "callback": "OnConsolidatedWorkbooks",
                             },
@@ -297,8 +249,6 @@ BUTTONS = [
                                 "id": "btnSingleSummary",
                                 "label": "单体汇总链接",
                                 "builtin_icon": "table",
-                                "screentip": "按已编排区域换链，支持一个或多个工作簿",
-                                "supertip": "从 Lead 读取公司及完整文件名，按已编排区域生成链接。支持重复变量、年度和多文件预检及另存。",
                                 "action": "feature",
                                 "callback": "OnSingleSummary",
                             },
@@ -306,8 +256,6 @@ BUTTONS = [
                                 "id": "btnNotesLinks",
                                 "label": "Notes 批量链接",
                                 "builtin_icon": "table",
-                                "screentip": "按Lead直系公司名单链接Notes区域",
-                                "supertip": "统一来源区域，按第一家公司位置和列间距确定固定槽位；预检后在隐藏进程写入真实外链，保留合并及样式，备份后更新父公司，可还原。",
                                 "action": "feature",
                                 "callback": "OnNotesLinks",
                             },
@@ -317,8 +265,6 @@ BUTTONS = [
                         "id": "btnReportWorkflow",
                         "label": "报表生成并链接",
                         "builtin_icon": "table",
-                        "screentip": "连续完成报表模板、单体汇总链接和 Notes 链接",
-                        "supertip": "使用同一份 Lead 公司名单，核对明细和写入范围。合并工作簿全部通过后才交付，已有文件不覆盖。",
                         "action": "feature",
                         "callback": "OnReportWorkflow",
                     },
@@ -329,67 +275,59 @@ BUTTONS = [
     {
         "type": "menu", "id": "menuOneClickConversion", "group": ("grpAction", "操作"),
         "label": "一键转换", "size": "large", "builtin_icon": "update",
-        "screentip": "转换选区及批量处理同名工作表，各窗口可撤销最近的对应操作",
         "children": [{"id": "btnTextExtractFilter", "label": "文本提取与过滤", "builtin_icon": "filter",
-                      "action": "feature", "callback": "OnTextExtractFilter",
-                      "supertip": "选择区域，自由组合空格、英文、中文、数字和其他；提取保留所选类型，过滤删除所选类型。结果按文本原位写回。"},
+                      "action": "feature", "callback": "OnTextExtractFilter"},
                      {"id": "btnBatchInsertTrimDelete", "label": "批量插入与删截", "builtin_icon": "update",
-                      "action": "feature", "callback": "OnBatchInsertTrimDelete",
-                      "supertip": "批量插入、截取和删除字符，支持首格示例。移除原开头等号后保留原格式，不加单引号；剩余公式语法无效时先整批确认，再转为文本。"},
+                      "action": "feature", "callback": "OnBatchInsertTrimDelete"},
                      {"id": "btnWorksheetBatch", "label": "工作表批量操作", "builtin_icon": "table",
-                      "action": "feature", "callback": "OnWorksheetBatch",
-                      "supertip": "预览并批量替换同名工作表的文字或数值，或设置单元格格式。支持已打开的工作簿、指定文件夹和多选文件。"}],
+                      "action": "feature", "callback": "OnWorksheetBatch"}],
     },
     {
         "type": "menu", "id": "menuOneClickFormula", "group": ("grpAction", "操作"),
         "label": "一键公式", "size": "large", "builtin_icon": "formula",
-        "screentip": "封装、计算、引用方式及公式与数值转换",
-        "supertip": "在窗口内确认应用或撤销。支持连续选区和 Ctrl 多选。",
         "children": [
             {
                 "type": "menu", "id": "menuWrapFormula", "label": "进行公式封装",
                 "builtin_icon": "formula",
                 "children": [
                     {"id": "menuIFErrorWrap", "label": "IFERROR封装", "builtin_icon": "formula",
-                     "action": "feature", "callback": "OnIFErrorWrap", "supertip": "默认出错时返回空文本。可修改返回值后应用。"},
+                     "action": "feature", "callback": "OnIFErrorWrap"},
                     {"id": "menuRoundWrap", "label": "ROUND封装", "builtin_icon": "formula",
-                     "action": "feature", "callback": "OnRoundWrap", "supertip": "默认保留两位小数，可修改后应用。"},
+                     "action": "feature", "callback": "OnRoundWrap"},
                     {"id": "btnWrapAbs", "label": "ABS封装", "builtin_icon": "formula",
-                     "action": "feature", "callback": "OnWrapAbs", "supertip": "增加 ABS(原公式) 一层，使用标准单参数语法。"},
+                     "action": "feature", "callback": "OnWrapAbs"},
                     {"id": "btnCustomFunction", "label": "自定义函数", "builtin_icon": "formula",
-                     "action": "feature", "callback": "OnCustomFunction", "supertip": "输入任意函数模板，留一个空参数位表示每个单元格内容，如 =TEXTSPLIT(,\"-\",1) 或 =ISBLANK()。"},
+                     "action": "feature", "callback": "OnCustomFunction"},
                 ],
             },
             {"id": "btnUnwrapFormula", "label": "移除公式封装", "builtin_icon": "formula",
-             "action": "feature", "callback": "OnUnwrapFormula",
-             "supertip": "只拆一层完整包住整条公式的函数，保留第一个参数，丢弃其他参数。"},
+             "action": "feature", "callback": "OnUnwrapFormula"},
             {"id": "menuArithmetic", "label": "数值计算", "builtin_icon": "formula",
-             "action": "feature", "callback": "OnArithmetic", "supertip": "在同一窗口选择加、减、乘、除及参数，再应用到原选区。"},
+             "action": "feature", "callback": "OnArithmetic"},
             {"id": "btnReferenceStyleConversion", "label": "相对-绝对转换", "builtin_icon": "formula",
-             "action": "feature", "callback": "OnReferenceStyleConversion",
-             "supertip": "选择区域，将公式中的真实单元格引用统一设为行列绝对、行绝对、列绝对或行列相对。"},
+             "action": "feature", "callback": "OnReferenceStyleConversion"},
             {"type": "menu", "id": "menuFormulaValueConversion", "label": "公式-数值转换", "builtin_icon": "formula",
              "children": [
                  {"type": "menu", "id": "menuFormulaFormat", "label": "转公式格式", "builtin_icon": "formula",
                   "children": [
-                      {"id": "btnFormulaAsText", "label": "转为公式文本", "builtin_icon": "formula", "action": "feature", "callback": "OnFormulaAsText", "supertip": "将当前选区的公式保存为文字，直接显示完整的 =…，保留原数字格式。"},
-                      {"id": "btnRestoreTextFormula", "label": "还原文本公式", "builtin_icon": "formula", "action": "feature", "callback": "OnRestoreTextFormula", "supertip": "将当前选区以 = 开头的公式文本还原为可计算公式，并立即计算；原文本格式改为常规，其他数字格式保留。"},
+                      {"id": "btnFormulaAsText", "label": "转为公式文本", "builtin_icon": "formula", "action": "feature", "callback": "OnFormulaAsText"},
+                      {"id": "btnRestoreTextFormula", "label": "还原文本公式", "builtin_icon": "formula", "action": "feature", "callback": "OnRestoreTextFormula"},
                   ]},
-                 {"id": "btnResultAsText", "label": "转文本格式", "builtin_icon": "document", "action": "feature", "callback": "OnResultAsText", "supertip": "将当前选区的计算结果及已有常量按显示文字转为文本，保留日期和前导零；空白格仅设置文本格式。"},
-                 {"id": "btnValuesOnly", "label": "仅保留数值", "builtin_icon": "table", "action": "feature", "callback": "OnValuesOnly", "supertip": "将当前选区公式替换为当前计算结果，保留值类型及原数字格式，已有常量保持原样。"},
+                 {"id": "btnResultAsText", "label": "转文本格式", "builtin_icon": "document", "action": "feature", "callback": "OnResultAsText"},
+                 {"id": "btnValuesOnly", "label": "仅保留数值", "builtin_icon": "table", "action": "feature", "callback": "OnValuesOnly"},
              ]},
         ],
     },
-    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'screentip': '整理文件、批量重命名及 PDF 转换、水印、拆分与合并', 'supertip': '批量处理保留原功能；PDF 支持当前文档、混合批量转换、水印、拆分和合并。', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles', 'supertip': '把子目录文件移到第一层；可分类、处理同名，或按文件类型、工作表单元格名称仅保留/仅删除。'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles', 'supertip': '扫描文件夹第一层文件，填写清单第三列后执行替换。'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames', 'supertip': '扫描并预览文件清单；OCR可设置多个前缀，逐项核对后按顺序用短横线组合结果。'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
-    {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant", "screentip": "扫描 xlsx 的外部引用和工作表超链接。在 C 列填写目标或「断开链接」，结果自动保存"},
+    {'type': 'menu', 'id': 'menuFileOperations', 'group': ('grpAction', '操作'), 'label': '文件操作', 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuBatchProcessing', 'label': '批量处理', 'builtin_icon': 'document', 'children': [{'id': 'btnOrganizeFiles', 'label': '文件批量整理', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnOrganizeFiles'}, {'id': 'btnRenameFiles', 'label': '文件批量命名', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnRenameFiles'}, {'id': 'btnFileNames', 'label': '文件提取名称', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnFileNames'}]}, {'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf'}]}]},
+    {"id": "btnLinkAssistant", "group": ("grpAction", "操作"), "label": "链接助手", "size": "large", "builtin_icon": "link", "action": "feature", "callback": "OnLinkAssistant"},
     {"id": "menuWorkbookTools", "group": ("grpAction", "操作"), "type": "menu",
      "label": "簿表工具", "size": "large", "builtin_icon": "table", "children": [
         {"id": "btnGenerateDirectory", "label": "生成目录", "builtin_icon": "directory", "action": "feature",
-         "callback": "OnGenerateDirectory", "screentip": "链接全部工作表，隐藏表点击后显示并跳转"},
+         "callback": "OnGenerateDirectory"},
         {"id": "btnSaveSheetsAs", "label": "另存簿表", "builtin_icon": "table", "action": "feature",
-         "callback": "OnSaveSheetsAs", "screentip": "按勾选或表名包含的文字，将工作表复制到新工作簿"},
+         "callback": "OnSaveSheetsAs"},
         {"id": "btnRenameSheets", "label": "命名簿表", "builtin_icon": "table", "action": "feature",
-         "callback": "OnRenameSheets", "screentip": "预览多个工作簿的表名，按旧表名批量改名并保存"},
+         "callback": "OnRenameSheets"},
     ]},
 ]
 
@@ -418,13 +356,10 @@ RIBBON_ON_LOAD = "OnAgentRibbonLoad"
 BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
     "type": "toggleButton", "label": "Agent扩展", "size": "large",
     "action": "feature", "callback": "OnToggleAgentExtension",
-    "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent",
-    "screentip": "显示或隐藏 Agent-Evo", "supertip": "包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"})
+    "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent"})
 BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
     "label": "检查更新", "size": "large", "builtin_icon": "update",
-    "action": "feature", "callback": "OnCheckForUpdates",
-    "screentip": "检查 Excel-Iterate 是否有新版本",
-    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"})
+    "action": "feature", "callback": "OnCheckForUpdates"})
 BUTTONS.append({"id": "btnAboutAuthor", "group": ("grpExtension", "扩展"),
     "label": "关于作者", "size": "large", "action": "url", "builtin_icon": "web",
     "url": "https://www.gyrsmsj.com"})
@@ -461,7 +396,7 @@ EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAge
     ]},
     {"id": "btnFeedback", "group": ("grpAgentOperations", "操作"), "label": "问题反馈",
      "size": "large", "builtin_icon": "mail", "action": "url", "url": "https://wx.mail.qq.com",
-     "screentip": "有BUG或功能建议欢迎发送邮件至2783935558@qq.com，作者会尽快回复"},
+     "screentip": "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"},
 ]}]
 
 RESULT_TEMPLATES = {}
@@ -516,7 +451,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "1.0.5"
+INSTALLER_VERSION = "1.1.1"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

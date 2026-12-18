@@ -14,9 +14,11 @@ partial class WorkbookToolsProbe
         Func<string, XmlElement> node = id => (XmlElement)xml.SelectSingleNode("//*[@id='" + id + "']");
         Check(node("grpFeedback") == null && (node("btnFeedback").ParentNode as XmlElement).GetAttribute("id") == "grpAgentOperations" &&
             node("btnFeedback").PreviousSibling == node("menuAgentExperiments"), "feedback moved after Agent experiments");
-        Check(node("btnFeedback").GetAttribute("screentip") == "有BUG或功能建议欢迎发送邮件至2783935558@qq.com，作者会尽快回复" &&
+        Check(node("btnFeedback").GetAttribute("screentip") == "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信" &&
             !node("btnFeedback").HasAttribute("supertip") && RibbonConfig.GetUrl("btnFeedback") == "https://wx.mail.qq.com",
             "feedback copy and existing webmail target");
+        Check(xml.SelectNodes("//*[@screentip or @supertip]").Cast<XmlElement>()
+            .All(e => e.GetAttribute("id") == "btnFeedback"), "only feedback keeps a hover tip");
         Check(node("btnAboutAuthor").PreviousSibling == node("btnUpdateCheck") &&
             RibbonConfig.GetUrl("btnAboutAuthor") == "https://www.gyrsmsj.com", "author link beside update check");
         Check(node("menuWorkbookTools").PreviousSibling == node("btnLinkAssistant") &&

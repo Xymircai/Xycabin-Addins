@@ -118,8 +118,8 @@ TIP_WRAP_WIDTH = None
 #                / "mail"=内置信封 / "view"=内置文档+放大镜（查看链接）
 #                / "table"=内置表格网格+对勾 / "formula"=内置 fx / "filter"=内置漏斗（全选表格）
 #                （配了 icon 时自定义图优先，图缺失或被删会自动退回内置图）
-#   screentip   鼠标悬停时的短标题（加粗，显示在方框最上面一行）
-#   supertip    鼠标悬停时的详细说明，可写多行（用三引号），会渲染成多行
+#   screentip   鼠标悬停时的加粗标题。本项目约定：除「问题反馈」外一律不配置，悬停不弹窗
+#   supertip    鼠标悬停时的详细说明。本项目约定：全部不配置
 #   tip_width   只对本按钮生效的"悬停提示每行宽度"（半角字符数，中文按 2 计），
 #               留 None 用全局 TIP_WRAP_WIDTH；两边都没配 = 不自动换行
 #   action      "feature"=调用已有功能；"url"=用默认浏览器打开网址
@@ -138,10 +138,6 @@ BUTTONS = [
 
         "icon": "None",             # 默认状态为None，若想换成自己的图：把相应的PNG放入icons这个文件夹，若png的名称为"更新Xy.png"，则这里将“None”替换为"更新Xy"，即可。
         "builtin_icon": "update",
-        "screentip": "一键批量更新所选范围内的全部链接",
-        "supertip": (
-
-        ),
         "action": "feature",
         "callback": "OnUpdateLinks",
         "url": None,
@@ -155,16 +151,6 @@ BUTTONS = [
 
         "icon": None,
         "builtin_icon": "paste",
-        "screentip": "把复制的单元格区域逐格链接到你选中的表格区域",
-        "supertip": (
-            "用法：先在 WPS 表格里复制一块区域（可按住 Ctrl 多选几个不连续单元格），"
-            "\r\n再回到 WPS 文字，用鼠标拖选一个同样格数的矩形区域，然后点本按钮。"
-            "\r\n\r\n只认你选中的这个矩形：格数必须刚好相等 —— 多了判溢出、少了判未填满，都会拒绝。"
-            "\r\n源按「子区域顺序 + 区域内先行后列」展开，目标按「先行后列」展开，两边按位一一对应。"
-            "\r\n想贴整张表，就先把整张表选上；只点一下光标 = 只链接 1 格。"
-            "\r\n（按住 Ctrl 多选复制时，请保持 WPS 表格处于打开状态。）"
-            "\r\n\r\n链接建立后，源数据变动时选中该表格「更新链接」"
-        ),
         "action": "feature",
         "callback": "OnLinkToExcel",
         "url": None,
@@ -178,10 +164,6 @@ BUTTONS = [
 
         "icon": "None",             # 换成自己的图：把 PNG 放进 icons\\，这里写主文件名即可
         "builtin_icon": "view",
-        "screentip": "查看本文档引用了哪些Excel文件及其工作表/区域",
-        "supertip": (
-
-        ),
         "action": "feature",
         "callback": "OnViewLinks",
         "url": None,
@@ -195,18 +177,12 @@ BUTTONS = [
 
         "icon": None,
         "builtin_icon": "table",
-        "screentip": "选中本文档中的全部表格（正文不受影响）",
-        "supertip": (
-            "自动滚动到每个表格并按住 Ctrl 逐个框选，效果等同手工"
-            " Ctrl 多选：选区里只有表格、不含正文。\r\n\r\n"
-            "选中后即可用功能区的表格工具 / 字体等命令对所有表格统一调整。"
-        ),
         "action": "feature",
         "callback": "OnSelectAllTables",
         "url": None,
         "hidden": False,
     },
-    {'type': 'menu', 'id': 'menuFileOperations', 'label': '文件操作', 'group': ('grpAction', '操作'), 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf', 'supertip': '在窗口中切换当前文档与批量文件，支持文件夹和后缀筛选。'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf', 'supertip': '在窗口中切换添加水印、拆分与合并，共用来源清单及顺序。'}]}]},
+    {'type': 'menu', 'id': 'menuFileOperations', 'label': '文件操作', 'group': ('grpAction', '操作'), 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf'}]}]},
     {
         "id": "btnFeedback",
         "group": ("grpFeedback", "反馈"),
@@ -215,10 +191,7 @@ BUTTONS = [
 
         "icon": None,
         "builtin_icon": "mail",
-        "screentip": "有BUG或新增功能请发送邮箱至2783935558@qq.com，我会尽快回复（或许）。",
-        "supertip": (
-            "点此打开 QQ 邮箱网页版，登录后即可撰写反馈邮件。"
-        ),
+        "screentip": "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信",
         "action": "url",
         "callback": None,
         "url": "https://wx.mail.qq.com",
@@ -271,13 +244,10 @@ RIBBON_ON_LOAD = "OnAgentRibbonLoad"
 BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
     "type": "toggleButton", "label": "Agent扩展", "size": "large",
     "action": "feature", "callback": "OnToggleAgentExtension",
-    "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent",
-    "screentip": "显示或隐藏 Agent-Evo", "supertip": "包含 AI 网站、离线开发文档和弹窗尺寸设置；按用户记住本项目的选择。"})
+    "get_pressed": "GetAgentExtensionPressed", "builtin_icon": "agent"})
 BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
     "label": "检查更新", "size": "large", "builtin_icon": "update",
-    "action": "feature", "callback": "OnCheckForUpdates",
-    "screentip": "检查 WordUpdater 是否有新版本",
-    "supertip": "对比当前版本和最新版本的发布日期，查看更新说明并前往官网下载。默认启动时自动检查，有新版时桌面通知并标红点提醒。"})
+    "action": "feature", "callback": "OnCheckForUpdates"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -352,7 +322,7 @@ INSTALLER_FEATURE_TEXT = (
     "「更新/查看链接」批量更新、总览全文链接并定位；"
     "「其他」全选表格、问题反馈等。"
 )
-INSTALLER_VERSION = "1.0.2"
+INSTALLER_VERSION = "1.0.4"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

@@ -21,7 +21,7 @@ internal static partial class CellConversionProbe
             var result = BatchRun(app, Edit(BatchTextEditOperation.Delete, BatchTextCountOrigin.Start, 2), "A1:A" + count, report => { prompts++; return true; });
             Check(!result.Failed && result.Changed == count && app.ActiveSheet.Cell("A1").Value as string == "S!$L$16" && app.ActiveSheet.Cell("A" + count).Format == "General", "ordinary formula-marker removal preserves value and format for " + count);
             Check(app.FormulaWrites == 0 && app.ProbeFormulaWrites == 0 && app.Copies == 0 && app.ExplicitCalculations == 0 && prompts == 0 && app.TextReads == 0, "ordinary fast path has no formula setters, sandbox, calculation, prompt or formula Text reads for " + count);
-            Check(app.ValueWrites == (count == 300 ? 1 : 3) && app.AutoRecalculations == 0, "bounded 1024-cell matrix writes avoid per-cell recalc for " + count);
+            Check(app.ValueWrites == 1 && app.AutoRecalculations == 0, "bounded matrix writes avoid per-cell recalc for " + count);
             Check(app.EnableEvents && app.ScreenUpdating && app.Calculation == -4105 && result.PlainResults == count && result.FormulasAsText == 0, "ordinary result summary and host state restored for " + count);
             Console.WriteLine("BATCH_TIMING count=" + count + " " + result.Timings + "; value_writes=" + app.ValueWrites + "; ranges=" + app.RangeCalls + "; reads=" + app.ReadCalls);
         }
@@ -80,5 +80,70 @@ internal static partial class CellConversionProbe
         var sample = new BatchEditChange { LocalAddress = "A1", Before = new ConversionCellState { IsFormula = true, Formula = "=BS!$L$16" }, After = new ConversionCellState { IsFormula = true, Formula = "=!$L$16" } };
         using (var prompt = BatchTextEditConfirmation.Create(new BatchSyntaxReport(new[] { sample })))
             Check(prompt.Positive.Text == "继续并转为文本" && prompt.Negative.Text == "取消" && prompt.CancelButton == prompt.Negative && prompt.AcceptButton == null && prompt.DismissResult == System.Windows.Forms.DialogResult.Cancel, "real confirmation control uses explicit continuation and cancel-safe default");
+    }
+    private static void BatchSparseAndUndoChecks()
+    {
+        var text = new BatchFixtureApp();
+        for (int i = 1; i <= 200; i++) text.ActiveSheet.Cell("A" + i).Value = "甲乙A" + i;
+        var textRequest = new ConversionRequest { Kind = CellConversionKind.TextFilter, Kinds = CellCharacterKinds.Chinese };
+        var sparseText = BatchRun(text, textRequest, "A1:A40000");
+        Check(!sparseText.Failed && sparseText.Changed == 200 && (string)text.ActiveSheet.Cell("A200").Value == "甲乙", "sparse scan converts only populated cells: " + sparseText.Details);
+        Check(text.TextReads == 0 && text.RangeCalls < 1000, "sparse plain-text scan needs no per-cell display calls; text=" + text.TextReads + "; ranges=" + text.RangeCalls);
+        Check(text.Calculation == -4105 && text.RestoredCalculations == 1 && text.AutoRecalculations == 0, "block conversion freezes calculation and restores it once");
+        var numbers = new BatchFixtureApp();
+        for (int i = 1; i <= 50; i++) { var cell = numbers.ActiveSheet.Cell("A" + i); cell.Value = 123.45; cell.Format = "0.00"; }
+        var numericText = BatchRun(numbers, new ConversionRequest { Kind = CellConversionKind.TextFilter, Kinds = CellCharacterKinds.Digits }, "A1:A40000");
+        Check(!numericText.Failed && numericText.Changed == 50 && (string)numbers.ActiveSheet.Cell("A1").Value == "12345" && numbers.TextReads == 50, "formatted numbers still use host display text only for populated cells; text=" + numbers.TextReads);
+
+        var values = new BatchFixtureApp();
+        for (int i = 1; i <= 100; i++) { var cell = values.ActiveSheet.Cell("A" + i); cell.Formula = "=1+1"; cell.Value = 12.0; cell.Format = "0.00"; }
+        values.ActiveSheet.Cell("A101").Value = "常量";
+        var only = BatchRun(values, Request(CellConversionKind.ValuesOnly), "A1:A40000");
+        Check(!only.Failed && only.Changed == 100 && values.ActiveSheet.Cell("A1").Formula == null && (double)values.ActiveSheet.Cell("A1").Value == 12.0 && values.ActiveSheet.Cell("A1").Format == "0.00", "values-only converts formulas and leaves unrelated constants untouched: " + only.Details);
+        Check(values.TextReads == 0 && values.AutoRecalculations == 0 && values.RestoredCalculations == 1 && values.ActiveSheet.Cell("A101").Value as string == "常量", "values-only never reads display text and avoids per-block recalculation");
+
+        var syntax = BatchApp(3000, "=1+1"); syntax.ActiveSheet.Cell("A1500").Formula = "=BAD+"; syntax.Reject.Add("=BAD++1");
+        int prompts = 0, reported = 0;
+        var syntaxResult = BatchRun(syntax, Edit(BatchTextEditOperation.Insert, BatchTextCountOrigin.End, 0, "+1"), "A1:A3000", report => { prompts++; reported = report.Count; return true; });
+        Check(!syntaxResult.Failed && prompts == 1 && reported == 1 && syntaxResult.Changed == 3000 && syntaxResult.FormulasKept == 2999 && syntaxResult.FormulasAsText == 1, "batched syntax validation locates the single invalid formula: " + syntaxResult.Details);
+        Check(syntax.ProbeFormulaWrites < 100 && syntax.ProbeFormulaWrites > 0, "syntax validation writes candidate blocks instead of every formula cell; writes=" + syntax.ProbeFormulaWrites);
+        Check(syntax.ActiveSheet.Cell("A1").Formula == "=1+1+1" && syntax.ActiveSheet.Cell("A1500").Formula == null, "batched validation preserves valid formulas and converts only the rejected one");
+        var wpsReject = BatchApp(5, "=1+1"); wpsReject.RejectionCode = unchecked((int)0x8fe3000c); wpsReject.ActiveSheet.Cell("A3").Formula = "=BAD+"; wpsReject.Reject.Add("=BAD++1");
+        int wpsReported = 0;
+        var wpsResult = BatchRun(wpsReject, Edit(BatchTextEditOperation.Insert, BatchTextCountOrigin.End, 0, "+1"), "A1:A5", report => { wpsReported = report.Count; return true; });
+        Check(!wpsResult.Failed && wpsReported == 1 && wpsResult.FormulasKept == 4 && wpsResult.FormulasAsText == 1, "WPS 0x8FE3000C formula rejection participates in block bisection: " + wpsResult.Details);
+
+        var undoApp = BatchApp(2000, "=1+2", "0.00"); WorksheetEditBatch undo;
+        using (var host = new ComConversionHost(undoApp))
+        {
+            host.SetAddress("A1:A2000");
+            var undoResult = CellConversionEngine.Run(host, Request(CellConversionKind.ValuesOnly), recovery, null, true, false);
+            Check(!undoResult.Failed && undoResult.Changed == 2000 && undoResult.Undo != null, "recorded conversion succeeds: " + undoResult.Details);
+            undo = undoResult.Undo;
+        }
+        int rangesBefore = undoApp.RangeCalls;
+        undo.Execute(undoApp, false, recovery);
+        Check(undoApp.ActiveSheet.Cell("A1").Formula == "=1+2" && undoApp.ActiveSheet.Cell("A1").Format == "0.00" && undoApp.ActiveSheet.Cell("A2000").Formula == "=1+2", "block undo restores mixed-range formulas and formats");
+        Check(undoApp.RangeCalls - rangesBefore < 300, "block undo does not revisit every cell; ranges=" + (undoApp.RangeCalls - rangesBefore));
+        rangesBefore = undoApp.RangeCalls;
+        undo.Execute(undoApp, true, recovery);
+        Check(undoApp.ActiveSheet.Cell("A1").Formula == null && (double)undoApp.ActiveSheet.Cell("A1").Value == 12.0 && undoApp.ActiveSheet.Cell("A2000").Format == "0.00", "block redo reapplies the converted values");
+        Check(undoApp.RangeCalls - rangesBefore < 300, "block redo does not revisit every cell; ranges=" + (undoApp.RangeCalls - rangesBefore));
+        undo.Dispose();
+
+        var mixed = BatchApp(20, "=1+1", "0.00"); mixed.ActiveSheet.Cell("A10").Formula = "=BAD+"; mixed.Reject.Add("=BAD++1");
+        WorksheetEditBatch mixedUndo;
+        using (var host = new ComConversionHost(mixed))
+        {
+            host.SetAddress("A1:A20");
+            var mixedResult = CellConversionEngine.Run(host, Edit(BatchTextEditOperation.Insert, BatchTextCountOrigin.End, 0, "+1"), recovery, report => true, true, false);
+            Check(!mixedResult.Failed && mixedResult.FormulasKept == 19 && mixedResult.FormulasAsText == 1 && mixedResult.Undo != null, "recorded mixed formula/text batch succeeds: " + mixedResult.Details);
+            mixedUndo = mixedResult.Undo;
+        }
+        mixedUndo.Execute(mixed, false, recovery);
+        Check(mixed.ActiveSheet.Cell("A1").Formula == "=1+1" && mixed.ActiveSheet.Cell("A10").Formula == "=BAD+" && mixed.ActiveSheet.Cell("A20").Format == "0.00", "block undo restores formulas and formats across mixed result blocks");
+        mixedUndo.Execute(mixed, true, recovery);
+        Check(mixed.ActiveSheet.Cell("A1").Formula == "=1+1+1" && mixed.ActiveSheet.Cell("A10").Formula == null && (string)mixed.ActiveSheet.Cell("A10").Value == "=BAD++1" && mixed.ActiveSheet.Cell("A10").Format == "@", "block redo restores kept formulas and confirmed text results");
+        mixedUndo.Dispose();
     }
 }

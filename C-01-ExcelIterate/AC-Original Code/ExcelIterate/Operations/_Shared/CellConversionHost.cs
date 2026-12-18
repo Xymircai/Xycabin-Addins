@@ -8,29 +8,18 @@ namespace Excel_Iterate
 {
     internal static class ConversionRangeAddress
     {
-        internal const int MaximumCells = 100000;
         internal static int[] Coordinates(string token) { return CellAddress.Coordinates(token); }
-        private static IList<int[]> Areas(string address)
+        internal static IList<int[]> Areas(string address)
         {
             if (string.IsNullOrWhiteSpace(address)) throw new FormatException("请选择或输入单元格区域。");
-            var areas = new List<int[]>(); long count = 0;
+            var areas = new List<int[]>();
             foreach (string area in address.Split(','))
             {
                 string[] ends = area.Trim().Split(':');
                 if (ends.Length > 2) throw new FormatException("区域地址无效。");
                 int[] a = Coordinates(ends[0]), b = Coordinates(ends[ends.Length - 1]);
                 int top = Math.Min(a[0], b[0]), bottom = Math.Max(a[0], b[0]), left = Math.Min(a[1], b[1]), right = Math.Max(a[1], b[1]);
-                long size = (long)(bottom - top + 1) * (right - left + 1);
-                if (size > MaximumCells) throw new FormatException("单批最多处理 100000 个单元格，请缩小区域。");
-                count += size; areas.Add(new[] { top, left, bottom, right });
-            }
-            if (count > MaximumCells)
-            {
-                var seen = new HashSet<long>();
-                foreach (var area in areas)
-                    for (int row = area[0]; row <= area[2]; row++) for (int col = area[1]; col <= area[3]; col++)
-                        if (seen.Add(((long)row << 15) | (uint)col) && seen.Count > MaximumCells)
-                            throw new FormatException("单批最多处理 100000 个单元格，请缩小区域。");
+                areas.Add(new[] { top, left, bottom, right });
             }
             return areas;
         }
@@ -41,6 +30,29 @@ namespace Excel_Iterate
                 for (int row = area[0]; row <= area[2]; row++) for (int col = area[1]; col <= area[3]; col++)
                     if (seen.Add(((long)row << 15) | (uint)col)) names.Add(CellAddress.Name(row, col));
             return names;
+        }
+        /// <summary>按矩形分块枚举区域（每块不超过 maxCells），避免大选区一次性展开海量单元格地址。</summary>
+        internal static IList<string> BlockAddresses(string address, int maxCells = 1024)
+        {
+            if (maxCells <= 0) maxCells = 1024;
+            var result = new List<string>();
+            foreach (var area in Areas(address))
+            {
+                int width = area[3] - area[1] + 1;
+                int colsPerChunk = Math.Min(width, maxCells);
+                int rowsPerChunk = Math.Max(1, maxCells / colsPerChunk);
+                for (int left = area[1]; left <= area[3]; left += colsPerChunk)
+                {
+                    int right = Math.Min(area[3], left + colsPerChunk - 1);
+                    for (int top = area[0]; top <= area[2]; top += rowsPerChunk)
+                    {
+                        int bottom = Math.Min(area[2], top + rowsPerChunk - 1);
+                        string first = CellAddress.Name(top, left), last = CellAddress.Name(bottom, right);
+                        result.Add(first == last ? first : first + ":" + last);
+                    }
+                }
+            }
+            return result;
         }
         internal static string Normalize(string address)
         {
@@ -155,7 +167,6 @@ namespace Excel_Iterate
                         area = ((dynamic)areas).Item(i); rows = ((dynamic)area).Rows; columns = ((dynamic)area).Columns;
                         int row = System.Convert.ToInt32(((dynamic)area).Row), col = System.Convert.ToInt32(((dynamic)area).Column);
                         int height = System.Convert.ToInt32(((dynamic)rows).Count), width = System.Convert.ToInt32(((dynamic)columns).Count);
-                        if ((long)height * width > ConversionRangeAddress.MaximumCells) throw new InvalidOperationException("单批最多处理 100000 个单元格，请缩小区域。");
                         addresses.Add(CellAddress.Name(row, col) + ":" + CellAddress.Name(row + height - 1, col + width - 1));
                     }
                     finally { Release(columns); Release(rows); Release(area); }

@@ -119,6 +119,50 @@ internal static class BatchTextEditLiveProbe
                         Check(!(bool)((dynamic)first).HasFormula && (string)((dynamic)first).Value2 == "S!$L$16" && (string)((dynamic)first).NumberFormat == "General", "no quote prefix or forced text format " + count);
                         Console.WriteLine("LIVE_BENCHMARK fixed count=" + count + " " + result.Timings);
                     }
+                    string[] plainStrings = { "普通文本", "00123", new string('长', 500), "line1\nline2", "=1+1" };
+                    for (int i = 0; i < plainStrings.Length; i++)
+                    {
+                        object sample = refs.Take((object)((dynamic)data).Range["F" + (i + 1)]);
+                        ((dynamic)sample).NumberFormat = i == 1 || i == 4 ? "@" : "General";
+                        ((dynamic)sample).Value2 = plainStrings[i];
+                        string displayed = ((dynamic)sample).Text as string;
+                        Check(displayed == plainStrings[i] && (string)((dynamic)sample).Value2 == plainStrings[i], "plain string display matches stored text for General/Text format " + i + ": " + displayed);
+                    }
+                    object textSetup = refs.Take((object)((dynamic)data).Range["C1:C2000"]);
+                    ((dynamic)textSetup).NumberFormat = "General"; ((dynamic)textSetup).Value2 = "甲乙A";
+                    var textFull = Run(application, "C1:C1048576", new ConversionRequest { Kind = CellConversionKind.TextFilter, Kinds = CellCharacterKinds.Chinese }, session.DirectoryPath);
+                    Check(!textFull.Failed && textFull.Changed == 2000 && (string)((dynamic)refs.Take((object)((dynamic)data).Range["C1"])).Value2 == "甲乙" && ((dynamic)refs.Take((object)((dynamic)data).Range["C2001"])).Value2 == null, "full-column sparse text extraction skips blank tail: " + textFull.Details);
+                    Console.WriteLine("LIVE_BENCHMARK text-full-column count=2000 " + textFull.Timings);
+                    object valuesSetup = refs.Take((object)((dynamic)data).Range["D1:D1000"]);
+                    Formula(valuesSetup, "=BS!$L$16"); ((dynamic)valuesSetup).NumberFormat = "0.00";
+                    var valuesFull = Run(application, "D1:D1048576", new ConversionRequest { Kind = CellConversionKind.ValuesOnly }, session.DirectoryPath);
+                    object valuesFirst = refs.Take((object)((dynamic)data).Range["D1"]), valuesAfter = refs.Take((object)((dynamic)data).Range["D1001"]);
+                    Check(!valuesFull.Failed && valuesFull.Changed == 1000 && !(bool)((dynamic)valuesFirst).HasFormula && Convert.ToDouble(((dynamic)valuesFirst).Value2) == 12.0 && (string)((dynamic)valuesFirst).NumberFormat == "0.00" && ((dynamic)valuesAfter).Value2 == null, "full-column values-only converts formulas without display text: " + valuesFull.Details);
+                    Console.WriteLine("LIVE_BENCHMARK values-full-column count=1000 " + valuesFull.Timings);
+                    object editSetup = refs.Take((object)((dynamic)data).Range["E1:E1000"]);
+                    ((dynamic)editSetup).NumberFormat = "General"; ((dynamic)editSetup).Value2 = "前缀-";
+                    var editFull = Run(application, "E1:E1048576", Edit(BatchTextEditOperation.Insert, BatchTextCountOrigin.End, 0, 1, 1, "X"), session.DirectoryPath);
+                    Check(!editFull.Failed && editFull.Changed == 1000 && (string)((dynamic)refs.Take((object)((dynamic)data).Range["E1"])).Value2 == "前缀-X" && (string)((dynamic)refs.Take((object)((dynamic)data).Range["E1000"])).Value2 == "前缀-X", "full-column batch insert handles populated cells only: " + editFull.Details);
+                    Console.WriteLine("LIVE_BENCHMARK edit-full-column count=1000 " + editFull.Timings);
+                    object hiddenSetup1 = refs.Take((object)((dynamic)data).Range["G1"]), hiddenSetup2 = refs.Take((object)((dynamic)data).Range["G2"]), hiddenSetup3 = refs.Take((object)((dynamic)data).Range["G3"]);
+                    ((dynamic)hiddenSetup1).NumberFormat = "General"; ((dynamic)hiddenSetup1).Value2 = "甲A";
+                    ((dynamic)hiddenSetup2).NumberFormat = "General"; ((dynamic)hiddenSetup2).Value2 = "乙B";
+                    ((dynamic)hiddenSetup3).NumberFormat = "General"; ((dynamic)hiddenSetup3).Value2 = "丙C";
+                    object hiddenRow = refs.Take((object)((dynamic)data).Range["G2"].EntireRow); ((dynamic)hiddenRow).Hidden = true;
+                    var hiddenResult = Run(application, "G1:G1048576", new ConversionRequest { Kind = CellConversionKind.TextFilter, Kinds = CellCharacterKinds.Chinese }, session.DirectoryPath);
+                    Check(!hiddenResult.Failed && hiddenResult.Changed == 3 && (string)((dynamic)refs.Take((object)((dynamic)data).Range["G2"])).Value2 == "乙", "hidden-row data is still converted and counted: " + hiddenResult.Details);
+                    ((dynamic)hiddenRow).Hidden = false;
+                    object mergedSetup = refs.Take((object)((dynamic)data).Range["H1:H2"]); ((dynamic)mergedSetup).Merge();
+                    object mergedValue = refs.Take((object)((dynamic)data).Range["H1"]); ((dynamic)mergedValue).NumberFormat = "General"; ((dynamic)mergedValue).Value2 = "甲A";
+                    var mergedResult = Run(application, "H1:H5", new ConversionRequest { Kind = CellConversionKind.TextFilter, Kinds = CellCharacterKinds.Chinese }, session.DirectoryPath);
+                    Check(!mergedResult.Failed && mergedResult.Changed == 1 && (string)((dynamic)refs.Take((object)((dynamic)data).Range["H1"])).Value2 == "甲" && ((dynamic)refs.Take((object)((dynamic)data).Range["H2"])).Value2 == null, "merged anchor converts once and followers stay untouched: " + mergedResult.Details);
+                    object syntaxSetup = refs.Take((object)((dynamic)data).Range["I1:I200"]); Formula(syntaxSetup, "=Z1+1"); Formula(refs.Take((object)((dynamic)data).Range["I100"]), "=(1+1)");
+                    int syntaxPrompts = 0, syntaxReported = 0;
+                    var bulkSyntax = Run(application, "I1:I1048576", Edit(BatchTextEditOperation.Delete, BatchTextCountOrigin.Middle, 0, 2, 2), session.DirectoryPath, report => { syntaxPrompts++; syntaxReported = report.Count; return true; });
+                    object syntaxFirst = refs.Take((object)((dynamic)data).Range["I1"]), syntaxBad = refs.Take((object)((dynamic)data).Range["I100"]);
+                    Check(!bulkSyntax.Failed && syntaxPrompts == 1 && syntaxReported == 1 && bulkSyntax.Changed == 200 && bulkSyntax.FormulasKept == 199 && bulkSyntax.FormulasAsText == 1, "bulk syntax validation isolates one invalid formula among 200: " + bulkSyntax.Details);
+                    Check((bool)((dynamic)syntaxFirst).HasFormula && !(bool)((dynamic)syntaxBad).HasFormula && (string)((dynamic)syntaxBad).Value2 == "=1+1)" && (string)((dynamic)syntaxBad).NumberFormat == "@", "bulk syntax validation keeps valid formulas and confirms literal fallback");
+                    Console.WriteLine("LIVE_BENCHMARK bulk-syntax count=200 " + bulkSyntax.Timings);
                     foreach (BatchTextEditOperation operation in new[] { BatchTextEditOperation.Delete, BatchTextEditOperation.Insert, BatchTextEditOperation.Trim })
                     {
                         Formula(first, "=BS!$L$16"); ((dynamic)first).NumberFormat = "0.00";

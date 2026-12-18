@@ -83,5 +83,6 @@ internal static partial class CellConversionProbe
         result = Run(new Host(formula, locked), Edit(BatchTextEditOperation.Insert, BatchTextCountOrigin.End, 0, "+1"));
         Check(result.Failed && formula.Writes == 0 && locked.Writes == 0, "protected member prevents all writes");
         BatchTextAdapterChecks();
+        BatchSparseAndUndoChecks();
     }
 }

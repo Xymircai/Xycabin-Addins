@@ -135,13 +135,16 @@ internal static partial class CellConversionProbe
         Check(result.Failed && result.RollbackIncomplete && File.Exists(result.RecoveryLog) && File.ReadAllText(result.RecoveryLog).Contains("A1"), "incomplete rollback records original value and format");
         Check(ConversionRangeAddress.Cells("A1:B2,B2:C2").Count == 5, "range union deduplicates");
         Equal(ConversionRangeAddress.Normalize("$B$2:a1,c3"), "A1:B2,C3", "normalize typed A1 ranges");
-        Check(ConversionRangeAddress.Cells("A1:A100000").Count == 100000, "maximum supported range");
-        Equal(ConversionRangeAddress.Normalize("A1:A60000,A40001:A100000"), "A1:A60000,A40001:A100000", "overlapping areas may exceed the summed limit when their union fits");
-        Equal(ConversionRangeAddress.Normalize("A1:A100000,A1:A100000"), "A1:A100000,A1:A100000", "repeated maximum areas retain the unique-cell limit");
+        Check(ConversionRangeAddress.Cells("A1:A100000").Count == 100000, "100000 cell range accepted");
+        Equal(ConversionRangeAddress.Normalize("A1:A60000,A40001:A100000"), "A1:A60000,A40001:A100000", "large overlapping areas normalize");
+        Equal(ConversionRangeAddress.Normalize("A1:A100000,A1:A100000"), "A1:A100000,A1:A100000", "repeated large areas remain accepted");
+        Check(ConversionRangeAddress.Normalize("A1:A150000") == "A1:A150000", "range above former 100000 cap accepted");
+        IList<string> blocks = ConversionRangeAddress.BlockAddresses("A1:A100000", 1024);
+        Check(blocks.Count == 98 && blocks[0] == "A1:A1024" && blocks[blocks.Count - 1] == "A99329:A100000", "large range blocks cover area within size cap");
         Check(ConversionRangeAddress.Cells("C2:D3,B1:C2").SequenceEqual(new[] { "C2", "D2", "C3", "D3", "B1", "C1", "B2" }), "cell enumeration preserves area order and removes overlap");
         Check(CellAddress.ColumnNumber("XFE") == 0 && CellAddress.ColumnNumber("AAAAAAAAAAAA") == 0 && CellAddress.ColumnNumber("$aA") == 27, "shared column conversion handles bounds, overflow, dollars and case");
-        foreach (string invalid in new[] { "", "A1:A100001", "A1:A60000,B1:B60000", "XFE1", "A1048577", "Other!A1", "[Book.xlsx]Sheet1!A1", "A:A" })
-        { bool refused = false; try { ConversionRangeAddress.Normalize(invalid); } catch (FormatException) { refused = true; } Check(refused, "reject invalid or oversized address " + invalid); }
+        foreach (string invalid in new[] { "", "XFE1", "A1048577", "Other!A1", "[Book.xlsx]Sheet1!A1", "A:A" })
+        { bool refused = false; try { ConversionRangeAddress.Normalize(invalid); } catch (FormatException) { refused = true; } Check(refused, "reject invalid address " + invalid); }
     }
     private static void RestoreChecks()
     {

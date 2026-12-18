@@ -41,13 +41,13 @@ public sealed class BatchFixtureWindows
 public sealed class BatchFixtureBook
 {
     public readonly BatchFixtureApp App;
-    public string FullName;
-    public bool Owned, Saved;
+    public string FullName, Name;
+    public bool Owned, Saved, ReadOnly;
     public BatchFixtureSheets Worksheets;
     public BatchFixtureEmpty Names = new BatchFixtureEmpty();
     public BatchFixtureWindows Windows = new BatchFixtureWindows();
     public BatchFixtureBook(BatchFixtureApp app, bool owned)
-    { App = app; Owned = owned; FullName = owned ? "isolated-fixture.xlsx" : "batch-fixture.xlsx"; Worksheets = new BatchFixtureSheets(this); }
+    { App = app; Owned = owned; FullName = owned ? "isolated-fixture.xlsx" : "batch-fixture.xlsx"; Name = FullName; Worksheets = new BatchFixtureSheets(this); }
     public void Close(bool save)
     { if (!Owned || save) throw new InvalidOperationException("refusing to close or save the source fixture"); App.ClosedCopies++; App.Workbooks.Items.Remove(this); App.ActiveWorkbook = App.Source; App.ActiveSheet = App.Source.Worksheets.Items[0]; if (App.AfterCopyClosed != null) App.AfterCopyClosed(); }
 }
@@ -56,6 +56,7 @@ public sealed class BatchFixtureBooks
     public readonly List<BatchFixtureBook> Items = new List<BatchFixtureBook>();
     public int Count { get { return Items.Count; } }
     public object Item(int index) { return Items[index - 1]; }
+    public object Item(string name) { return Items.Find(book => book.Name == name); }
 }
 public sealed class BatchFixtureSheets
 {
@@ -83,6 +84,21 @@ public sealed class BatchFixtureSheet
     public BatchFixtureEmpty ListObjects = new BatchFixtureEmpty();
     public BatchFixtureSheet(BatchFixtureBook book, string name) { Parent = book; Name = name; Range = new BatchFixtureRanges(this); }
     public BatchFixtureData Cell(string name) { BatchFixtureData cell; if (!Cells.TryGetValue(name, out cell)) Cells.Add(name, cell = new BatchFixtureData()); return cell; }
+    public BatchFixtureRange UsedRange
+    {
+        get
+        {
+            int top = int.MaxValue, left = int.MaxValue, bottom = 0, right = 0;
+            foreach (var pair in Cells)
+            {
+                if (pair.Value.Value == null && pair.Value.Formula == null) continue;
+                var point = BatchFixtureNames.Point(pair.Key);
+                top = Math.Min(top, point[0]); bottom = Math.Max(bottom, point[0]);
+                left = Math.Min(left, point[1]); right = Math.Max(right, point[1]);
+            }
+            return bottom == 0 ? Range["A1"] : Range[BatchFixtureNames.Name(top, left) + ":" + BatchFixtureNames.Name(bottom, right)];
+        }
+    }
     public void Activate() { Parent.App.ActiveWorkbook = Parent; Parent.App.ActiveSheet = this; }
 }
 public sealed class BatchFixtureRanges

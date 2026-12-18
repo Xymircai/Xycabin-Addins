@@ -11,9 +11,21 @@ namespace Excel_Iterate
 {
     internal interface IBatchTextPosition { string LocalAddress { get; } }
     internal interface IConversionCalculationControl { int Calculation { get; set; } }
+    internal sealed class BatchTextScan
+    {
+        internal bool NeedsDisplay, FormulasOnly, ConstantsOnly;
+        internal static BatchTextScan For(CellConversionKind kind)
+        {
+            var scan = new BatchTextScan();
+            scan.NeedsDisplay = kind == CellConversionKind.TextFilter || kind == CellConversionKind.BatchInsertTrimDelete || kind == CellConversionKind.ResultAsText;
+            scan.FormulasOnly = kind == CellConversionKind.ValuesOnly || kind == CellConversionKind.FormulaAsText || kind == CellConversionKind.ReferenceStyle;
+            scan.ConstantsOnly = kind == CellConversionKind.RestoreTextFormula;
+            return scan;
+        }
+    }
     internal interface IBatchTextAccess
     {
-        IList<IConversionCell> CollectTextEdit();
+        IList<IConversionCell> CollectTextEdit(BatchTextScan scan);
         void CheckTextBlocks(IList<BatchEditBlock> blocks, bool compareResults);
         void WriteTextBlock(BatchEditBlock block);
     }
@@ -42,6 +54,7 @@ namespace Excel_Iterate
     }
     internal sealed class BatchEditBlock
     {
+        internal const int MaximumCells = 16384;
         internal readonly List<BatchEditChange> Changes = new List<BatchEditChange>();
         internal int Top, Bottom, Left, Right;
         internal bool Restore, QuoteText;
@@ -49,23 +62,58 @@ namespace Excel_Iterate
         internal bool IsFormula;
         internal string Address { get { string first = CellAddress.Name(Top, Left), last = CellAddress.Name(Bottom, Right); return first == last ? first : first + ":" + last; } }
         internal ConversionCellState State(BatchEditChange change) { return Restore ? change.Before : change.After; }
+        private sealed class BlockGroupKey
+        {
+            internal readonly string Format;
+            internal readonly int Kind;
+            internal BlockGroupKey(string format, int kind) { Format = format; Kind = kind; }
+            public override bool Equals(object other)
+            {
+                var key = other as BlockGroupKey;
+                return key != null && key.Kind == Kind && string.Equals(key.Format, Format, StringComparison.Ordinal);
+            }
+            public override int GetHashCode()
+            {
+                return (Format == null ? 0 : StringComparer.Ordinal.GetHashCode(Format)) * 31 + Kind;
+            }
+        }
+        private static int CompareChanges(BatchEditChange a, BatchEditChange b)
+        {
+            int row = a.Row.CompareTo(b.Row); return row != 0 ? row : a.Column.CompareTo(b.Column);
+        }
         internal static IList<BatchEditBlock> Create(IEnumerable<BatchEditChange> changes, bool restore)
         {
             var result = new List<BatchEditBlock>();
-            foreach (var group in changes.GroupBy(c => (restore ? c.Before : c.After).NumberFormat + "\0" + ((restore ? c.Before : c.After).IsFormula ? "F" : !restore && c.ConfirmedText ? "Q" : "V")))
+            var groups = new Dictionary<BlockGroupKey, List<BatchEditChange>>();
+            var order = new List<KeyValuePair<BlockGroupKey, List<BatchEditChange>>>();
+            foreach (var change in changes)
             {
-                var sorted = group.OrderBy(c => c.Row).ThenBy(c => c.Column).ToList();
-                var previous = new Dictionary<string, BatchEditBlock>();
+                var state = restore ? change.Before : change.After;
+                int kind = state.IsFormula ? 2 : !restore && change.ConfirmedText ? 1 : 0;
+                var key = new BlockGroupKey(state.NumberFormat, kind);
+                List<BatchEditChange> group;
+                if (!groups.TryGetValue(key, out group))
+                {
+                    group = new List<BatchEditChange>(); groups.Add(key, group);
+                    order.Add(new KeyValuePair<BlockGroupKey, List<BatchEditChange>>(key, group));
+                }
+                group.Add(change);
+            }
+            foreach (var pair in order)
+            {
+                var sorted = pair.Value; sorted.Sort(CompareChanges);
+                var previous = new Dictionary<long, BatchEditBlock>();
                 for (int i = 0; i < sorted.Count;)
                 {
                     int start = i, row = sorted[i].Row, left = sorted[i].Column, right = left; i++;
-                    while (i < sorted.Count && sorted[i].Row == row && sorted[i].Column == right + 1 && i - start < 1024) { right++; i++; }
-                    string key = left + ":" + right; BatchEditBlock block;
-                    if (!previous.TryGetValue(key, out block) || block.Bottom != row - 1 || block.Changes.Count + i - start > 1024)
+                    while (i < sorted.Count && sorted[i].Row == row && sorted[i].Column == right + 1 && i - start < MaximumCells) { right++; i++; }
+                    long span = ((long)left << 20) | (uint)right; BatchEditBlock block;
+                    if (!previous.TryGetValue(span, out block) || block.Bottom != row - 1 || block.Changes.Count + i - start > MaximumCells)
                     {
                         var state = restore ? sorted[start].Before : sorted[start].After;
-                        block = new BatchEditBlock { Top = row, Bottom = row, Left = left, Right = right, Restore = restore, NumberFormat = state.NumberFormat, IsFormula = state.IsFormula, QuoteText = !restore && sorted[start].ConfirmedText };
-                        previous[key] = block; result.Add(block);
+                        int kind = state.IsFormula ? 2 : !restore && sorted[start].ConfirmedText ? 1 : 0;
+                        block = new BatchEditBlock { Top = row, Bottom = row, Left = left, Right = right, Restore = restore, NumberFormat = state.NumberFormat, IsFormula = state.IsFormula, QuoteText = kind == 1 };
+                        previous[span] = block; result.Add(block);
                     }
                     block.Bottom = row; for (int at = start; at < i; at++) block.Changes.Add(sorted[at]);
                 }
@@ -77,39 +125,39 @@ namespace Excel_Iterate
             return Create(names.Select(name => { var point = ConversionRangeAddress.Coordinates(name); var state = new ConversionCellState { NumberFormat = "" }; return new BatchEditChange { LocalAddress = name, Row = point[0], Column = point[1], Before = state, After = state }; }), false);
         }
     }
+    internal sealed class ConversionApplicationState : IDisposable
+    {
+        private readonly IConversionHost host;
+        private readonly IConversionCalculationControl control;
+        private readonly bool events, screen;
+        private readonly int calculation;
+        private bool active;
+        internal ConversionApplicationState(IConversionHost value)
+        {
+            host = value; control = host as IConversionCalculationControl;
+            events = host.EnableEvents; screen = host.ScreenUpdating; if (control != null) calculation = control.Calculation;
+            active = true;
+            try
+            {
+                host.EnableEvents = false; host.ScreenUpdating = false;
+                if (control != null) { control.Calculation = -4135; if (control.Calculation != -4135) throw new InvalidOperationException("宿主未接受临时手动计算模式。"); }
+                if (host.EnableEvents || host.ScreenUpdating) throw new InvalidOperationException("宿主未接受事件或屏幕刷新设置。");
+            }
+            catch { Dispose(); throw; }
+        }
+        public void Dispose()
+        {
+            if (!active) return; active = false; var errors = new List<string>();
+            try { if (control != null) { control.Calculation = calculation; if (control.Calculation != calculation) throw new InvalidOperationException("计算模式恢复核验失败"); } } catch (Exception error) { errors.Add(error.Message); }
+            try { host.ScreenUpdating = screen; if (host.ScreenUpdating != screen) throw new InvalidOperationException("屏幕刷新恢复核验失败"); } catch (Exception error) { errors.Add(error.Message); }
+            try { host.EnableEvents = events; if (host.EnableEvents != events) throw new InvalidOperationException("事件恢复核验失败"); } catch (Exception error) { errors.Add(error.Message); }
+            if (errors.Count > 0) throw new InvalidOperationException(string.Join("；", errors.ToArray()));
+        }
+    }
     internal static class BatchTextEditEngine
     {
         internal static bool IsSyntaxRejection(COMException error)
-        { return error.ErrorCode == unchecked((int)0x800a03ec) || error.ErrorCode == unchecked((int)0x80020009) || error.ErrorCode == unchecked((int)0x8fe3000b); }
-        private sealed class ApplicationState : IDisposable
-        {
-            private readonly IConversionHost host;
-            private readonly IConversionCalculationControl control;
-            private readonly bool events, screen;
-            private readonly int calculation;
-            private bool active;
-            internal ApplicationState(IConversionHost value)
-            {
-                host = value; control = host as IConversionCalculationControl;
-                events = host.EnableEvents; screen = host.ScreenUpdating; if (control != null) calculation = control.Calculation;
-                active = true;
-                try
-                {
-                    host.EnableEvents = false; host.ScreenUpdating = false;
-                    if (control != null) { control.Calculation = -4135; if (control.Calculation != -4135) throw new InvalidOperationException("宿主未接受临时手动计算模式。"); }
-                    if (host.EnableEvents || host.ScreenUpdating) throw new InvalidOperationException("宿主未接受事件或屏幕刷新设置。");
-                }
-                catch { Dispose(); throw; }
-            }
-            public void Dispose()
-            {
-                if (!active) return; active = false; var errors = new List<string>();
-                try { if (control != null) { control.Calculation = calculation; if (control.Calculation != calculation) throw new InvalidOperationException("计算模式恢复核验失败"); } } catch (Exception error) { errors.Add(error.Message); }
-                try { host.ScreenUpdating = screen; if (host.ScreenUpdating != screen) throw new InvalidOperationException("屏幕刷新恢复核验失败"); } catch (Exception error) { errors.Add(error.Message); }
-                try { host.EnableEvents = events; if (host.EnableEvents != events) throw new InvalidOperationException("事件恢复核验失败"); } catch (Exception error) { errors.Add(error.Message); }
-                if (errors.Count > 0) throw new InvalidOperationException(string.Join("；", errors.ToArray()));
-            }
-        }
+        { return error.ErrorCode == unchecked((int)0x800a03ec) || error.ErrorCode == unchecked((int)0x80020009) || error.ErrorCode == unchecked((int)0x8fe3000b) || error.ErrorCode == unchecked((int)0x8fe3000c); }
         private static void Check(IConversionHost host, IList<BatchEditBlock> blocks, bool results)
         {
             host.RecheckScope(); var access = host as IBatchTextAccess;
@@ -129,13 +177,13 @@ namespace Excel_Iterate
         }
         internal static CellConversionResult Run(IConversionHost host, ConversionRequest request, string recoveryDirectory, Func<BatchSyntaxReport, bool> confirm, bool recordUndo = false, bool ownsHost = true)
         {
-            var result = new CellConversionResult(); var changes = new List<BatchEditChange>(); var attempted = new List<BatchEditChange>(); ApplicationState scope = null;
+            var result = new CellConversionResult(); var changes = new List<BatchEditChange>(); var attempted = new List<BatchEditChange>(); ConversionApplicationState scope = null;
             WorksheetEditBatch undo = null;
             var clock = Stopwatch.StartNew(); long read = 0, syntax = 0, write = 0, verify = 0, restore = 0;
             try
             {
                 request.Validate(); var access = host as IBatchTextAccess; var seen = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
-                foreach (var cell in access == null ? host.Collect() : access.CollectTextEdit())
+                foreach (var cell in access == null ? host.Collect() : access.CollectTextEdit(BatchTextScan.For(request.Kind)))
                 {
                     if (!seen.Add(cell.Address)) continue;
                     var after = BatchTextEdit.TransformState(cell.Original, request.TextEdit); if (after == null || after.Matches(cell.Original, false)) continue;
@@ -144,7 +192,7 @@ namespace Excel_Iterate
                 }
                 read = clock.ElapsedMilliseconds;
                 if (changes.Count == 0) { result.Details = "当前选区没有需要转换的单元格。"; return result; }
-                scope = new ApplicationState(host); var originals = BatchEditBlock.Create(changes, true); Check(host, originals, true);
+                scope = new ConversionApplicationState(host); var originals = BatchEditBlock.Create(changes, true); Check(host, originals, true);
                 var candidates = changes.Where(c => c.After.IsFormula).ToList();
                 if (candidates.Count > 0)
                 {
@@ -159,22 +207,20 @@ namespace Excel_Iterate
                             if (!candidates.Contains(change)) throw new InvalidOperationException("公式预检返回了无效的目标。");
                             string expression = change.After.Formula; change.After.IsFormula = false; change.After.Formula = null; change.After.Value = expression; change.After.NumberFormat = "@"; change.ConfirmedText = true;
                         }
-                        scope = new ApplicationState(host); Check(host, originals, true);
+                        scope = new ConversionApplicationState(host); Check(host, originals, true);
                     }
                 }
+                var blocks = BatchEditBlock.Create(changes, false);
                 var com = host as ComConversionHost;
                 if (recordUndo && com != null)
                 {
                     undo = new WorksheetEditBatch("批量插入与删截");
                     var target = com.CaptureUndoTarget(undo);
-                    foreach (var change in changes)
-                        target.Changes.Add(new CellContentChange(change.LocalAddress, change.Before, change.After,
-                            change.Before.NumberFormat != change.After.NumberFormat));
+                    foreach (var block in blocks)
+                        target.Changes.Add(new CellBlockContentChange(new[] { block }, BatchEditBlock.Create(block.Changes, true)));
                 }
-                var blocks = BatchEditBlock.Create(changes, false);
                 foreach (var block in blocks)
                 {
-                    Check(host, BatchEditBlock.Create(block.Changes, true), false);
                     attempted.AddRange(block.Changes); long at = clock.ElapsedMilliseconds; Write(host, block); write += clock.ElapsedMilliseconds - at;
                     at = clock.ElapsedMilliseconds; Check(host, new[] { block }, false); verify += clock.ElapsedMilliseconds - at;
                 }

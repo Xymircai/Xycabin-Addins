@@ -1,7 +1,33 @@
 using System;
+using System.Collections.Generic;
+using System.Linq;
 
 namespace Excel_Iterate
 {
+    internal sealed class CellBlockContentChange : IWorksheetChange
+    {
+        private readonly IList<BatchEditBlock> forward, backward;
+        public string Address { get; private set; }
+        internal CellBlockContentChange(IList<BatchEditBlock> forward, IList<BatchEditBlock> backward)
+        {
+            this.forward = forward; this.backward = backward;
+            Address = forward.Count == 1 ? forward[0].Address : "多个区域";
+        }
+        public void Check(object sheet, bool applied)
+        {
+            new BatchSheetTextAccess(sheet).CheckTextBlocks(applied ? forward : backward, false);
+        }
+        public void Write(object sheet, bool applied)
+        {
+            var access = new BatchSheetTextAccess(sheet);
+            foreach (var block in applied ? forward : backward) access.WriteTextBlock(block);
+        }
+        public string DescribeBefore()
+        {
+            var first = backward.SelectMany(block => block.Changes).FirstOrDefault();
+            return first == null ? "" : first.Before.Describe();
+        }
+    }
     internal sealed class CellContentChange : IWorksheetChange
     {
         private readonly ConversionCellState before, after;

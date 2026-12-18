@@ -87,7 +87,7 @@ namespace Excel_Iterate
             Pick = ConversionUi.Button("在表中选择…", 128); Pick.Name = "conversionPick"; Pick.Margin = Padding.Empty;
             var field = new RoundedEditor(RangeInput, 38) { Dock = DockStyle.Fill };
             range.Controls.Add(rangeLabel, 0, 0); range.Controls.Add(field, 1, 0); range.Controls.Add(Pick, 2, 0); Add(range);
-            if (kind != CellConversionKind.BatchInsertTrimDelete) Add(ConversionUi.Hint("可输入 A1:B10 或 A1:A5,C1:C5；每批最多十万格，包含隐藏行列。"));
+            if (kind != CellConversionKind.BatchInsertTrimDelete) Add(ConversionUi.Hint("可输入 A1:B10 或 A1:A5,C1:C5；包含隐藏行列，超大区域自动分块处理。"));
             if (kind == CellConversionKind.TextFilter)
             {
                 var modes = new FlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, Margin = new Padding(0, 8, 0, 4) };

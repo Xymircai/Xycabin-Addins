@@ -77,7 +77,7 @@ namespace Excel_Iterate
             new DialogDefinition("extension.updateCheck", "检查更新", "扩展 / 检查更新",500,640,400,320),
             new DialogDefinition("file.pdf.current", "当前文档转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("file.pdf.convert", "批量文件转 PDF", "操作 / 文件操作 / PDF 工具",960,700,800,600),
-            new DialogDefinition("file.pdf.watermark", "PDF 添加水印", "操作 / 文件操作 / PDF 工具",960,700,800,600),
+            new DialogDefinition("file.pdf.watermark", "PDF 添加水印", "操作 / 文件操作 / PDF 工具",960,880,800,640),
             new DialogDefinition("file.pdf.split", "PDF 拆分", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("file.pdf.merge", "PDF 合并", "操作 / 文件操作 / PDF 工具",960,700,800,600),
             new DialogDefinition("agent.developer", "开发预览", "Agent-Evo / 开发流程",920,680,720,480),

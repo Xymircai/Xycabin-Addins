@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.ComponentModel;
 using System.Diagnostics;
@@ -23,9 +23,9 @@ namespace Excel_Iterate
 {
     internal sealed class PdfToolRequest
     {
-        internal string Mode, Output, Text, Ranges, Name, Scope, Color = "808080", Layout = "center";
+        internal string Mode, Output, Text, Ranges, Name, Scope, Color = "808080", Layout = "center", HAlign = "center", VAlign = "middle", PageScope = "all", Pages;
         internal string[] Files, Folders;
-        internal decimal Opacity, Size, Angle;
+        internal decimal Opacity, Size, Angle, OffsetX, OffsetY;
         internal XmlDocument ToXml()
         {
             var doc = new XmlDocument(); var root = doc.CreateElement("PdfJob"); doc.AppendChild(root);
@@ -34,6 +34,8 @@ namespace Excel_Iterate
             root.SetAttribute("text", Text ?? ""); root.SetAttribute("ranges", Ranges ?? "");
             root.SetAttribute("opacity", Opacity.ToString(CultureInfo.InvariantCulture));
             root.SetAttribute("size", Size.ToString(CultureInfo.InvariantCulture)); root.SetAttribute("angle", Angle.ToString(CultureInfo.InvariantCulture));
+            root.SetAttribute("halign", HAlign ?? "center"); root.SetAttribute("valign", VAlign ?? "middle"); root.SetAttribute("pageScope", PageScope ?? "all"); root.SetAttribute("pages", Pages ?? "");
+            root.SetAttribute("dx", OffsetX.ToString(CultureInfo.InvariantCulture)); root.SetAttribute("dy", OffsetY.ToString(CultureInfo.InvariantCulture));
             for (int i = 0; i < Files.Length; i++) { var child = doc.CreateElement("File"); child.InnerText = Path.GetFullPath(Files[i]); if (Folders != null && i < Folders.Length) child.SetAttribute("folder", Folders[i] ?? ""); root.AppendChild(child); }
             return doc;
         }
@@ -337,6 +339,77 @@ namespace Excel_Iterate
             }
         }
     }
+    // Schematic A4 page showing exactly the geometry PdfWorker applies (fit, rotation, alignment, tiling).
+    internal sealed class WatermarkPreview : Control
+    {
+        internal string WatermarkText = "";
+        internal float FontSize = 48, Opacity = .2f, Angle;
+        internal int ColorRgb = 0x808080, HAlign = 1, VAlign = 1, PageNumber = 1;
+        internal bool Tile, Applies = true;
+        internal decimal OffsetX, OffsetY;
+        private static FontFamily family;
+        internal WatermarkPreview()
+        {
+            SetStyle(ControlStyles.UserPaint | ControlStyles.AllPaintingInWmPaint | ControlStyles.OptimizedDoubleBuffer | ControlStyles.ResizeRedraw, true);
+            BackColor = Color.FromArgb(238, 242, 248); MinimumSize = new Size(180, 200);
+        }
+        private static FontFamily Family()
+        {
+            if (family != null) return family;
+            foreach (FontFamily item in FontFamily.Families) if (item.Name == "SimHei") return family = item;
+            return family = new FontFamily("Microsoft YaHei");
+        }
+        protected override void OnPaint(PaintEventArgs e)
+        {
+            var g = e.Graphics; g.Clear(BackColor);
+            g.SmoothingMode = SmoothingMode.AntiAlias; g.TextRenderingHint = System.Drawing.Text.TextRenderingHint.AntiAlias;
+            const float PW = 595.28f, PH = 841.89f;
+            float scale = Math.Min((Width - 24f) / PW, (Height - 24f) / PH);
+            if (scale <= 0) return;
+            float pw = PW * scale, ph = PH * scale;
+            var paper = new RectangleF((Width - pw) / 2, (Height - ph) / 2, pw, ph);
+            using (var shadow = new SolidBrush(Color.FromArgb(34, 0, 0, 0))) g.FillRectangle(shadow, paper.X + 3, paper.Y + 3, pw, ph);
+            g.FillRectangle(Brushes.White, paper);
+            using (var pen = new Pen(Ui.GridFrame)) g.DrawRectangle(pen, paper.X, paper.Y, pw, ph);
+            var state = g.Save();
+            g.SetClip(paper); g.TranslateTransform(paper.X, paper.Y); g.ScaleTransform(scale, scale);
+            using (var ink = new SolidBrush(Color.FromArgb(226, 230, 236)))
+            {
+                g.FillRectangle(ink, 150, 60, 295, 16);
+                for (int i = 0; i < 26; i++) g.FillRectangle(ink, 50, 110 + i * 23, 495 - (i * 37) % 130, 8);
+            }
+            DrawMark(g, PW, PH);
+            g.Restore(state);
+        }
+        private void DrawMark(Graphics g, float w, float h)
+        {
+            string text = (WatermarkText ?? "").Trim();
+            if (!Applies || text.Length == 0) return;
+            using (var font = new Font(Family(), Math.Max(1f, FontSize), FontStyle.Regular, GraphicsUnit.Pixel))
+            using (var format = new StringFormat(StringFormat.GenericTypographic) { Alignment = StringAlignment.Center, LineAlignment = StringAlignment.Center })
+            using (var brush = new SolidBrush(Color.FromArgb((int)Math.Round(Opacity * 255), (ColorRgb >> 16) & 255, (ColorRgb >> 8) & 255, ColorRgb & 255)))
+            {
+                format.FormatFlags |= StringFormatFlags.NoWrap | StringFormatFlags.MeasureTrailingSpaces;
+                double width = g.MeasureString(text, font, PointF.Empty, format).Width;
+                double fit = Math.Min(1.0, Math.Min(w, h) * 0.9 / Math.Max(1, width));
+                double cx = w / 2, cy = h / 2;
+                if (!Tile)
+                {
+                    double rad = Angle * Math.PI / 180, tw = width * fit, th = FontSize * 1.2 * fit;
+                    double ex = (Math.Abs(Math.Cos(rad)) * tw + Math.Abs(Math.Sin(rad)) * th) / 2, ey = (Math.Abs(Math.Sin(rad)) * tw + Math.Abs(Math.Cos(rad)) * th) / 2;
+                    if (HAlign == 0) cx = ex; else if (HAlign == 2) cx = w - ex;
+                    if (VAlign == 0) cy = ey; else if (VAlign == 2) cy = h - ey;
+                    cx += (double)OffsetX * 72 / 25.4; cy += (double)OffsetY * 72 / 25.4;
+                }
+                g.TranslateTransform((float)cx, (float)cy); g.RotateTransform(Angle); g.ScaleTransform((float)fit, (float)fit);
+                if (!Tile) { g.DrawString(text, font, brush, PointF.Empty, format); return; }
+                double extent = Math.Sqrt(w * w + h * h) / fit;
+                for (double y = -extent; y <= extent; y += FontSize * 3 + 32)
+                    for (double x = -extent; x <= extent; x += width + 64)
+                        g.DrawString(text, font, brush, new PointF((float)x, (float)y), format);
+            }
+        }
+    }
     internal sealed class PdfToolsForm : Form, IDialogDefaultLayout
     {
         internal static string PreferencesRootOverride;
@@ -356,7 +429,25 @@ namespace Excel_Iterate
         private readonly ComboBox conversion = Choice("conversionOutput", new[] { "分别输出 PDF", "转换后合并为一个 PDF" });
         private readonly TextBox log = new TextBox { Name = "pdfLog", Dock = DockStyle.Fill, Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Both, WordWrap = false };
         private readonly UiToggleSwitch recursive = new UiToggleSwitch { Name = "pdfRecursive", Text = "包含子文件夹" };
-        private readonly CheckBox preserve = new UiCheckOption { Name = "pdfPreserveFolders", Text = "保留来源子目录结构", AutoSize = true, Checked = true };
+        // 来自文件夹的文件始终按原相对子目录输出（不再提供开关）；单独添加的文件无子目录，直接输出到所选目录。
+        private const bool PreserveFolders = true;
+        private const int SamplePages = 6;
+        private static readonly int[] angleValues = { 0, -35, 45, -45, 90 };
+        private string openedMode;
+        private TableLayoutPanel rootLayout;
+        private readonly TableLayoutPanel outputBody = new TableLayoutPanel(), wmGrid = new TableLayoutPanel(), previewHost = new TableLayoutPanel();
+        private Control outputCard, wmCard;
+        private bool fittingCards, syncing;
+        private int samplePage = 1;
+        private readonly WatermarkPreview wmPreview = new WatermarkPreview { Name = "watermarkPreview" };
+        private readonly ComboBox angleChoice = Choice("watermarkAngleChoice", new[] { "不旋转 0°", "逆时针 35°", "顺时针 45°", "逆时针 45°", "竖向 90°", "自定义" });
+        private readonly ComboBox vAlign = Choice("watermarkVAlign", new[] { "居上", "居中", "居下" }), hAlign = Choice("watermarkHAlign", new[] { "居左", "居中", "居右" });
+        private readonly ComboBox pageScope = Choice("watermarkPageScope", new[] { "全部页面", "奇数页", "偶数页", "指定页码" });
+        private readonly NumericUpDown offsetX = Number("watermarkOffsetX", -500, 500, 0), offsetY = Number("watermarkOffsetY", -500, 500, 0);
+        private readonly TextBox wmPages = new TextBox { Name = "watermarkPages" };
+        private readonly TrackBar opacityBar = new TrackBar { Name = "watermarkOpacityBar", Minimum = 1, Maximum = 100, TickStyle = TickStyle.None, AutoSize = false, Height = 28, BackColor = Color.White };
+        private readonly RoundedButton prevPage = Ui.Button("上一页", 88), nextPage = Ui.Button("下一页", 88);
+        private readonly Label pageInfo = new Label { Name = "watermarkPageInfo" };
         private readonly FlowLayoutPanel toolbar = Ui.ActionBar(), options = Ui.ActionBar(), extensionsBar = Ui.ActionBar();
         private Label sourceCaption;
         private readonly FrostedSkyTabs tabs = new FrostedSkyTabs { Name = "pdfModes", Dock = DockStyle.Top };
@@ -373,7 +464,7 @@ namespace Excel_Iterate
         internal Action CloseCurrent;
         internal Func<string> BindCurrent;
         internal string Mode { get { return mode; } }
-        public Size MeasureDefaultClient() { PerformLayout(); return new Size(DialogSizing.LogicalClient(this).Width, 700); }
+        public Size MeasureDefaultClient() { PerformLayout(); return new Size(DialogSizing.LogicalClient(this).Width, openedMode == "watermark" ? 880 : 700); }
         private static string[] CurrentScopes()
         {
 #if WPS_WORD
@@ -406,10 +497,10 @@ namespace Excel_Iterate
         }
         internal PdfToolsForm(string operation)
         {
-            mode = operation; conversionWindow = mode == "current" || mode == "convert"; Text = Title(mode);
+            mode = openedMode = operation; conversionWindow = mode == "current" || mode == "convert"; Text = Title(mode);
             // Keep legacy IDs and their independent preview/size customizations.
             DialogSizing.Prepare(this, "file.pdf." + operation, "document", Ui.Blue);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9 };
+            var root = rootLayout = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(16), ColumnCount = 1, RowCount = 9 };
             root.SuspendLayout();
             for (int i = 0; i < 9; i++) root.RowStyles.Add(new RowStyle(i == 3 || i == 6 ? SizeType.Percent : SizeType.AutoSize, i == 3 ? 55 : i == 6 ? 45 : 0));
             foreach (string name in conversionWindow ? new[] { "当前文档", "批量文件" } : new[] { "添加水印", "拆分", "合并" })
@@ -431,12 +522,11 @@ namespace Excel_Iterate
             toolbar.Controls.Add(recursive); root.Controls.Add(toolbar, 0, 1); editing.Add(toolbar);
             extensionsBar.AutoSize = true; root.Controls.Add(extensionsBar, 0, 2); editing.Add(extensionsBar);
             root.Controls.Add(CompactCard(files, "来源文件", out sourceCaption), 0, 3); editing.Add(files);
-            var destination = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(0, 4, 0, 4) };
+            var destination = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Fill, ColumnCount = 3, Padding = new Padding(0, 2, 0, 4), BackColor = Color.White };
             destination.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
             destination.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             destination.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
-            var outputLabel = Ui.Label("本次输出目录", 10, false);
-            outputLabel.AutoSize = true; outputLabel.AutoEllipsis = false; outputLabel.Dock = DockStyle.None; outputLabel.Anchor = AnchorStyles.Left; outputLabel.Margin = new Padding(0, 0, 8, 0);
+            var outputLabel = FieldLabel("本次输出目录", 0);
             output.Margin = new Padding(0, 2, 8, 2);
             Ui.SetCueBanner(output, "每次处理时选择目录");
             browseOutput.Name = "pdfBrowseOutput";
@@ -448,9 +538,17 @@ namespace Excel_Iterate
             destination.Controls.Add(output, 1, 0);
             destination.Controls.Add(browseOutput, 2, 0);
             Ui.AlignRow(destination);
-            root.Controls.Add(destination, 0, 4);
             editing.Add(output); editing.Add(browseOutput);
-            options.AutoSize = true; root.Controls.Add(options, 0, 5); editing.Add(options);
+            // 输出设置：与“来源文件／处理结果”同款圆角白卡片，任务专属选项收在同一卡片内。
+            options.AutoSize = true; options.BackColor = Color.White; options.Margin = new Padding(0, 4, 0, 0); options.Dock = DockStyle.Fill; editing.Add(options);
+            outputBody.AutoSize = true; outputBody.ColumnCount = 1; outputBody.RowCount = 2; outputBody.BackColor = Color.White;
+            outputBody.RowStyles.Add(new RowStyle(SizeType.AutoSize)); outputBody.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            outputBody.Controls.Add(destination, 0, 0); outputBody.Controls.Add(options, 0, 1);
+            Label outputCaption;
+            outputCard = CompactCard(outputBody, "输出设置", out outputCaption);
+            root.Controls.Add(outputCard, 0, 4);
+            BuildWatermarkCard();
+            root.Controls.Add(wmCard, 0, 5); editing.Add(wmCard);
             Label resultCaption;
             root.Controls.Add(CompactCard(log, "处理结果（保留源文件，同名自动编号）", out resultCaption), 0, 6);
             var actions = Ui.ActionBar(); actions.AutoSize = true;
@@ -469,9 +567,8 @@ namespace Excel_Iterate
                 RenderMode();
             };
             recursive.CheckedChanged += delegate { if (!building && selection.Inputs.Count > 0) Scan(); };
-            conversion.SelectedIndexChanged += delegate { preserve.Visible = conversion.SelectedIndex == 0; };
             scope.SelectedIndexChanged += delegate { currentRanges.Enabled = scope.SelectedIndex == 1; };
-            colorButton.Click += delegate { int? value = HostDialogService.PickColor(this, watermarkColor); if (value.HasValue) { watermarkColor = value.Value; colorButton.Text = "颜色 #" + watermarkColor.ToString("X6"); FitControls(); } };
+            colorButton.Click += delegate { int? value = HostDialogService.PickColor(this, watermarkColor); if (value.HasValue) { watermarkColor = value.Value; colorButton.Text = "颜色 #" + watermarkColor.ToString("X6"); FitControls(); UpdateWatermarkPreview(); } };
             FormClosing += delegate(object sender, FormClosingEventArgs e) { if (working) { cancellation = true; if (e.CloseReason == CloseReason.UserClosing) { e.Cancel = true; log.AppendText("正在取消，请等待处理结束后关闭窗口。\r\n"); } } else SavePreferences(); };
             Disposed += delegate { cancellation = true; if (CloseCurrent != null) { CloseCurrent(); CloseCurrent = null; } };
             KeyPreview = true; KeyDown += delegate(object sender, KeyEventArgs e) { if (e.KeyCode == Keys.Escape) { if (working) cancellation = true; else Close(); e.Handled = true; } };
@@ -576,29 +673,171 @@ namespace Excel_Iterate
             }
             catch (Exception e) { log.AppendText(e.Message + "\r\n"); }
         }
+        private static Label FieldLabel(string text, int top)
+        {
+            var label = Ui.Label(text, 10, false);
+            label.AutoSize = true; label.AutoEllipsis = false; label.Dock = DockStyle.None; label.Anchor = AnchorStyles.Left; label.BackColor = Color.White;
+            label.Margin = new Padding(0, top, 8, top > 0 ? 2 : 0);
+            return label;
+        }
+        private void BuildWatermarkCard()
+        {
+            vAlign.SelectedIndex = 1; hAlign.SelectedIndex = 1; angleChoice.SelectedIndex = 1;
+            opacityBar.Value = (int)opacity.Value;
+            Ui.SetCueBanner(wmPages, "如 1-3,5");
+            watermark.Anchor = AnchorStyles.Left | AnchorStyles.Right;
+            var grid = wmGrid; grid.AutoSize = true; grid.Dock = DockStyle.Top; grid.ColumnCount = 4; grid.BackColor = Color.White; grid.Padding = new Padding(0, 2, 10, 0);
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            grid.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize)); grid.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 50));
+            int row = 0;
+            Action<string, Control, string, Control> add = delegate(string first, Control left, string second, Control right)
+            {
+                grid.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+                grid.Controls.Add(FieldLabel(first, 0), 0, row);
+                left.Anchor = AnchorStyles.Left | AnchorStyles.Right; left.Margin = new Padding(0, 3, 12, 3);
+                grid.Controls.Add(left, 1, row);
+                if (right == null) grid.SetColumnSpan(left, 3);
+                else
+                {
+                    grid.Controls.Add(FieldLabel(second, 0), 2, row);
+                    right.Anchor = AnchorStyles.Left | AnchorStyles.Right; right.Margin = new Padding(0, 3, 0, 3);
+                    grid.Controls.Add(right, 3, row);
+                }
+                row++;
+            };
+            var opacityRow = new TableLayoutPanel { AutoSize = true, ColumnCount = 2, RowCount = 1, BackColor = Color.White, Margin = Padding.Empty };
+            opacityRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100)); opacityRow.ColumnStyles.Add(new ColumnStyle(SizeType.AutoSize));
+            opacityBar.Anchor = AnchorStyles.Left | AnchorStyles.Right; opacityBar.Margin = new Padding(0, 0, 8, 0); opacity.Anchor = AnchorStyles.Right; opacity.Margin = Padding.Empty;
+            opacityRow.Controls.Add(opacityBar, 0, 0); opacityRow.Controls.Add(opacity, 1, 0);
+            add("水印文字", watermark, null, null);
+            add("字号", size, "颜色", colorButton);
+            add("旋转", angleChoice, "角度 °", angle);
+            add("不透明度 %", opacityRow, null, null);
+            add("版式", layoutChoice, null, null);
+            add("垂直对齐", vAlign, "偏移 mm", offsetY);
+            add("水平对齐", hAlign, "偏移 mm", offsetX);
+            add("应用于", pageScope, "页码", wmPages);
+            previewHost.Dock = DockStyle.Fill; previewHost.BackColor = Color.White; previewHost.ColumnCount = 1; previewHost.RowCount = 3; previewHost.Margin = new Padding(8, 0, 0, 0);
+            previewHost.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); previewHost.RowStyles.Add(new RowStyle(SizeType.AutoSize)); previewHost.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            wmPreview.Dock = DockStyle.Fill; wmPreview.Margin = new Padding(0, 0, 0, 6);
+            var nav = new FlowLayoutPanel { AutoSize = true, WrapContents = false, Anchor = AnchorStyles.None, BackColor = Color.White, Margin = Padding.Empty };
+            prevPage.Margin = new Padding(0, 0, 8, 0); nextPage.Margin = new Padding(8, 0, 0, 0);
+            Ui.StyleFrostedGlass(prevPage, false); Ui.StyleFrostedGlass(nextPage, false);
+            pageInfo.AutoSize = true; pageInfo.Anchor = AnchorStyles.None; pageInfo.Margin = new Padding(0, 6, 0, 0); pageInfo.BackColor = Color.White;
+            prevPage.Click += delegate { if (samplePage > 1) { samplePage--; UpdateWatermarkPreview(); } };
+            nextPage.Click += delegate { if (samplePage < SamplePages) { samplePage++; UpdateWatermarkPreview(); } };
+            nav.Controls.Add(prevPage); nav.Controls.Add(pageInfo); nav.Controls.Add(nextPage);
+            var note = FieldLabel("示意页：按相同规则排版；实际按各 PDF 的页面尺寸套用。", 0);
+            note.Anchor = AnchorStyles.None; note.ForeColor = Color.FromArgb(110, 118, 130); note.Margin = new Padding(0, 6, 0, 0);
+            previewHost.Controls.Add(wmPreview, 0, 0); previewHost.Controls.Add(nav, 0, 1); previewHost.Controls.Add(note, 0, 2);
+            var body = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 2, RowCount = 1, BackColor = Color.White };
+            body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 58)); body.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 42));
+            body.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            body.Controls.Add(grid, 0, 0); body.Controls.Add(previewHost, 1, 0);
+            Label caption; wmCard = CompactCard(body, "水印设置", out caption);
+            glassButtons.Add(prevPage); glassButtons.Add(nextPage);
+            EventHandler refresh = delegate { UpdateWatermarkPreview(); };
+            watermark.TextChanged += refresh; size.ValueChanged += refresh; layoutChoice.SelectedIndexChanged += refresh;
+            vAlign.SelectedIndexChanged += refresh; hAlign.SelectedIndexChanged += refresh; offsetX.ValueChanged += refresh; offsetY.ValueChanged += refresh;
+            pageScope.SelectedIndexChanged += refresh; wmPages.TextChanged += refresh;
+            opacityBar.ValueChanged += delegate { if (opacity.Value != opacityBar.Value) opacity.Value = opacityBar.Value; };
+            opacity.ValueChanged += delegate { if (opacityBar.Value != (int)opacity.Value) opacityBar.Value = (int)opacity.Value; UpdateWatermarkPreview(); };
+            angleChoice.SelectedIndexChanged += delegate
+            {
+                if (syncing) return;
+                if (angleChoice.SelectedIndex < angleValues.Length) { syncing = true; angle.Value = angleValues[angleChoice.SelectedIndex]; syncing = false; }
+                UpdateWatermarkPreview();
+            };
+            angle.ValueChanged += delegate
+            {
+                if (!syncing) { syncing = true; int index = Array.IndexOf(angleValues, (int)angle.Value); angleChoice.SelectedIndex = index >= 0 ? index : angleValues.Length; syncing = false; }
+                UpdateWatermarkPreview();
+            };
+            UpdateWatermarkPreview();
+        }
+        private bool PageApplies(int number)
+        {
+            switch (pageScope.SelectedIndex)
+            {
+                case 1: return number % 2 == 1;
+                case 2: return number % 2 == 0;
+                case 3:
+                    foreach (string token in (wmPages.Text ?? "").Replace('，', ',').Split(','))
+                    {
+                        string[] ends = token.Trim().Split('-'); int first, last;
+                        if (ends.Length > 2 || !int.TryParse(ends[0], out first)) continue;
+                        last = first;
+                        if (ends.Length == 2 && !int.TryParse(ends[1], out last)) continue;
+                        if (number >= first && number <= last) return true;
+                    }
+                    return false;
+                default: return true;
+            }
+        }
+        private void UpdateWatermarkPreview()
+        {
+            if (wmPreview == null || wmCard == null) return;
+            bool tile = layoutChoice.SelectedIndex == 1;
+            vAlign.Enabled = hAlign.Enabled = offsetX.Enabled = offsetY.Enabled = !tile;
+            wmPages.Enabled = pageScope.SelectedIndex == 3;
+            bool applies = PageApplies(samplePage);
+            wmPreview.WatermarkText = watermark.Text; wmPreview.FontSize = (float)size.Value; wmPreview.ColorRgb = watermarkColor;
+            wmPreview.Opacity = (float)opacity.Value / 100f; wmPreview.Angle = (float)angle.Value; wmPreview.Tile = tile;
+            wmPreview.HAlign = hAlign.SelectedIndex; wmPreview.VAlign = vAlign.SelectedIndex; wmPreview.OffsetX = offsetX.Value; wmPreview.OffsetY = offsetY.Value;
+            wmPreview.PageNumber = samplePage; wmPreview.Applies = applies;
+            pageInfo.Text = "第 " + samplePage + " / " + SamplePages + " 页" + (applies ? "" : "（不加水印）");
+            prevPage.Enabled = samplePage > 1; nextPage.Enabled = samplePage < SamplePages;
+            wmPreview.Invalidate();
+        }
+        private void FitCards()
+        {
+            if (rootLayout == null || outputCard == null || fittingCards) return;
+            fittingCards = true;
+            try
+            {
+                options.Visible = options.Controls.Count > 0;
+                int width = Math.Max(320, rootLayout.ClientSize.Width - rootLayout.Padding.Horizontal - outputCard.Padding.Horizontal);
+                int caption = 34;
+                rootLayout.RowStyles[4].SizeType = SizeType.Absolute;
+                rootLayout.RowStyles[4].Height = outputBody.GetPreferredSize(new Size(width, 0)).Height + caption + outputCard.Padding.Vertical + 10;
+                rootLayout.RowStyles[5].SizeType = SizeType.Absolute;
+                rootLayout.RowStyles[5].Height = mode == "watermark"
+                    ? Math.Max(wmGrid.GetPreferredSize(new Size((int)(width * 0.58), 0)).Height, 240) + caption + wmCard.Padding.Vertical + 10
+                    : 0;
+            }
+            finally { fittingCards = false; }
+        }
+        private void GrowForWatermark()
+        {
+            if (!IsHandleCreated || WindowState != FormWindowState.Normal) return;
+            Rectangle area = Screen.FromControl(this).WorkingArea;
+            int need = (int)Math.Round(880 * DialogSizing.Scale(this));
+            if (Height >= need) return;
+            Height = Math.Min(need, area.Height - 24);
+            if (Bottom > area.Bottom) Top = Math.Max(area.Top, area.Bottom - Height);
+        }
         private void RenderMode()
         {
             options.SuspendLayout();
             // Reparent retained input controls before disposing their old wrappers.
-            foreach (Control control in new Control[] { watermark, opacity, size, angle, layoutChoice, colorButton, ranges, scope, currentRanges, conversion, preserve }) if (control.Parent != null) control.Parent.Controls.Remove(control);
+            foreach (Control control in new Control[] { ranges, scope, currentRanges, conversion }) if (control.Parent != null) control.Parent.Controls.Remove(control);
             foreach (Control old in options.Controls.Cast<Control>().ToArray()) old.Dispose();
             options.Controls.Clear();
             toolbar.Visible = extensionsBar.Visible = mode != "current";
             if (mode == "current")
             {
-                options.Controls.Add(Ui.Grip(scope, "导出范围"));
+                options.Controls.Add(Ui.Grip(scope, FieldLabel("导出范围", 6)));
 #if WPS_WORD
-                options.Controls.Add(Ui.Grip(currentRanges, "页码（如 1-3,5）")); currentRanges.Enabled = scope.SelectedIndex == 1;
+                options.Controls.Add(Ui.Grip(currentRanges, FieldLabel("页码（如 1-3,5）", 6))); currentRanges.Enabled = scope.SelectedIndex == 1;
 #endif
             }
-            else if (mode == "convert")
-            { options.Controls.Add(conversion); options.Controls.Add(preserve); preserve.Visible = conversion.SelectedIndex == 0; }
-            else if (mode == "watermark")
-            {
-                options.Controls.Add(Ui.Grip(watermark, "文字")); options.Controls.Add(Ui.Grip(opacity, "不透明度 %")); options.Controls.Add(Ui.Grip(size, "字号")); options.Controls.Add(Ui.Grip(angle, "角度 °")); options.Controls.Add(layoutChoice); options.Controls.Add(colorButton); options.Controls.Add(preserve); preserve.Visible = true;
-            }
-            else if (mode == "split") { options.Controls.Add(Ui.Grip(ranges, "拆分范围（如 1-3,4-6，留空逐页）")); options.Controls.Add(preserve); preserve.Visible = true; }
+            else if (mode == "convert") options.Controls.Add(Ui.Grip(conversion, FieldLabel("输出方式", 6)));
+            else if (mode == "split") options.Controls.Add(Ui.Grip(ranges, FieldLabel("拆分范围（如 1-3,4-6，留空逐页）", 6)));
+            bool marking = mode == "watermark";
+            if (wmCard != null) wmCard.Visible = marking;
+            rootLayout.RowStyles[3].Height = marking ? 30 : 55; rootLayout.RowStyles[6].Height = marking ? 25 : 45;
             options.ResumeLayout(true); FitControls(); RefreshFiles();
+            if (marking) GrowForWatermark();
         }
         private void FitControls()
         {
@@ -619,6 +858,7 @@ namespace Excel_Iterate
             Ui.FitComboWidth(conversion, 200);
             Ui.FitComboWidth(scope, 180);
             Ui.FitComboWidth(layoutChoice, 104);
+            FitCards();
         }
         private void AddButton(FlowLayoutPanel bar, string text, Action action, int width = 110)
         {
@@ -741,7 +981,7 @@ namespace Excel_Iterate
                 var xml = new XmlDocument { XmlResolver = null };
                 using (var reader = XmlReader.Create(PreferencesPath, new XmlReaderSettings { DtdProcessing = DtdProcessing.Prohibit, XmlResolver = null })) xml.Load(reader);
                 if (xml.DocumentElement.Name != "PdfPreferences" || xml.DocumentElement.GetAttribute("version") != "1") return;
-                recursive.Checked = xml.DocumentElement.GetAttribute("recursive") == "true"; preserve.Checked = xml.DocumentElement.GetAttribute("preserve") != "false";
+                recursive.Checked = xml.DocumentElement.GetAttribute("recursive") == "true";
                 hasExtensionPreference = xml.DocumentElement.GetAttribute("extensionsSet") == "true";
                 foreach (XmlElement item in xml.SelectNodes("/PdfPreferences/Extension")) selectedExtensions.Add(item.InnerText);
             }
@@ -755,7 +995,7 @@ namespace Excel_Iterate
             {
                 Directory.CreateDirectory(Path.GetDirectoryName(PreferencesPath));
                 var xml = new XmlDocument(); var root = xml.CreateElement("PdfPreferences"); xml.AppendChild(root);
-                root.SetAttribute("version", "1"); root.SetAttribute("recursive", recursive.Checked ? "true" : "false"); root.SetAttribute("preserve", preserve.Checked ? "true" : "false"); root.SetAttribute("extensionsSet", hasExtensionPreference ? "true" : "false");
+                root.SetAttribute("version", "1"); root.SetAttribute("recursive", recursive.Checked ? "true" : "false"); root.SetAttribute("preserve", "true"); root.SetAttribute("extensionsSet", hasExtensionPreference ? "true" : "false");
                 foreach (string ext in selectedExtensions.OrderBy(s => s)) { var item = xml.CreateElement("Extension"); item.InnerText = ext; root.AppendChild(item); }
                 xml.Save(temp); if (File.Exists(PreferencesPath)) File.Replace(temp, PreferencesPath, null); else File.Move(temp, PreferencesPath);
             }
@@ -774,6 +1014,7 @@ namespace Excel_Iterate
             var tasks = selection.Tasks(selectedExtensions, conversionWindow);
             if (mode != "current" && tasks.Length < (mode == "merge" ? 2 : 1)) { log.Text = "没有足够的参与文件，请检查后缀筛选。"; return; }
             if (mode == "watermark" && string.IsNullOrWhiteSpace(watermark.Text)) { log.Text = "请输入水印文字。"; return; }
+            if (mode == "watermark" && pageScope.SelectedIndex == 3 && string.IsNullOrWhiteSpace(wmPages.Text)) { log.Text = "请输入水印应用的页码范围（如 1-3,5）。"; return; }
 #if WPS_WORD
             if (mode == "current" && scope.SelectedIndex == 1 && string.IsNullOrWhiteSpace(currentRanges.Text)) { log.Text = "请输入要导出的页码范围。"; return; }
 #endif
@@ -795,7 +1036,7 @@ namespace Excel_Iterate
             }
             lastOutputDirectory = selected;
             selection.OutputFolders.Add(selected);
-            var request = new PdfToolRequest { Mode = mode == "convert" && conversion.SelectedIndex == 1 ? "convertmerge" : mode, Files = tasks.Select(s => s.Path).ToArray(), Folders = preserve.Checked && mode != "current" && mode != "merge" && !(mode == "convert" && conversion.SelectedIndex == 1) ? tasks.Select(s => s.Folder).ToArray() : null, Output = selected, Text = watermark.Text, Ranges = mode == "current" ? currentRanges.Text : ranges.Text, Opacity = opacity.Value, Size = size.Value, Angle = angle.Value, Color = watermarkColor.ToString("X6"), Layout = layoutChoice.SelectedIndex == 1 ? "tile" : "center" };
+            var request = new PdfToolRequest { Mode = mode == "convert" && conversion.SelectedIndex == 1 ? "convertmerge" : mode, Files = tasks.Select(s => s.Path).ToArray(), Folders = PreserveFolders && mode != "current" && mode != "merge" && !(mode == "convert" && conversion.SelectedIndex == 1) ? tasks.Select(s => s.Folder).ToArray() : null, Output = selected, Text = watermark.Text, Ranges = mode == "current" ? currentRanges.Text : ranges.Text, Opacity = opacity.Value, Size = size.Value, Angle = angle.Value, Color = watermarkColor.ToString("X6"), Layout = layoutChoice.SelectedIndex == 1 ? "tile" : "center", HAlign = new[] { "left", "center", "right" }[hAlign.SelectedIndex], VAlign = new[] { "top", "middle", "bottom" }[vAlign.SelectedIndex], OffsetX = offsetX.Value, OffsetY = offsetY.Value, PageScope = new[] { "all", "odd", "even", "range" }[pageScope.SelectedIndex], Pages = wmPages.Text };
 #if WPS_WORD
             request.Scope = "document"; if (mode == "current" && scope.SelectedIndex == 0) request.Ranges = "";
 #else

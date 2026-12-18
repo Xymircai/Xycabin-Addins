@@ -1,4 +1,4 @@
-using System;
+﻿using System;
 using System.Collections.Generic;
 using System.Diagnostics;
 using System.Drawing;
@@ -143,9 +143,13 @@ internal static class PdfWorker
                         {
                             if (GlobalFontSettings.FontResolver == null) GlobalFontSettings.FontResolver = new WatermarkFontResolver();
                             var font = new XFont("WatermarkFont", size, XFontStyleEx.Regular);
-                            foreach (PdfPage page in doc.Pages)
+                            string pageScope = job.GetAttribute("pageScope"), halign = job.GetAttribute("halign"), valign = job.GetAttribute("valign");
+                            HashSet<int> chosen = pageScope == "range" ? new HashSet<int>(Groups(job.GetAttribute("pages"), doc.PageCount).SelectMany(grp => grp)) : null;
+                            double offsetX = Optional(job, "dx", -500, 500, 0) * 72 / 25.4, offsetY = Optional(job, "dy", -500, 500, 0) * 72 / 25.4;
+                            for (int pageIndex = 0; pageIndex < doc.PageCount; pageIndex++)
                             {
-                                CheckCancel();
+                                CheckCancel(); PdfPage page = doc.Pages[pageIndex]; int number = pageIndex + 1;
+                                if ((pageScope == "odd" && number % 2 == 0) || (pageScope == "even" && number % 2 == 1) || (chosen != null && !chosen.Contains(number))) continue;
                                 using (var g = XGraphics.FromPdfPage(page, XGraphicsPdfPageOptions.Append))
                                 {
                                     double w = page.Width.Point, h = page.Height.Point;
@@ -153,9 +157,17 @@ internal static class PdfWorker
                                     int color; if (rgb.Length != 6 || !int.TryParse(rgb, NumberStyles.HexNumber, CultureInfo.InvariantCulture, out color)) throw new ArgumentException("水印颜色需为六位十六进制 RGB。");
                                     string layout = job.GetAttribute("layout"); if (layout.Length == 0) layout = "center";
                                     if (layout != "center" && layout != "tile") throw new ArgumentException("未知水印布局。");
-                                    g.TranslateTransform(w / 2, h / 2); g.RotateTransform(angle);
                                     double width = g.MeasureString(text, font).Width;
                                     double fit = Math.Min(1, Math.Min(w, h) * 0.9 / Math.Max(1, width));
+                                    double cx = w / 2, cy = h / 2;
+                                    if (layout == "center")
+                                    {
+                                        double rad = angle * Math.PI / 180, tw = width * fit, th = size * 1.2 * fit;
+                                        double ex = (Math.Abs(Math.Cos(rad)) * tw + Math.Abs(Math.Sin(rad)) * th) / 2, ey = (Math.Abs(Math.Sin(rad)) * tw + Math.Abs(Math.Cos(rad)) * th) / 2;
+                                        if (halign == "left") cx = ex; else if (halign == "right") cx = w - ex;
+                                        if (valign == "top") cy = ey; else if (valign == "bottom") cy = h - ey;
+                                    }
+                                    g.TranslateTransform(cx + offsetX, cy + offsetY); g.RotateTransform(angle);
                                     g.ScaleTransform(fit);
                                     var brush = new XSolidBrush(XColor.FromArgb((int)Math.Round(opacity * 255), (color >> 16) & 255, (color >> 8) & 255, color & 255));
                                     if (layout == "center") g.DrawString(text, font, brush, new XPoint(0, 0), XStringFormats.Center);
@@ -253,6 +265,8 @@ internal static class PdfWorker
             throw new ArgumentException("无效参数：" + name);
         return value;
     }
+    private static double Optional(XmlElement job, string name, double min, double max, double fallback)
+    { return job.HasAttribute(name) && job.GetAttribute(name).Length > 0 ? Number(job, name, min, max) : fallback; }
     private static void Add(XmlDocument doc, XmlElement root, string kind, string text)
     { var item = doc.CreateElement(kind); item.InnerText = text; root.AppendChild(item); }
     private static PdfDocument OpenPdf(string file, PdfDocumentOpenMode mode)

@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 
 namespace Excel_Iterate
 {
@@ -36,6 +37,18 @@ namespace Excel_Iterate
         internal string Path = "";
         internal string SheetName = "";
         internal bool IsNewSheet;     // 本次新建的工作表（还原时整表删除）
+    }
+
+    /// <summary>层级结构模式下单个合并主体的输出句柄与写入计划。</summary>
+    internal sealed class EliminationScopeOutput
+    {
+        internal EliminationScopeResult Result;
+        internal EliminationTargetHandle DiffTarget;
+        internal EliminationTargetHandle Target;
+        internal MergeWritePlan DiffPlan;
+        internal MergeWritePlan MatrixPlan;
+        internal string DiffSheetName = "";
+        internal string ResultSheetName = "";
     }
 
     /// <summary>
@@ -208,8 +221,141 @@ namespace Excel_Iterate
             return target;
         }
 
+        /// <summary>
+        /// 解析可写来源工作表句柄（用于回写「合并抵消金额」列）：
+        /// 若预检阶段是本程序以只读临时打开的来源簿，Resolve 会关闭后以可写方式重开。
+        /// </summary>
+        internal EliminationTargetHandle ResolveSourceForWrite(string path, string sheetName)
+        {
+            MergeWorkbookGateway g = Ensure();
+            MergeWorkbookHandle handle = g.Resolve(path, sheetName, false);
+            bool readOnly = false;
+            try { readOnly = Convert.ToBoolean(((dynamic)handle.Book).ReadOnly); } catch { }
+            if (!readOnly)
+            {
+                try
+                {
+                    if (File.Exists(path) && (File.GetAttributes(path) & FileAttributes.ReadOnly) == FileAttributes.ReadOnly)
+                        readOnly = true;
+                }
+                catch { }
+            }
+            if (readOnly)
+                throw new InvalidOperationException("来源工作簿当前为只读，无法回写「合并抵消金额」列：" + path);
+            bool protectedContents = false;
+            try { protectedContents = ComFormulaHost.Boolean(((dynamic)handle.Sheet).ProtectContents, "ProtectContents"); } catch { }
+            if (protectedContents)
+                throw new InvalidOperationException("来源工作表受保护，无法回写「合并抵消金额」列：" + handle.SheetName);
+            EliminationTargetHandle target = new EliminationTargetHandle();
+            target.Book = handle.Book;
+            target.Sheet = handle.Sheet;
+            target.SheetName = handle.SheetName;
+            target.Path = path;
+            target.OpenedByUs = handle.OpenedByUs;
+            target.IsNewSheet = false;
+            return target;
+        }
+
         /// <summary>本次是否新建过工作表（窗体关闭时用于日志提示）。</summary>
         internal bool HasCreatedSheet { get { return createdSheets.Count > 0; } }
+
+        /// <summary>层级结构模式：新建空白输出工作簿（由调用方负责保存和/或关闭）。</summary>
+        internal object CreateOutputWorkbook()
+        {
+            MergeWorkbookGateway g = Ensure();
+            using (ComBag bag = new ComBag())
+            {
+                dynamic books = bag.Own(((dynamic)app).Workbooks);
+                object created = bag.Own(books.Add(-4167)); // xlWBATWorksheet
+                return g.Hold(bag.Detach(created));
+            }
+        }
+
+        internal string FirstWorksheetName(object book)
+        {
+            using (ComBag bag = new ComBag())
+            {
+                dynamic sheets = bag.Own(((dynamic)book).Worksheets);
+                dynamic first = bag.Own(sheets.Item(1));
+                return Convert.ToString(((dynamic)first).Name);
+            }
+        }
+
+        internal EliminationTargetHandle CreateSheetInWorkbook(object book, string path, string defaultName)
+        {
+            MergeWorkbookGateway g = Ensure();
+            EliminationTargetHandle target = new EliminationTargetHandle();
+            target.Book = book;
+            target.Path = path;
+            target.OpenedByUs = false;
+            target.IsNewSheet = true;
+            using (ComBag bag = new ComBag())
+            {
+                dynamic added = WorkbookUi.NewSheet(book, defaultName, bag, false);
+                target.Sheet = g.Hold(bag.Detach(added));
+                target.SheetName = Convert.ToString(((dynamic)target.Sheet).Name);
+            }
+            createdSheets.Add(target.Sheet);
+            return target;
+        }
+
+        internal void DeleteWorksheetByName(object book, string name)
+        {
+            if (book == null || string.IsNullOrEmpty(name)) return;
+            using (ComBag bag = new ComBag())
+            {
+                dynamic sheets = bag.Own(((dynamic)book).Worksheets);
+                int count = Convert.ToInt32(((dynamic)sheets).Count);
+                if (count <= 1) return; // 至少保留一张工作表
+                for (int i = count; i >= 1; i--)
+                {
+                    dynamic sheet = bag.Own(((dynamic)sheets).Item(i));
+                    if (string.Equals(Convert.ToString(((dynamic)sheet).Name), name, StringComparison.OrdinalIgnoreCase))
+                    {
+                        WorkbookUi.DeleteSheet(app, (object)sheet);
+                        return;
+                    }
+                }
+            }
+        }
+
+        internal void SaveAsNewWorkbook(object book, string path)
+        {
+            dynamic a = app;
+            bool alerts = ComFormulaHost.Boolean(a.DisplayAlerts, "DisplayAlerts");
+            bool ask = ComFormulaHost.Boolean(a.AskToUpdateLinks, "AskToUpdateLinks");
+            try
+            {
+                a.DisplayAlerts = false;
+                a.AskToUpdateLinks = false;
+                ((dynamic)book).SaveAs(path, 51);
+                string full = Convert.ToString(((dynamic)book).FullName);
+                if (!string.Equals(full, path, StringComparison.OrdinalIgnoreCase))
+                    throw new InvalidOperationException("新工作簿保存路径不一致：" + full);
+                if (!File.Exists(path) || !ComFormulaHost.Boolean(((dynamic)book).Saved, "Saved"))
+                    throw new InvalidOperationException("新工作簿保存未完成：" + path);
+            }
+            finally { a.AskToUpdateLinks = ask; a.DisplayAlerts = alerts; }
+        }
+
+        internal void CloseWorkbookQuietly(object book)
+        {
+            if (book == null) return;
+            try
+            {
+                dynamic a = app;
+                bool alerts = ComFormulaHost.Boolean(a.DisplayAlerts, "DisplayAlerts");
+                try { a.DisplayAlerts = false; ((dynamic)book).Close(false); }
+                finally { a.DisplayAlerts = alerts; }
+            }
+            catch { }
+        }
+
+        internal void RestoreBackupFile(string backupPath, string targetPath)
+        {
+            if (string.IsNullOrEmpty(backupPath) || !File.Exists(backupPath)) return;
+            File.Copy(backupPath, targetPath, true);
+        }
 
         // ---------------------------- 写入计划 ----------------------------
 

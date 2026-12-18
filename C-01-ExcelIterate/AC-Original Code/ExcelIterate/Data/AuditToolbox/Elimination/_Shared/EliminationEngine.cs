@@ -69,6 +69,10 @@ namespace Excel_Iterate
         Amount,
         /// <summary>截止日（往来抵消的年度来源：取前 4 位作年度，如 20260630 → 2026）。</summary>
         Deadline,
+        /// <summary>层级结构（往来抵消可选：如 01-、！02-01-，用于按合并主体分层抵消）。</summary>
+        Hierarchy,
+        /// <summary>合并抵消金额（往来抵消可选输出列：执行后回写各行抵消金额）。</summary>
+        MergedOffsetAmount,
         /// <summary>不参与计算的列。</summary>
         Ignore
     }
@@ -221,8 +225,10 @@ namespace Excel_Iterate
 
             // 往来抵消（Receivable）：先认审定数/截止日/科目这类强特征列，
             // 否则「应收」「应付」会被科目列里的科目名误判成余额列。
+            if (h.Contains("合并抵消金额")) return EliminationRole.MergedOffsetAmount;
             if (h.Contains("审定数") || h.Contains("审定金额")) return EliminationRole.Amount;
             if (h.Contains("截止日") || h.Contains("基准日")) return EliminationRole.Deadline;
+            if (h.Contains("层级")) return EliminationRole.Hierarchy;
             if (h.Contains("科目")) return EliminationRole.Account;
             if (h.Contains("核算主体") || h.Contains("报表主体")) return EliminationRole.Entity;
             if (h.Contains("对方单位") || h.Contains("客商")) return EliminationRole.Counterparty;
@@ -262,6 +268,17 @@ namespace Excel_Iterate
             if (columns == null) return false;
             foreach (EliminationColumn column in columns)
                 if (column.Role == role) return true;
+            return false;
+        }
+
+        /// <summary>参与抵消条件列允许的固定真值（忽略大小写和首尾空白；留空不参与）。</summary>
+        internal static readonly string[] ConditionIncludeValues = new[] { "是", "Y", "1" };
+        internal static bool IsConditionIncluded(string value)
+        {
+            string text = (value ?? "").Trim();
+            if (text.Length == 0) return false;
+            foreach (string candidate in ConditionIncludeValues)
+                if (string.Equals(text, candidate, StringComparison.OrdinalIgnoreCase)) return true;
             return false;
         }
 
@@ -318,6 +335,8 @@ namespace Excel_Iterate
                 case EliminationRole.Account: return "科目";
                 case EliminationRole.Amount: return "审定数";
                 case EliminationRole.Deadline: return "截止日/期间";
+                case EliminationRole.Hierarchy: return "层级结构";
+                case EliminationRole.MergedOffsetAmount: return "合并抵消金额";
                 default: return "忽略";
             }
         }

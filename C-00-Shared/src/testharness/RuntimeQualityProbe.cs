@@ -71,6 +71,14 @@ public static class RuntimeQualityProbe
             Check(form.Bounds==bounds,"Shown never resets window geometry");
             form.SetPreviewMatrix(new EliminationMatrix());
             Check(!form.Execute.Enabled,"empty preview never enables writing");
+            const string trailingSheet="03-20260630 明细表 ";
+            form.SetSheets(new System.Collections.Generic.List<string>{trailingSheet},null);
+            Check(form.BuildRequest().SheetName==trailingSheet,"sheet dropdown preserves workbook trailing whitespace");
+            string longSheet=new string('长',30)+"工作表";
+            form.SetSheets(new System.Collections.Generic.List<string>{longSheet},null);
+            ComboBox sourceSheet=(ComboBox)typeof(EliminationForm).GetField("sourceSheet",All).GetValue(form);
+            Check(sourceSheet.DropDownWidth>=TextRenderer.MeasureText(longSheet,sourceSheet.Font).Width,"sheet dropdown width fits longest option");
+            Check(form.Preview.Width>=TextRenderer.MeasureText(form.Preview.Text,form.Preview.Font).Width,"preview button width fits caption");
         }
         using(var preview=DialogPreviewFactory.Create("elimination.receivable",new Size(1180,700)))
         {

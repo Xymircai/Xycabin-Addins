@@ -41,9 +41,9 @@ namespace Excel_Iterate
         public string SourceSheetName = "";
         /// <summary>源工作簿文件名；空表示与写入目标同簿（不写外部引用）。</summary>
         public string SourceBookName = "";
-        /// <summary>条件列的期望值（样张为「是」）。</summary>
-        public string ConditionValue = "是";
-        /// <summary>是否映射了条件列；false 时全部数据行参与。</summary>
+        /// <summary>
+        /// 是否映射了参与抵消条件列；true 时仅该列匹配「是 / Y / 1」（忽略大小写与首尾空白）的行参与计算。
+        /// </summary>
         public bool HasConditionColumn;
         /// <summary>第 1 行是否写 SUBTOTAL 合计。</summary>
         public bool TotalRow = true;
@@ -352,19 +352,23 @@ namespace Excel_Iterate
         private string CustomerRef(int rowNumber)
         { return "$" + EliminationMatrixBuilder.Letter(options.StartColumn + 1) + rowNumber; }
 
-        /// <summary>SUMIFS：主体 + 客商 + 年度 +（可选）条件列。</summary>
+        /// <summary>SUMIFS：主体 + 客商 + 年度 +（可选）条件列（固定 是 / Y / 1 三值求和）。</summary>
         internal string Sumifs(int rowNumber, string sumLetter, Letters letters,
             MatrixColumn debitColumn, int firstHeaderRow)
         {
-            StringBuilder sb = new StringBuilder("=SUMIFS(");
-            sb.Append(Col(sumLetter));
-            sb.Append(",").Append(Col(letters.Entity)).Append(",").Append(EntityRef(rowNumber));
-            sb.Append(",").Append(Col(letters.Counterparty)).Append(",").Append(CustomerRef(rowNumber));
-            sb.Append(",").Append(Col(letters.Year)).Append(",")
-              .Append(debitColumn.Letter).Append("$").Append(firstHeaderRow);
-            if (options.HasConditionColumn && letters.Condition != null)
-                sb.Append(",").Append(Col(letters.Condition)).Append(",").Append(Criterion(options.ConditionValue));
-            sb.Append(")");
+            string head = "SUMIFS(" + Col(sumLetter)
+                + "," + Col(letters.Entity) + "," + EntityRef(rowNumber)
+                + "," + Col(letters.Counterparty) + "," + CustomerRef(rowNumber)
+                + "," + Col(letters.Year) + "," + debitColumn.Letter + "$" + firstHeaderRow;
+            if (!options.HasConditionColumn || letters.Condition == null)
+                return "=" + head + ")";
+            StringBuilder sb = new StringBuilder("=");
+            for (int i = 0; i < EliminationEngine.ConditionIncludeValues.Length; i++)
+            {
+                if (i > 0) sb.Append("+");
+                sb.Append(head).Append(",").Append(Col(letters.Condition)).Append(",")
+                  .Append(Criterion(EliminationEngine.ConditionIncludeValues[i])).Append(")");
+            }
             return sb.ToString();
         }
 
@@ -386,8 +390,16 @@ namespace Excel_Iterate
             sb.Append("(").Append(ColData(letters.Year)).Append("=")
               .Append(debitColumn.Letter).Append("$").Append(firstHeaderRow).Append(")*");
             if (options.HasConditionColumn && letters.Condition != null)
-                sb.Append("(").Append(ColData(letters.Condition)).Append("=")
-                  .Append(Criterion(options.ConditionValue)).Append(")*");
+            {
+                sb.Append("((");
+                for (int i = 0; i < EliminationEngine.ConditionIncludeValues.Length; i++)
+                {
+                    if (i > 0) sb.Append(")+(");
+                    sb.Append(ColData(letters.Condition)).Append("=")
+                      .Append(Criterion(EliminationEngine.ConditionIncludeValues[i]));
+                }
+                sb.Append("))*");
+            }
             for (int i = 0; i < factors.Length; i++)
             {
                 EliminationCancellation.Check();

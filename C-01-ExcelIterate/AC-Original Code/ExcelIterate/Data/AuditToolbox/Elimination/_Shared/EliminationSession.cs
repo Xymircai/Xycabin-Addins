@@ -12,7 +12,15 @@ namespace Excel_Iterate
         internal EliminationGateway Gateway;
         internal EliminationTargetHandle Target,DiffTarget;
         internal MergeSnapshot Snapshot,DiffSnapshot;
+        internal EliminationTargetHandle OffsetTarget;
+        internal MergeSnapshot OffsetSnapshot;
+        internal string OffsetBackupPath="";
         internal EliminationDiffTable Diff;
+        internal EliminationScopeSet ScopeSet;
+        internal List<EliminationScopeOutput> ScopeOutputs;
+        internal object OutputBook;
+        internal string OutputPath="",OutputBackupPath="";
+        internal bool OutputOverwroteExisting;
         internal string BackupPath,HeadersKey="";
         internal EliminationPhase Phase=EliminationPhase.Idle;
         internal HostBatchRunner<EliminationRowsBlock,EliminationPrepared> PreviewTask;
@@ -30,13 +38,14 @@ namespace Excel_Iterate
             AssertHost();
             if(Target!=null){if(Target.IsNewSheet||Snapshot!=null)restore(Target,Snapshot);Target=null;Snapshot=null;}
             if(DiffTarget!=null){if(DiffTarget.IsNewSheet||DiffSnapshot!=null)restore(DiffTarget,DiffSnapshot);DiffTarget=null;DiffSnapshot=null;}
+            if(OffsetTarget!=null){if(OffsetSnapshot!=null)restore(OffsetTarget,OffsetSnapshot);OffsetTarget=null;OffsetSnapshot=null;}
             Phase=EliminationPhase.Idle;
         }
         public void Dispose()
         {
             AssertHost();if(IsDisposed)return;IsDisposed=true;Phase=EliminationPhase.Finished;
             try {if(PreviewTask!=null)PreviewTask.Dispose();}
-            finally {PreviewTask=null;try{StopWatch();}finally{if(Gateway!=null)Gateway.Dispose();Gateway=null;Target=DiffTarget=null;Snapshot=DiffSnapshot=null;Diff=null;BackupPath=null;}}
+            finally {PreviewTask=null;try{StopWatch();}finally{if(Gateway!=null)Gateway.Dispose();Gateway=null;Target=DiffTarget=null;Snapshot=DiffSnapshot=null;OffsetTarget=null;OffsetSnapshot=null;OffsetBackupPath="";Diff=null;ScopeSet=null;ScopeOutputs=null;OutputBook=null;OutputPath="";OutputBackupPath="";BackupPath=null;}}
         }
     }
     internal sealed class EliminationRowsBlock
@@ -52,6 +61,9 @@ namespace Excel_Iterate
         internal EliminationMatrix Matrix;
         internal EliminationDiffTable Diff;
         internal List<EliminationRow> FormulaRows;
+        internal Dictionary<int, decimal> RowOffsets;
+        /// <summary>映射「层级结构」列时的多合并主体结果；非层级模式为 null。</summary>
+        internal EliminationScopeSet ScopeSet;
     }
     internal sealed class EliminationComputation
     {
@@ -68,7 +80,23 @@ namespace Excel_Iterate
         {
             return EliminationCancellation.Run(token,delegate {
                 var result=new EliminationPrepared {Request=request,Headers=headers,Options=options};
-                if(request.Kind==EliminationKind.Receivable)EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
+                if(request.Kind==EliminationKind.Receivable)
+                {
+                    if(EliminationEngine.HasRole(request.Columns,EliminationRole.Hierarchy))
+                    {
+                        EliminationScopeSet set=EliminationDiffBuilder.BuildScopes(rows,request.Columns,options);
+                        result.ScopeSet=set;
+                        if(set.Scopes.Count>0)
+                        {
+                            EliminationScopeResult first=set.Scopes[0];
+                            result.Diff=first.Diff;result.Matrix=first.Matrix;result.Options=first.Options;
+                        }
+                        else {result.Diff=new EliminationDiffTable();result.Matrix=new EliminationMatrix();}
+                    }
+                    else EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
+                    if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
+                        result.RowOffsets=EliminationDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
+                }
                 else result.Matrix=EliminationMatrixBuilder.Build(rows,request.Columns,options);
                 token.ThrowIfCancellationRequested();
                 if(!request.StaticValues)result.FormulaRows=rows;

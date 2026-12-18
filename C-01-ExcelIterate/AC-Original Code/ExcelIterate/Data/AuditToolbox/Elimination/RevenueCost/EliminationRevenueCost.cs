@@ -113,7 +113,6 @@ namespace Excel_Iterate
             EliminationMatrix matrix, Dictionary<string, Dictionary<string, MatrixMeasure>> groups,
             List<string> order, List<string> years)
         {
-            string want = options.ConditionValue == null ? "" : options.ConditionValue.Trim();
             for (int i = 0; i < rows.Count; i++)
             {
                 EliminationCancellation.Check();
@@ -121,7 +120,7 @@ namespace Excel_Iterate
                 if (options.HasConditionColumn)
                 {
                     string actual = Text(row, EliminationRole.Condition).Trim();
-                    if (!string.Equals(actual, want, StringComparison.OrdinalIgnoreCase))
+                    if (!EliminationEngine.IsConditionIncluded(actual))
                     {
                         matrix.FilteredRows++;
                         continue;

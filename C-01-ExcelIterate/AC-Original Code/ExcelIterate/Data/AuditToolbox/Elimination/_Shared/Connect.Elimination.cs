@@ -267,9 +267,18 @@ namespace Excel_Iterate
                             if(execute){session.Phase=EliminationPhase.Writing;CommitElimination(form,prepared);}
                             else
                             {
-                                session.Diff=prepared.Diff;form.SetPreviewMatrix(prepared.Matrix);
-                                if(prepared.Diff!=null)form.AppendLog("往来抵消差异表："+prepared.Diff.Rows.Count+" 行 / 主体对 "+prepared.Diff.GroupCount+" 组。");
-                                session.Phase=prepared.Matrix.Errors.Count==0&&prepared.Matrix.Rows.Count>0?EliminationPhase.PreviewReady:EliminationPhase.Idle;
+                                session.ScopeSet=prepared.ScopeSet;
+                                if(prepared.ScopeSet!=null)
+                                {
+                                    form.SetPreviewScopes(prepared.ScopeSet);
+                                    session.Phase=prepared.ScopeSet.Errors.Count==0&&prepared.ScopeSet.Scopes.Count>0?EliminationPhase.PreviewReady:EliminationPhase.Idle;
+                                }
+                                else
+                                {
+                                    session.Diff=prepared.Diff;form.SetPreviewMatrix(prepared.Matrix);
+                                    if(prepared.Diff!=null)form.AppendLog("往来抵消差异表："+prepared.Diff.Rows.Count+" 行 / 主体对 "+prepared.Diff.GroupCount+" 组。");
+                                    session.Phase=prepared.Matrix.Errors.Count==0&&prepared.Matrix.Rows.Count>0?EliminationPhase.PreviewReady:EliminationPhase.Idle;
+                                }
                                 if(session.Phase==EliminationPhase.PreviewReady)EliminationForm.EliminationMapStore.Save(EliminationForm.EliminationMapStore.Key(prepared.Request.Kind,prepared.Request.Path),prepared.Request.Columns);
                             }
                         }
@@ -315,6 +324,101 @@ namespace Excel_Iterate
             return false;
         }
 
+        private static EliminationColumn FindColumn(EliminationRequest request, EliminationRole role)
+        {
+            if (request == null || request.Columns == null) return null;
+            foreach (EliminationColumn column in request.Columns)
+                if (column.Role == role) return column;
+            return null;
+        }
+
+        /// <summary>构造来源表「合并抵消金额」列的单列写入计划；未映射/无数据行时为 null。</summary>
+        private static MergeWritePlan BuildMergedOffsetPlan(EliminationPrepared prepared)
+        {
+            if (prepared == null || prepared.Request == null || prepared.Headers == null) return null;
+            EliminationRequest request = prepared.Request;
+            EliminationColumn column = FindColumn(request, EliminationRole.MergedOffsetAmount);
+            if (column == null || request.Kind != EliminationKind.Receivable) return null;
+            int rowCount = prepared.Headers.LastUsedRow - request.HeaderRow;
+            if (rowCount <= 0) return null;
+            MergeWritePlan plan = new MergeWritePlan();
+            MergeWriteBlock block = new MergeWriteBlock();
+            block.FirstColumn = column.Number;
+            block.ColumnCount = 1;
+            block.StartRow = request.HeaderRow + 1;
+            block.RowCount = rowCount;
+            block.Cells = new object[rowCount, 1];
+            for (int i = 0; i < rowCount; i++)
+            {
+                int sourceRow = request.HeaderRow + 1 + i;
+                decimal value = 0m;
+                if (prepared.RowOffsets != null)
+                {
+                    decimal found;
+                    if (prepared.RowOffsets.TryGetValue(sourceRow, out found)) value = found;
+                }
+                block.Cells[i, 0] = Convert.ToDouble(value, CultureInfo.InvariantCulture);
+            }
+            plan.Blocks.Add(block);
+            plan.TotalCells = rowCount;
+            return plan;
+        }
+
+        private static bool PlanOverlapsOffset(MergeWritePlan plan, EliminationColumn offsetColumn,
+            int headerRow, int lastUsedRow)
+        {
+            if (plan == null || offsetColumn == null) return false;
+            int top = headerRow + 1, bottom = lastUsedRow, col = offsetColumn.Number;
+            foreach (MergeWriteBlock block in plan.Blocks)
+            {
+                if (block.RowCount <= 0 || block.ColumnCount <= 0) continue;
+                int bTop = block.StartRow, bBottom = block.StartRow + block.RowCount - 1;
+                int bLeft = block.FirstColumn, bRight = block.FirstColumn + block.ColumnCount - 1;
+                if (bLeft <= col && bRight >= col && bTop <= bottom && bBottom >= top) return true;
+            }
+            return false;
+        }
+
+        private static void CheckOffsetTargetOverlap(EliminationRequest request, MergeHeaderSet headers,
+            MergeWritePlan targetPlan, MergeWritePlan diffPlan)
+        {
+            EliminationColumn offsetColumn = FindColumn(request, EliminationRole.MergedOffsetAmount);
+            if (offsetColumn == null || headers == null) return;
+            bool targetIsSource = request.TargetSheetItem != EliminationGateway.NewSheetItem
+                && string.Equals(request.TargetSheetItem, request.SheetName, StringComparison.OrdinalIgnoreCase);
+            bool diffIsSource = request.Kind == EliminationKind.Receivable
+                && request.DiffSheetItem != EliminationGateway.NewSheetItem
+                && string.Equals(request.DiffSheetItem, request.SheetName, StringComparison.OrdinalIgnoreCase);
+            if ((targetIsSource && PlanOverlapsOffset(targetPlan, offsetColumn, request.HeaderRow, headers.LastUsedRow))
+                || (diffIsSource && PlanOverlapsOffset(diffPlan, offsetColumn, request.HeaderRow, headers.LastUsedRow)))
+                throw new InvalidOperationException("目标写入区域与来源表「合并抵消金额」列数据区重叠，请将差异表/结果表写入其他工作表或新建工作表。");
+        }
+
+        /// <summary>写回来源表合并抵消金额列并保存；失败由事务快照/调用方回滚。</summary>
+        private static void WriteMergedOffsets(EliminationForm form, EliminationGateway gateway,
+            EliminationPrepared prepared, EliminationSession session, bool saveSourceBook)
+        {
+            MergeWritePlan offsetPlan = BuildMergedOffsetPlan(prepared);
+            if (offsetPlan == null || offsetPlan.TotalCells == 0) return;
+            EliminationRequest request = prepared.Request;
+            if (session.OffsetTarget == null)
+                session.OffsetTarget = gateway.ResolveSourceForWrite(request.Path, request.SheetName);
+            if (session.OffsetSnapshot == null)
+            {
+                if (saveSourceBook)
+                {
+                    string saved = gateway.SaveTargetBookPath(session.OffsetTarget.Book);
+                    session.OffsetBackupPath = gateway.CreateBackup(saved);
+                }
+                session.OffsetSnapshot = gateway.Capture(session.OffsetTarget, offsetPlan);
+            }
+            gateway.PrepareTargetRegion(session.OffsetTarget, offsetPlan);
+            gateway.Write(session.OffsetTarget, offsetPlan);
+            if (saveSourceBook) gateway.SaveTargetBook(session.OffsetTarget.Book);
+            form.AppendLog("已回写来源表「" + session.OffsetTarget.SheetName + "」合并抵消金额 "
+                + offsetPlan.TotalCells + " 行（" + session.OffsetTarget.Path + "）。");
+        }
+
         /// <summary>界面层之外的请求校验（路径/工作表/表头行）；null 表示通过。</summary>
         private static string ValidateEliminationRequest(EliminationRequest request)
         {
@@ -324,7 +428,8 @@ namespace Excel_Iterate
             if (!File.Exists(request.Path)) return "来源文件不存在：" + request.Path;
             if (!string.Equals(Path.GetExtension(request.Path), ".xlsx", StringComparison.OrdinalIgnoreCase))
                 return "来源工作簿需为 .xlsx：" + request.Path;
-            if(request.Kind==EliminationKind.Receivable&&request.DiffSheetItem!=EliminationGateway.NewSheetItem&&request.DiffSheetItem==request.TargetSheetItem)
+            bool hierarchy=request.Kind==EliminationKind.Receivable&&HasRole(request.Columns,EliminationRole.Hierarchy);
+            if(request.Kind==EliminationKind.Receivable&&!hierarchy&&request.DiffSheetItem!=EliminationGateway.NewSheetItem&&request.DiffSheetItem==request.TargetSheetItem)
                 return "差异表和结果表必须使用不同的工作表，避免互相覆盖。";
             return null;
         }
@@ -336,6 +441,7 @@ namespace Excel_Iterate
 
         private static void CommitElimination(EliminationForm form,EliminationPrepared prepared)
         {
+            if(prepared.ScopeSet!=null){CommitHierarchy(form,prepared);return;}
             try
             {
                 EliminationRequest request=prepared.Request;
@@ -359,6 +465,8 @@ namespace Excel_Iterate
                     string diffGuard=MergePlanner.Guard(diffPlan);
                     if(diffGuard!=null){form.SetLog(diffGuard);return;}
                 }
+                MergeWritePlan offsetPlan=BuildMergedOffsetPlan(prepared);
+                if(offsetPlan!=null) CheckOffsetTargetOverlap(request,headers,plan,diffPlan);
 
                 string defaultName = EliminationGateway.MatrixSheetNameFor(request.Kind);
                 string targetDesc = request.TargetSheetItem == EliminationGateway.NewSheetItem
@@ -379,6 +487,8 @@ namespace Excel_Iterate
 
                 if(_eliminationSession.SourceWatch!=null)_eliminationSession.SourceWatch.Validate();
                 _eliminationSession.StopWatch();
+                if(offsetPlan!=null)
+                    _eliminationSession.OffsetTarget=gateway.ResolveSourceForWrite(request.Path,request.SheetName);
                 // 确认后才建目标：用户取消不留下空表。
                 form.SetStatus("正在定位目标工作表…");
                 // 往来抵消：先建「差异表」拿真实表名（重名自动编号），再据此重算两张表
@@ -454,6 +564,7 @@ namespace Excel_Iterate
                     gateway.FinishMatrixOutput(target, firstHeaderRow, 2, dataTop, startColumn,
                         built.Columns.Count, dataRows, moneyCols, centerCols, true);
                 }
+                WriteMergedOffsets(form,gateway,prepared,_eliminationSession,false);
                 gateway.SaveTargetBook(target.Book);
 
                 _eliminationSession.Phase=EliminationPhase.UndoAvailable;
@@ -481,13 +592,237 @@ namespace Excel_Iterate
             }
         }
 
+        /// <summary>层级结构模式：新建输出工作簿，按合并主体写入多对差异表+结果表。</summary>
+        private static void CommitHierarchy(EliminationForm form,EliminationPrepared prepared)
+        {
+            try
+            {
+                EliminationRequest request=prepared.Request;
+                EliminationScopeSet set=prepared.ScopeSet;
+                EliminationSession session=_eliminationSession;
+                if(set==null||set.Scopes.Count==0){form.SetLog("没有可写入的内容。");return;}
+                if(set.Errors.Count>0){form.SetLog(string.Join("\r\n",set.Errors.ToArray()));return;}
+                EliminationGateway gateway=Gateway();
+                for(int i=0;i<set.Scopes.Count;i++)
+                {
+                    EliminationScopeResult scope=set.Scopes[i];
+                    if(scope.Diff==null||scope.Matrix==null||scope.Options==null)throw new InvalidOperationException("层级结果不完整。");
+                    MergeWritePlan diffPlan=EliminationGateway.BuildDiffPlan(scope.Diff,scope.Options);
+                    MergeWritePlan matrixPlan=EliminationGateway.BuildMatrixPlan(scope.Matrix,scope.Options);
+                    string guard=MergePlanner.Guard(diffPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
+                    guard=MergePlanner.Guard(matrixPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
+                }
+
+                string defaultPath=DefaultHierarchyOutputPath(request.Path);
+                string outputPath=HostDialogService.SaveFile(form,"保存往来抵消结果工作簿","Excel 工作簿 (*.xlsx)|*.xlsx",defaultPath);
+                if(string.IsNullOrWhiteSpace(outputPath)){form.AppendLog("已取消选择保存路径，未生成任何内容。");return;}
+                outputPath=outputPath.Trim();
+                if(string.IsNullOrEmpty(Path.GetExtension(outputPath)))outputPath+=".xlsx";
+                if(!string.Equals(Path.GetExtension(outputPath),".xlsx",StringComparison.OrdinalIgnoreCase))
+                {form.AppendLog("输出工作簿必须保存为 .xlsx 文件。");return;}
+                string outputFull=Path.GetFullPath(outputPath);
+                if(string.Equals(outputFull,Path.GetFullPath(request.Path),StringComparison.OrdinalIgnoreCase))
+                {form.AppendLog("输出工作簿不能与来源工作簿相同，请另选保存路径。");return;}
+                if(!Directory.Exists(Path.GetDirectoryName(outputFull)))
+                {form.AppendLog("输出目录不存在："+Path.GetDirectoryName(outputFull));return;}
+
+                bool exists=File.Exists(outputFull);
+                string confirmation=HierarchyConfirmationText(request,set,outputFull,exists);
+                if(UiDialog.Show(form,confirmation,"确认执行"+form.Text,MessageBoxButtons.OKCancel,MessageBoxIcon.Warning,MessageBoxDefaultButton.Button2)!=DialogResult.OK)
+                {form.AppendLog("已取消，未生成任何内容。");return;}
+
+                if(session.SourceWatch!=null)session.SourceWatch.Validate();
+                session.StopWatch();
+                MergeWritePlan offsetPlan=BuildMergedOffsetPlan(prepared);
+                if(offsetPlan!=null)
+                    session.OffsetTarget=gateway.ResolveSourceForWrite(request.Path,request.SheetName);
+                string backupPath=exists?gateway.CreateBackup(outputFull):"";
+                form.SetStatus("正在新建输出工作簿…");
+                object book=gateway.CreateOutputWorkbook();
+                session.OutputBook=book;session.OutputPath=outputFull;session.OutputBackupPath=backupPath;session.OutputOverwroteExisting=exists;
+                string placeholder=gateway.FirstWorksheetName(book);
+
+                List<EliminationScopeOutput> outputs=new List<EliminationScopeOutput>();
+                List<string> usedNames=new List<string>();
+                try
+                {
+                    foreach(EliminationScopeResult scope in set.Scopes)
+                    {
+                        string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,usedNames);
+                        string resultName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.ReceivableDefaultSheetName,usedNames);
+                        EliminationTargetHandle diffTarget=gateway.CreateSheetInWorkbook(book,outputFull,diffName);
+                        EliminationTargetHandle resultTarget=gateway.CreateSheetInWorkbook(book,outputFull,resultName);
+                        scope.Options.DiffSheetName=diffTarget.SheetName;
+                        if(!request.StaticValues)
+                        {
+                            EliminationDiffTable rebuiltDiff=null;EliminationMatrix rebuiltMatrix=null;
+                            EliminationDiffBuilder.Build(scope.Rows,request.Columns,scope.Options,out rebuiltDiff,out rebuiltMatrix);
+                            scope.Diff=rebuiltDiff;scope.Matrix=rebuiltMatrix;
+                        }
+                        EliminationScopeOutput item=new EliminationScopeOutput();
+                        item.Result=scope;item.DiffTarget=diffTarget;item.Target=resultTarget;
+                        item.DiffSheetName=diffTarget.SheetName;item.ResultSheetName=resultTarget.SheetName;
+                        item.DiffPlan=EliminationGateway.BuildDiffPlan(scope.Diff,scope.Options);
+                        item.MatrixPlan=EliminationGateway.BuildMatrixPlan(scope.Matrix,scope.Options);
+                        string guard=MergePlanner.Guard(item.DiffPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
+                        guard=MergePlanner.Guard(item.MatrixPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
+                        outputs.Add(item);
+                    }
+                    gateway.DeleteWorksheetByName(book,placeholder);
+                    gateway.SaveAsNewWorkbook(book,outputFull);
+                    session.ScopeOutputs=outputs;
+                    foreach(EliminationScopeOutput item in outputs)
+                    {
+                        EliminationScopeResult scope=item.Result;
+                        int startRow=scope.Options.StartRow,startColumn=scope.Options.StartColumn;
+                        if(item.DiffPlan!=null&&item.DiffPlan.TotalCells>0)
+                        {
+                            gateway.PrepareTargetRegion(item.DiffTarget,item.DiffPlan);
+                            gateway.Write(item.DiffTarget,item.DiffPlan);
+                            gateway.StyleDiffHeader(item.DiffTarget,startRow,startColumn,scope.Diff.ColumnCount);
+                            int diffDataTop=startRow+1;
+                            int diffDataRows=scope.Diff.Rows.Count>0?(scope.Diff.Rows[scope.Diff.Rows.Count-1].RowNumber-diffDataTop+1):0;
+                            int diffGap=scope.Options.GroupGap>0?scope.Options.GroupGap:0;
+                            int diffGaps=diffGap>0&&scope.Diff.GroupCount>1?(scope.Diff.GroupCount-1)*diffGap:0;
+                            gateway.FinishMatrixOutput(item.DiffTarget,startRow,1,diffDataTop,startColumn,
+                                scope.Diff.ColumnCount,diffDataRows+diffGaps,
+                                new int[]{6,7,8,9,10,11,12,13},new int[]{0,1});
+                        }
+                        if(item.MatrixPlan!=null&&item.MatrixPlan.TotalCells>0)
+                        {
+                            gateway.PrepareTargetRegion(item.Target,item.MatrixPlan);
+                            gateway.Write(item.Target,item.MatrixPlan);
+                            int firstHeaderRow=startRow+(scope.Options.TotalRow?1:0);
+                            gateway.MergeMatrixHeader(item.Target,scope.Matrix,startRow,startColumn,scope.Options.TotalRow);
+                            gateway.StyleMatrixHeader(item.Target,scope.Matrix,firstHeaderRow,startColumn,scope.Options.TotalRow);
+                            int dataTop=firstHeaderRow+2;
+                            int dataRows=scope.Matrix.Rows.Count>0?(scope.Matrix.Rows[scope.Matrix.Rows.Count-1].RowNumber-dataTop+1):0;
+                            int[] moneyCols=EliminationGateway.MoneyColumnIndices(scope.Matrix);
+                            gateway.FinishMatrixOutput(item.Target,firstHeaderRow,2,dataTop,startColumn,
+                                scope.Matrix.Columns.Count,dataRows,moneyCols,new int[]{3,4},true);
+                        }
+                        form.AppendLog("合并报表["+scope.ReportName+"]：已写入「"+item.DiffSheetName
+                            +"」差异表 "+scope.Diff.Rows.Count+" 行、「"+item.ResultSheetName+"」结果表 "+scope.Matrix.Rows.Count+" 行。");
+                    }
+                    gateway.SaveTargetBook(book);
+                }
+                catch(Exception inner)
+                {
+                    throw new InvalidOperationException("生成层级输出工作簿失败："+inner.Message,inner);
+                }
+                WriteMergedOffsets(form,gateway,prepared,session,true);
+                session.Phase=EliminationPhase.UndoAvailable;
+                form.MarkWritten();
+                form.AppendLog("已生成输出工作簿："+outputFull+"（共 "+outputs.Count+" 个合并主体、"+outputs.Count*2+" 张工作表）"
+                    +(exists?"；原文件已备份："+backupPath:"")
+                    +(session.OffsetBackupPath.Length>0?"；来源工作簿备份："+session.OffsetBackupPath:""));
+                form.SetStatus("生成完成；如需还原请点「取消操作」，确认无误请点「确认操作」。");
+                Log("合并抵消层级写入："+outputFull+" 共 "+outputs.Count+" 组工作表");
+            }
+            catch(Exception ex)
+            {
+                Log("合并抵消层级执行："+ex);
+                bool recovered=TryHierarchyRollback(form);
+                string recovery=recovered?"本次输出已清理，未改动原来源工作簿。":"回滚尚未完成，请检查日志并手动核对输出文件及来源工作簿。";
+                form.AppendLog("执行失败："+ex.Message+"；"+recovery);
+                UiDialog.Show(form,"执行失败："+ex.Message+"\r\n"+recovery,form.Text,MessageBoxButtons.OK,MessageBoxIcon.Warning);
+            }
+            finally
+            {
+                if(_eliminationSession!=null&&_eliminationSession.Phase==EliminationPhase.Writing)_eliminationSession.Phase=EliminationPhase.Idle;
+                form.SetBusy(false);
+                _busy=false;
+            }
+        }
+
+        private static string DefaultHierarchyOutputPath(string sourcePath)
+        {
+            string dir=Path.GetDirectoryName(sourcePath)??"";
+            string name=Path.GetFileNameWithoutExtension(sourcePath);
+            string stamp=DateTime.Now.ToString("yyyyMMdd_HHmmss",CultureInfo.InvariantCulture);
+            string candidate=Path.Combine(dir,name+"_往来抵消_"+stamp+".xlsx");
+            int index=2;
+            while(File.Exists(candidate))
+                candidate=Path.Combine(dir,name+"_往来抵消_"+stamp+"_"+index+++".xlsx");
+            return candidate;
+        }
+
+        private static string HierarchyConfirmationText(EliminationRequest request,EliminationScopeSet set,string outputPath,bool exists)
+        {
+            StringBuilder text=new StringBuilder();
+            text.AppendLine("来源："+request.Path+"  ["+request.SheetName+"]  表头行 "
+                +request.HeaderRow.ToString(CultureInfo.InvariantCulture));
+            text.AppendLine("输出工作簿："+outputPath+(exists?"（已存在，将先备份；取消操作可恢复）":"（新建）"));
+            text.AppendLine("合并报表模式：共 "+set.Scopes.Count+" 个合并报表，生成 "+set.Scopes.Count*2+" 张工作表。");
+            List<string> used=new List<string>();
+            foreach(EliminationScopeResult scope in set.Scopes)
+            {
+                string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,used);
+                string resultName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.ReceivableDefaultSheetName,used);
+                text.AppendLine("• "+scope.ReportName+"（母公司 "+scope.ScopeEntity+"）：成员 "+scope.Members.Count+" 个；差异表 "
+                    +scope.Diff.Rows.Count+" 行、结果表 "+scope.Matrix.Rows.Count+" 行；工作表「"+diffName+"」「"+resultName+"」");
+            }
+            text.AppendLine();
+            if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
+                text.AppendLine("来源表「"+request.SheetName+"」的「合并抵消金额」列将按全量来源行回写并自动保存来源工作簿（写入前保存备份，可用「取消操作」还原）。");
+            text.AppendLine("写入完成后可点「取消操作」关闭并清理本次输出工作簿（覆盖已有文件时恢复备份），确认无误请点「确认操作」。是否继续？");
+            return text.ToString();
+        }
+
+        private static bool TryHierarchyRollback(EliminationForm form)
+        {
+            EliminationSession session=_eliminationSession;if(session==null)return true;
+            bool hasOutput=session.OutputBook!=null||!string.IsNullOrEmpty(session.OutputPath);
+            bool hasOffset=session.OffsetTarget!=null||session.OffsetSnapshot!=null;
+            if(!hasOutput&&!hasOffset)return true;
+            try
+            {
+                EliminationGateway gateway=session.EnsureGateway();
+                List<string> failures=new List<string>();
+                if(session.OffsetSnapshot!=null&&session.OffsetTarget!=null)
+                {
+                    try
+                    {
+                        gateway.Restore(session.OffsetTarget,session.OffsetSnapshot);
+                        gateway.SaveTargetBook(session.OffsetTarget.Book);
+                    }
+                    catch(Exception offsetError){failures.Add("恢复来源表合并抵消金额失败："+offsetError.Message);}
+                }
+                if(session.OutputBook!=null)
+                {
+                    try { gateway.CloseWorkbookQuietly(session.OutputBook); }
+                    catch(Exception closeError){failures.Add("关闭输出工作簿失败："+closeError.Message);}
+                }
+                if(!string.IsNullOrEmpty(session.OutputPath))
+                {
+                    try
+                    {
+                        if(session.OutputOverwroteExisting&&!string.IsNullOrEmpty(session.OutputBackupPath)&&File.Exists(session.OutputBackupPath))
+                            gateway.RestoreBackupFile(session.OutputBackupPath,session.OutputPath);
+                        else if(File.Exists(session.OutputPath))File.Delete(session.OutputPath);
+                    }
+                    catch(Exception fileError){failures.Add("清理输出文件失败："+fileError.Message);}
+                }
+                session.OffsetTarget=null;session.OffsetSnapshot=null;session.OffsetBackupPath="";
+                session.OutputBook=null;session.ScopeOutputs=null;session.OutputPath="";session.OutputBackupPath="";session.OutputOverwroteExisting=false;
+                form.MarkUndone();
+                if(failures.Count>0)throw new InvalidOperationException(string.Join("；",failures.ToArray()));
+                return true;
+            }
+            catch(Exception error)
+            {
+                Log("合并抵消层级还原失败："+error);
+                form.AppendLog("清理输出工作簿或恢复来源金额失败："+error.Message);
+                return false;
+            }
+        }
+
         /// <summary>界面选项 → 矩阵底稿的输出选项。</summary>
         private static MatrixOptions BuildMatrixOptions(EliminationRequest request, MergeHeaderSet headers)
         {
             MatrixOptions options = new MatrixOptions();
             options.SourceSheetName = request.SheetName;
             options.SourceBookName = "";
-            options.ConditionValue = request.ConditionValue;
             options.HasConditionColumn = HasRole(request.Columns, EliminationRole.Condition);
             options.TotalRow = request.TotalRow;
             options.StaticValues = request.StaticValues;
@@ -530,6 +865,8 @@ namespace Excel_Iterate
                 text.AppendLine("金额以静态数值写入（不写公式）。");
             else
                 text.AppendLine("金额写为活公式（SUMPRODUCT 前缀匹配），源数据变动后结果自动重算。");
+            if (EliminationEngine.HasRole(request.Columns, EliminationRole.MergedOffsetAmount))
+                text.AppendLine("同时回写来源表「" + request.SheetName + "」的「合并抵消金额」列并自动保存来源工作簿（写入前备份，可用「取消操作」还原）。");
             if (sameSheet)
                 text.AppendLine("⚠ 目标工作表与来源相同，请确认写入区域未覆盖源数据。");
             text.AppendLine();
@@ -589,7 +926,7 @@ namespace Excel_Iterate
         private static bool TryEliminationRollback(EliminationForm form)
         {
             var session=_eliminationSession;if(session==null)return true;
-            var target=session.Target??session.DiffTarget;
+            var target=session.Target??session.DiffTarget??session.OffsetTarget;
             if(target==null)return true;
             try
             {
@@ -615,15 +952,53 @@ namespace Excel_Iterate
             form.SetBusy(true);
             try
             {
-                EliminationTargetHandle target = _eliminationSession.Target??_eliminationSession.DiffTarget;
+                if (_eliminationSession != null && (_eliminationSession.OutputBook != null || !string.IsNullOrEmpty(_eliminationSession.OutputPath)))
+                {
+                    EliminationSession hs = _eliminationSession;
+                    string prompt = "将关闭本次生成的输出工作簿并删除文件：\r\n" + hs.OutputPath
+                        + (hs.OutputOverwroteExisting ? "\r\n原路径文件已备份，将恢复原文件。" : "")
+                        + (hs.OffsetSnapshot != null ? "\r\n来源工作簿「合并抵消金额」列将还原并保存。" : "")
+                        + "\r\n是否继续？";
+                    if (UiDialog.Show(form, prompt, "取消操作", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
+                        MessageBoxDefaultButton.Button2) != DialogResult.OK)
+                    {
+                        form.AppendLog("已取消还原。");
+                        return;
+                    }
+                    EliminationGateway hierarchyGateway = hs.EnsureGateway();
+                    if (hs.OffsetSnapshot != null && hs.OffsetTarget != null)
+                    {
+                        hierarchyGateway.Restore(hs.OffsetTarget, hs.OffsetSnapshot);
+                        hierarchyGateway.SaveTargetBook(hs.OffsetTarget.Book);
+                        form.AppendLog("已还原来源工作簿「合并抵消金额」列并保存。");
+                    }
+                    hierarchyGateway.CloseWorkbookQuietly(hs.OutputBook);
+                    if (hs.OutputOverwroteExisting && !string.IsNullOrEmpty(hs.OutputBackupPath) && File.Exists(hs.OutputBackupPath))
+                        hierarchyGateway.RestoreBackupFile(hs.OutputBackupPath, hs.OutputPath);
+                    else if (!string.IsNullOrEmpty(hs.OutputPath) && File.Exists(hs.OutputPath))
+                        File.Delete(hs.OutputPath);
+                    form.AppendLog(hs.OutputOverwroteExisting
+                        ? "已关闭输出工作簿并恢复原文件：" + hs.OutputPath + "；备份保留：" + hs.OutputBackupPath
+                        : "已关闭并删除输出工作簿：" + hs.OutputPath);
+                    hs.OutputBook = null; hs.ScopeOutputs = null; hs.OutputPath = ""; hs.OutputBackupPath = ""; hs.OutputOverwroteExisting = false;
+                    hs.OffsetTarget = null; hs.OffsetSnapshot = null; hs.OffsetBackupPath = "";
+                    hs.ScopeSet = null; hs.Phase = EliminationPhase.Idle;
+                    form.MarkUndone();
+                    Log("合并抵消层级：已还原输出工作簿");
+                    return;
+                }
+                EliminationTargetHandle target = _eliminationSession.Target??_eliminationSession.DiffTarget??_eliminationSession.OffsetTarget;
                 if (target == null || target.Sheet == null)
                 {
                     form.AppendLog("没有可还原的批次。");
                     return;
                 }
-                if (UiDialog.Show(form, target.IsNewSheet
-                    ? "将删除本次新建的工作表「" + target.SheetName + "」并自动保存。是否继续？"
-                    : "将用写入前的快照还原目标工作表，并自动保存。是否继续？",
+                bool restoreOffset = _eliminationSession.OffsetSnapshot != null;
+                string normalPrompt = target.IsNewSheet
+                    ? "将删除本次新建的工作表「" + target.SheetName + "」并自动保存。"
+                    : "将用写入前的快照还原目标工作表，并自动保存。";
+                if (restoreOffset) normalPrompt += "\r\n同时还原来源工作簿「合并抵消金额」列并保存。";
+                if (UiDialog.Show(form, normalPrompt + "是否继续？",
                     "取消操作", MessageBoxButtons.OKCancel, MessageBoxIcon.Warning,
                     MessageBoxDefaultButton.Button2) != DialogResult.OK)
                 {
@@ -632,6 +1007,7 @@ namespace Excel_Iterate
                 }
                 EliminationGateway gateway = Gateway();
                 _eliminationSession.RestoreTargets(gateway.Restore);
+                _eliminationSession.OffsetBackupPath = "";
                 _eliminationSession.Phase=EliminationPhase.Idle;
                 form.MarkUndone();
                 try {gateway.SaveTargetBook(target.Book);}
@@ -639,6 +1015,7 @@ namespace Excel_Iterate
                 form.AppendLog(target.IsNewSheet
                     ? "已删除新建工作表「" + target.SheetName + "」。文件备份保留：" + _eliminationSession.BackupPath
                     : "已还原到写入前状态。文件备份保留：" + _eliminationSession.BackupPath);
+                if (restoreOffset) form.AppendLog("已还原来源工作簿「合并抵消金额」列。");
                 Log("合并抵消：已还原");
                 _eliminationSession.Target = null;
                 _eliminationSession.Snapshot = null;
@@ -661,6 +1038,15 @@ namespace Excel_Iterate
             _eliminationSession.DiffSnapshot=null;
             _eliminationSession.Target=null;
             _eliminationSession.DiffTarget=null;
+            _eliminationSession.OffsetTarget=null;
+            _eliminationSession.OffsetSnapshot=null;
+            _eliminationSession.OffsetBackupPath="";
+            _eliminationSession.ScopeOutputs=null;
+            _eliminationSession.OutputBook=null;
+            _eliminationSession.OutputPath="";
+            _eliminationSession.OutputBackupPath="";
+            _eliminationSession.OutputOverwroteExisting=false;
+            _eliminationSession.ScopeSet=null;
             _eliminationSession.Phase=EliminationPhase.Idle;
             Log("合并抵消：已确认，本批结束。备份保留于 " + _eliminationSession.BackupPath);
         }

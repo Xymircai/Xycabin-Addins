@@ -26,6 +26,7 @@ namespace Excel_Iterate
     {
         private readonly object app;
         private readonly List<object> opened = new List<object>();
+        private readonly List<bool> openedReadOnly = new List<bool>();
         private readonly List<object> held = new List<object>();
         private bool disposed;
 
@@ -55,6 +56,18 @@ namespace Excel_Iterate
             object existing = FindOpen(full);
             if (existing != null)
             {
+                int openedIndex = OpenedIndex(existing);
+                if (!readOnly && openedIndex >= 0 && openedReadOnly[openedIndex])
+                {
+                    // 预检阶段只读打开了来源簿；执行阶段需要回写/写目标时升级为可写重开。
+                    try { ((dynamic)existing).Close(false); } catch { }
+                    opened.RemoveAt(openedIndex);
+                    openedReadOnly.RemoveAt(openedIndex);
+                    existing = null;
+                }
+            }
+            if (existing != null)
+            {
                 handle.Book = Hold(existing);
                 handle.OpenedByUs = false;
             }
@@ -80,11 +93,19 @@ namespace Excel_Iterate
                     handle.Book = Hold(bag.Detach(book));
                     handle.OpenedByUs = true;
                     opened.Add(handle.Book);
+                    openedReadOnly.Add(readOnly);
                 }
             }
             handle.Sheet = Hold(ResolveSheet(handle.Book, sheetName));
             handle.SheetName = Convert.ToString(((dynamic)handle.Sheet).Name);
             return handle;
+        }
+
+        private int OpenedIndex(object book)
+        {
+            for (int i = 0; i < opened.Count; i++)
+                if (ReferenceEquals(opened[i], book)) return i;
+            return -1;
         }
 
         private object FindOpen(string fullPath)
@@ -141,13 +162,18 @@ namespace Excel_Iterate
                 if (count == 0) throw new InvalidOperationException("工作簿没有工作表。");
                 if (!string.IsNullOrEmpty(sheetName))
                 {
+                    string wanted = sheetName.Trim();
+                    object matched = null;
                     for (int i = 1; i <= count; i++)
                     {
                         object sheet = bag.Own(GetItem(sheets, i));
                         string name = Convert.ToString(((dynamic)sheet).Name);
                         if (string.Equals(name, sheetName, StringComparison.OrdinalIgnoreCase))
                             return Detach(bag, sheet);
+                        if (matched == null && string.Equals((name ?? "").Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+                            matched = sheet;
                     }
+                    if (matched != null) return Detach(bag, matched);
                     throw new InvalidOperationException("找不到工作表「" + sheetName + "」。");
                 }
                 for (int i = 1; i <= count; i++)
@@ -182,6 +208,7 @@ namespace Excel_Iterate
                 catch (Exception ex) { failures.Add(ex.Message); }
             }
             opened.Clear();
+            openedReadOnly.Clear();
             if (failures.Count > 0) throw new InvalidOperationException("关闭临时打开的工作簿失败：" + string.Join("；", failures.ToArray()));
         }
 

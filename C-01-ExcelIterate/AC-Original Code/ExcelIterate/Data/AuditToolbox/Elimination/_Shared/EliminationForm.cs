@@ -41,8 +41,6 @@ namespace Excel_Iterate
         internal string Error = null;
 
         // ---- 矩阵式底稿（收入成本抵消）专用 ----
-        /// <summary>条件列的期望值，如「是」；只有该值的行参与抵消。</summary>
-        internal string ConditionValue = "是";
         /// <summary>降级：写静态数值而非活公式。</summary>
         internal bool StaticValues;
         /// <summary>引用整列（$O:$O）；关闭则限定源数据区。</summary>
@@ -69,7 +67,6 @@ namespace Excel_Iterate
         private readonly ComboBox sourceSheet = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 190, Name = "sourceSheetBox" };
         private readonly TextBox headerRow = new TextBox { Width = 60, Text = "2", Name = "headerRowBox" };
         // 真实底稿常在第 1 行放 SUBTOTAL 汇总行，表头实际在第 2 行，故默认 2。
-        private readonly TextBox conditionValue = new TextBox { Width = 60, Text = "是", Name = "conditionValueBox" };
         // ---- 目标区 ----
         private readonly ComboBox targetSheet = new ComboBox { DropDownStyle = ComboBoxStyle.DropDown, Width = 190, Name = "targetSheetBox" };
         /// <summary>往来抵消「差异表」目标下拉（收入成本抵消不显示）。</summary>
@@ -102,6 +99,8 @@ namespace Excel_Iterate
         private EliminationResult preview;
         /// <summary>收入成本抵消（矩阵式底稿）的预检结果；与 preview 并存，按 kind 取用。</summary>
         private EliminationMatrix previewMatrix;
+        /// <summary>映射层级结构时的多合并主体预检结果；非层级模式为 null。</summary>
+        private EliminationScopeSet previewScopes;
         private object[][] virtualValues;
         private EliminationMatrix displayMatrix;
         private bool busy;
@@ -158,12 +157,12 @@ namespace Excel_Iterate
             FlowLayoutPanel sourceRow = new BufferedFlowLayoutPanel { Dock = DockStyle.Top, AutoSize = true, WrapContents = true, Name = "sourceRow" };
             RoundedButton pickSource = Ui.Button("选择来源…", 108);
             pickSource.Name = "pickSourceButton";
+            Ui.FitButtonWidth(pickSource, 108);
             pickSource.Click += delegate { PickFile(); };
             sourceRow.Controls.Add(Ui.Grip(sourcePath, "来源工作簿"));
             sourceRow.Controls.Add(Ui.Grip(pickSource, (Control)null));
             sourceRow.Controls.Add(Ui.Grip(sourceSheet, "工作表"));
             sourceRow.Controls.Add(Ui.Grip(headerRow, "表头行"));
-            if (matrix) sourceRow.Controls.Add(Ui.Grip(conditionValue, "条件值"));
 
             // ---- 区域 2：目标 ----
             // 往来抵消产出两张表：差异表 + 结果表，各一个下拉，消除「一张下拉管两张表」的歧义；
@@ -185,7 +184,6 @@ namespace Excel_Iterate
             fullColumnRefs.CheckedChanged += invalidate;
             totalRow.CheckedChanged += invalidate;
             gapRows.ValueChanged += invalidate;
-            conditionValue.TextChanged += invalidate;
 
             // ---- 提示 ----
             hint.Margin = new Padding(0, 2, 0, 2);
@@ -292,9 +290,10 @@ namespace Excel_Iterate
             Controls.Add(root);
 
             RefreshActions();
+            FitDynamicWidths();
         }
 
-        internal void ClearPreview() {preview=null;previewMatrix=null;RefreshActions();}
+        internal void ClearPreview() {preview=null;previewMatrix=null;previewScopes=null;RefreshActions();}
 
         private sealed class FieldRowCard : UiCard
         {
@@ -432,8 +431,23 @@ namespace Excel_Iterate
             EliminationRequest request = new EliminationRequest();
             request.Kind = kind;
             request.Path = sourcePath.Text == null ? "" : sourcePath.Text.Trim();
-            string sheet = Convert.ToString(sourceSheet.Text);
-            request.SheetName = sheet == null ? "" : sheet.Trim();
+            string sheet = Convert.ToString(sourceSheet.Text) ?? "";
+            bool exactSheet = false;
+            foreach (object item in sourceSheet.Items)
+            {
+                if (string.Equals(Convert.ToString(item), sheet, StringComparison.Ordinal)) { exactSheet = true; break; }
+            }
+            if (!exactSheet && sheet.Length > 0)
+            {
+                string wanted = sheet.Trim();
+                foreach (object item in sourceSheet.Items)
+                {
+                    string name = Convert.ToString(item);
+                    if (!string.IsNullOrEmpty(name) && string.Equals(name.Trim(), wanted, StringComparison.OrdinalIgnoreCase))
+                    { sheet = name; break; }
+                }
+            }
+            request.SheetName = sheet;
             int header;
             if (!int.TryParse(headerRow.Text == null ? "" : headerRow.Text.Trim(),
                     NumberStyles.None, CultureInfo.InvariantCulture, out header) || header < 1)
@@ -448,9 +462,6 @@ namespace Excel_Iterate
             }
             request.StartCell = startCell.Text == null ? "" : startCell.Text.Trim();
             if (request.StartCell.Length == 0) request.StartCell = "A1";
-
-            request.ConditionValue = conditionValue.Text == null ? "" : conditionValue.Text.Trim();
-            if (request.ConditionValue.Length == 0) request.ConditionValue = "是";
             // 「写数值不写公式」复选框已删除：恒写数值（写公式多次在宿主核对环节报错）
             request.StaticValues = true;
             request.FullColumnRefs = fullColumnRefs.Checked;
@@ -519,10 +530,11 @@ namespace Excel_Iterate
                 if (kind == EliminationKind.Receivable)
                     return new[]
                     {
-                        EliminationRole.Ignore, EliminationRole.Entity, EliminationRole.Counterparty,
-                        EliminationRole.Account, EliminationRole.Amount, EliminationRole.Deadline,
-                        EliminationRole.Condition, EliminationRole.BadDebt
-                    };
+                EliminationRole.Ignore, EliminationRole.Entity, EliminationRole.Counterparty,
+                EliminationRole.Account, EliminationRole.Amount, EliminationRole.Deadline,
+                EliminationRole.Condition, EliminationRole.BadDebt, EliminationRole.Hierarchy,
+                EliminationRole.MergedOffsetAmount
+            };
                 return new[]
                 {
                     EliminationRole.Ignore, EliminationRole.Entity, EliminationRole.Counterparty,
@@ -673,6 +685,7 @@ namespace Excel_Iterate
                 diffSheet.Text = keepD && !string.IsNullOrEmpty(keepDiff)
                     ? keepDiff : EliminationGateway.NewSheetItem;
             }
+            FitDynamicWidths();
             RefreshActions();
         }
 
@@ -789,10 +802,98 @@ namespace Excel_Iterate
             Ui.StyleGrid(Entries);
         }
 
+        /// <summary>层级结构模式：合并展示各合并主体的结果行，并在日志逐层列出工作表与行数。</summary>
+        internal void SetPreviewScopes(EliminationScopeSet set)
+        {
+            if (IsDisposed) return;
+            EliminationMatrix combined = new EliminationMatrix();
+            List<string> years = new List<string>();
+            bool balanced = true;
+            if (set != null)
+            {
+                foreach (EliminationScopeResult scope in set.Scopes)
+                {
+                    if (scope.Matrix == null) continue;
+                    combined.Rows.AddRange(scope.Matrix.Rows);
+                    combined.Errors.AddRange(scope.Matrix.Errors);
+                    combined.Warnings.AddRange(scope.Matrix.Warnings);
+                    foreach (string year in scope.Matrix.Years)
+                        if (!years.Contains(year)) years.Add(year);
+                    if (!scope.Matrix.Balanced) balanced = false;
+                }
+                years.Sort(EliminationDiffBuilder.CompareYearDesc);
+                combined.Years = years;
+                combined.Columns = EliminationMatrixBuilder.BuildColumns(years, 1);
+                combined.Errors.InsertRange(0, set.Errors);
+                combined.Warnings.InsertRange(0, set.Warnings);
+                combined.GroupCount = 0;
+                combined.TemplateCount = 0;
+            }
+            SetPreviewMatrix(combined);
+            previewScopes = set;
+            StringBuilder text = new StringBuilder();
+            if (set != null)
+            {
+                text.AppendLine("层级结构模式：将新建输出工作簿，执行时选择保存位置；共 "
+                    + set.Scopes.Count + " 个合并报表、应生成 " + (set.Scopes.Count * 2) + " 张工作表。");
+                foreach (string error in set.Errors) text.AppendLine("阻断：" + error);
+                int shownWarnings = 0;
+                foreach (string warning in set.Warnings)
+                {
+                    if (shownWarnings++ >= 30) { text.AppendLine("…等共 " + set.Warnings.Count + " 条提示"); break; }
+                    text.AppendLine("提示：" + warning);
+                }
+                List<string> usedNames = new List<string>();
+                foreach (EliminationScopeResult scope in set.Scopes)
+                {
+                    string diffName = ScopeSheetCandidate(scope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedNames);
+                    string resultName = ScopeSheetCandidate(scope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedNames);
+                    int showMembers = Math.Min(scope.Members.Count, 6);
+                    string memberText = showMembers > 0
+                        ? string.Join("、", scope.Members.GetRange(0, showMembers).ToArray()) + (scope.Members.Count > showMembers ? " 等" : "")
+                        : "无";
+                    text.AppendLine("[" + scope.ReportName + "] 母公司 " + scope.ScopeEntity + "；成员 " + scope.Members.Count
+                        + " 个（" + memberText + "）；差异表 " + scope.Diff.Rows.Count + " 行；结果表 " + scope.Matrix.Rows.Count
+                        + " 行" + (scope.Matrix.Rows.Count > 0 ? (scope.Matrix.Balanced ? "（借贷平衡）" : "（⚠ 借贷不平）") : "")
+                        + "；工作表：" + diffName + "、" + resultName);
+                }
+                if (set.Errors.Count == 0 && set.Scopes.Count > 0)
+                    text.AppendLine("请点「执行写入」，并在弹出的保存对话框中选择新工作簿保存位置。");
+                else text.AppendLine("请修正上方阻断后重新预检。");
+            }
+            SetLog(text.ToString());
+            RefreshActions();
+        }
+
+        internal static string ScopeSheetCandidate(string basis, IList<string> used)
+        {
+            string name = (basis ?? "").Trim();
+            if (name.Length > 31)
+            {
+                int split = name.LastIndexOf('-');
+                if (split > 0)
+                {
+                    string suffix = name.Substring(split);
+                    if (suffix.Length < 31)
+                    {
+                        int prefixLength = Math.Min(split, 31 - suffix.Length);
+                        name = name.Substring(0, prefixLength).TrimEnd() + suffix;
+                    }
+                    else name = name.Substring(0, 31);
+                }
+                else name = name.Substring(0, 31);
+            }
+            if (used == null) return name;
+            string unique = WorkbookUi.UniqueName(name, used);
+            used.Add(unique);
+            return unique;
+        }
+
         /// <summary>预检完成（收入成本抵消）：重建结果网格并灌行与报告。</summary>
         internal void SetPreviewMatrix(EliminationMatrix matrix)
         {
             if (IsDisposed) return;
+            previewScopes = null;
             Entries.Rows.Clear();Entries.VirtualMode=false;virtualValues=null;
             previewMatrix = matrix;
             displayMatrix = matrix;
@@ -861,6 +962,7 @@ namespace Excel_Iterate
         {
             preview = null;
             previewMatrix = null;
+            previewScopes = null;
             RefreshActions();
         }
 
@@ -871,6 +973,7 @@ namespace Excel_Iterate
         /// </summary>
         private bool HasWritePreview()
         {
+            if (previewScopes != null) return previewScopes.Errors.Count == 0 && previewScopes.Scopes.Count > 0;
             return previewMatrix != null && previewMatrix.Rows.Count > 0 && previewMatrix.Errors.Count == 0;
         }
 
@@ -910,7 +1013,7 @@ namespace Excel_Iterate
         }
 
         internal void MarkUndone()
-        { canUndo = false; preview = null; previewMatrix = null; Entries.Rows.Clear(); Entries.VirtualMode=false;virtualValues=null;displayMatrix=null;RefreshActions(); }
+        { canUndo = false; preview = null; previewMatrix = null; previewScopes = null; Entries.Rows.Clear(); Entries.VirtualMode=false;virtualValues=null;displayMatrix=null;RefreshActions(); }
 
         internal bool IsBusy { get { return busy; } }
         internal bool CanUndo { get { return canUndo; } }
@@ -948,6 +1051,20 @@ namespace Excel_Iterate
             try { mapSplit.SplitterDistance = distance; } catch { }
         }
 
+        /// <summary>按当前下拉选项与按钮文本自适应宽度，避免长工作表名和按钮文字被裁切。</summary>
+        private void FitDynamicWidths()
+        {
+            if (IsDisposed) return;
+            Ui.FitComboWidth(sourceSheet, 190);
+            Ui.FitComboWidth(targetSheet, 190);
+            if (kind == EliminationKind.Receivable) Ui.FitComboWidth(diffSheet, 190);
+            Ui.FitButtonWidth(Preview, 140, 24);
+            Ui.FitButtonWidth(Execute, 108, 24);
+            Ui.FitButtonWidth(Stop, 104, 24);
+            Ui.FitButtonWidth(Confirm, 104, 24);
+            Ui.FitButtonWidth(CopyLog, 100, 24);
+        }
+
         private void RefreshActions()
         {
             bool idle = !busy && !canUndo;
@@ -960,7 +1077,6 @@ namespace Excel_Iterate
             targetSheet.Enabled = idle;
             diffSheet.Enabled = idle && kind == EliminationKind.Receivable;
             startCell.Enabled = idle;
-            conditionValue.Enabled = idle && matrix;
             fullColumnRefs.Enabled = totalRow.Enabled = gapRows.Enabled = idle && matrix;
             MapRight.ReadOnly = Map.ReadOnly = !idle;
             Preview.Enabled = idle;
@@ -1011,6 +1127,7 @@ namespace Excel_Iterate
         protected override void OnShown(EventArgs e)
         {
             base.OnShown(e);
+            FitDynamicWidths();
             if (Ui.IsInertPreview(this) || DialogPreviewFactory.IsPreview(this) || DialogPreviewFactory.IsConstructing)
             {
                 // 预览不最大化，但仍要让分隔条居中（宽度此时已确定）
@@ -1043,6 +1160,7 @@ namespace Excel_Iterate
             RestoreRowHeight(9, 11, "row.report.v2", true);
             CenterMapSplitter();
             RetryEmptySheets(sourcePath.Text);
+            FitDynamicWidths();
         }
 
         private void RestoreRowHeight(int above, int below, string key)

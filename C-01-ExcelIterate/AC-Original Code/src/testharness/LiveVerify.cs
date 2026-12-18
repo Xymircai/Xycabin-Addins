@@ -144,7 +144,6 @@ internal static class LiveVerify
 
         MatrixOptions opt = new MatrixOptions();
         opt.SourceSheetName = "内部交易明细";
-        opt.ConditionValue = "是";
         opt.HasConditionColumn = true;
         opt.TotalRow = false;      // 验证表从第 1 行写表头，简化
         opt.FullColumnRefs = true;
@@ -247,7 +246,6 @@ internal static class LiveVerify
 
         MatrixOptions opt = new MatrixOptions();
         opt.SourceSheetName = "往来明细表";
-        opt.ConditionValue = "是";
         opt.HasConditionColumn = true;
         opt.FullColumnRefs = true;
         opt.SourceFirstRow = 4;

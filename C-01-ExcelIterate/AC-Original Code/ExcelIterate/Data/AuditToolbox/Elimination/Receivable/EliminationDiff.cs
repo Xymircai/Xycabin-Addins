@@ -19,7 +19,7 @@ namespace Excel_Iterate
     //      净额计算过程以四列显式展示（债权方资产/负债余额、债务方资产/负债余额），
     //      净额列引用本行四列做减法（资产端 = G−H、负债端 = K−J）。
     //   ② 往来抵消结果：与「收入抵消结果」同构的矩阵式底稿，
-    //      每个有金额科目对 2 行（债权方借资产科目 / 债务方贷负债科目），
+    //      每个有金额科目对 2 行（债权方贷资产科目 / 债务方借负债科目），
     //      仅当抵消金额不为 0 时才输出；同一（主体,对方,科目）跨多年度
     //      合并为一行，金额分列到各年度列。
     //
@@ -114,6 +114,164 @@ namespace Excel_Iterate
         public int RowCount { get { return Rows.Count; } }
     }
 
+    /// <summary>解析后的真实主体层级路径（层级结构列为可选非数字前缀 + 数字段加连字符，如 ！02-01-；主体名来自核算主体列）。</summary>
+    internal sealed class EliminationHierarchyNode
+    {
+        internal string Entity = "";
+        internal string Raw = "";
+        internal string DecorationPrefix = "";
+        internal int[] Tokens = new int[0];
+        internal string Key = "";
+        internal string DisplayPath = "";
+        internal int Level { get { return Tokens.Length; } }
+    }
+
+    /// <summary>一个合并报表作用域的纯计算结果。</summary>
+    internal sealed class EliminationScopeResult
+    {
+        internal string ScopeEntity = "";
+        internal string ReportName = "";
+        internal string SheetPrefix = "";
+        internal int Level;
+        internal List<string> Members = new List<string>();
+        internal List<EliminationRow> Rows = new List<EliminationRow>();
+        internal MatrixOptions Options;
+        internal EliminationDiffTable Diff;
+        internal EliminationMatrix Matrix;
+    }
+
+    /// <summary>层级结构解析后的多作用域构建结果。</summary>
+    internal sealed class EliminationScopeSet
+    {
+        internal List<EliminationScopeResult> Scopes = new List<EliminationScopeResult>();
+        internal List<string> Errors = new List<string>();
+        internal List<string> Warnings = new List<string>();
+        internal List<EliminationRow> FilteredRows = new List<EliminationRow>();
+        internal string DecorationPrefix = "";
+    }
+
+    /// <summary>层级结构数字路径解析、分组键与排序（零 COM 纯逻辑）。</summary>
+    internal static class EliminationHierarchy
+    {
+        internal static bool TryParse(string raw, out EliminationHierarchyNode node, out string error)
+        {
+            node = null; error = "";
+            string s = (raw ?? "").Trim();
+            if (s.Length == 0) { error = "层级结构为空"; return false; }
+            string[] parts = s.Split('-');
+            int count = parts.Length;
+            if (count > 0 && parts[count - 1].Trim().Length == 0) count--;
+            if (count == 0) { error = "层级结构为空"; return false; }
+            List<int> tokens = new List<int>();
+            string decoration = "";
+            for (int i = 0; i < count; i++)
+            {
+                string part = parts[i].Trim();
+                if (part.Length == 0) { error = "层级编码含有空段"; return false; }
+                if (i == 0)
+                {
+                    int firstDigit = 0;
+                    while (firstDigit < part.Length && !(part[firstDigit] >= '0' && part[firstDigit] <= '9')) firstDigit++;
+                    if (firstDigit >= part.Length)
+                    {
+                        error = "层级结构缺少数字层级段";
+                        return false;
+                    }
+                    decoration = part.Substring(0, firstDigit);
+                    part = part.Substring(firstDigit);
+                }
+                int value;
+                if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out value))
+                {
+                    error = "层级结构应为可选非数字前缀加数字段与“-”（如 01-、！02-01-），不能填写公司名称或旧格式编码";
+                    return false;
+                }
+                tokens.Add(value);
+            }
+            EliminationHierarchyNode result = new EliminationHierarchyNode();
+            result.Raw = s;
+            result.DecorationPrefix = decoration;
+            result.Tokens = tokens.ToArray();
+            result.Key = KeyOf(result.Tokens);
+            result.DisplayPath = FormatPath(result.Tokens);
+            node = result;
+            return true;
+        }
+
+        internal static string SanitizeSheetPrefix(string value)
+        {
+            StringBuilder sb = new StringBuilder();
+            foreach (char c in (value ?? "").Trim())
+            {
+                if (c < ' ' || c == ':' || c == '\\' || c == '/' || c == '?' || c == '*' || c == '[' || c == ']')
+                    sb.Append('_');
+                else sb.Append(c);
+            }
+            string text = sb.ToString().Trim('\'', ' ');
+            return text.Length == 0 ? "层级" : text;
+        }
+
+        internal static string KeyOf(int[] tokens, int length = -1)
+        {
+            int count = length < 0 ? tokens.Length : length;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < count; i++)
+            {
+                if (i > 0) sb.Append('-');
+                sb.Append(tokens[i].ToString(CultureInfo.InvariantCulture));
+            }
+            return sb.ToString();
+        }
+
+        internal static string FormatPath(int[] tokens, int length = -1)
+        {
+            int count = length < 0 ? tokens.Length : length;
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < count; i++)
+                sb.Append(tokens[i].ToString("00", CultureInfo.InvariantCulture)).Append('-');
+            return sb.ToString();
+        }
+
+        internal static string FormatPrefix(int[] prefix, int length)
+        {
+            return length <= 0 ? "00-" : FormatPath(prefix, length);
+        }
+
+        internal static bool HasPrefix(int[] tokens, int[] prefix, int prefixLength)
+        {
+            if (tokens.Length <= prefixLength) return false;
+            for (int i = 0; i < prefixLength; i++)
+                if (tokens[i] != prefix[i]) return false;
+            return true;
+        }
+
+        internal static bool IsParentToken(int[] tokens, int[] prefix, int prefixLength)
+        {
+            if (tokens.Length != prefixLength + 1 || tokens[prefixLength] != 1) return false;
+            for (int i = 0; i < prefixLength; i++)
+                if (tokens[i] != prefix[i]) return false;
+            return true;
+        }
+
+        internal static int CompareTokens(int[] a, int[] b)
+        {
+            int length = Math.Min(a.Length, b.Length);
+            for (int i = 0; i < length; i++)
+            {
+                int c = a[i].CompareTo(b[i]);
+                if (c != 0) return c;
+            }
+            return a.Length.CompareTo(b.Length);
+        }
+
+        internal static int ComparePrefixes(int[] a, int[] b)
+        {
+            int c = a.Length.CompareTo(b.Length);
+            if (c != 0) return c;
+            return CompareTokens(a, b);
+        }
+    }
+
     /// <summary>往来抵消构建器。</summary>
     public static class EliminationDiffBuilder
     {
@@ -147,7 +305,6 @@ namespace Excel_Iterate
             if (options == null) options = new MatrixOptions();
 
             Letters letters = new Letters(columns);
-            string want = options.ConditionValue == null ? "" : options.ConditionValue.Trim();
 
             // ---- ① 筛选 + 数据驱动收集公司对 + 归集金额 ----
             // key = 主体|对方(规范名)|年度|科目 → 金额
@@ -167,7 +324,7 @@ namespace Excel_Iterate
                 if (options.HasConditionColumn)
                 {
                     string actual = Text(row, EliminationRole.Condition).Trim();
-                    if (!string.Equals(actual, want, StringComparison.OrdinalIgnoreCase))
+                    if (!EliminationEngine.IsConditionIncluded(actual))
                     { diff.FilteredRows++; continue; }
                 }
                 string entity = Text(row, EliminationRole.Entity);
@@ -329,6 +486,411 @@ namespace Excel_Iterate
             return;
         }
 
+        /// <summary>
+        /// 层级结构模式：层级列只写数字段路径（如 01-、02-01-、02-01-01-），核算主体为真实公司名称。
+        /// 同前缀分组且存在 -01- 母公司、成员至少两家时生成一份合并报表范围；根报表包含全部真实主体。
+        /// 各作用域仅保留双方都属于本范围真实成员的往来行，并复用现有单范围 Build。
+        /// </summary>
+        internal static EliminationScopeSet BuildScopes(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options)
+        {
+            EliminationScopeSet set = new EliminationScopeSet();
+            if (rows == null || columns == null) return set;
+            if (options == null) options = new MatrixOptions();
+            Dictionary<string, EliminationHierarchyNode> byEntity =
+                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
+            Dictionary<string, EliminationHierarchyNode> byPath =
+                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
+            List<string> parseErrors = new List<string>();
+            string commonDecoration = null;
+            bool decorationMismatchReported = false;
+
+            foreach (EliminationRow row in rows)
+            {
+                EliminationCancellation.Check();
+                if (options.HasConditionColumn)
+                {
+                    string actual = Text(row, EliminationRole.Condition).Trim();
+                    if (!EliminationEngine.IsConditionIncluded(actual)) continue;
+                }
+                set.FilteredRows.Add(row);
+                string entity = Text(row, EliminationRole.Entity);
+                if (entity.Length == 0) continue;
+                string raw = Text(row, EliminationRole.Hierarchy);
+                EliminationHierarchyNode node;
+                string error;
+                if (!EliminationHierarchy.TryParse(raw, out node, out error))
+                {
+                    parseErrors.Add("第" + row.SourceRow + "行主体「" + entity + "」层级结构「" + raw + "」无法解析：" + error);
+                    continue;
+                }
+                if (commonDecoration == null) commonDecoration = node.DecorationPrefix;
+                else if (!string.Equals(commonDecoration, node.DecorationPrefix, StringComparison.Ordinal) && !decorationMismatchReported)
+                {
+                    parseErrors.Add("第" + row.SourceRow + "行层级结构「" + raw + "」开头前缀「" + node.DecorationPrefix
+                        + "」与其他行前缀「" + commonDecoration + "」不一致；同一来源表请统一使用相同非数字前缀或均不加。");
+                    decorationMismatchReported = true;
+                }
+                node.Entity = entity;
+                EliminationHierarchyNode prior;
+                if (byEntity.TryGetValue(entity, out prior))
+                {
+                    if (prior.Key != node.Key)
+                        parseErrors.Add("主体「" + entity + "」存在不一致的层级结构：「" + prior.Raw + "」与「" + raw + "」。");
+                }
+                else
+                {
+                    byEntity[entity] = node;
+                    EliminationHierarchyNode samePath;
+                    if (byPath.TryGetValue(node.Key, out samePath))
+                        parseErrors.Add("层级结构「" + node.DisplayPath + "」重复用于主体「" + samePath.Entity + "」与「" + entity + "」。");
+                    else byPath[node.Key] = node;
+                }
+            }
+
+            if (parseErrors.Count > 0)
+            {
+                set.Errors.AddRange(parseErrors);
+                return set;
+            }
+            string decoration = commonDecoration ?? "";
+            set.DecorationPrefix = decoration;
+
+            List<EliminationHierarchyNode> ordered = new List<EliminationHierarchyNode>(byEntity.Values);
+            ordered.Sort(delegate(EliminationHierarchyNode a, EliminationHierarchyNode b)
+            {
+                int c = EliminationHierarchy.CompareTokens(a.Tokens, b.Tokens);
+                return c != 0 ? c : string.Compare(a.Entity, b.Entity, StringComparison.Ordinal);
+            });
+
+            List<int[]> prefixes = new List<int[]>();
+            HashSet<string> prefixSeen = new HashSet<string>(StringComparer.Ordinal);
+            prefixes.Add(new int[0]);
+            prefixSeen.Add("");
+            foreach (EliminationHierarchyNode node in ordered)
+            {
+                if (node.Tokens.Length < 2) continue;
+                int[] prefix = new int[node.Tokens.Length - 1];
+                Array.Copy(node.Tokens, prefix, prefix.Length);
+                string key = EliminationHierarchy.KeyOf(prefix);
+                if (prefixSeen.Add(key)) prefixes.Add(prefix);
+            }
+            prefixes.Sort(delegate(int[] a, int[] b)
+            { return EliminationHierarchy.ComparePrefixes(a, b); });
+
+            List<string> scopeErrors = new List<string>();
+            foreach (int[] prefix in prefixes)
+            {
+                EliminationCancellation.Check();
+                List<EliminationHierarchyNode> memberNodes = new List<EliminationHierarchyNode>();
+                foreach (EliminationHierarchyNode node in ordered)
+                    if (EliminationHierarchy.HasPrefix(node.Tokens, prefix, prefix.Length)) memberNodes.Add(node);
+                if (memberNodes.Count < 2) continue; // 没有下级或仅一家公司的范围不生成合并报表
+
+                EliminationHierarchyNode parent = null;
+                foreach (EliminationHierarchyNode node in memberNodes)
+                    if (EliminationHierarchy.IsParentToken(node.Tokens, prefix, prefix.Length)) { parent = node; break; }
+                string numericPrefixText = EliminationHierarchy.FormatPrefix(prefix, prefix.Length);
+                string sheetPrefix = EliminationHierarchy.SanitizeSheetPrefix(decoration + numericPrefixText);
+                if (parent == null)
+                {
+                    string parentPath = prefix.Length == 0 ? "01-" : EliminationHierarchy.FormatPath(prefix) + "01-";
+                    scopeErrors.Add((prefix.Length == 0 ? "根合并范围（" + sheetPrefix + "）" : "合并范围「" + sheetPrefix + "」")
+                        + "存在多家主体，但缺少层级结构为「" + parentPath + "」的母公司。");
+                    continue;
+                }
+
+                List<string> members = new List<string>();
+                foreach (EliminationHierarchyNode node in memberNodes) members.Add(node.Entity);
+                HashSet<string> memberSet = new HashSet<string>(members, StringComparer.Ordinal);
+                List<EliminationRow> scopeRows = new List<EliminationRow>();
+                foreach (EliminationRow row in set.FilteredRows)
+                {
+                    string entity = Text(row, EliminationRole.Entity);
+                    string party = Text(row, EliminationRole.Counterparty);
+                    if (memberSet.Contains(entity) && memberSet.Contains(party)) scopeRows.Add(row);
+                }
+
+                MatrixOptions scopeOptions = CloneOptions(options);
+                EliminationDiffTable diff;
+                EliminationMatrix matrix;
+                Build(scopeRows, columns, scopeOptions, out diff, out matrix);
+                if (scopeRows.Count == 0 || diff.MatchedRows == 0)
+                {
+                    diff.Errors.Clear();
+                    diff.Warnings.Add("该合并主体范围内没有符合条件的内部往来行。");
+                }
+                EliminationScopeResult scope = new EliminationScopeResult();
+                scope.ScopeEntity = parent.Entity;
+                scope.ReportName = numericPrefixText + parent.Entity + "（合并）";
+                scope.SheetPrefix = sheetPrefix;
+                scope.Level = prefix.Length;
+                scope.Members = members;
+                scope.Rows = scopeRows;
+                scope.Options = scopeOptions;
+                scope.Diff = diff;
+                scope.Matrix = matrix;
+                set.Scopes.Add(scope);
+                foreach (string error in diff.Errors)
+                    set.Errors.Add("[" + scope.ReportName + "] " + error);
+                foreach (string warning in diff.Warnings)
+                    set.Warnings.Add("[" + scope.ReportName + "] " + warning);
+            }
+
+            List<string> reportAliases = new List<string>();
+            foreach (EliminationScopeResult scope in set.Scopes)
+            {
+                reportAliases.Add(scope.ReportName);
+                int suffixLength = "（合并）".Length;
+                if (scope.ReportName.EndsWith("（合并）", StringComparison.OrdinalIgnoreCase))
+                    reportAliases.Add(scope.ReportName.Substring(0, scope.ReportName.Length - suffixLength));
+                reportAliases.Add(scope.SheetPrefix + scope.ScopeEntity);
+            }
+            foreach (EliminationRow row in rows)
+            {
+                CheckReportName(row, EliminationRole.Entity, "核算主体", reportAliases, scopeErrors);
+                CheckReportName(row, EliminationRole.Counterparty, "明细(客商)", reportAliases, scopeErrors);
+            }
+
+            SortedSet<string> missing = new SortedSet<string>(StringComparer.Ordinal);
+            foreach (EliminationRow row in set.FilteredRows)
+            {
+                string entity = Text(row, EliminationRole.Entity);
+                string party = Text(row, EliminationRole.Counterparty);
+                if (entity.Length > 0 && !byEntity.ContainsKey(entity) && !IsReportValue(entity, reportAliases))
+                    missing.Add(entity);
+                if (party.Length > 0 && party != entity && !byEntity.ContainsKey(party) && !IsReportValue(party, reportAliases))
+                    missing.Add(party);
+            }
+            if (missing.Count > 0)
+                scopeErrors.Add("层级结构缺少以下主体的层级编码：" + string.Join("、", new List<string>(missing).ToArray()));
+
+            if (scopeErrors.Count > 0)
+            {
+                set.Scopes.Clear();
+                set.Errors.AddRange(scopeErrors);
+                return set;
+            }
+            if (set.Scopes.Count == 0)
+                set.Errors.Add("层级结构下没有可生成的合并主体（每个合并范围至少需要两家真实主体且存在以 01- 标识的母公司）。");
+            return set;
+        }
+
+        private static void CheckReportName(EliminationRow row, EliminationRole role, string roleName,
+            IList<string> aliases, IList<string> errors)
+        {
+            string value = Text(row, role);
+            if (value.Length == 0 || !IsReportValue(value, aliases)) return;
+            errors.Add("第" + row.SourceRow + "行" + roleName + "不能使用合并报表名称「" + value
+                + "」；合并报表名称只用于日志与工作表命名，请填写真实公司名称。");
+        }
+
+        private static bool IsReportValue(string value, IList<string> aliases)
+        {
+            string text = (value ?? "").Trim();
+            if (text.Length == 0) return false;
+            if (text.EndsWith("（合并）", StringComparison.OrdinalIgnoreCase)) return true;
+            foreach (string alias in aliases)
+                if (string.Equals(text, alias, StringComparison.OrdinalIgnoreCase)) return true;
+            return false;
+        }
+
+        private sealed class RowOffsetEntry
+        {
+            internal int SourceRow;
+            internal decimal Remaining;
+        }
+
+        private sealed class RowOffsetCompany
+        {
+            internal decimal AssetTotal;
+            internal decimal LiabilityTotal;
+            internal List<RowOffsetEntry> Assets = new List<RowOffsetEntry>();
+            internal List<RowOffsetEntry> Liabilities = new List<RowOffsetEntry>();
+        }
+
+        private sealed class RowOffsetGroup
+        {
+            internal string First = "", Second = "", Year = "";
+            internal RowOffsetCompany FirstCompany = new RowOffsetCompany();
+            internal RowOffsetCompany SecondCompany = new RowOffsetCompany();
+        }
+
+        private sealed class RowOffsetSource
+        {
+            internal EliminationRow Row;
+            internal string Entity = "", Party = "", Account = "", Year = "";
+            internal decimal Amount;
+        }
+
+        /// <summary>
+        /// 往来抵消逐行“合并抵消金额”纯计算：先同名户（同一主体对同一对方的应收/应付）抵消，
+        /// 再按现有净额法在双方公司之间取小抵消；同一主体同一科目多行时按源表行顺序分配。
+        /// 返回每个 SourceRow 的抵消金额，未参与/非科目对/条件否行均为 0。
+        /// </summary>
+        internal static Dictionary<int, decimal> ComputeRowOffsets(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options)
+        {
+            Dictionary<int, decimal> result = new Dictionary<int, decimal>();
+            if (rows == null || columns == null) return result;
+            if (options == null) options = new MatrixOptions();
+            foreach (EliminationRow row in rows)
+                if (!result.ContainsKey(row.SourceRow)) result[row.SourceRow] = 0m;
+
+            List<RowOffsetSource> sources = new List<RowOffsetSource>();
+            HashSet<string> accountValues = new HashSet<string>(StringComparer.Ordinal);
+            foreach (EliminationRow row in rows)
+            {
+                EliminationCancellation.Check();
+                if (options.HasConditionColumn)
+                {
+                    string actual = Text(row, EliminationRole.Condition).Trim();
+                    if (!EliminationEngine.IsConditionIncluded(actual)) continue;
+                }
+                string entity = Text(row, EliminationRole.Entity);
+                string party = Text(row, EliminationRole.Counterparty);
+                if (entity.Length == 0 || party.Length == 0 || entity == party) continue;
+                string year = EliminationMatrixBuilder.ParseYear(Text(row, EliminationRole.Deadline));
+                if (year == null) continue;
+                string account = Text(row, EliminationRole.Account).Trim();
+                if (account.Length == 0) continue;
+                decimal amount;
+                if (!EliminationEngine.TryParseAmount(Text(row, EliminationRole.Amount), out amount)) amount = 0m;
+                accountValues.Add(account);
+                sources.Add(new RowOffsetSource
+                {
+                    Row = row, Entity = entity, Party = party, Account = account, Year = year, Amount = amount
+                });
+            }
+            if (sources.Count == 0) return result;
+
+            IList<DiffAccountPair> pairs = Pairs();
+            Dictionary<string, RowOffsetGroup> groups = new Dictionary<string, RowOffsetGroup>(StringComparer.Ordinal);
+            foreach (RowOffsetSource source in sources)
+            {
+                EliminationCancellation.Check();
+                for (int p = 0; p < pairs.Count; p++)
+                {
+                    DiffAccountPair pair = pairs[p];
+                    string assetName = SourceAccount(accountValues, pair.Asset, pair.AssetAlias);
+                    string liabilityName = SourceAccount(accountValues, pair.Liability, pair.LiabilityAlias);
+                    bool isAsset = assetName.Length > 0 && source.Account == assetName;
+                    bool isLiability = liabilityName.Length > 0 && source.Account == liabilityName;
+                    if (!isAsset && !isLiability) continue;
+
+                    string first, second;
+                    if (string.Compare(source.Entity, source.Party, StringComparison.Ordinal) <= 0)
+                    { first = source.Entity; second = source.Party; }
+                    else { first = source.Party; second = source.Entity; }
+                    string key = first + "\u0001" + second + "\u0001" + source.Year + "\u0001"
+                        + p.ToString(CultureInfo.InvariantCulture);
+                    RowOffsetGroup group;
+                    if (!groups.TryGetValue(key, out group))
+                    {
+                        group = new RowOffsetGroup { First = first, Second = second, Year = source.Year };
+                        groups[key] = group;
+                    }
+                    RowOffsetCompany company = source.Entity == first ? group.FirstCompany : group.SecondCompany;
+                    RowOffsetEntry entry = new RowOffsetEntry
+                    {
+                        SourceRow = source.Row.SourceRow,
+                        Remaining = Math.Max(0m, source.Amount)
+                    };
+                    if (isAsset)
+                    {
+                        company.AssetTotal += source.Amount;
+                        company.Assets.Add(entry);
+                    }
+                    if (isLiability)
+                    {
+                        company.LiabilityTotal += source.Amount;
+                        company.Liabilities.Add(entry);
+                    }
+                    break;
+                }
+            }
+
+            foreach (RowOffsetGroup group in groups.Values)
+            {
+                EliminationCancellation.Check();
+                group.FirstCompany.Assets.Sort(delegate(RowOffsetEntry a, RowOffsetEntry b) { return a.SourceRow.CompareTo(b.SourceRow); });
+                group.FirstCompany.Liabilities.Sort(delegate(RowOffsetEntry a, RowOffsetEntry b) { return a.SourceRow.CompareTo(b.SourceRow); });
+                group.SecondCompany.Assets.Sort(delegate(RowOffsetEntry a, RowOffsetEntry b) { return a.SourceRow.CompareTo(b.SourceRow); });
+                group.SecondCompany.Liabilities.Sort(delegate(RowOffsetEntry a, RowOffsetEntry b) { return a.SourceRow.CompareTo(b.SourceRow); });
+
+                // ① 同名户抵消：每个主体自身的应收与应付先取小抵消（两边同时按行顺序分配）
+                decimal firstInternal = Math.Max(0m, Math.Min(group.FirstCompany.AssetTotal, group.FirstCompany.LiabilityTotal));
+                decimal secondInternal = Math.Max(0m, Math.Min(group.SecondCompany.AssetTotal, group.SecondCompany.LiabilityTotal));
+                AllocateRowOffset(group.FirstCompany.Assets, firstInternal, result);
+                AllocateRowOffset(group.FirstCompany.Liabilities, firstInternal, result);
+                AllocateRowOffset(group.SecondCompany.Assets, secondInternal, result);
+                AllocateRowOffset(group.SecondCompany.Liabilities, secondInternal, result);
+
+                // ② 合并范围主体抵消：按现有净额法的债权/债务方向与以小抵大金额分配
+                decimal netFirst = group.FirstCompany.AssetTotal - group.FirstCompany.LiabilityTotal;
+                decimal netSecond = group.SecondCompany.AssetTotal - group.SecondCompany.LiabilityTotal;
+                RowOffsetCompany creditor, debtor;
+                decimal assetNet, liabilityNet;
+                if (netFirst >= netSecond)
+                {
+                    creditor = group.FirstCompany; debtor = group.SecondCompany;
+                    assetNet = netFirst; liabilityNet = -netSecond;
+                }
+                else
+                {
+                    creditor = group.SecondCompany; debtor = group.FirstCompany;
+                    assetNet = netSecond; liabilityNet = -netFirst;
+                }
+                decimal cross = Math.Max(0m, Math.Min(assetNet, liabilityNet));
+                if (cross > 0m)
+                {
+                    AllocateRowOffset(creditor.Assets, cross, result);
+                    AllocateRowOffset(debtor.Liabilities, cross, result);
+                }
+            }
+            return result;
+        }
+
+        private static void AllocateRowOffset(IList<RowOffsetEntry> rows, decimal amount,
+            Dictionary<int, decimal> result)
+        {
+            decimal remaining = amount;
+            for (int i = 0; i < rows.Count && remaining > 0m; i++)
+            {
+                EliminationCancellation.Check();
+                RowOffsetEntry entry = rows[i];
+                if (entry.Remaining <= 0m) continue;
+                decimal take = Math.Min(entry.Remaining, remaining);
+                if (take <= 0m) continue;
+                entry.Remaining -= take;
+                decimal prior;
+                result.TryGetValue(entry.SourceRow, out prior);
+                result[entry.SourceRow] = prior + take;
+                remaining -= take;
+            }
+        }
+
+        private static MatrixOptions CloneOptions(MatrixOptions source)
+        {
+            MatrixOptions copy = new MatrixOptions();
+            copy.SourceSheetName = source.SourceSheetName;
+            copy.SourceBookName = source.SourceBookName;
+            copy.HasConditionColumn = source.HasConditionColumn;
+            copy.TotalRow = source.TotalRow;
+            copy.StaticValues = source.StaticValues;
+            copy.FullColumnRefs = source.FullColumnRefs;
+            copy.MaxYears = source.MaxYears;
+            copy.SourceFirstRow = source.SourceFirstRow;
+            copy.SourceLastRow = source.SourceLastRow;
+            copy.LimitComputedRange = source.LimitComputedRange;
+            copy.StartRow = source.StartRow;
+            copy.StartColumn = source.StartColumn;
+            copy.DiffSheetName = source.DiffSheetName;
+            copy.GroupGap = source.GroupGap;
+            copy.GroupHeight = source.GroupHeight;
+            return copy;
+        }
+
         // ---------------- 结果表 ----------------
 
         private static void BuildResult(EliminationMatrix result, EliminationDiffTable diff,
@@ -375,18 +937,18 @@ namespace Excel_Iterate
                     groupIndex++;
                 }
 
-                // 债权方借资产科目（合并各年度）
-                MatrixRow creditRow = new MatrixRow();
-                creditRow.RowNumber = rowNumber++;
-                creditRow.Entity = first.Creditor;
-                creditRow.Customer = first.Debtor;
-                creditRow.Account = first.AssetAccount;
-                creditRow.Adjustment = "往来抵消";
-                creditRow.TemplateKey = "ReceivableAsset";
-                creditRow.Note = "";
+                // 债权方贷资产科目（合并各年度）
+                MatrixRow assetRow = new MatrixRow();
+                assetRow.RowNumber = rowNumber++;
+                assetRow.Entity = first.Creditor;
+                assetRow.Customer = first.Debtor;
+                assetRow.Account = first.AssetAccount;
+                assetRow.Adjustment = "往来抵消";
+                assetRow.TemplateKey = "ReceivableAsset";
+                assetRow.Note = "";
                 foreach (EliminationDiffRow line in lines)
-                    creditRow.Debit[line.Year] = AsReference(line.Offset, line.OffsetReference);
-                result.Rows.Add(creditRow);
+                    assetRow.Credit[line.Year] = AsReference(line.Offset, line.OffsetReference);
+                result.Rows.Add(assetRow);
 
                 // 坏账准备抵消（借坏账准备 + 贷管理费用，全额、静态值、紧跟债权方行）
                 bool hasBadDebt = false;
@@ -418,21 +980,21 @@ namespace Excel_Iterate
                     result.Rows.Add(mgmtRow);
                 }
 
-                // 债务方贷负债科目（合并各年度）
-                MatrixRow debtRow = new MatrixRow();
-                debtRow.RowNumber = rowNumber++;
-                debtRow.Entity = first.Debtor;
-                debtRow.Customer = first.Creditor;
-                debtRow.Account = first.LiabilityAccount;
-                debtRow.Adjustment = "往来抵消";
-                debtRow.TemplateKey = "ReceivableLiability";
-                debtRow.Note = "";
+                // 债务方借负债科目（合并各年度）
+                MatrixRow liabilityRow = new MatrixRow();
+                liabilityRow.RowNumber = rowNumber++;
+                liabilityRow.Entity = first.Debtor;
+                liabilityRow.Customer = first.Creditor;
+                liabilityRow.Account = first.LiabilityAccount;
+                liabilityRow.Adjustment = "往来抵消";
+                liabilityRow.TemplateKey = "ReceivableLiability";
+                liabilityRow.Note = "";
                 foreach (EliminationDiffRow line in lines)
-                    debtRow.Credit[line.Year] = AsReference(line.Offset, line.OffsetReference);
-                result.Rows.Add(debtRow);
+                    liabilityRow.Debit[line.Year] = AsReference(line.Offset, line.OffsetReference);
+                result.Rows.Add(liabilityRow);
             }
 
-            // 结果表每个科目对 2 行（债权方借 / 债务方贷，多年度金额同列分栏），坏账准备抵消额外两行；
+            // 结果表每个科目对 2 行（债权方贷资产 / 债务方借负债，多年度金额同列分栏），坏账准备抵消额外两行；
             // 主体对之间的空行已在 rowNumber 里加过（GroupStride 仅供收入成本场景的恒等式校验使用）
             result.TemplateCount = 2;
             result.GroupCount = groupIndex + 1;

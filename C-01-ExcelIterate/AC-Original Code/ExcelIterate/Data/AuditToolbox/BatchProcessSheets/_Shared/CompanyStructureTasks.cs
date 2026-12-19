@@ -16,6 +16,16 @@ namespace Excel_Iterate
     internal sealed class CompanyStructureColumns
     {
         internal int FirstRow = 3, Sequence = 1, ShortName = 3, FullName = 5, FileName = 7, Level = 4, ParentName = 6;
+        internal static CompanyStructureColumns FromHeaders(IDictionary<string, int> headers)
+        {
+            var template = new Dictionary<string, int> { { "序号", 1 }, { "公司简称", 2 }, { "级次", 3 }, { "公司全称", 4 }, { "过程表文件名称", 5 } };
+            if (template.All(field => headers.ContainsKey(field.Key) && headers[field.Key] == field.Value))
+                return new CompanyStructureColumns { FirstRow = 2, ShortName = 2, Level = 3, FullName = 4, FileName = 5, ParentName = 0 };
+            var legacy = new Dictionary<string, int> { { "序号", 1 }, { "简称", 3 }, { "级次", 4 }, { "公司名称", 5 }, { "过程表文件名称", 7 } };
+            if (legacy.All(field => headers.ContainsKey(field.Key) && headers[field.Key] == field.Value))
+                return new CompanyStructureColumns();
+            throw new InvalidOperationException("架构表格式不匹配：第1行请依次填写序号、公司简称、级次、公司全称、过程表文件名称（A–E列）。");
+        }
     }
     internal sealed class CompanyParentLinkTask
     {
@@ -57,7 +67,7 @@ namespace Excel_Iterate
         }
         internal static List<CompanyWorkbookRecord> Records(IEnumerable<CompanyStructureTask> tasks)
         {
-            return tasks.Select(t => new CompanyWorkbookRecord { Row = t.Row, Name = t.FileName, Code = t.ShortName ?? "", FullName = t.FullName }).ToList();
+            return tasks.Select(t => new CompanyWorkbookRecord { Row = t.Row, Sequence = t.Sequence, Name = t.FileName, Code = t.ShortName ?? "", FullName = t.FullName }).ToList();
         }
         internal static List<CompanyParentLinkTask> DirectParentLinks(IList<CompanyStructureTask> all,IList<CompanyStructureTask> selected)
         {

@@ -35,7 +35,8 @@ namespace Excel_Iterate
         private readonly Timer timer = new Timer { Interval = 30 };
         private BatchProgressSession progressView;
         private readonly BatchPresetActions presets;
-        private CompanyWorkbookHost host;
+        private CompanyWorkbookHost host, parentHost;
+        private readonly TextBox parentWorkbook = new TextBox { ReadOnly = true, Width = 520, Name = "companyParentWorkbook", AccessibleName = "父合并表" };
         private CompanyWorkbookRequest request;
         private List<CompanyWorkbookRecord> records;
         private bool ticking, cancelled, closePending, loading, preparing;
@@ -52,7 +53,11 @@ namespace Excel_Iterate
                 if (structurePicker == null)
                 {
                     structurePicker = new CompanyStructurePicker { Visible = false, SimpleMode = true,
-                        OpenSource = OpenStructure, Log = Append };
+                        OpenSource = path =>
+                        {
+                            if (OpenStructure == null) throw new InvalidOperationException("架构表读取服务尚未连接。");
+                            return OpenStructure(path);
+                        }, Log = message => { showLog(true); Append(message); } };
                     if (inputWidth > 0) structurePicker.Width = inputWidth;
                     structurePicker.Changed += delegate { InvalidateNames(); };
                     inputs.Controls.Add(structurePicker);
@@ -73,7 +78,7 @@ namespace Excel_Iterate
         {
             Text = "单体模板生成"; DialogSizing.Prepare(this, "company.workbooks", "table", Ui.Blue);
             BatchFormStyle.ApplyCanvas(this);
-            BatchFormStyle.Paths(this, template, output);
+            BatchFormStyle.Paths(this, template, output, parentWorkbook);
             BatchFormStyle.StyleLog(log);
             BatchFormStyle.DangerSoft(cancel);
             var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14, 12, 14, 10), ColumnCount = 1, RowCount = 5 };
@@ -90,6 +95,14 @@ namespace Excel_Iterate
             current.Click += delegate { LoadTemplate(null); };
             inputs.Controls.Add(BatchFormStyle.Section("模板与输出"));
             AddRow("模板文件", template, browse, current);
+            var browseParent = BatchFormStyle.Button("选择父合并表…", 145);
+            browseParent.Click += delegate
+            {
+                if (CanRun != null && !CanRun()) return;
+                string[] paths = HostDialogService.OpenFiles(this, "父合并表 (*.xlsx;*.xls)|*.xlsx;*.xls");
+                if (paths.Length == 1) LoadParent(paths[0]);
+            };
+            AddRow("父合并表", parentWorkbook, browseParent);
             var chooseOutput = BatchFormStyle.Button("选择文件夹…", 115); chooseOutput.Click += delegate
             { string selected = HostDialogService.Folder(this, "选择过程表输出文件夹", true); if (!string.IsNullOrEmpty(selected)) output.Text = selected; };
             AddRow("输出文件夹", output, chooseOutput);
@@ -108,7 +121,7 @@ namespace Excel_Iterate
             AddRow("目标表中替换字段", Label("编码"), code, PickButton("code"), Label("全称"), full, PickButton("full"));
             AddRow("目标工作表", target, Label("表头行"), leadHeader, PickButton("targetHeader"));
             AddRow("目标字段", Label("编码"), targetCode, PickButton("targetCode"), Label("全称"), targetName, PickButton("targetName"));
-            AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：仅替换该行两个字段，其他行保留"));
+            AddRow("Lead 写入行", leadRow, PickButton("leadRow"), Label("必填：在指定行写入 Lead 字段"));
 
             if (DialogPreviewFactory.IsConstructing || FormatSession.Capture(this).Formats.Keys.Any(key =>
                 key.StartsWith("company.workbooks::", StringComparison.Ordinal)))
@@ -135,7 +148,7 @@ namespace Excel_Iterate
             details.Controls.Add(previewCard, 0, 0); details.Controls.Add(logCard, 0, 1);
             var parameterCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 0, 0, 8) };
             var sections = new BatchSections(inputs);
-            sections.AddSection("模板与输出", browse, template, output, current, chooseOutput);
+            sections.AddSection("模板与输出", browse, template, output, current, chooseOutput, parentWorkbook, browseParent);
             sections.AddSection("任务来源", StructureMode, structureSettings);
             namingJump = sections.AddSection("名单与命名", source, header, first, last, naming, RemoveTailCharacters);
             leadJump = sections.AddSection("Lead 写入", target, code, full, targetCode, targetName, leadHeader, leadRow);
@@ -176,7 +189,7 @@ namespace Excel_Iterate
             timer.Tick += delegate { Tick(); };
             FormClosing += delegate(object sender, FormClosingEventArgs e)
             { if (Running || ticking || preparing) { e.Cancel = true; closePending = true; RequestCancel(); } else RememberConfiguration(); };
-            Disposed += delegate { timer.Stop(); timer.Dispose(); if (progressView != null) progressView.Close(); ReleaseHost(); };
+            Disposed += delegate { timer.Stop(); timer.Dispose(); if (progressView != null) progressView.Close(); ReleaseHost(); if (parentHost != null) parentHost.Dispose(); };
             inputs.ClientSizeChanged += delegate { FitInputRows(); };
             FontChanged += delegate { FitInputRows(); };
             progressArea.ClientSizeChanged += delegate
@@ -207,7 +220,7 @@ namespace Excel_Iterate
         internal BatchPreset CapturePreset()
         {
             ValidateChildren();
-            var values = BatchPresetStore.Capture(PresetFields());values["structureMode"]=StructureMode.Checked.ToString();
+            var values = BatchPresetStore.Capture(PresetFields()); values["parentWorkbook"] = parentWorkbook.Text; values["structureMode"]=StructureMode.Checked.ToString();
             foreach(var entry in Structure.Configuration())values[entry.Key]=entry.Value;
             return new BatchPreset { Feature = "company", Context = template.Text, Values = values };
         }
@@ -234,9 +247,10 @@ namespace Excel_Iterate
             if(values.TryGetValue("structureMode",out mode)){bool savedMode;if(!bool.TryParse(mode,out savedMode))throw new InvalidOperationException("架构表模式预设无效。");external=external||savedMode;values.Remove("structureMode");}
             var structureSettings=new Dictionary<string,string>();foreach(string key in CompanyStructurePicker.ConfigurationKeys){string value;if(values.TryGetValue(key,out value)){structureSettings[key]=value;values.Remove(key);}}
             CompanyStructurePicker.ValidateConfiguration(structureSettings);
+            string parentPath; values.TryGetValue("parentWorkbook", out parentPath); values.Remove("parentWorkbook");
             values.Remove("stripSuffix");
             BatchPresetStore.ValidateFields(fields, values);
-            CompanyWorkbookHost candidate = null;
+            CompanyWorkbookHost candidate = null, parentCandidate = null;
             preparing = true; SetBusy(true);
             try
             {
@@ -247,9 +261,18 @@ namespace Excel_Iterate
             }
             var reading = candidate ?? host;
             if (reading == null) throw new InvalidOperationException("请先选择模板；原模板位置：" + preset.Context);
+            if (!external && !string.IsNullOrEmpty(parentPath))
+            {
+                if (OpenTemplate == null) throw new InvalidOperationException("父合并表读取服务尚未连接。");
+                parentCandidate = OpenTemplate(parentPath);
+            }
+            var sourceReading = parentCandidate ?? parentHost;
+            if (!external && sourceReading == null) throw new InvalidOperationException("请先选择父合并表，再应用名单预设。");
+            if (!external && !string.Equals(values["source"], "lead", StringComparison.OrdinalIgnoreCase))
+                throw new InvalidOperationException("该预设的来源工作表须改为父合并表 Lead，请重新配置名单并保存预设。");
             bool updating = external || bool.Parse(values["update"]);
-            if ((!external && !reading.Sheets.Contains(values["source"])) || (updating && !reading.Sheets.Contains(values["target"]))) throw new InvalidOperationException("模板缺少预设工作表，请选择对应模板或手动配置。");
-            var sourceHeaders = external ? new Dictionary<string,int>() : reading.Headers(values["source"], int.Parse(values["header"]));
+            if ((!external && !sourceReading.Sheets.Contains(values["source"])) || (updating && !reading.Sheets.Contains(values["target"]))) throw new InvalidOperationException("模板缺少预设工作表，请选择对应模板或手动配置。");
+            var sourceHeaders = external ? new Dictionary<string,int>() : sourceReading.Headers(values["source"], int.Parse(values["header"]));
             var targetHeaders = updating ? reading.Headers(values["target"], int.Parse(values["targetHeader"])) : new Dictionary<string, int>();
             foreach (string key in new[] { "naming", "code", "full" })
                 if (!external && (updating || key == "naming") && values[key].Length > 0 && !sourceHeaders.ContainsKey(values[key])) throw new InvalidOperationException("来源表缺少预设字段：" + values[key]);
@@ -260,7 +283,12 @@ namespace Excel_Iterate
             {
                 if (candidate != null)
                 {
-                    source.Items.Clear(); target.Items.Clear(); source.Items.AddRange(candidate.Sheets.ToArray()); target.Items.AddRange(candidate.Sheets.ToArray());
+                    target.Items.Clear(); target.Items.AddRange(candidate.Sheets.ToArray());
+                }
+                if (!external)
+                {
+                    source.Items.Clear();
+                    source.Items.AddRange(sourceReading.Sheets.Where(name => string.Equals(name, "lead", StringComparison.OrdinalIgnoreCase)).ToArray());
                 }
                 foreach (var box in new[] { naming, code, full }) { box.Items.Clear(); box.Items.AddRange(new List<string>(sourceHeaders.Keys).ToArray()); }
                 foreach (var box in new[] { targetCode, targetName }) { box.Items.Clear(); box.Items.AddRange(new List<string>(targetHeaders.Keys).ToArray()); }
@@ -274,12 +302,17 @@ namespace Excel_Iterate
                 var previous = host; host = candidate; candidate = null; template.Text = preset.Context;
                 if (previous != null) try { previous.Dispose(); } catch (Exception error) { Append("旧读取副本清理失败：" + error.Message); }
             }
+            if (parentCandidate != null)
+            {
+                var previous = parentHost; parentHost = parentCandidate; parentCandidate = null; parentWorkbook.Text = parentPath;
+                if (previous != null) previous.Dispose();
+            }
             InvalidateNames(); SetLeadEnabled(); showStructureSetup=false;SetStructureMode();ResetProgress("预设已应用，请重新预览");
             selectionInfo.Text = "预设仅应用参数，当前模板：" + template.Text + "；保存时模板：" + preset.Context;
             }
             finally
             {
-                try { if (candidate != null) candidate.Dispose(); }
+                try { if (candidate != null) candidate.Dispose(); if (parentCandidate != null) parentCandidate.Dispose(); }
                 finally { preparing = false; SetBusy(false); if (closePending) Close(); }
             }
         }
@@ -345,11 +378,15 @@ namespace Excel_Iterate
             return new CompanyWorkbookRequest { SourceSheet = source.Text, TargetSheet = target.Text, NameField = naming.Text, CodeField = code.Text, FullNameField = full.Text,
                 TargetCodeField = targetCode.Text, TargetNameField = targetName.Text, Output = output.Text, HeaderRow = (int)header.Value,
                 FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = (int)leadHeader.Value, TargetRow = (int)leadRow.Value, UpdateLead = (update.Checked || StructureMode.Checked) && !namesOnly,
-                RemoveTailCharacters = (int)RemoveTailCharacters.Value };
+                RemoveTailCharacters = (int)RemoveTailCharacters.Value, UpdateStructureFields = StructureMode.Checked };
         }
         private List<CompanyWorkbookRecord> PreviewRecords(CompanyWorkbookRequest value, bool namesOnly)
         {
-            if(!StructureMode.Checked)return host.Preview(value,Append);
+            if (!StructureMode.Checked)
+            {
+                if (parentHost == null) throw new InvalidOperationException("请先选择父合并表，从 Lead 读取来源名单。");
+                return host.Preview(value, Append, parentHost);
+            }
             var rows=CompanyStructureTasks.Records(Structure.Selected());
             foreach(var row in rows)Structure.Report(row.Row,"待预检");
             int blocked=0;
@@ -364,7 +401,7 @@ namespace Excel_Iterate
             else if (structurePicker != null) structurePicker.Visible = false;
             if(StructureMode.Checked&&(host==null||target.SelectedIndex<0||string.IsNullOrWhiteSpace(targetCode.Text)||string.IsNullOrWhiteSpace(targetName.Text)||leadRow.Value<=leadHeader.Value||!System.IO.Directory.Exists(output.Text)))showStructureSetup=true;
             structureSettings.Visible=StructureMode.Checked;structureSettings.Text=showStructureSetup?"收起模板与输出设置":"更改模板与输出设置";
-            var hidden=new HashSet<string>{"命名分组","来源工作表","来源数据行","命名名称","名称处理","目标表中替换字段"};
+            var hidden=new HashSet<string>{"父合并表","命名分组","来源工作表","来源数据行","命名名称","名称处理","目标表中替换字段"};
             var setup=new HashSet<string>{"模板文件","目标工作表","目标字段","Lead 写入行"};
             foreach(Control row in inputs.Controls)
             {
@@ -423,7 +460,10 @@ namespace Excel_Iterate
                 preparing = true; SetBusy(true); cancel.Enabled = false;
                 selectionProgress = new BatchProgressSession("正在准备表中选区");
                 Hide(); hidden = true;
-                var selected = host.Pick(kind, currentRequest, null, delegate(string stage)
+                bool targetSelection = kind == "targetHeader" || kind == "targetCode" || kind == "targetName" || kind == "leadRow";
+                var reading = targetSelection ? host : parentHost;
+                if (reading == null) throw new InvalidOperationException("请先选择父合并表。");
+                var selected = reading.Pick(kind, currentRequest, null, delegate(string stage)
                 {
                     if (selectionProgress.State.Cancelled) throw new OperationCanceledException("已取消准备选区。");
                     if (stage == null) selectionProgress.Close();
@@ -511,7 +551,7 @@ namespace Excel_Iterate
             try
             {
                 int pathWidth = Math.Max(180, bodyMax - (int)Math.Round(288 * scale));
-                template.Width = output.Width = Math.Min((int)Math.Round(610 * scale), pathWidth);
+                parentWorkbook.Width = template.Width = output.Width = Math.Min((int)Math.Round(610 * scale), pathWidth);
                 foreach (Control row in inputs.Controls)
                 {
                     row.SuspendLayout();
@@ -582,17 +622,45 @@ namespace Excel_Iterate
                         candidate = OpenTemplate(path);
                     }
                     ReleaseHost(); host = candidate; template.Text = host.TemplateSource;
-                    loading = true; source.Items.Clear(); target.Items.Clear(); naming.Items.Clear(); code.Items.Clear(); full.Items.Clear(); targetCode.Items.Clear(); targetName.Items.Clear();
+                    loading = true; target.Items.Clear(); targetCode.Items.Clear(); targetName.Items.Clear();
                     if (OpenTemplate == null) throw new InvalidOperationException("模板读取服务尚未连接。");
 
-                    source.Items.AddRange(host.Sheets.ToArray()); target.Items.AddRange(host.Sheets.ToArray());
-                    Select(source, "公司主题汇总"); Select(target, "lead");
+                    target.Items.AddRange(host.Sheets.ToArray());
+                    Select(target, "lead");
                     Append("已读取模板快照，共 " + host.Sheets.Count + " 张表；如修改原模板，请重新选择以刷新快照。");
-                    if ((!StructureMode.Checked && source.SelectedIndex < 0) || target.SelectedIndex < 0) Append(StructureMode.Checked?"请从实际模板中选择目标工作表；架构模式不要求公司汇总表。":"默认来源表或 lead 不存在，请从实际工作表中选择。");
+                    if (target.SelectedIndex < 0) Append(StructureMode.Checked?"请从实际模板中选择目标工作表；架构模式不要求公司汇总表。":"模板中没有 Lead，请选择目标工作表。");
                 }
                 catch (Exception error) { showLog(true); Append("读取模板失败 [" + (path ?? "当前工作簿") + "]：" + error); }
                 finally { loading = false; SetBusy(false); RefreshFields(false); RefreshFields(true);SetStructureMode(); }
             }
+        }
+        internal void LoadParent(string path)
+        {
+            if (Running || ticking || preparing || (CanRun != null && !CanRun())) return;
+            CompanyWorkbookHost candidate = null;
+            preparing = true; SetBusy(true);
+            try
+            {
+                if (OpenTemplate == null) throw new InvalidOperationException("父合并表读取服务尚未连接。");
+                candidate = OpenTemplate(path);
+                string lead = candidate.Sheets.FirstOrDefault(name => string.Equals(name, "lead", StringComparison.OrdinalIgnoreCase));
+                if (lead == null) throw new InvalidOperationException("父合并表中没有 Lead 工作表，请选择包含公司名单的父合并表。");
+                var previous = parentHost; parentHost = candidate; candidate = null;
+                loading = true;
+                try
+                {
+                    parentWorkbook.Text = parentHost.TemplateSource;
+                    source.Items.Clear(); source.Items.AddRange(new object[] { lead }); Select(source, lead);
+                    naming.Items.Clear(); code.Items.Clear(); full.Items.Clear();
+                    SetNumber(first, 0); SetNumber(last, 0);
+                }
+                finally { loading = false; }
+                if (previous != null) previous.Dispose();
+                RefreshFields(false);
+                Append("已读取父合并表 Lead，请指定表头、来源数据行和命名字段。");
+            }
+            catch (Exception error) { showLog(true); Append("读取父合并表失败：" + error.Message); }
+            finally { if (candidate != null) candidate.Dispose(); preparing = false; InvalidateNames(); SetBusy(false); }
         }
         private static void Select(ComboBox box, string value)
         {
@@ -606,16 +674,18 @@ namespace Excel_Iterate
             var boxes = isTarget ? new[] { targetCode, targetName } : new[] { naming, code, full };
             string[] previous = Array.ConvertAll(boxes, b => b.Text);
             foreach (var box in boxes) box.Items.Clear();
-            if (host == null || (isTarget ? target : source).SelectedIndex < 0) return;
+            var reading = isTarget ? host : parentHost;
+            if (reading == null || (isTarget ? target : source).SelectedIndex < 0) return;
             try
             {
-                var headers = host.Headers((isTarget ? target : source).Text, (int)(isTarget ? leadHeader : header).Value);
+                var headers = reading.Headers((isTarget ? target : source).Text, (int)(isTarget ? leadHeader : header).Value);
                 string[] values = new List<string>(headers.Keys).ToArray();
                 for (int i = 0; i < boxes.Length; i++)
                 {
                     boxes[i].Items.AddRange(values);
                     Select(boxes[i], previous[i]);
                     if (boxes[i].SelectedIndex < 0) Select(boxes[i], isTarget ? (i == 0 ? "编码&简称" : "全称") : (i == 0 ? "公司名称" : i == 1 ? "编码&简称" : "全称"));
+                    if (isTarget && boxes[i].SelectedIndex < 0) Select(boxes[i], i == 0 ? "公司简称" : "公司全称");
                 }
             }
             catch (Exception error) { Append("读取字段失败：" + error.Message); }

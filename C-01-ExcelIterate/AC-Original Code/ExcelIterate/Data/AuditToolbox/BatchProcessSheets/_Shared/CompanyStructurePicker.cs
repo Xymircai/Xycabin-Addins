@@ -26,10 +26,21 @@ namespace Excel_Iterate
         private string preferredSheet;
         private Control mappingBody;
         private bool simpleMode;
+        private CompanyStructureColumns templateColumns = new CompanyStructureColumns { FirstRow = 2, ShortName = 2, Level = 3, FullName = 4, FileName = 5, ParentName = 0 };
         private bool selectParents;
         private RoundedButton defaultSelection;
         internal bool SelectParents { get { return selectParents; } set {selectParents=value;if(defaultSelection!=null)defaultSelection.Text=value?"选择合并主体":"选择末级公司";if(Tasks.Rows.Count>0)SetSelection(0);} }
-        internal bool SimpleMode { get { return simpleMode; } set { simpleMode=value;if(mappingBody!=null)mappingBody.Visible=!value;InvalidateRows(); } }
+        internal bool SimpleMode
+        {
+            get { return simpleMode; }
+            set
+            {
+                simpleMode = value;
+                if (mappingBody != null)
+                    for (int i = 2; i < mappingBody.Controls.Count; i++) mappingBody.Controls[i].Visible = !value;
+                InvalidateRows();
+            }
+        }
         internal static readonly string[] ConfigurationKeys = { "structureSheet", "structureFirst", "structureSequence", "structureShort", "structureFull", "structureFile", "structureLevel" };
         private static TextBox Column(string text) { return new TextBox { Text = text, Width = 40 }; }
         internal static List<CompanyStructureTask> Choose(Form owner,Func<string,CompanyWorkbookHost> open,bool useLevel)
@@ -92,14 +103,36 @@ namespace Excel_Iterate
             path.ResumeLayout(false);
             root.ResumeLayout(true);
         }
-        private void Attempt(Action action){try{action();}catch(Exception error){if(Log!=null)Log("架构任务："+error.Message);}}
+        private void Attempt(Action action)
+        {
+            if (loading) return;
+            Enabled = false; UseWaitCursor = true;
+            try { Refresh(); action(); }
+            catch (Exception error)
+            {
+                string message = "架构任务：" + error.Message;
+                if (Log != null) Log(message);
+                else UiDialog.Show(FindForm(), message, "架构表读取", MessageBoxButtons.OK, MessageBoxIcon.Warning);
+            }
+            finally { UseWaitCursor = false; Enabled = true; }
+        }
         internal void LoadSource(string path)
         {
             if(OpenSource==null)throw new InvalidOperationException("架构表读取服务尚未连接。");
             InvalidateRows();
-            var candidate=OpenSource(path);var previous=source;source=candidate;
-            loadedPath = path; file.Text=path;sheet.Items.Clear();sheet.Items.AddRange(candidate.Sheets.ToArray());if(sheet.Items.Count>0)sheet.SelectedIndex=preferredSheet!=null&&sheet.Items.Contains(preferredSheet)?sheet.Items.IndexOf(preferredSheet):0;
-            if(previous!=null)previous.Dispose();ReadTasks();
+            var candidate = OpenSource(path);
+            if (candidate == null) throw new InvalidOperationException("无法打开架构表。");
+            var previous = source; source = candidate;
+            loading = true;
+            try
+            {
+                loadedPath = path; file.Text = path;
+                sheet.Items.Clear(); sheet.Items.AddRange(candidate.Sheets.ToArray());
+                if (sheet.Items.Count > 0)
+                    sheet.SelectedIndex = preferredSheet != null && sheet.Items.Contains(preferredSheet) ? sheet.Items.IndexOf(preferredSheet) : 0;
+            }
+            finally { loading = false; if (previous != null) previous.Dispose(); }
+            ReadTasks();
         }
         private static int ColumnNumber(string text)
         {
@@ -108,7 +141,11 @@ namespace Excel_Iterate
         }
         internal Dictionary<string,string> Configuration()
         {
-            if(SimpleMode)return new Dictionary<string,string>{{"structureSheet",sheet.Text},{"structureFirst","3"},{"structureSequence","A"},{"structureShort","C"},{"structureFull","E"},{"structureFile","G"},{"structureLevel","D"}};
+            if (SimpleMode) return new Dictionary<string, string> {
+                { "structureSheet", sheet.Text }, { "structureFirst", templateColumns.FirstRow.ToString(System.Globalization.CultureInfo.InvariantCulture) },
+                { "structureSequence", SummaryColumns.Letter(templateColumns.Sequence) }, { "structureShort", SummaryColumns.Letter(templateColumns.ShortName) },
+                { "structureFull", SummaryColumns.Letter(templateColumns.FullName) }, { "structureFile", SummaryColumns.Letter(templateColumns.FileName) },
+                { "structureLevel", SummaryColumns.Letter(templateColumns.Level) } };
             return new Dictionary<string,string>{{"structureSheet",sheet.Text},{"structureFirst",first.Value.ToString(System.Globalization.CultureInfo.InvariantCulture)},{"structureSequence",sequence.Text},{"structureShort",shortName.Text},{"structureFull",fullName.Text},{"structureFile",fileName.Text},{"structureLevel",level.Text}};
         }
         internal static void ValidateConfiguration(IDictionary<string,string> values)
@@ -129,11 +166,9 @@ namespace Excel_Iterate
             InvalidateRows();if(source==null||sheet.SelectedIndex<0)throw new InvalidOperationException("请先选择架构表和工作表。");
             if(SimpleMode)
             {
-                var headers=source.Headers(sheet.Text,1);
-                foreach(var expected in new Dictionary<string,int>{{"序号",1},{"简称",3},{"级次",4},{"公司名称",5},{"过程表文件名称",7}})
-                {int column;if(!headers.TryGetValue(expected.Key,out column)||column!=expected.Value)throw new InvalidOperationException("架构表格式不匹配：请使用A列序号、C列简称、D列级次、E列公司名称、G列过程表文件名称的版本。");}
+                templateColumns = CompanyStructureColumns.FromHeaders(source.Headers(sheet.Text, 1));
             }
-            var rows=source.StructureRows(sheet.Text,SimpleMode?new CompanyStructureColumns():new CompanyStructureColumns{FirstRow=(int)first.Value,Sequence=ColumnNumber(sequence.Text),ShortName=ColumnNumber(shortName.Text),FullName=ColumnNumber(fullName.Text),FileName=ColumnNumber(fileName.Text),Level=ColumnNumber(level.Text)});
+            var rows=source.StructureRows(sheet.Text,SimpleMode?templateColumns:new CompanyStructureColumns{FirstRow=(int)first.Value,Sequence=ColumnNumber(sequence.Text),ShortName=ColumnNumber(shortName.Text),FullName=ColumnNumber(fullName.Text),FileName=ColumnNumber(fileName.Text),Level=ColumnNumber(level.Text)});
             CompanyStructureTasks.Classify(rows,UseLevel);SetTasks(rows);
         }
         internal void SetTasks(IList<CompanyStructureTask> rows)

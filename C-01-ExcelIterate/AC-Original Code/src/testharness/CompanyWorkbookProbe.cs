@@ -96,7 +96,7 @@ internal static class CompanyWorkbookProbe
                 int changes=0;picker.Changed+=delegate{changes++;};picker.Report(5,"阻止：简称为空");Check(changes==0&&Convert.ToString(picker.Tasks.Rows[2].Cells["status"].Value).Contains("简称为空"),"status updates do not change task selection or invalidate plan");
                 var configuration=picker.Configuration();configuration["structureFirst"]="8";configuration["structureShort"]="G";picker.ApplyConfiguration(configuration);Check(picker.Configuration()["structureFirst"]=="8"&&picker.Configuration()["structureShort"]=="G"&&picker.Selected().Count==0,"architecture mapping presets restore without retaining stale company data");
                 picker.SimpleMode=true;configuration["structureShort"]="B";configuration["structureFull"]="D";configuration["structureLevel"]="C";configuration["structureFile"]="F";picker.ApplyConfiguration(configuration);
-                var fixedColumns=picker.Configuration();Check(fixedColumns["structureShort"]=="C"&&fixedColumns["structureFull"]=="E"&&fixedColumns["structureLevel"]=="D"&&fixedColumns["structureFile"]=="G"&&fixedColumns["structureFirst"]=="3","simple architecture mode ignores obsolete mappings and uses new seven-column schema");
+                var fixedColumns=picker.Configuration();Check(fixedColumns["structureShort"]=="B"&&fixedColumns["structureFull"]=="D"&&fixedColumns["structureLevel"]=="C"&&fixedColumns["structureFile"]=="E"&&fixedColumns["structureFirst"]=="2","simple architecture mode uses the five-column template before reading a workbook");
             }
             CompanyWorkbookSelectionRules.Validate("data", 3, 1, 8, 4, false, 2);
             Check(true, "data rectangle supplies row interval independent of chosen columns");
@@ -178,6 +178,13 @@ internal static class CompanyWorkbookProbe
                 Check(form.NamePreview.Rows.Count == 0, "changing naming rules invalidates the old preview");
                 form.ResetProgress("新任务");
                 Check(form.Progress.Value == 0 && form.ProgressCounts.Text.Contains("0 / 0") && !form.ProgressTiming.Text.Contains("预计剩余"), "production progress reset clears stale completion and ETA");
+                var buildRequest = typeof(CompanyWorkbookForm).GetMethod("BuildRequest", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+                form.StructureMode.Checked = true;
+                var structureRequest = (CompanyWorkbookRequest)buildRequest.Invoke(form, new object[] { false });
+                Check(structureRequest.UpdateLead && structureRequest.UpdateStructureFields, "architecture mode enables four-field Lead writing through the form entry point");
+                form.StructureMode.Checked = false;
+                Check(!((CompanyWorkbookRequest)buildRequest.Invoke(form, new object[] { false })).UpdateStructureFields,
+                    "ordinary company-list mode keeps its configured Lead fields");
             }
             Console.WriteLine("PASS: " + checks + " offline validation checks; no Excel/VSTO runtime validation.");
             Directory.Delete(folder, true); return 0;

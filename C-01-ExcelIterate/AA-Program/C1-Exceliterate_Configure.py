@@ -451,7 +451,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "1.1.1"
+INSTALLER_VERSION = "1.1.2"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

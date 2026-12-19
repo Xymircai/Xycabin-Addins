@@ -10,7 +10,9 @@ from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
 
 from .models import Category, Resource, SiteSettings, UploadSubmission
-from .services import text
+from site_core import display_version
+
+from .services import NON_CATALOG_CATEGORIES, checked_version, text
 
 
 SUBMISSION_TYPES = {
@@ -48,10 +50,16 @@ def validate_submission_formats(data):
     return formats
 
 
+def submission_file_types(slug, formats=None):
+    if formats is None:
+        formats = submission_formats()
+    return formats.get(slug, formats['tools'])
+
+
 def upload_categories():
     formats = submission_formats()
-    return [{'id': category.slug, 'name': category.name, 'file_types': formats[category.slug]}
-            for category in Category.objects.filter(visible=True, slug__in=SUBMISSION_TYPES)]
+    return [{'id': category.slug, 'name': category.name, 'file_types': submission_file_types(category.slug, formats)}
+            for category in Category.objects.filter(visible=True).exclude(slug__in=NON_CATALOG_CATEGORIES)]
 
 
 def submission_data(item, review=False):
@@ -59,7 +67,7 @@ def submission_data(item, review=False):
     active = bool(resource and resource.trashed_at is None)
     published = active and resource.visible and resource.category.visible
     data = {
-        'id': str(item.pk), 'title': item.title, 'version': item.version, 'description': item.description,
+        'id': str(item.pk), 'title': item.title, 'version': display_version(item.version), 'description': item.description,
         'filename': item.filename, 'size': item.size, 'category': item.category_name, 'status': item.status,
         'status_label': item.get_status_display(),
         'review_note': item.review_note, 'created_at': item.created_at.isoformat(),
@@ -116,16 +124,16 @@ def valid_content(kind, upload):
     return True
 
 
-def save_submission(user, fields, upload):
+def save_submission(user, fields, upload, *, target_folder=None, target_index=''):
     slug = text(fields, 'category', 48)
-    category = Category.objects.filter(slug=slug, slug__in=SUBMISSION_TYPES, visible=True).first()
+    category = Category.objects.filter(slug=slug, visible=True).exclude(slug__in=NON_CATALOG_CATEGORIES).first()
     if category is None:
-        raise ValidationError({'category': '投稿仅支持已公开的 Skill 仓库和效率工具分类'})
+        raise ValidationError({'category': '请选择已公开的资源分类'})
     title = text(fields, 'title', 100)
     description = text(fields, 'description', 400)
-    version = text(fields, 'version', 40, required=False)
+    version = checked_version(text(fields, 'version', 40, required=False))
     name = upload_filename(upload)
-    allowed = submission_formats()[slug]
+    allowed = submission_file_types(slug)
     kind = text(fields, 'file_type', 32, required=allowed is not None)
     if allowed is not None and (kind not in allowed or not name.lower().endswith('.' + kind)):
         formats = '、'.join('.' + ext for ext in allowed)
@@ -138,7 +146,8 @@ def save_submission(user, fields, upload):
     upload.seek(0)
     item = UploadSubmission(uploader=user, uploader_name=user.username, category=category,
                             category_name=category.name, title=title, description=description,
-                            version=version, filename=name, size=upload.size)
+                            version=version, filename=name, size=upload.size,
+                            target_folder=target_folder, target_index=target_index)
     store_upload(storage_path(item), upload, lambda: item.save(force_insert=True))
     return item
 
@@ -159,20 +168,21 @@ def store_upload(path, upload, persist):
         with target:
             for chunk in upload.chunks():
                 target.write(chunk)
-        persist()
+        return persist()
     except BaseException:
         path.unlink(missing_ok=True)
         raise
 
 
-def publish_submission(item, category):
+def publish_submission(item, category, *, folder=None):
     if not storage_path(item).is_file():
         raise ValidationError('上传文件已不可用，无法发布')
     return Resource.objects.create(
         slug='submission-' + item.pk.hex, category=category, position=1000,
+        library_folder=folder, library_index=item.target_index,
         data={
             'name': item.title, 'summary': item.description, 'purpose': item.description,
-            'version': item.version or '待补充', 'author': item.uploader_name, 'license': '',
+            'version': display_version(item.version) or '待补充', 'author': item.uploader_name, 'license': '',
             'filename': item.filename, 'guides': [{
                 'title': '下载与使用', 'summary': item.description,
                 'steps': ['登录后下载文件，按投稿者提供的说明使用。'], 'note': '',

@@ -6,10 +6,12 @@ from uuid import UUID
 from django.conf import settings
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.db import IntegrityError, transaction
-from django.db.models import Case, CharField, Count, F, Min, Q, TextField, Value, When
-from django.db.models.functions import Cast, Coalesce, Reverse, StrIndex, Substr, TruncDate, Upper
+from django.db.models import BigIntegerField, Case, CharField, Count, F, Min, Q, Value, When
+from django.db.models.expressions import RawSQL
+from django.db.models.functions import Cast, Coalesce, Lower, LPad, Reverse, StrIndex, Substr, TruncDate, Upper
 from django.http import Http404
 
+from .download_policy import permitted_learning, policy_chain, policy_indicators
 from .models import LearningItem, UploadSubmission
 from .submissions import store_upload
 
@@ -19,20 +21,47 @@ PREVIEW_TYPES = {
     '.gif': 'image/gif', '.webp': 'image/webp',
 }
 MB = 1024 * 1024
-SORTS = {'name': 'name_sort_key', 'index': 'index_number', 'modified': 'updated_at', 'size': 'size',
-         'owner': 'owner_name', 'type': 'file_type'}
+SORTS = {'name': 'name_sort_key', 'index': 'index_order', 'modified': 'updated_at', 'size': 'size',
+         'owner': 'owner_order', 'type': 'file_type'}
 GROUPS = ('index', 'name', 'modified', 'size', 'owner', 'type')
 
 
-def organize_items(rows, params):
-    sort = params.get('sort', 'name')
+def display_options(params, groups=GROUPS):
+    sort = params.get('sort', 'index')
     direction = params.get('direction', 'asc')
     fields = params.getlist('group')
     if fields == ['']:
         fields = []
+    directions = params.getlist('group_order') or ['desc' if field == 'modified' else 'asc' for field in fields]
     if (sort not in SORTS or direction not in ('asc', 'desc') or len(fields) != len(set(fields))
-            or any(field not in GROUPS for field in fields)):
+            or any(field not in groups for field in fields) or len(directions) != len(fields)
+            or any(order not in ('asc', 'desc') for order in directions)):
         raise ValidationError('请选择有效的排序和分组方式')
+    return sort, direction, tuple(zip(fields, directions))
+
+
+def with_learning_sizes(rows, descendants):
+    # The recursive query reaches files only through visible, active folders.
+    visible_sql, params = descendants.order_by().values('id', 'parent_id', 'kind', 'size').query.sql_with_params()
+    folder_size = RawSQL(f"""
+        WITH RECURSIVE visible(id, parent_id, kind, size) AS ({visible_sql}),
+        tree(id, kind, size) AS (
+            SELECT id, kind, size FROM visible WHERE parent_id = xycabin_learningitem.id
+            UNION ALL
+            SELECT child.id, child.kind, child.size FROM visible child
+            JOIN tree ON child.parent_id = tree.id AND tree.kind = 'folder'
+        )
+        SELECT CAST(COALESCE(SUM(size), 0) AS bigint) FROM tree WHERE kind = 'file'
+        """, params, output_field=BigIntegerField())
+    return rows.annotate(display_size=Case(
+        When(kind=LearningItem.Kind.FOLDER, then=folder_size),
+        default=F('size'), output_field=BigIntegerField(),
+    ))
+
+
+def organize_items(rows, params, *, sized=False):
+    sort, direction, grouping = display_options(params)
+    fields = [field for field, _ in grouping]
     reversed_name = Reverse('name_key')
     rows = rows.annotate(
         owner_name=Coalesce('owner__username', Value('未记录')),
@@ -43,11 +72,26 @@ def organize_items(rows, params):
             default=Value('无扩展名'),
         ),
     )
-    order = ['-kind']
-    if sort != 'name':
-        order.append(Case(When(kind=LearningItem.Kind.FOLDER, then=F('name_sort_key')),
-                          default=Value(''), output_field=TextField()).asc())
-    order += [('-' if direction == 'desc' else '') + SORTS[sort], 'name_sort_key', 'name_key', 'id']
+    rows = rows.alias(owner_order=Lower('owner_name'))
+    if sort == 'index' or 'index' in fields:
+        numeric = r'^[0-9]+$'
+        rows = rows.alias(
+            index_empty=Case(When(index_number='', then=Value(1)), default=Value(0)),
+            index_text=Case(When(index_number__regex=numeric, then=Value(0)), default=Value(1)),
+            index_order=Case(When(index_number__regex=numeric, then=LPad('index_number', 64, Value('0'))),
+                             default=Lower('index_number')),
+        )
+
+    def ordered(field, descending, column):
+        prefix = '-' if descending == 'desc' else ''
+        if field == 'index':
+            return ['index_empty', 'index_text', prefix + 'index_order']
+        return [prefix + column]
+
+    sort_column = 'display_size' if sort == 'size' and sized else SORTS[sort]
+    columns = ordered(sort, direction, sort_column)
+    order = [*columns, '-kind'] if sort == 'index' else ['-kind', *columns]
+    order += ['name_sort_key', 'name_key', 'id']
     if not fields:
         return rows.order_by(*order), [], []
 
@@ -68,15 +112,21 @@ def organize_items(rows, params):
     columns = ['group_key', *(f'group_{index}' for index in range(1, len(fields)))]
     rows = rows.annotate(**{column: keys[field] for column, field in zip(columns, fields)})
     grouped_order = []
-    for column, field in zip(columns, fields):
-        if field == 'name':
-            grouped_order.append('name_sort_key')
-        grouped_order.append('-' + column if field == 'modified' else column)
+    first_order = []
+    for column, (field, group_direction) in zip(columns, grouping):
+        key = SORTS[field] if field in ('name', 'owner') else column
+        terms = ordered(field, group_direction, key)
+        if key != column or field == 'index':
+            terms.append(column)
+        if not grouped_order:
+            first_order = terms
+        grouped_order.extend(terms)
     first_level = rows.values('group_key').annotate(count=Count('pk'))
-    if fields[0] == 'name':
-        first_level = first_level.alias(first_name=Min('name_sort_key')).order_by('first_name', 'group_key')
-    else:
-        first_level = first_level.order_by(grouped_order[0])
+    aliases = {f'first_{i}': Min(term.lstrip('-')) for i, term in enumerate(first_order) if term.lstrip('-') != 'group_key'}
+    first_level = first_level.alias(**aliases).order_by(*[
+        term if term.lstrip('-') == 'group_key' else ('-' if term.startswith('-') else '') + f'first_{i}'
+        for i, term in enumerate(first_order)
+    ])
     groups = list(first_level)
     choice = params.get('group_value')
     if choice is not None:
@@ -119,14 +169,16 @@ def item_index(value):
     return value
 
 
-def parent_folder(value, *, lock=False):
+def parent_folder(value, *, lock=False, library='learning', user=None):
     if value is None or value == '':
         return None
     try:
         identity = UUID(str(value))
     except (ValueError, TypeError):
         raise ValidationError({'parent': '文件夹标识无效'}) from None
-    rows = LearningItem.active()
+    rows = LearningItem.active().filter(library=library)
+    if user is not None:
+        rows = permitted_learning(rows, user)
     if lock:
         rows = rows.select_for_update()
     folder = rows.filter(pk=identity, kind=LearningItem.Kind.FOLDER).first()
@@ -144,16 +196,17 @@ def trail(folder):
 
 
 def can_manage(user, item):
-    return user.is_staff or item.owner_id == user.pk
+    return user.is_staff or (item.owner_id == user.pk and all(
+        policy.audience == 'all' and not policy.download_password for policy in policy_chain(item)))
 
 
 @transaction.atomic
-def move_item(user, identity, destination):
-    rows = LearningItem.active()
+def move_item(user, identity, destination, *, library='learning'):
+    rows = LearningItem.active().filter(library=library)
     initial = rows.filter(pk=identity).first()
     if initial is None:
         raise Http404()
-    if not can_manage(user, initial):
+    if not can_manage(user, initial) or not permitted_learning(rows, user).filter(pk=identity).exists():
         raise PermissionDenied()
     parents = {}
     if initial.kind == LearningItem.Kind.FOLDER:
@@ -163,7 +216,7 @@ def move_item(user, identity, destination):
     item = rows.select_for_update().filter(pk=identity).first()
     if item is None:
         raise Http404()
-    target = parent_folder(destination, lock=True)
+    target = parent_folder(destination, lock=True, library=library, user=user)
     target_id = target.pk if target else None
     ancestor, visited = target_id, set()
     while parents and ancestor is not None:
@@ -177,14 +230,18 @@ def move_item(user, identity, destination):
     return item
 
 
-def item_data(item, user):
+def item_data(item, user, *, parent_indicators=None):
     mime = preview_type(item)
-    return {'id': str(item.pk), 'kind': item.kind, 'name': item.name, 'size': item.size, 'index_number': item.index_number,
+    return {'id': str(item.pk), 'kind': item.kind, 'name': item.name,
+            'size': getattr(item, 'display_size', item.size), 'index_number': item.index_number,
+            'version': item.version, 'description': item.description,
             'created_at': item.created_at.isoformat(), 'owner': item.owner.username if item.owner else '',
             'updated_at': item.updated_at.isoformat(), 'file_type': getattr(item, 'file_type', ''),
             'group_key': getattr(item, 'group_key', ''),
             'can_manage': can_manage(user, item), 'preview': mime.split('/')[0] if mime else '',
-            'review_status': item.review_status, 'review_label': item.get_review_status_display()}
+            'review_status': item.review_status, 'review_label': item.get_review_status_display(),
+            **policy_indicators(item, parent_indicators=parent_indicators),
+            **({'audience': item.audience} if user.is_staff else {})}
 
 
 def preview_type(item):
@@ -195,13 +252,13 @@ def learning_path(item):
     return settings.RUNTIME_ROOT / 'learning' / (item.pk.hex + '.blob')
 
 
-def insert_item(user, folder, name, upload=None, *, index_number=''):
-    item = LearningItem(owner=user, parent=folder, name=name, name_key=name.casefold(),
-                        index_number=index_number,
+def insert_item(user, folder, name, upload=None, *, index_number='', library='learning', version='', description=''):
+    item = LearningItem(owner=user, parent=folder, name=name, name_key=name.casefold(), library=library,
+                        index_number=index_number, version=version, description=description,
                         kind=LearningItem.Kind.FILE if upload is not None else LearningItem.Kind.FOLDER)
     def persist():
         with transaction.atomic():
-            if folder and not LearningItem.active().select_for_update().filter(pk=folder.pk).first():
+            if folder and not LearningItem.active().select_for_update().filter(pk=folder.pk, library=library).first():
                 raise IntegrityError('Learning folder is no longer active')
             item.save(force_insert=True)
 

@@ -6,6 +6,7 @@
 <meta name="description" content="__SITE_DESCRIPTION__">
 <meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>__SITE_TITLE__</title>
+<link rel="icon" href="data:image/vnd.microsoft.icon;base64,__SITE_FAVICON__">
 <style>__SITE_CSS__
 :root{__SITE_THEME__}</style>
 <script>
@@ -54,6 +55,7 @@ function cabinRouteParts(hash) {
   <a href="#learning" data-page="learning"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false"><path d="M12 5a8 8 0 0 0-9-1v14a8 8 0 0 1 9 1 8 8 0 0 1 9-1V4a8 8 0 0 0-9 1Zm0 0v14"/></svg></span><span data-text="nav_learning"></span></a>
   <a href="#upload" data-page="upload"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span data-text="nav_upload"></span></a>
   <a href="#team" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-3.9"/></svg></span><span data-text="nav_team"></span></a>
+  <a href="#links" data-page="links"><span class="nav-icon directory-nav-icon" aria-hidden="true">↗</span><span data-text="nav_links"></span></a>
   <a href="#feedback" data-page="feedback"><span class="nav-icon" data-site-icon="feedback" aria-hidden="true">✉</span><span data-text="nav_feedback"></span></a>
   <a id="admin-nav" href="#admin/users" data-page="admin" hidden><span class="nav-icon" data-site-icon="admin" aria-hidden="true"></span> <span data-text="admin_page"></span></a>
 </nav>
@@ -73,7 +75,46 @@ function cabinRouteParts(hash) {
 </fieldset>
 </div>
 </div>
-<div class="audio-wrap"><button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel"><span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span><span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span></button><section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title"><div class="audio-heading"><strong id="audio-title" data-text="audio_title"></strong><button id="audio-close" class="audio-close" type="button" data-text="audio_close"></button></div><p class="audio-hint" data-text="audio_hint"></p><fieldset class="audio-fieldset"><legend data-text="audio_scenes"></legend><div id="audio-scenes" class="audio-scenes"></div></fieldset><div class="audio-playback"><button id="music-play" class="button primary" type="button"></button><button id="audio-mute" class="button" type="button"></button></div><div class="audio-slider"><label for="background-volume" data-text="audio_background"></label><output id="background-value" for="background-volume"></output><input id="background-volume" type="range" min="0" max="100" step="any"></div><label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label><div class="audio-slider"><label for="effects-volume" data-text="audio_volume"></label><output id="effects-value" for="effects-volume"></output><input id="effects-volume" type="range" min="0" max="100" step="any"></div><p id="audio-status" class="audio-status" role="status" aria-live="polite"></p></section></div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="toolbar-icon" data-site-icon="theme" aria-hidden="true">☾</span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
+<div class="audio-wrap">
+  <button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel">
+    <span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span>
+    <span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span>
+  </button>
+  <section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title">
+    <div class="audio-heading">
+      <strong id="audio-title" data-text="audio_title"></strong>
+      <button id="audio-close" class="audio-close" type="button" data-label-text="audio_close" data-title-text="audio_close">×</button>
+    </div>
+    <div class="audio-player">
+      <p id="audio-status" class="audio-status" role="status" aria-live="polite"></p>
+      <div class="audio-playback" role="group" data-label-text="audio_controls">
+        <button id="music-prev" class="button" type="button" data-text="audio_previous"></button>
+        <button id="music-play" class="button primary" type="button"></button>
+        <button id="music-next" class="button" type="button" data-text="audio_next"></button>
+      </div>
+    </div>
+    <fieldset id="audio-playlist" class="audio-fieldset">
+      <legend data-text="audio_scenes"></legend>
+      <div id="audio-scenes" class="audio-scenes"></div>
+    </fieldset>
+    <div class="audio-mixer">
+      <div class="audio-slider">
+        <label for="background-volume" data-text="audio_background"></label>
+        <output id="background-value" for="background-volume"></output>
+        <input id="background-volume" type="range" min="0" max="100" step="any">
+      </div>
+      <div class="audio-slider">
+        <label for="effects-volume" data-text="audio_volume"></label>
+        <output id="effects-value" for="effects-volume"></output>
+        <input id="effects-volume" type="range" min="0" max="100" step="any">
+      </div>
+      <div class="audio-mixer-actions">
+        <label class="audio-check"><input id="effects-enabled" type="checkbox"><span data-text="audio_effects"></span></label>
+        <button id="audio-mute" class="button" type="button"></button>
+      </div>
+    </div>
+  </section>
+</div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="toolbar-icon" data-site-icon="theme" aria-hidden="true">☾</span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
 <div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><div class="sidebar-home"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></div><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
 <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-label-text="sidebar_resize" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" data-title-text="sidebar_resize_hint"></div>
 <div class="shell-main"><main id="main">
@@ -154,7 +195,10 @@ function cabinRouteParts(hash) {
           <label><span data-text="upload_version_label"></span><input name="version" maxlength="40" data-placeholder-text="upload_version_placeholder"></label>
         </div>
         <label><span data-text="upload_summary_label"></span><textarea name="description" rows="4" maxlength="400" required data-placeholder-text="upload_summary_placeholder"></textarea></label>
-        <label><span data-text="upload_file_label"></span><input name="file" id="upload-file" type="file" aria-describedby="upload-file-hint" required></label>
+        <label id="upload-drop-zone" class="upload-drop-zone"><span data-text="upload_file_label"></span>
+          <input name="file" id="upload-file" type="file" aria-describedby="upload-file-hint" required>
+          <small class="upload-hint">也可以将文件拖到这里。</small>
+        </label>
         <p id="upload-file-hint" class="upload-hint"></p>
         <div class="upload-submit-row"><button id="upload-submit" class="button btn primary" type="submit" disabled><span data-text="upload_submit_button"></span></button><p id="upload-status" role="status"></p></div>
       </form>
@@ -172,7 +216,7 @@ function cabinRouteParts(hash) {
 </section>
 <section id="learning-page" class="section upload-page learning-page" data-view="learning" aria-labelledby="learning-title" hidden>
   <div class="wrap">
-    <div class="sec-head"><h1 id="learning-title" data-text="nav_learning"></h1></div>
+    <h1 id="learning-title" class="sr" data-text="nav_learning"></h1>
     <div id="learning-gate" class="upload-panel">
       <p id="learning-gate-text" data-text="learning_offline"></p>
       <button id="learning-login" class="button btn primary" type="button" data-text="auth_go_login" hidden></button>
@@ -182,25 +226,30 @@ function cabinRouteParts(hash) {
         <nav id="learning-trail" class="learning-trail breadcrumb" data-label-text="learning_location"></nav>
         <div class="learning-actions">
           <button id="learning-new" class="button btn" type="button" data-text="learning_new_folder" disabled></button>
-          <button id="learning-upload" class="button btn primary" type="button" data-text="learning_upload" disabled></button>
+          <button id="learning-upload" class="button btn" type="button" data-text="learning_upload" disabled></button>
           <input id="learning-files" type="file" multiple hidden>
         </div>
       </div>
       <div class="learning-filter">
         <input id="learning-search" type="search" data-label-text="learning_search" data-placeholder-text="learning_search">
         <div class="learning-group-controls">
-          <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组</button>
           <label id="learning-group-filter" hidden>定位分组 <select id="learning-group-value"></select></label>
-        </div>
-      </div>
-      <div id="learning-group-panel" class="learning-group-panel" hidden>
-        <ol id="learning-group-fields" class="learning-group-fields" aria-label="分组顺序"></ol>
-        <div class="learning-group-controls">
-          <select id="learning-group-add" aria-label="添加分组条件"></select>
-          <button id="learning-group-clear" class="button btn sm" type="button" hidden>清除分组</button>
+          <div id="learning-group-menu" class="learning-group-menu">
+            <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组</button>
+            <section id="learning-group-panel" class="learning-group-panel" aria-labelledby="learning-group-title" hidden>
+              <h2 id="learning-group-title">设置分组条件</h2>
+              <ol id="learning-group-fields" class="learning-group-fields" aria-label="分组顺序"></ol>
+              <div class="learning-group-controls">
+                <select id="learning-group-add" aria-label="添加分组条件"></select>
+                <button id="learning-group-clear" class="button btn sm" type="button" hidden>清除分组</button>
+              </div>
+            </section>
+          </div>
         </div>
       </div>
       <p id="learning-status" role="status" hidden></p>
+      <div class="learning-file-drop-overlay" aria-hidden="true">松开鼠标，将文件上传到当前文件夹</div>
+      <div id="learning-drag-feedback" class="learning-drag-feedback" role="status" hidden></div>
       <div id="learning-transfer" class="learning-transfer" hidden>
         <span id="learning-transfer-label" aria-live="polite"></span>
         <button id="learning-transfer-apply" type="button" class="button btn primary sm">移动到此处</button>
@@ -209,7 +258,7 @@ function cabinRouteParts(hash) {
       <div id="learning-list-controls" class="learning-list-controls">
         <a id="learning-up" class="button btn" href="#learning" hidden>上一级</a>
       </div>
-      <div id="learning-listing" class="learning-listing" tabindex="0" aria-label="资料库文件列表">
+      <div id="learning-listing" class="learning-listing" tabindex="0" aria-label="启学指南文件列表">
         <table class="learning-table" aria-label="当前文件夹">
           <thead><tr id="learning-columns"></tr></thead>
           <tbody id="learning-list" aria-live="polite"></tbody>
@@ -240,7 +289,7 @@ function cabinRouteParts(hash) {
 </section>
 <section id="feedback" class="section feedback-page" data-view="feedback" hidden>
   <div class="wrap">
-    <div class="sec-head"><div><div class="eyebrow" data-text="feedback_kicker"></div><h1 data-feedback="title"></h1><p data-feedback="intro"></p></div></div>
+    <div class="sec-head"><div><h1 data-feedback="title"></h1><p data-feedback="intro"></p></div></div>
     <div class="site-media feedback-media" data-media="feedback" hidden></div>
     <div class="feedback">
       <form id="feedback-form" class="composer" data-label-text="feedback_form_label">
@@ -264,7 +313,119 @@ function cabinRouteParts(hash) {
     </div>
   </div>
 </section>
-<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a><span id="footer-versions"></span></div></footer></div></div>
+<section id="web-directory" class="web-directory" data-view="links" aria-labelledby="web-directory-title" hidden>
+  <header class="directory-header">
+    <h1 id="web-directory-title" data-text="nav_links"></h1>
+    <label class="directory-search">
+      <span class="sr">搜索网址</span>
+      <input id="directory-search" type="search" placeholder="搜索网站、域名或用途" autocomplete="off">
+    </label>
+  </header>
+  <div class="directory-tabs" id="directory-tabs" role="group" aria-label="网址分组"></div>
+  <p id="directory-status" class="sr" role="status"></p>
+  <div id="directory-groups" class="directory-groups"></div>
+</section>
+<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a></div></footer></div></div>
+<template id="admin-operations-template">
+  <aside class="admin-operations" data-label-text="admin_operations_title">
+    <div class="admin-operations-rail">
+      <div class="admin-operations-tools" id="admin-operations-tools" inert>
+        <div class="admin-operations-options" role="group" data-label-text="admin_operations_title">
+          <button type="button" class="admin-operations-tool" data-label-text="admin_renewal_title" aria-controls="admin-renewal-panel" aria-expanded="false">
+            <span class="admin-operations-renewal-icon" aria-hidden="true">↻</span><span data-text="admin_renewal_short"></span>
+          </button>
+          <button type="button" class="admin-operations-tool" data-label-text="admin_quota_title" aria-controls="admin-quota-panel" aria-expanded="false">
+            <span class="admin-operations-quota-icon" aria-hidden="true"><i></i><i></i><i></i></span><span data-text="admin_quota_short"></span>
+          </button>
+        </div>
+      </div>
+      <button type="button" class="admin-operations-toggle" data-label-text="admin_operations_expand" aria-describedby="admin-operations-tooltip" aria-controls="admin-operations-tools" aria-expanded="false">
+        <span class="admin-operations-sliders" aria-hidden="true"><i></i><i></i></span>
+        <span class="admin-operations-chevron" aria-hidden="true"></span>
+      </button>
+      <span id="admin-operations-tooltip" class="admin-operations-tooltip" role="tooltip" data-text="admin_operations_title"></span>
+    </div>
+    <div class="admin-operations-details" hidden>
+      <section id="admin-renewal-panel" class="admin-operations-panel" aria-labelledby="admin-renewal-title" hidden>
+        <header class="admin-operations-heading">
+          <h2 id="admin-renewal-title" data-text="admin_renewal_title"></h2>
+        </header>
+        <dl class="admin-renewal-list">
+          <div>
+            <dt><span data-text="admin_domain_renewal"></span><button data-renewal-credentials="domain" class="button btn sm" type="button" hidden>显示账密</button></dt>
+            <dd><a class="admin-operations-url" data-renewal-link="domain" href="https://dc.console.aliyun.com/" target="_blank" rel="noopener noreferrer">https://dc.console.aliyun.com/</a></dd>
+            <dd class="admin-operations-date"><span data-text="admin_operations_expires"></span> <time data-operation-value="domain-expiry">—</time></dd>
+            <dd class="admin-operations-date" data-operation-value="domain-sync" hidden></dd>
+          </div>
+          <div>
+            <dt><span data-text="admin_server_renewal"></span><button data-renewal-credentials="server" class="button btn sm" type="button" hidden>显示账密</button></dt>
+            <dd><a class="admin-operations-url" data-renewal-link="server" href="https://console.cloud.tencent.com/lighthouse/instance" target="_blank" rel="noopener noreferrer">https://console.cloud.tencent.com/lighthouse/instance</a></dd>
+            <dd class="admin-operations-date"><span data-text="admin_operations_expires"></span> <span data-operation-value="server-expiry">—</span></dd>
+          </div>
+        </dl>
+      </section>
+      <section id="admin-quota-panel" class="admin-operations-panel" aria-labelledby="admin-quota-title" hidden>
+        <header class="admin-operations-heading">
+          <h2 id="admin-quota-title" data-text="admin_quota_title"></h2><small class="admin-pill" data-operation-value="host-time">—</small>
+        </header>
+        <dl class="admin-quota-list">
+          <div class="admin-quota-traffic">
+            <dt id="admin-traffic-label" data-text="admin_quota_traffic"></dt>
+            <dd data-operation-value="traffic-usage">—</dd>
+            <dd><progress data-operation-meter="traffic" value="0" max="1" aria-labelledby="admin-traffic-label" hidden></progress></dd>
+            <dd class="admin-operations-date" data-operation-value="traffic-note"></dd>
+          </div>
+          <div class="admin-quota-breakdown-row">
+            <dt id="admin-disk-label">
+              <button type="button" class="admin-quota-breakdown-trigger" aria-controls="admin-disk-breakdown" aria-expanded="false" data-text="admin_quota_disk"></button>
+            </dt>
+            <dd data-operation-value="disk-usage">—</dd>
+            <dd><progress data-operation-meter="disk" value="0" max="1" aria-labelledby="admin-disk-label"></progress></dd>
+          </div>
+          <div class="admin-quota-breakdown-row">
+            <dt id="admin-memory-label">
+              <button type="button" class="admin-quota-breakdown-trigger" aria-controls="admin-memory-breakdown" aria-expanded="false" data-text="admin_quota_memory"></button>
+            </dt>
+            <dd data-operation-value="memory-usage">—</dd>
+            <dd><progress data-operation-meter="memory" value="0" max="1" aria-labelledby="admin-memory-label"></progress></dd>
+          </div>
+        </dl>
+      </section>
+      <div class="admin-quota-breakdowns" hidden>
+        <section id="admin-disk-breakdown" class="admin-operations-panel" aria-labelledby="admin-disk-breakdown-title" hidden>
+          <header class="admin-operations-heading">
+            <h2 id="admin-disk-breakdown-title" data-text="admin_quota_disk_detail"></h2>
+          </header>
+          <p class="admin-hint" data-text="admin_ops_disk_note"></p>
+          <p class="admin-hint" id="admin-disk-inventory-status"></p>
+          <div class="admin-capacity-ring" data-capacity-ring="disk" aria-hidden="true" hidden>
+            <strong></strong><span></span>
+          </div>
+          <dl class="admin-quota-breakdown-list admin-capacity-legend" id="admin-disk-inventory"></dl>
+          <details class="admin-disk-folders" id="admin-disk-folders" hidden>
+            <summary data-text="admin_ops_disk_folders"></summary>
+            <dl class="admin-quota-breakdown-list"></dl>
+          </details>
+          <div class="admin-disk-cleanup">
+            <button type="button" class="button btn" id="admin-disk-cleanup" data-text="admin_ops_cleanup"></button>
+            <p class="admin-hint" data-text="admin_ops_cleanup_scope"></p>
+          </div>
+        </section>
+        <section id="admin-memory-breakdown" class="admin-operations-panel" aria-labelledby="admin-memory-breakdown-title" hidden>
+          <header class="admin-operations-heading">
+            <h2 id="admin-memory-breakdown-title" data-text="admin_quota_memory_detail"></h2>
+          </header>
+          <div class="admin-capacity-ring" data-capacity-ring="memory" aria-hidden="true" hidden>
+            <strong></strong><span></span>
+          </div>
+          <dl class="admin-quota-breakdown-list admin-capacity-legend" id="admin-memory-inventory"></dl>
+          <p class="admin-hint" data-text="admin_ops_memory_note"></p>
+          <p class="admin-hint" data-operation-value="memory-available"></p>
+        </section>
+      </div>
+    </div>
+  </aside>
+</template>
 <button id="back-top" class="icon-btn to-top" type="button" data-label-text="back_top" hidden>↑</button>
 <dialog id="search-dialog" aria-labelledby="search-title"><div class="palette"><div class="palette-in"><span aria-hidden="true">⌕</span><label id="search-title" class="sr" for="site-search"><span data-text="search_all"></span></label><input id="site-search" type="search" data-placeholder-text="search_placeholder" autocomplete="off" aria-controls="search-results"><button id="search-close" class="icon-btn" type="button" data-label-text="search_close">×</button></div><div id="search-results" class="search-results"></div><div class="palette-foot"><span><span data-text="search_keys_select"></span></span><span><span data-text="search_keys_open"></span></span><span><span data-text="search_keys_close"></span></span></div></div></dialog>
 <dialog id="download-options" aria-labelledby="download-options-title" aria-describedby="download-resource-name">
@@ -278,6 +439,22 @@ function cabinRouteParts(hash) {
   </div>
 </dialog>
 <dialog id="copy-dialog" aria-labelledby="copy-label"><p id="copy-label" data-text="copy_fallback"></p><textarea id="copy-value" readonly data-label-text="copy_value_label"></textarea><button id="close-copy" class="button" type="button" data-text="close"></button></dialog>
+<dialog id="admin-cleanup-dialog" aria-labelledby="admin-cleanup-title">
+  <header class="admin-editor-head">
+    <h2 id="admin-cleanup-title" data-text="admin_ops_cleanup"></h2>
+    <button type="button" class="icon-btn" id="admin-cleanup-close" data-label-text="admin_edit_close">×</button>
+  </header>
+  <form id="admin-cleanup-form">
+    <p class="admin-hint" data-text="admin_ops_cleanup_scope"></p>
+    <label class="admin-cleanup-select"><input type="checkbox" id="admin-cleanup-all" disabled><span data-text="admin_ops_cleanup_select"></span></label>
+    <ul id="admin-cleanup-items" class="admin-cleanup-items"></ul>
+    <p id="admin-cleanup-result" role="status" class="admin-hint" tabindex="-1"></p>
+    <div class="admin-editor-actions">
+      <button id="admin-cleanup-submit" class="auth-button" type="submit" disabled data-text="admin_ops_cleanup_apply"></button>
+      <button id="admin-cleanup-cancel" class="button" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
 <dialog id="admin-editor" aria-labelledby="admin-editor-title"><div class="admin-editor-head"><h2 id="admin-editor-title"></h2><button id="admin-editor-close" type="button" class="icon-btn" data-label-text="admin_edit_close">×</button></div><form id="admin-editor-form" novalidate><div id="admin-editor-fields"></div><p id="admin-editor-error" role="alert" hidden></p><div class="admin-editor-actions"><button id="admin-editor-save" class="auth-button" type="submit">保存</button><button id="admin-editor-cancel" class="button" type="button">取消</button></div></form></dialog>
 <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-disclaimer">
 <div class="auth-dialog-head"><div><span class="auth-preview-badge" data-text="auth_preview"></span><h2 id="auth-title"></h2><p id="auth-intro"></p></div><button id="auth-close" class="auth-dialog-close" type="button" aria-label="关闭登录注册窗口">×</button></div>
@@ -339,11 +516,61 @@ function cabinRouteParts(hash) {
     </div>
   </form>
 </dialog>
+<dialog id="renewal-credentials-dialog" class="learning-dialog" aria-labelledby="renewal-credentials-title">
+  <div class="upload-form">
+    <h2 id="renewal-credentials-title">显示账密</h2>
+    <form id="renewal-credentials-form" class="upload-form">
+      <label><span>当前登录密码</span><input id="renewal-credentials-password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+      <p id="renewal-credentials-error" class="submission-error" role="alert" hidden></p>
+      <button class="button btn primary" type="submit">验证并显示</button>
+    </form>
+    <div id="renewal-credentials-result" hidden>
+      <dl class="renewal-credentials-values">
+        <div><dt>账号</dt><dd id="renewal-credentials-username"></dd></div>
+        <div><dt>密码</dt><dd id="renewal-credentials-value"></dd></div>
+      </dl>
+      <p class="upload-hint">30 秒后自动隐藏。</p>
+    </div>
+    <div class="learning-actions">
+      <button id="renewal-credentials-close" class="button btn" type="button">关闭</button>
+    </div>
+  </div>
+</dialog>
+
+<dialog id="learning-upload-dialog" class="learning-dialog" aria-labelledby="learning-upload-title">
+  <form id="learning-upload-form" class="upload-form">
+    <h2 id="learning-upload-title">上传文件</h2>
+    <p id="learning-upload-location" class="upload-hint"></p>
+    <p id="learning-upload-review" class="upload-hint">提交后进入投稿审核，审核通过后在当前目录显示。</p>
+    <div id="learning-upload-fields" class="learning-upload-fields"></div>
+    <div class="learning-actions">
+      <button class="button btn primary" type="submit">开始上传</button>
+      <button id="learning-upload-cancel" class="button btn" type="button">取消</button>
+    </div>
+  </form>
+</dialog>
+
 <dialog id="learning-preview" class="learning-dialog learning-preview" aria-labelledby="learning-preview-title">
   <header class="admin-editor-head"><h2 id="learning-preview-title"></h2><button id="learning-preview-close" class="icon-btn" type="button" data-label-text="learning_close">×</button></header>
   <div id="learning-preview-content"></div>
 </dialog>
 <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+<section id="upload-transfers" class="upload-transfers" aria-label="上传任务" hidden>
+  <h2>上传任务</h2>
+  <div id="upload-transfer-list"></div>
+</section>
+<dialog id="download-password-dialog" class="learning-dialog" aria-labelledby="download-password-title">
+  <form id="download-password-form">
+    <h2 id="download-password-title">输入下载密码</h2>
+    <p id="download-password-name"></p>
+    <label>下载密码 <input id="download-password-value" type="password" maxlength="128" autocomplete="off" required></label>
+    <p id="download-password-error" class="submission-error" role="alert" hidden></p>
+    <div class="learning-actions">
+      <button class="button btn" id="download-password-cancel" type="button">取消</button>
+      <button class="button btn" id="download-password-submit" type="submit">确认</button>
+    </div>
+  </form>
+</dialog>
 <script id="site-data" type="application/json">__SITE_DATA__</script>
 <script id="installer-assets" type="application/json">{"packages":{}}</script>
 <script>__SITE_MOTION__

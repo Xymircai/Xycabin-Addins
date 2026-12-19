@@ -1,5 +1,6 @@
 """Retain removed resources until the configured deadline, then purge owned files."""
 import logging
+import re
 from datetime import timedelta
 from threading import Event, Thread
 from uuid import UUID
@@ -7,13 +8,13 @@ from uuid import UUID
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, close_old_connections, transaction
-from django.db.models import CharField, F, Q, Value
+from django.db.models import Case, CharField, F, OuterRef, Q, Subquery, Value, When
 from django.db.models.fields.json import KeyTextTransform
-from django.db.models.functions import Cast, Coalesce
+from django.db.models.functions import Cast, Coalesce, Concat
 from django.utils import timezone
 
 from .learning import learning_path
-from .models import AuditEvent, LearningItem, Resource, SiteSettings, WelcomeDownload
+from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, WelcomeDownload
 from .release_assets import REGISTRY_KEY, RELEASE_ASSETS
 from .services import attachment_url
 from .submissions import storage_path
@@ -57,9 +58,14 @@ def listed_items():
         label=Coalesce(KeyTextTransform('name', 'data'), 'slug', output_field=CharField()),
         location=F('category__name'), deleted_by=F('trashed_by__username'),
     ).values(*columns)
+    category_name = Category.objects.filter(slug=OuterRef('library')).values('name')[:1]
+    library_name = Case(When(library='learning', then=Value('启学指南')),
+                        default=Coalesce(Subquery(category_name), F('library'), output_field=CharField()))
     learning = LearningItem.objects.filter(trashed_at__isnull=False).order_by().annotate(
         identity=Cast('pk', CharField()), entry_type=F('kind'), label=F('name'),
-        location=Coalesce('parent__name', Value('启学指南')), deleted_by=F('trashed_by__username'),
+        location=Case(When(parent__isnull=True, then=library_name),
+                      default=Concat(library_name, Value(' / '), 'parent__name')),
+        deleted_by=F('trashed_by__username'),
     ).values(*columns)
     return resources.union(learning, all=True).order_by('-trashed_at', 'entry_type', 'identity')
 
@@ -80,13 +86,23 @@ def unlink_file(path, root, anchor):
     path.unlink(missing_ok=True)
 
 
+def release_paths(slug):
+    if slug not in RELEASE_ASSETS:
+        return
+    root = settings.RUNTIME_ROOT.resolve() / 'release-downloads' / slug
+    if root.resolve() != root:
+        return
+    for directory in root.glob('*'):
+        if directory.resolve() != directory or not directory.is_dir() or not re.fullmatch(r'[0-9a-f]{64}', directory.name):
+            continue
+        yield from (path for path in directory.iterdir() if path.is_file() and not path.name.startswith('.staging-'))
+
+
 def delete_release_files(slug):
-    filename = RELEASE_ASSETS.get(slug)
-    if not filename:
+    if slug not in RELEASE_ASSETS:
         return
     root = settings.RUNTIME_ROOT / 'release-downloads'
-    directory = root / slug
-    for path in directory.glob('*/' + filename):
+    for path in release_paths(slug):
         unlink_file(path, root, settings.RUNTIME_ROOT)
     row = SiteSettings.objects.select_for_update().filter(key=REGISTRY_KEY).first()
     if row and slug in row.data:
@@ -107,6 +123,17 @@ def local_attachment_to_delete(item):
     if WelcomeDownload.objects.exclude(resource_slug=item.slug).filter(download_url=url).exists():
         return ''
     return filename
+
+
+def owned_resource_files(item):
+    submission = getattr(item, 'submission', None)
+    if submission:
+        yield storage_path(submission)
+    elif filename := local_attachment_to_delete(item):
+        yield settings.SITE_ROOT / 'AD-Temporary Space/build/preview/downloads' / filename
+    for identity in item.submission_tutorials.values_list('pk', flat=True):
+        yield tutorial_upload_path(identity)
+    yield from release_paths(item.slug)
 
 
 @transaction.atomic
@@ -138,26 +165,31 @@ def purge_resource(identity, cutoff):
 def purge_learning_item(identity, cutoff):
     item = LearningItem.objects.select_for_update().filter(pk=identity, purge_at__lte=cutoff).first()
     if not item or item.children.exists():
-        return
+        return False
     path = learning_path(item) if item.kind == LearningItem.Kind.FILE else None
     item.delete()
     if path:
         root = settings.RUNTIME_ROOT / 'learning'
         unlink_file(path, root, settings.RUNTIME_ROOT)
     AuditEvent.objects.create(action='learning.purge', target=identity)
+    return True
 
 
-def purge_expired():
-    cutoff = timezone.now()
+def purge_expired(cutoff=None):
+    cutoff = cutoff or timezone.now()
+    removed = failed = 0
     for model, purge in ((Resource, purge_resource), (LearningItem, purge_learning_item)):
         ids = model.objects.filter(purge_at__lte=cutoff).values_list('pk', flat=True)
         if model is LearningItem:
             ids = ids.order_by('kind', 'purge_at')
         for identity in list(ids):
             try:
-                purge(identity, cutoff)
+                if purge(identity, cutoff):
+                    removed += 1
             except (DatabaseError, OSError):
+                failed += 1
                 logger.warning('Could not purge expired %s %s', model.__name__, identity, exc_info=True)
+    return removed, failed
 
 
 def start_cleanup(interval=300):

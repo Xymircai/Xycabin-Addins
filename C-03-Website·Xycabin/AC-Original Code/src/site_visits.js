@@ -1,8 +1,10 @@
 function cabinVisitFilter(doc,T,initial,onFilter,searchAccounts) {
  "use strict";
- function label(text,control){
+ function label(text,control,accessibleOnly){
   var wrapper=doc.createElement("label"),caption=doc.createElement("span");
-  caption.textContent=text;wrapper.append(caption,control);return wrapper;
+  caption.textContent=text;
+  if(accessibleOnly)caption.className="sr";
+  wrapper.append(caption,control);return wrapper;
  }
  var form=doc.createElement("form"),period=doc.createElement("select"),dates=doc.createElement("div"),
      start=doc.createElement("input"),end=doc.createElement("input"),submit=doc.createElement("button"),
@@ -21,11 +23,11 @@ function cabinVisitFilter(doc,T,initial,onFilter,searchAccounts) {
  start.required=end.required=true;
  submit.type="submit";submit.className="button";submit.textContent=account?T.visits_search:T.visits_apply;
  dates.append(label(T.visits_start,start),label(T.visits_end,end));
- form.append(label(T.visits_period,period),dates);
+ form.append(label(T.visits_period,period,searchAccounts),dates);
  if(account){
   account.type="search";account.maxLength=150;account.autocomplete="off";
   account.placeholder=T.visits_account_hint;
-  form.append(label(T.visits_account,account));
+  form.append(label(T.visits_account,account,true));
  }
  form.append(submit);
  var accountQuery="";

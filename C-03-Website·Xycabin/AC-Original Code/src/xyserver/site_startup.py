@@ -67,6 +67,14 @@ def signed_in_shell(page, bootstrap, labels):
 
     page = ACCOUNT_CONTROL.sub(account_visibility, page)
     page = ACCOUNT_NAME.sub(lambda match: match[1] + escape(user['username']) + match[2], page, count=1)
+    # Online data arrives in the permission-filtered bootstrap, including for direct URL loads.
+    def remove_offline_catalog(match):
+        data = json.loads(match[1])
+        for key in ('products', 'catalog', 'downloads', 'welcome_downloads'):
+            data.pop(key, None)
+        return json_script(data, 'site-data')
+
+    page = SITE_DATA.sub(remove_offline_catalog, page, count=1)
     site = bootstrap['public']['site']
     page = SITE_COPY.sub(lambda match: match[1] + escape(site[match['key']]) + match[4], page)
     title = escape(labels['nav_welcome'] + ' · ' + site['title'])

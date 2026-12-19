@@ -5,7 +5,7 @@ from site_core import addin_update_manifest
 
 from .models import UploadSubmission
 from .release_assets import RELEASE_ASSETS, registry
-from .services import (download_targets, enabled_installer_version,
+from .services import (current_download_version, download_targets,
                        managed_resources, published_resources, resource_data)
 from .submissions import storage_path
 
@@ -13,7 +13,7 @@ from .submissions import storage_path
 def version_manifest(packages, user, *, page=''):
     releases = registry()
     products, files = {}, {}
-    rows = managed_resources() if user.is_staff else published_resources()
+    rows = managed_resources() if user.is_staff else published_resources(user)
     for row in rows:
         identity = row.slug
         upload = getattr(row, 'submission', None)
@@ -33,12 +33,11 @@ def version_manifest(packages, user, *, page=''):
             direct = ''
         if not (filename or direct or baidu or resource.get('direct_download_url')):
             continue
-        version = (enabled_installer_version(resource, direct, synced, packages)
-                   if row.builtin else resource.get('version', ''))
+        version = current_download_version(resource, direct, baidu, synced, packages)
         embedded = None
         if row.builtin and direct == 'embedded' and page:
             embedded = addin_update_manifest(page, identity, packages)
-            version = embedded['version'] if embedded else None
+            version = version if embedded else None
         if not isinstance(version, str) or not re.match(r'^v?[0-9]', version, re.I):
             version = None
         download_page = f'/#guide/{identity}/downloads' if public else None
@@ -47,7 +46,7 @@ def version_manifest(packages, user, *, page=''):
             file_info.update(name=resource['name'], filename=filename)
         files[f'resource:{identity}'] = file_info
         if row.builtin and public and version:
-            notes = (embedded['notes'] if embedded else next(
+            notes = (embedded['notes'] if embedded and embedded['version'] == version else next(
                 (item['summary'] for item in resource.get('versions', []) if item['version'] == version), ''))
             products[identity] = {'version': version, 'download_page': download_page, 'notes': notes}
             if direct == 'release' and synced.get('published_on'):

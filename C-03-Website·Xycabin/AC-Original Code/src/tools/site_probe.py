@@ -14,7 +14,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT.parent / "C-00-Shared"))
 from process_support import run_process
 sys.path.insert(0, str(ROOT / "AC-Original Code/src"))
-from site_core import addin_update_manifest, attach_installers, load, render, payload, embedded_snapshot, installer_assets
+from site_core import (addin_update_manifest, attach_installers, display_version, embedded_snapshot,
+                       installer_assets, load, payload, render)
 
 
 class Structure(HTMLParser):
@@ -137,7 +138,8 @@ def main():
         sections = re.split(r'(?m)^# ', devlog)
         block = next((s for s in sections if s.split('\n', 1)[0].strip().endswith(chapter)), None)
         assert block is not None, 'Website/devlog chapter missing: ' + product['id']
-        history = dict(re.findall(r'^\|\s*(\d+\.\d+\.\d+)\s*\|\s*(.*?)\s*\|\s*$', block, re.M))
+        rows = re.findall(r'^\|\s*(\d+(?:\.\d+){2,3})\s*\|\s*(.*?)\s*\|\s*$', block, re.M)
+        history = {display_version(version): summary for version, summary in rows}
         assert set(history) == {v['version'] for v in product['versions']}, 'Website/devlog version sets differ'
         for item in product['versions']:
             summary = item['summary']
@@ -149,7 +151,7 @@ def main():
     assert embedded['sound']['enabled'] is config['SOUND']['enabled']
     assert embedded['feedback']['emails'] == config['FEEDBACK']['emails']
     assert 'versions_all' not in embedded['text'] and 'filter="all"' not in source
-    assert '06 / FEEDBACK' in source and 'id="sound-toggle"' in source
+    assert '06 / FEEDBACK' not in source and 'id="sound-toggle"' in source
     custom = {k: copy.deepcopy(config[k]) for k in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "THEME", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
     custom["SITE"]["title"] = '自定义小屋 </script><script>alert(1)</script>'
     custom["PRODUCTS"][0]["guides"][0]["steps"] = ["__SITE_THEME__ & 新步骤"]
@@ -261,7 +263,7 @@ def main():
         run_process([node, str(ROOT / "AC-Original Code/src/tools/motion_probe.js")], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/audio_probe.js"), str(output)], check=True)
         # Test customized gain/volume/scene with the same production controller.
-        (ROOT / "AD-Temporary Space/build").mkdir(exist_ok=True)
+        (ROOT / "AD-Temporary Space/build").mkdir(parents=True, exist_ok=True)
         with tempfile.NamedTemporaryFile(mode="w", encoding="utf-8", suffix=".html", prefix="audio-custom-", dir=ROOT / "AD-Temporary Space/build", delete=False) as temporary:
             temporary.write(render(changed_audio, ROOT)); custom_path = Path(temporary.name)
         try:

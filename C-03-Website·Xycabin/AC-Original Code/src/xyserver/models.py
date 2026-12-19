@@ -28,6 +28,20 @@ class User(AbstractUser):
         super().save(*args, **kwargs)
 
 
+class DownloadPolicy(models.Model):
+    class Audience(models.TextChoices):
+        ALL = 'all', '全部登录用户'
+        ADMIN = 'admin', '仅管理员'
+        SELECTED = 'selected', '指定用户及管理员'
+
+    audience = models.CharField(max_length=8, choices=Audience.choices, default=Audience.ALL)
+    permitted_users = models.ManyToManyField(User, blank=True, related_name='+')
+    download_password = models.CharField(max_length=128, blank=True, default='')
+
+    class Meta:
+        abstract = True
+
+
 class Category(models.Model):
     slug = models.SlugField(max_length=48, unique=True)
     name = models.CharField(max_length=60)
@@ -51,10 +65,12 @@ class ResourceGroup(models.Model):
         constraints = [models.UniqueConstraint(fields=['category', 'name'], name='resource_group_unique_name')]
 
 
-class Resource(models.Model):
+class Resource(DownloadPolicy):
     slug = models.SlugField(max_length=64, unique=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='resources')
     group = models.ForeignKey(ResourceGroup, null=True, blank=True, on_delete=models.SET_NULL)
+    library_folder = models.ForeignKey('LearningItem', null=True, blank=True, on_delete=models.SET_NULL)
+    library_index = models.CharField(max_length=64, blank=True, default='')
     data = models.JSONField(default=dict)
     position = models.PositiveIntegerField(default=0)
     visible = models.BooleanField(default=True)
@@ -100,6 +116,8 @@ class UploadSubmission(models.Model):
     uploader_name = models.CharField(max_length=64)
     category = models.ForeignKey(Category, null=True, on_delete=models.SET_NULL)
     category_name = models.CharField(max_length=60)
+    target_folder = models.UUIDField(null=True, blank=True)
+    target_index = models.CharField(max_length=64, blank=True, default='')
     title = models.CharField(max_length=100)
     version = models.CharField(max_length=40, blank=True)
     description = models.CharField(max_length=400)
@@ -129,13 +147,14 @@ class SubmissionTutorial(models.Model):
         ordering = ['created_at', 'id']
 
 
-class LearningItem(models.Model):
+class LearningItem(DownloadPolicy):
     class Kind(models.TextChoices):
         FOLDER = 'folder', '文件夹'
         FILE = 'file', '文件'
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     parent = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='children')
+    library = models.CharField(max_length=48, default='learning')
     owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
     kind = models.CharField(max_length=6, choices=Kind.choices)
     name = models.CharField(max_length=160)
@@ -143,6 +162,8 @@ class LearningItem(models.Model):
     name_sort_key = models.TextField(editable=False)
     index_number = models.CharField(max_length=64, blank=True, default='')
     size = models.PositiveBigIntegerField(default=0)
+    version = models.CharField(max_length=40, blank=True, default='')
+    description = models.CharField(max_length=400, blank=True, default='')
     review_status = models.CharField(max_length=12, choices=UploadSubmission.Status.choices,
                                      default=UploadSubmission.Status.APPROVED, db_index=True)
     created_at = models.DateTimeField(auto_now_add=True)
@@ -168,7 +189,7 @@ class LearningItem(models.Model):
         constraints = [
             models.UniqueConstraint(fields=['parent', 'name_key'], condition=models.Q(trashed_at__isnull=True),
                                     name='learning_item_unique_sibling'),
-            models.UniqueConstraint(fields=['name_key'], condition=models.Q(parent__isnull=True, trashed_at__isnull=True),
+            models.UniqueConstraint(fields=['library', 'name_key'], condition=models.Q(parent__isnull=True, trashed_at__isnull=True),
                                     name='learning_item_unique_root'),
         ]
 
@@ -178,7 +199,7 @@ class SiteSettings(models.Model):
     data = models.JSONField(default=dict)
 
 
-class WelcomeDownload(models.Model):
+class WelcomeDownload(DownloadPolicy):
     GROUPS = (('addins', 'WPS 加载项'), ('skills', 'Skill 文件'), ('tools', '效率工具'))
 
     resource_slug = models.SlugField(max_length=64, blank=True)

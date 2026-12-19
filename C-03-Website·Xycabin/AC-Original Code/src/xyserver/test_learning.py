@@ -1,4 +1,6 @@
+from io import BytesIO
 from pathlib import Path
+from zipfile import ZipFile
 from tempfile import TemporaryDirectory
 from datetime import timedelta
 
@@ -6,7 +8,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from .models import LearningItem, SiteSettings, User
+from .models import LearningItem, SiteSettings, UploadSubmission, User
 from .recycle import purge_expired
 
 
@@ -38,6 +40,31 @@ class LearningLibraryTests(TestCase):
         return self.client.post(self.endpoint, {'parent': folder, 'file': SimpleUploadedFile(name, content)},
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
+    def test_folder_totals_follow_visibility_moves_and_size_sort(self):
+        root = self.folder('Z-folder').json()['item']['id']
+        empty = self.folder('A-empty').json()['item']['id']
+        child = self.folder('child', root).json()['item']['id']
+        hidden = self.folder('hidden', child).json()['item']['id']
+        self.upload('root.txt', b'1234', root)
+        payload = self.upload('child.txt', b'123456', child).json()['item']['id']
+        self.upload('hidden.txt', b'X' * 20, hidden)
+        LearningItem.objects.filter(pk=hidden).update(audience='admin')
+        LearningItem.objects.filter(kind='file').update(review_status='approved')
+        reader = Client()
+        reader.force_login(self.reader)
+        admin = Client()
+        admin.force_login(self.admin)
+        sort = {'sort': 'size', 'direction': 'desc'}
+        listed = reader.get(self.endpoint, sort).json()['items']
+        self.assertEqual([(row['id'], row['size']) for row in listed], [(root, 10), (empty, 0)])
+        self.assertEqual(admin.get(self.endpoint).json()['items'][1]['size'], 30)
+        self.assertEqual(admin.post(f'{self.endpoint}{payload}/move/', {'parent': empty},
+                                    content_type='application/json').status_code, 200)
+        listed = reader.get(self.endpoint, sort).json()['items']
+        self.assertEqual([(row['id'], row['size']) for row in listed], [(empty, 6), (root, 4)])
+        self.assertEqual(admin.delete(f'{self.endpoint}{payload}/').status_code, 200)
+        self.assertEqual(reader.get(self.endpoint, {'q': 'A-empty'}).json()['items'][0]['size'], 0)
+
     def test_uploads_accept_arbitrary_types_and_ignore_prior_size_limits(self):
         SiteSettings.objects.create(key='learning_upload_limit', data={'max_file_size_mb': 1})
         content = b'x' * (1024 * 1024 + 1)
@@ -50,6 +77,86 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(self.upload('empty', b'').status_code, 201)
         self.assertNotIn('max_file_size', self.client.get(self.endpoint).json())
         self.assertEqual(self.client.get('/api/uploads/').json()['max_file_size'], 1024)
+
+    def test_download_password_prefers_file_then_nearest_folder_and_revokes_old_grants(self):
+        parent = self.folder('底稿').json()['item']['id']
+        child = self.folder('借款', parent).json()['item']['id']
+        sibling = self.upload('父级.txt', b'root', parent).json()['item']['id']
+        file_id = self.upload('明细.png', b'file-bytes', child).json()['item']['id']
+        admin = Client()
+        admin.force_login(self.admin)
+        for identity, password in ((parent, '123456'), (child, '456789'), (file_id, '8888888')):
+            response = admin.patch(f'/api/admin/download-policy/learning/{identity}/', {'password': password},
+                                   content_type='application/json')
+            self.assertEqual(response.status_code, 200)
+            self.assertNotIn(password, response.content.decode())
+            self.assertEqual(response.json()['download_status'], 'direct')
+        root = admin.get(self.endpoint).json()
+        self.assertEqual(root['total'], 1)
+        self.assertEqual(admin.get('/api/admin/resources/').json()['learning_root_count'], 1)
+        self.assertEqual(root['items'][0]['download_status'], 'direct')
+        inside = {item['id']: item for item in self.client.get(self.endpoint, {'parent': parent}).json()['items']}
+        self.assertEqual(inside[sibling]['download_status'], 'inherited')
+        self.assertEqual(inside[child]['download_status'], 'direct')
+        download = f'/downloads/learning/{file_id}'
+        unlock = f'/api/download-access/learning/{file_id}/'
+        media = f'/media/learning/{file_id}'
+        self.assertEqual(self.client.get(download, HTTP_RANGE='bytes=0-2').status_code, 423)
+        self.assertEqual(self.client.head(download).status_code, 423)
+        self.assertEqual(self.client.get(media).status_code, 423)
+
+        def attempt(url, password):
+            return self.client.post(url, {'password': password}, content_type='application/json',
+                                    HTTP_X_CSRFTOKEN=self.csrf)
+
+        self.assertEqual(attempt(unlock, '123456').status_code, 400)
+        self.assertEqual(attempt(unlock, '456789').status_code, 400)
+        self.assertEqual(attempt(unlock, '8888888').status_code, 200)
+        response = self.client.get(download, HTTP_RANGE='bytes=0-2')
+        self.assertEqual(response.status_code, 206)
+        self.assertEqual(b''.join(response.streaming_content), b'fil')
+        response.close()
+        self.assertEqual(self.client.get(f'/downloads/learning/{sibling}').status_code, 423)
+
+        def clear(identity):
+            return admin.patch(f'/api/admin/download-policy/learning/{identity}/', {'password': ''},
+                               content_type='application/json')
+
+        self.assertEqual(clear(file_id).json()['download_status'], 'inherited')
+        self.assertEqual(self.client.get(download).status_code, 423)
+        self.assertEqual(attempt(unlock, '456789').status_code, 200)
+        self.assertEqual(clear(child).status_code, 200)
+        self.assertEqual(self.client.get(download).status_code, 423)
+        self.assertEqual(attempt(unlock, '123456').status_code, 200)
+        response = self.client.head(f'/downloads/learning/{sibling}')
+        self.assertEqual(response.status_code, 200)
+        response.close()
+
+    def test_folder_visibility_filters_children_and_prevents_owner_reparenting(self):
+        folder = self.folder('限制资料').json()['item']['id']
+        identity = self.upload('私密资料.txt', b'test', folder).json()['item']['id']
+        admin = Client()
+        admin.force_login(self.admin)
+        policy = f'/api/admin/download-policy/learning/{folder}/'
+        set_access = {'audience': 'selected', 'users': [self.reader.username]}
+        self.assertEqual(self.client.patch(policy, set_access, content_type='application/json',
+                                           HTTP_X_CSRFTOKEN=self.csrf).status_code, 403)
+        self.assertEqual(admin.patch(policy, set_access, content_type='application/json').status_code, 200)
+        self.assertNotIn(folder, [item['id'] for item in self.client.get(self.endpoint).json()['items']])
+        self.assertEqual(self.client.get(self.endpoint, {'parent': folder}).status_code, 404)
+        self.assertEqual(self.client.get(f'/downloads/learning/{identity}').status_code, 404)
+        reader = Client()
+        reader.force_login(self.reader)
+        self.assertEqual(reader.get(self.endpoint, {'parent': folder}).status_code, 200)
+        self.assertEqual(reader.get(f'/downloads/learning/{identity}').status_code, 404)  # Pending review.
+        LearningItem.objects.filter(pk=identity).update(review_status=UploadSubmission.Status.APPROVED)
+        entry = reader.get(self.endpoint, {'parent': folder}).json()['items'][0]
+        self.assertEqual(entry['id'], identity)
+        self.assertEqual(entry['visibility_status'], 'inherited')
+        self.assertNotIn('users', entry)
+        self.assertEqual(self.client.post(f'{self.endpoint}{folder}/move/', {'parent': ''},
+                                          content_type='application/json',
+                                          HTTP_X_CSRFTOKEN=self.csrf).status_code, 403)
 
     def test_folders_search_and_share(self):
         self.assertEqual(Client().get(self.endpoint).status_code, 401)
@@ -140,6 +247,32 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(names['items'][0]['group_path'], ['报告.pdf'])
         self.assertEqual(self.client.get(self.endpoint, {'group': ['type', 'type']}).status_code, 400)
 
+    def test_data_columns_sort_in_both_directions(self):
+        first = self.upload('alpha.csv', b'123').json()['item']['id']
+        second = self.upload('bravo.pdf', b'1').json()['item']['id']
+        stamp = timezone.now() - timedelta(days=1)
+        LearningItem.objects.filter(pk=first).update(index_number='10', owner=self.reader, updated_at=stamp,
+                                                     review_status=UploadSubmission.Status.APPROVED)
+        LearningItem.objects.filter(pk=second).update(index_number='2', updated_at=stamp + timedelta(hours=1))
+        for field, ascending in (('index', [second, first]), ('name', [first, second]),
+                                 ('modified', [first, second]), ('type', [first, second]),
+                                 ('size', [second, first]), ('owner', [second, first])):
+            for direction, expected in (('asc', ascending), ('desc', ascending[::-1])):
+                with self.subTest(field=field, direction=direction):
+                    result = self.client.get(self.endpoint, {'sort': field, 'direction': direction}).json()
+                    self.assertEqual([item['id'] for item in result['items']], expected)
+
+    def test_index_groups_and_subgroups_honor_individual_directions(self):
+        for filename, index in [('a.csv', '2'), ('b.pdf', '2'), ('c.csv', '10'), ('d.csv', '9' * 64), ('e.csv', '')]:
+            item = self.upload(filename, b'1').json()['item']
+            LearningItem.objects.filter(pk=item['id']).update(index_number=index)
+        result = self.client.get(self.endpoint, {'group': ['index', 'type'], 'group_order': ['asc', 'desc']}).json()
+        self.assertEqual([group['group_key'] for group in result['groups']], ['2', '10', '9' * 64, ''])
+        self.assertEqual([item['name'] for item in result['items']], ['b.pdf', 'a.csv', 'c.csv', 'd.csv', 'e.csv'])
+        reversed_groups = self.client.get(self.endpoint, {'group': 'index', 'group_order': 'desc'}).json()
+        self.assertEqual([group['group_key'] for group in reversed_groups['groups']], ['9' * 64, '10', '2', ''])
+        self.assertEqual(self.client.get(self.endpoint, {'group': 'index', 'group_order': 'none'}).status_code, 400)
+
     def test_folders_precede_files_in_each_group_and_sort_alphabetically(self):
         stamp = (timezone.localtime() - timedelta(days=3)).replace(hour=12, minute=0, second=0, microsecond=0)
         self.folder('zulu')
@@ -178,7 +311,7 @@ class LearningLibraryTests(TestCase):
         self.assertEqual((edited['name'], edited['index_number']), ('sample.txt', 'A-01'))
 
         result = self.client.get(self.endpoint, {'group': 'index', 'group_value': 'A-01'}).json()
-        self.assertEqual(result['groups'], [{'group_key': '', 'count': 1}, {'group_key': 'A-01', 'count': 2}])
+        self.assertEqual(result['groups'], [{'group_key': 'A-01', 'count': 2}, {'group_key': '', 'count': 1}])
         self.assertEqual([entry['id'] for entry in result['items']], [folder['id'], file['id']])
         admin = Client()
         admin.force_login(self.admin)
@@ -213,6 +346,36 @@ class LearningLibraryTests(TestCase):
                                      content_type='application/json').status_code, 403)
         self.assertEqual(move(file_id, '').status_code, 200)
         self.assertTrue(LearningItem.objects.filter(pk=file_id, parent=None).exists())
+
+    def test_folder_archive_preserves_tree_and_checks_each_visible_file(self):
+        folder = self.folder('资料').json()['item']['id']
+        nested = self.folder('附录', folder).json()['item']['id']
+        visible_file = self.upload('底稿.txt', b'allowed', nested).json()['item']['id']
+        hidden_file = self.upload('仅管理员.txt', b'hidden', nested).json()['item']['id']
+        LearningItem.objects.filter(kind='file').update(review_status='approved')
+        LearningItem.objects.filter(pk=hidden_file).update(audience='admin')
+        admin = Client()
+        admin.force_login(self.admin)
+        for pk, password in ((folder, 'parent'), (visible_file, 'child')):
+            result = admin.patch(f'/api/admin/download-policy/learning/{pk}/', {'password': password},
+                                 content_type='application/json')
+            self.assertEqual(result.status_code, 200)
+        reader = Client()
+        reader.force_login(self.reader)
+        endpoint = '/downloads/library/learning/archive'
+        self.assertEqual(reader.get(endpoint, {'folder': folder}).status_code, 423)
+        plan = reader.get(endpoint, {'folder': folder, 'inspect': '1'}).json()
+        self.assertEqual(plan['lock']['id'], visible_file)
+        access = f'/api/download-access/learning/{visible_file}/'
+        self.assertEqual(reader.post(access, {'password': 'child'}, content_type='application/json').status_code, 200)
+        for params, name in (({'folder': folder}, '资料/附录/底稿.txt'), ({'item': [visible_file]}, '底稿.txt')):
+            response = reader.get(endpoint, params)
+            self.assertEqual(response.status_code, 200)
+            with ZipFile(BytesIO(b''.join(response.streaming_content))) as archive:
+                self.assertEqual([key for key in archive.namelist() if not key.endswith('/')], [name])
+                self.assertEqual(archive.read(name), b'allowed')
+            response.close()
+        self.assertEqual(reader.get(endpoint, {'item': [hidden_file]}).status_code, 404)
 
     def test_upload_download_preview_and_delete(self):
         video = b'0123456789'

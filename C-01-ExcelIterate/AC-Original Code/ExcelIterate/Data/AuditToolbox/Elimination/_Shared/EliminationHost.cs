@@ -593,7 +593,7 @@ namespace Excel_Iterate
 
         /// <summary>
         /// 接入开发日志第四章 (2) 规范的其余要素：金额列会计数字格式（含千位分隔）、
-        /// 数据区垂直居中、指定列水平居中、列宽 AutoFit（含表头+数据）、表头行高 26 下限。
+        /// 数据区垂直居中、指定列水平居中、列宽 AutoFit（含首行合计（如有）+ 表头 + 全部数据行）、表头行高 26 下限。
         /// 不重设表头颜色——颜色已由 StyleDiffHeader/StyleMatrixHeader 设为深蓝白字。
         /// </summary>
         internal void FinishMatrixOutput(EliminationTargetHandle target,
@@ -607,14 +607,16 @@ namespace Excel_Iterate
         /// <summary>
         /// 带「格式参考」样张变体：referenceStyle=true 时按用户样张追加——
         /// 全表宋体 11、边框 left=medium + 其余 slantDashDot（斜点划线网格、左边缘粗线）、
-        /// 会计数字格式从第 1 行（SUBTOTAL 行）开始铺（样张 G1 即此格式）。
+        /// 会计数字格式从合计行（totalRow，若存在）开始铺。
+        /// 列宽 AutoFit 始终覆盖合计行（若有）+ 双层表头 + 全部数据行，避免首行合计长数字显示为 #####。
         /// </summary>
         internal void FinishMatrixOutput(EliminationTargetHandle target,
             int headerRow, int headerRows, int dataTop, int startColumn, int columnCount, int rowCount,
-            int[] moneyColumns, int[] centerColumns, bool referenceStyle)
+            int[] moneyColumns, int[] centerColumns, bool referenceStyle, int totalRow = 0)
         {
             if (target == null || target.Sheet == null || rowCount <= 0) return;
             dynamic s = target.Sheet;
+            int topRow = MatrixFitTopRow(headerRow, totalRow);
             // 会计格式：正数千位分隔、负数带减号、零显短横；与样张一致
             string moneyFmt = "_ * #,##0.00_ ;_ * \\-#,##0.00_ ;_ * \"-\"??_ ;_ @_ ";
             using (ComBag bag = new ComBag())
@@ -622,20 +624,20 @@ namespace Excel_Iterate
                 // 「格式参考」样张：表头与数据区统一宋体 11（表头 Bold 由 Style 方法保留）
                 if (referenceStyle)
                 {
-                    // 「格式维护」样张：全表（含 R1 SUBTOTAL 行）统一 Times New Roman 11；
+                    // 「格式维护」样张：全表（含合计行）统一 Times New Roman 11；
                     // 表头 Bold 由 StyleMatrixHeader 保留
-                    int fontTop = headerRow > 1 ? headerRow - 1 : headerRow;
+                    int fontTop = topRow;
                     dynamic whole = bag.Own(s.Range[CellAddress.Name(fontTop, startColumn) + ":"
                         + CellAddress.Name(dataTop + rowCount - 1, startColumn + columnCount - 1)]);
                     dynamic font = bag.Own(whole.Font);
                     font.Name = "Times New Roman";
                     font.Size = 11;
                 }
-                // 金额列会计格式：referenceStyle 时只铺 R1（SUBTOTAL）+ 数据区，**跳过 R2/R3 表头行**
+                // 金额列会计格式：referenceStyle 时铺合计行（若传入 totalRow）+ 数据区，**跳过 R2/R3 表头行**
                 // ——表头年度格有 General"年""度" 等专用格式，被会计格式覆盖会变成「2,026.00」（用户实机反馈）
                 if (moneyColumns != null)
                 {
-                    int subtotalRow = referenceStyle ? (headerRow - 1) : 0;
+                    int subtotalRow = totalRow;
                     for (int i = 0; i < moneyColumns.Length; i++)
                     {
                         int col = startColumn + moneyColumns[i];
@@ -682,8 +684,8 @@ namespace Excel_Iterate
                     edgeTop.LineStyle = 1;
                     edgeTop.Weight = -4138;
                 }
-                // 列宽 AutoFit（含表头+数据，规范 ii）；表头不换行，AutoFit 保证单行显示
-                string fitAddr = CellAddress.Name(headerRow, startColumn) + ":"
+                // 列宽 AutoFit（含合计行（若有）+ 表头 + 全部数据行，规范 ii）；表头不换行，AutoFit 保证单行显示
+                string fitAddr = CellAddress.Name(topRow, startColumn) + ":"
                     + CellAddress.Name(dataTop + rowCount - 1, startColumn + columnCount - 1);
                 dynamic fit = bag.Own(s.Range[fitAddr]);
                 fit.WrapText = false;
@@ -697,6 +699,15 @@ namespace Excel_Iterate
                     if (hd < 26) header.RowHeight = 26;
                 }
             }
+        }
+
+        /// <summary>
+        /// 列宽自适应区域的起始行：有首行合计时从合计行开始，否则从表头行开始。
+        /// totalRow 为 0 表示没有合计行；显式传入可避免关闭合计或非第 1 行起始时误纳入上方无关行。
+        /// </summary>
+        internal static int MatrixFitTopRow(int headerRow, int totalRow)
+        {
+            return totalRow > 0 ? totalRow : headerRow;
         }
 
         /// <summary>从矩阵列定义收集金额列的相对索引（非分隔、有年度的借/贷列）。</summary>

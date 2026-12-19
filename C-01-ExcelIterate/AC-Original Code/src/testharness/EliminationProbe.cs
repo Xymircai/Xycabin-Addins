@@ -1545,6 +1545,17 @@ namespace Excel_Iterate.TestHarness
                 OffsetAt(skipOffsets, 2) + "/" + OffsetAt(skipOffsets, 3) + "/" + OffsetAt(skipOffsets, 4)
                 + "/" + OffsetAt(skipOffsets, 5) + "/" + OffsetAt(skipOffsets, 6) + "/" + OffsetAt(skipOffsets, 7) + "/" + OffsetAt(skipOffsets, 8));
 
+            // ===== 16. 往来抵消结果/差异表列宽自适应起点 =====
+            Console.WriteLine("--- 16. 列宽自适应区域起点 ---");
+            Assert("列宽适配：有首行合计时从合计行开始（含首行公式）",
+                EliminationGateway.MatrixFitTopRow(2, 1) == 1
+                && EliminationGateway.MatrixFitTopRow(6, 5) == 5,
+                EliminationGateway.MatrixFitTopRow(2, 1) + "/" + EliminationGateway.MatrixFitTopRow(6, 5));
+            Assert("列宽适配：无合计行时从表头行开始（差异表/关闭合计）",
+                EliminationGateway.MatrixFitTopRow(1, 0) == 1
+                && EliminationGateway.MatrixFitTopRow(5, 0) == 5,
+                EliminationGateway.MatrixFitTopRow(1, 0) + "/" + EliminationGateway.MatrixFitTopRow(5, 0));
+
             Console.WriteLine();
             Console.WriteLine("============================================");
             Console.WriteLine("=== 结果：" + _pass + " PASS / " + _fail + " FAIL ===");

@@ -560,9 +560,11 @@ namespace Excel_Iterate
                         ? (built.Rows[built.Rows.Count - 1].RowNumber - dataTop + 1) : 0;
                     int[] moneyCols = EliminationGateway.MoneyColumnIndices(built);
                     int[] centerCols = new int[] { 3, 4 };   // 调整事项、会计科目
-                    // 「格式参考」样张变体：宋体 11、slantDashDot 框线、SUBTOTAL 行也走会计格式
+                    // 「格式参考」样张变体：宋体 11、slantDashDot 框线、SUBTOTAL 行也走会计格式；
+                    // 显式传合计行号，使列宽自适应覆盖首行合计公式与表头/全部数据行
                     gateway.FinishMatrixOutput(target, firstHeaderRow, 2, dataTop, startColumn,
-                        built.Columns.Count, dataRows, moneyCols, centerCols, true);
+                        built.Columns.Count, dataRows, moneyCols, centerCols, true,
+                        request.TotalRow ? startRow : 0);
                 }
                 WriteMergedOffsets(form,gateway,prepared,_eliminationSession,false);
                 gateway.SaveTargetBook(target.Book);
@@ -699,7 +701,8 @@ namespace Excel_Iterate
                             int dataRows=scope.Matrix.Rows.Count>0?(scope.Matrix.Rows[scope.Matrix.Rows.Count-1].RowNumber-dataTop+1):0;
                             int[] moneyCols=EliminationGateway.MoneyColumnIndices(scope.Matrix);
                             gateway.FinishMatrixOutput(item.Target,firstHeaderRow,2,dataTop,startColumn,
-                                scope.Matrix.Columns.Count,dataRows,moneyCols,new int[]{3,4},true);
+                                scope.Matrix.Columns.Count,dataRows,moneyCols,new int[]{3,4},true,
+                                scope.Options.TotalRow?startRow:0);
                         }
                         form.AppendLog("合并报表["+scope.ReportName+"]：已写入「"+item.DiffSheetName
                             +"」差异表 "+scope.Diff.Rows.Count+" 行、「"+item.ResultSheetName+"」结果表 "+scope.Matrix.Rows.Count+" 行。");

@@ -3,10 +3,27 @@ function createCabinAPI(win) {
  "use strict";
  var csrf="",online=false,current=null;
  var embedded=win.document?.getElementById("site-bootstrap");
+ function upload(path,method,headers,form,progress){
+  return new Promise(function(resolve,reject){
+   var xhr=new win.XMLHttpRequest();
+   xhr.open(method,path);
+   Object.entries(headers).forEach(function(header){xhr.setRequestHeader(header[0],header[1])});
+   xhr.upload.addEventListener("progress",function(event){
+    if(event.lengthComputable)progress(event.loaded/event.total);
+   });
+   xhr.upload.addEventListener("load",function(){progress(1)});
+   xhr.addEventListener("load",function(){resolve({
+    status:xhr.status,ok:xhr.status>=200&&xhr.status<300,json:function(){return JSON.parse(xhr.responseText)}
+   })});
+   xhr.addEventListener("error",function(){reject(new Error("上传连接中断，请重试"))});
+   xhr.addEventListener("abort",function(){reject(new Error("上传已中断"))});
+   xhr.send(form);
+  });
+ }
  async function request(path,options){
   options=options||{};
   var recording=options.recording===true,method=options.method||"GET";
-  var pathPattern=recording?/^\/media\/site-assets\/[a-f0-9]{64}$/:/^\/api\/[a-zA-Z0-9_/-]+(?:\?[^\s#\\]*)?$/;
+  var pathPattern=recording?/^\/media\/(?:site-assets\/[a-f0-9]{64}|site-music\/[a-f0-9]{32})$/:/^\/api\/[a-zA-Z0-9_/-]+(?:\?[^\s#\\]*)?$/;
   var readVersionManifest=!recording&&method==="GET"&&path==="/update/manifest.json";
   if(!readVersionManifest&&!pathPattern.test(path))throw new Error("接口路径无效");
   var sendsEmail=['/api/auth/email-code/','/api/auth/reset-email-code/'].includes(path)||/^\/api\/admin\/users\/\d+\/registration\/$/.test(path);
@@ -14,7 +31,9 @@ function createCabinAPI(win) {
       timer=options.form?null:win.setTimeout(function(){controller.abort()},path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:sendsEmail?25000:10000);
   if(!options.form&&!recording)headers["Content-Type"]="application/json";
   try{
-   var response=await win.fetch(path,{method:method,credentials:"same-origin",signal:controller.signal,headers:headers,body:options.form||(options.data===undefined?undefined:JSON.stringify(options.data))});
+   var response=options.form&&options.progress?
+    await upload(path,method,headers,options.form,options.progress):
+    await win.fetch(path,{method:method,credentials:"same-origin",signal:controller.signal,headers:headers,body:options.form||(options.data===undefined?undefined:JSON.stringify(options.data))});
    if(response.status===413)throw new Error("上传文件超过服务器允许的大小");
    if(recording&&response.ok)return await response.arrayBuffer();
    var data;try{data=await response.json()}catch(e){throw new Error("账号服务暂不可用，请稍后重试")}

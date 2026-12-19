@@ -1,5 +1,6 @@
-function createCabinBatchSelection(doc, actionText, submit) {
+function createCabinBatchSelection(doc, actionText, submit, options) {
  "use strict";
+ options=options||{};
  var entries=[], busy=false, toolbar=doc.createElement("div"), label=doc.createElement("label"),
      all=doc.createElement("input"), action=doc.createElement("button"), counter=doc.createElement("output");
  toolbar.className="batch-toolbar";
@@ -7,7 +8,18 @@ function createCabinBatchSelection(doc, actionText, submit) {
  label.append(all," 全选本页");
  action.type="button";action.className="button";action.textContent=actionText;
  counter.setAttribute("aria-live","polite");
- toolbar.append(label,action,counter);
+ var download;
+ if(options.download){
+  download=doc.createElement("button");
+  download.type="button";download.className="button";download.textContent="批量下载";
+  download.addEventListener("click",function(){if(!busy)options.download(files())});
+ }
+ toolbar.append(label,action);
+ if(download)toolbar.append(download);
+ toolbar.append(counter);
+ function checked(){return selected().map(function(entry){return entry.item})}
+ function files(){return checked().filter(function(item){return item.kind==="file"})}
+ function manageable(){return options.canManage?checked().filter(options.canManage):checked()}
  function selected(){return entries.filter(function(entry){return entry.box.checked})}
  function sync(){
   var count=selected().length;
@@ -15,14 +27,16 @@ function createCabinBatchSelection(doc, actionText, submit) {
   all.checked=!!entries.length&&count===entries.length;
   all.indeterminate=count>0&&!all.checked;
   all.disabled=busy;
-  action.disabled=busy||!count;
+  action.hidden=!!options.canManage&&!entries.some(function(entry){return options.canManage(entry.item)});
+  action.disabled=busy||!manageable().length;
+  if(download)download.disabled=busy||!files().length;
   counter.textContent="已选 "+count+" 项";
   entries.forEach(function(entry){entry.box.disabled=busy});
  }
  all.addEventListener("change",function(){
   entries.forEach(function(entry){entry.box.checked=all.checked});sync();
  });
- action.addEventListener("click",function(){if(!busy)submit(selected().map(function(entry){return entry.item}))});
+ action.addEventListener("click",function(){if(!busy)submit(manageable())});
  sync();
  return {element:toolbar,
   add:function(item){

@@ -11,6 +11,8 @@ function createCabinAudio(data, doc, win, readRecording) {
   var pulses = new Set(), group = null, pending = false, offset = 0, decoded = {};
   var fallbackEligible = false, resumeRequest = null;
   var button = el("sound-toggle"), panel = el("audio-panel");
+  var tracks = bg.scenes;
+  if (!tracks.some(function (track) { return track.id === scene; })) scene = tracks[0]?.id || "";
   function validVolume(value) { return typeof value === "number" && Number.isFinite(value) && value >= 0 && value <= 100; }
   try {
     var saved = JSON.parse(win.localStorage.getItem("xy-home-audio") || "null");
@@ -18,7 +20,7 @@ function createCabinAudio(data, doc, win, readRecording) {
       var divisor = saved.version === 2 ? 1 : 2;
       if (validVolume(saved.effects)) fxVolume = saved.effects / divisor;
       if (validVolume(saved.background)) bgVolume = saved.background / divisor;
-      if (bg.scenes.some(function (s) { return s.id === saved.scene; })) scene = saved.scene;
+      if (tracks.some(function (s) { return s.id === saved.scene; })) scene = saved.scene;
       if (typeof saved.muted === "boolean") muted = saved.muted;
     }
   } catch (error) { /* Storage is optional, including on file:// pages. */ }
@@ -56,11 +58,13 @@ function createCabinAudio(data, doc, win, readRecording) {
     el("sound-waves").style.display = muted ? "none" : "";
     el("sound-off").style.display = muted ? "" : "none";
     button.title = T.audio_title + (muted ? " · " + T.audio_muted : "");
-    var selected = bg.scenes.find(function (s) { return s.id === scene; });
-    el("audio-status").textContent = !AudioClass ? T.sound_unavailable : failure ? T.audio_failure :
+    var selected = tracks.find(function (s) { return s.id === scene; });
+    el("audio-status").textContent = !AudioClass ? T.sound_unavailable : !selected ? T.audio_empty : failure ? T.audio_failure :
       pending ? T.audio_starting : playing ? (muted ? T.audio_muted + " · " : "") + selected.name + " · " + T.audio_playing : T.audio_paused;
-    bg.scenes.forEach(function (s) { el("audio-scene-" + s.id).checked = scene === s.id; });
-    ["music-play", "audio-mute", "effects-enabled", "effects-volume", "background-volume"].forEach(function (name) { el(name).disabled = !AudioClass; });
+    tracks.forEach(function (s) { el("audio-scene-" + s.id).checked = scene === s.id; });
+    ["audio-mute", "effects-enabled", "effects-volume", "background-volume"].forEach(function (name) { el(name).disabled = !AudioClass; });
+    el("music-play").disabled = !AudioClass || !selected;
+    el("music-prev").disabled = el("music-next").disabled = !AudioClass || tracks.length < 2;
   }
   function ready(automatic) {
     if (!ctx || ctx.state === "closed") {
@@ -175,11 +179,17 @@ function createCabinAudio(data, doc, win, readRecording) {
         for (var i = 0; i < binary.length; i++) bytes[i] = binary.charCodeAt(i);
         recording = decode(bytes.buffer);
       }
-      decoded[selected.id] = recording.catch(function (error) { delete decoded[selected.id]; throw error; });
+      var pendingRecording = recording.catch(function (error) {
+        if (decoded[selected.id] === pendingRecording) delete decoded[selected.id];
+        throw error;
+      });
+      decoded[selected.id] = pendingRecording;
     }
     return decoded[selected.id];
   }
   function startMusic(unmute, automatic, fromInteraction) {
+    var selected = tracks.find(function (s) { return s.id === scene; });
+    if (!selected) return;
     fallbackEligible = false;
     var epoch = ++musicEpoch; pending = true; failure = false; state();
     function reject(error) {
@@ -193,7 +203,7 @@ function createCabinAudio(data, doc, win, readRecording) {
       Promise.resolve(ready(automatic)).then(function () {
         if (epoch !== musicEpoch || !pending) return;
         if (ctx.state !== "running") { reject(); return; }
-        return recording(bg.scenes.find(function (s) { return s.id === scene; })).then(function (buffer) {
+        return recording(selected).then(function (buffer) {
           if (epoch !== musicEpoch || !pending) return;
           if (ctx.state !== "running" || (automatic && (muted || bgVolume === 0))) { reject(); return; }
           var old = group; group = soundscape(buffer); dispose(old);
@@ -203,13 +213,29 @@ function createCabinAudio(data, doc, win, readRecording) {
       }).catch(reject);
     } catch (error) { reject(error); }
   }
-  bg.scenes.forEach(function (s) {
+  function chooseScene(next) {
+    if (scene === next) return;
+    var resume = playing || pending;
+    delete decoded[scene];
+    stopMusic(true); scene = next; remember();
+    if (resume) startMusic(false, false);
+    else state();
+  }
+  function stepScene(direction) {
+    if (tracks.length < 2) return;
+    var index = tracks.findIndex(function (track) { return track.id === scene; });
+    chooseScene(tracks[(index + direction + tracks.length) % tracks.length].id);
+  }
+  tracks.forEach(function (s) {
     var label = doc.createElement("label"), radio = doc.createElement("input"), text = doc.createElement("span"), name = doc.createElement("strong"), note = doc.createElement("small");
-    label.className = "audio-scene"; radio.type = "radio"; radio.name = "audio-scene"; radio.id = "audio-scene-" + s.id; radio.value = s.id;
+    label.className = "audio-scene";
+    radio.className = "sr"; radio.type = "radio"; radio.name = "audio-scene"; radio.id = "audio-scene-" + s.id; radio.value = s.id;
     name.textContent = s.name; note.textContent = s.description;
-    text.appendChild(name); text.appendChild(note); label.appendChild(radio); label.appendChild(text); el("audio-scenes").appendChild(label);
-    radio.addEventListener("change", function () { var resume = playing || pending; stopMusic(true); scene = s.id; remember(); if (resume) startMusic(false, false); else state(); });
+    text.appendChild(name); if (s.description) text.appendChild(note);
+    label.appendChild(radio); label.appendChild(text); el("audio-scenes").appendChild(label);
+    radio.addEventListener("change", function () { chooseScene(s.id); });
   });
+  el("audio-playlist").hidden = !tracks.length;
   function closePanel(restore) { panel.hidden = true; button.setAttribute("aria-expanded", "false"); if (restore) button.focus(); }
   button.setAttribute("aria-label", T.audio_title); button.setAttribute("aria-controls", "audio-panel"); button.setAttribute("aria-expanded", "false");
   button.addEventListener("click", function () { panel.hidden = !panel.hidden; button.setAttribute("aria-expanded", String(!panel.hidden)); });
@@ -217,6 +243,8 @@ function createCabinAudio(data, doc, win, readRecording) {
   doc.addEventListener("click", function (e) { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) closePanel(false); });
   doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { closePanel(true); e.preventDefault(); } });
   el("music-play").addEventListener("click", function () { if (playing || pending) stopMusic(); else startMusic(true, false); });
+  el("music-prev").addEventListener("click", function () { stepScene(-1); });
+  el("music-next").addEventListener("click", function () { stepScene(1); });
   el("audio-mute").addEventListener("click", function () { fallbackEligible = false; muted = !muted; if (muted) { stopEffects(); if (pending) stopMusic(); } levels(); remember(); state(); });
   el("effects-enabled").addEventListener("change", function () { enabled = this.checked; if (!enabled) stopEffects(); levels(); remember(); state(); });
   ["effects", "background"].forEach(function (kind) {

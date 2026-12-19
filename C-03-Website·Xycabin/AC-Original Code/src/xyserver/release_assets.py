@@ -195,7 +195,7 @@ def sync_release(slug, actor):
     return entry
 
 
-def replace_release(slug, upload, version, actor):
+def replace_release(slug, upload, version, actor, notes=''):
     if slug not in RELEASE_ASSETS or not Resource.active().filter(slug=slug, submission__isnull=True).exists():
         raise ValidationError('请选择支持附件替换的资源。')
     filename = upload.name
@@ -218,7 +218,7 @@ def replace_release(slug, upload, version, actor):
         path = release_file(slug, entry)
         path.parent.mkdir(parents=True, exist_ok=True)
         staged.replace(path)
-        publish_release(slug, entry, actor)
+        publish_release(slug, entry, actor, notes=notes)
         return entry
     finally:
         if staged:
@@ -226,7 +226,7 @@ def replace_release(slug, upload, version, actor):
 
 
 @transaction.atomic
-def publish_release(slug, entry, actor):
+def publish_release(slug, entry, actor, *, notes=''):
     resource = Resource.active().select_for_update().filter(slug=slug, submission__isnull=True).first()
     if resource is None:
         raise ValidationError('同步期间资源已被移除。')
@@ -238,9 +238,21 @@ def publish_release(slug, entry, actor):
         raise ValidationError('另一次同步已发布了更新的附件。请刷新页面。')
     resource.data['direct_download_url'] = ''
     resource.data.pop('direct_download_version', None)
+    resource.data.pop('attachment_version', None)
     if local and not resource.builtin:
         resource.data['version'] = entry['tag']
-    resource.save(update_fields=['data'])
+    if resource.builtin:
+        record_release_notes(resource, entry['tag'], notes)
+    resource.save(update_fields=['data', 'updated_at'])
     row.data[slug] = entry
     row.save(update_fields=['data'])
     AuditEvent.objects.create(actor=actor, action='release.replace' if local else 'release.sync', target=slug)
+
+
+def record_release_notes(resource, version, notes):
+    if notes:
+        history = resource.data.get('published_versions', [])
+        resource.data['published_versions'] = [
+            {'version': version, 'summary': notes},
+            *(entry for entry in history if entry['version'] != version),
+        ]

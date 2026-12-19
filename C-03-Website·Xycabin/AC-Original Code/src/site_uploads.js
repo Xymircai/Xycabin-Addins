@@ -5,7 +5,78 @@ function cabinFileSize(bytes) {
  return new Intl.NumberFormat("zh-CN",{maximumFractionDigits:1}).format(bytes/unit)+(unit===1024?" KB":" MB");
 }
 
-function createCabinUploads(doc,win,api,openLogin,categoryName,T){
+
+function createCabinTransfers(doc,win){
+ "use strict";
+ var panel=doc.getElementById("upload-transfers"), list=doc.getElementById("upload-transfer-list");
+ function node(tag,text,cls){
+  var element=doc.createElement(tag);
+  if(text)element.textContent=text;
+  if(cls)element.className=cls;
+  return element;
+ }
+ function start(location,files){
+  var card=node("article","","upload-transfer-card"), title=node("strong",location),
+      status=node("p","","upload-transfer-status"), stats=node("div","","upload-transfer-stats"),
+      quantity=node("span"), speed=node("span"), progress=node("progress"),
+      chart=node("div","","upload-speed-chart"), header=node("div","","upload-transfer-header"),
+      close=node("button","关闭","button btn sm"), total=files.reduce(function(sum,file){return sum+file.size},0),
+      bytes=0, current=0, sampleAt=0, sampleBytes=0, samples=[], maximum=0;
+  close.type="button";close.hidden=true;close.addEventListener("click",function(){card.remove();panel.hidden=!list.children.length});
+  progress.max=100;progress.value=0;progress.setAttribute("aria-label",location+"上传进度");
+  chart.setAttribute("aria-hidden","true");
+  status.setAttribute("role","status");
+  header.append(title,close);stats.append(quantity,speed);
+  card.append(header,status,progress,stats,chart);list.prepend(card);panel.hidden=false;
+  Array.from(list.querySelectorAll("[data-complete]")).slice(3).forEach(function(entry){entry.remove()});
+  function graph(rate){
+   samples.push(rate);
+   if(samples.length>28)samples.shift();
+   maximum=Math.max(...samples,1);
+   chart.replaceChildren(...samples.map(function(value){
+    var bar=node("span");bar.style.height=Math.max(3,Math.round(100*value/maximum))+"%";return bar;
+   }));
+  }
+  function update(value,rate){
+   progress.value=total?Math.min(100,Math.floor(100*value/total)):100;
+   quantity.textContent=progress.value+"% · "+cabinFileSize(value)+" / "+cabinFileSize(total);
+   speed.textContent=cabinFileSize(rate)+"/s";
+  }
+  update(0,0);
+  return {
+   file:function(file,index){
+    bytes=current;sampleAt=win.performance.now();sampleBytes=bytes;
+    status.textContent=(index+1)+" / "+files.length+" · "+file.name;
+    var rate=0;
+    return function(ratio){
+     current=bytes+Math.round(ratio*file.size);
+     var now=win.performance.now(),elapsed=now-sampleAt;
+     if(elapsed>=180||ratio===1){
+      if(current>sampleBytes&&elapsed>0){
+       rate=Math.round((current-sampleBytes)*1000/elapsed);
+       graph(rate);
+      }
+      sampleAt=now;sampleBytes=current;
+     }
+     update(current,rate);
+     if(ratio===1)status.textContent="服务器处理中 · "+file.name;
+    };
+   },
+   finish:function(message,error){
+    status.textContent=message;status.classList.toggle("submission-error",!!error);
+    if(!error)update(total,0);else speed.textContent="";
+    close.hidden=false;card.dataset.complete="";
+   }
+  };
+ }
+ return {start:start};
+}
+
+function cabinUploadTypeMatches(filename,type){
+ return type==="*"||!!type&&filename.toLowerCase().endsWith("."+type);
+}
+
+function createCabinUploads(doc,win,api,openLogin,categoryName,T,transfers){
  "use strict";
  var $=function(id){return doc.getElementById(id)},
      form=$("upload-form"),category=$("upload-category"),type=$("upload-type"),
@@ -157,12 +228,12 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
   prev.disabled=page<=1;
   next.disabled=page>=data.pages;
  }
- async function load(number){
+ async function load(number,requestedCategory){
   var request=++ticket;
   try{
    var data=await api.request("/api/uploads/?page="+number);
    if(request!==ticket)return;
-   var previous=category.value;
+   var previous=requestedCategory||category.value;
    categories=data.categories;
    limit=data.max_file_size;
    category.replaceChildren();
@@ -177,7 +248,7 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
    if(error.status===401)await api.refreshSession().catch(function(){});
   }
  }
- function sync(user,visible){
+ function sync(user,visible,requestedCategory){
   var identity=user?user.id:null;
   if(userId!==identity){
    ++ticket;
@@ -197,9 +268,42 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
   $("upload-workspace").hidden=!identity;
   $("upload-login").hidden=!api.isOnline();
   $("upload-gate-text").textContent=api.isOnline()?T.upload_login_required:T.upload_offline;
-  if(identity&&visible)load(1);
+  if(identity&&visible)load(1,requestedCategory);
  }
  $("upload-login").addEventListener("click",function(){openLogin(this)});
+ var dropZone=$("upload-drop-zone");
+ ["dragenter","dragover"].forEach(function(eventName){
+  dropZone.addEventListener(eventName,function(event){
+   if(!Array.from(event.dataTransfer.types).includes("Files"))return;
+   event.preventDefault();
+   event.dataTransfer.dropEffect=busy||!type.value?"none":"copy";
+   dropZone.classList.toggle("upload-drop-active",!busy&&!!type.value);
+  });
+ });
+ dropZone.addEventListener("dragleave",function(event){
+  if(!dropZone.contains(event.relatedTarget))dropZone.classList.remove("upload-drop-active");
+ });
+ dropZone.addEventListener("drop",function(event){
+  dropZone.classList.remove("upload-drop-active");
+  if(!Array.from(event.dataTransfer.types).includes("Files"))return;
+  event.preventDefault();
+  if(busy||!type.value)return;
+  var selected=event.dataTransfer.files[0];
+  if(event.dataTransfer.files.length!==1||event.dataTransfer.items[0]?.webkitGetAsEntry?.()?.isDirectory){
+   notice("每次投稿请选择一个文件。",true);
+   return;
+  }
+  var matching=Array.from(type.options).find(function(option){
+   return cabinUploadTypeMatches(selected.name,option.value);
+  });
+  if(!matching){notice("当前资源分类不支持这个文件类型。",true);return}
+  type.value=matching.value;setAccept();
+  file.files=event.dataTransfer.files;
+  var title=form.elements.namedItem("title");
+  if(!title.value)title.value=selected.name.slice(0,100);
+  notice("文件已选择，请填写投稿信息。");
+  title.focus();
+ });
  category.addEventListener("change",function(){file.value="";syncTypes()});
  type.addEventListener("change",function(){file.value="";setAccept()});
  prev.addEventListener("click",function(){load(page-1)});
@@ -208,23 +312,25 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T){
   event.preventDefault();
   if(busy||!userId||submit.disabled)return;
   var selected=file.files[0],ext=type.value;
-  if(!selected||selected.size===0||selected.size>limit||(ext!=="*"&&!selected.name.toLowerCase().endsWith("."+ext))){
+  if(!selected||selected.size===0||selected.size>limit||!cabinUploadTypeMatches(selected.name,ext)){
    notice(T.upload_form_invalid,true);
    file.focus();
    return;
   }
-  var owner=userId;
+  var owner=userId, task=transfers.start(categoryName(categories.find(function(item){return item.id===category.value})),[selected]);
   busy=true;
   syncButton();
   notice(T.upload_sending);
   try{
-   await api.request("/api/uploads/",{method:"POST",form:new win.FormData(form)});
+   await api.request("/api/uploads/",{method:"POST",form:new win.FormData(form),progress:task.file(selected,0)});
+   task.finish("已上传，等待审核");
    if(userId!==owner)return;
    form.reset();
    syncTypes();
    notice(T.upload_sent);
    await load(1);
   }catch(error){
+   task.finish(error.message,true);
    if(userId===owner)notice(error.message,true);
   }finally{
    busy=false;

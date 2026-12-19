@@ -15,6 +15,31 @@ from urllib.parse import quote, urlsplit
 from configurators import CONFIGURE, BY_PRODUCT
 sys.dont_write_bytecode = True
 
+FAVICON_FILE = "AC-Original Code/src/site_favicon.ico"
+FAVICON_TYPE = "image/vnd.microsoft.icon"
+
+
+VERSION_PART = r'(?:0|[1-9][0-9]{0,9})'
+VERSION_NUMBER = re.compile(rf'{VERSION_PART}(?:\.{VERSION_PART}){{2}}')
+LEGACY_VERSION = re.compile(rf'{VERSION_PART}(?:\.{VERSION_PART}){{3}}')
+
+
+def release_version(value, *, legacy=False):
+    """Validate website versions and recognize the original installer format when reading old data."""
+    version = value.removeprefix('v') if isinstance(value, str) else ''
+    if not VERSION_NUMBER.fullmatch(version) and not (legacy and LEGACY_VERSION.fullmatch(version)):
+        return ''
+    if any(int(part) > 2147483647 for part in version.split('.')):
+        return ''
+    return version
+
+
+def display_version(value):
+    version = release_version(value, legacy=True)
+    if version and version.count('.') == 3 and version.endswith('.0'):
+        return version[:-2]
+    return version or value
+
 
 def load(path):
     path = Path(path).resolve()
@@ -122,9 +147,51 @@ def page_media(config, root):
     return presentation, videos
 
 
+def normalize_web_directory(groups):
+    if not isinstance(groups, list) or len(groups) > 24:
+        raise ValueError('网址导航最多支持 24 个分组')
+
+    def field(row, key, label, limit, required=True):
+        value = row.get(key, '')
+        if not isinstance(value, str) or len(value.strip()) > limit or (required and not value.strip()):
+            raise ValueError(f'{label}须填写有效文字，最多 {limit} 个字符')
+        return value.strip()
+
+    directory, group_names, total = [], set(), 0
+    for group in groups:
+        if not isinstance(group, dict) or not isinstance(group.get('links'), list):
+            raise ValueError('请选择有效的网址分组')
+        name = field(group, 'name', '分组名称', 60)
+        if name.casefold() in group_names:
+            raise ValueError('网址分组名称不能重复')
+        group_names.add(name.casefold())
+        total += len(group['links'])
+        if total > 150:
+            raise ValueError('网址导航最多支持 150 个网址')
+        links = []
+        for entry in group['links']:
+            if not isinstance(entry, dict):
+                raise ValueError('请填写有效的网址信息')
+            url = field(entry, 'url', '网址', 2000)
+            try:
+                address = urlsplit(url)
+                valid = (address.scheme == 'https' and bool(address.hostname) and address.username is None
+                         and address.password is None and address.port != 0
+                         and not re.search(r'[\\\s\x00-\x1f\x7f]', url))
+            except ValueError:
+                valid = False
+            if not valid:
+                raise ValueError('网址须为有效的 HTTPS 链接')
+            links.append({'name': field(entry, 'name', '网址名称', 80),
+                          'description': field(entry, 'description', '说明', 160, required=False), 'url': url})
+        directory.append({'name': name, 'links': links})
+    return directory
+
+
 def payload(config, root):
     data = {key.lower(): copy.deepcopy(config[key]) for key in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
     data['categories'] = copy.deepcopy(config.get('CATEGORIES', []))
+    data['web_directory'] = normalize_web_directory(config.get('WEB_DIRECTORY', []))
     members = config.get('TEAM_MEMBERS', [])
     if not isinstance(members, list):
         raise ValueError('TEAM_MEMBERS 须为团队成员列表')
@@ -265,8 +332,8 @@ def payload(config, root):
                 product["versions"][0]["version"] = version
             product["version"] = version
         for version in [product["version"]] + [v["version"] for v in product["versions"]]:
-            if not re.fullmatch(r"\d+\.\d+\.\d+", version):
-                raise ValueError("网站版本须为三段数字")
+            if not release_version(version, legacy=True):
+                raise ValueError("网站版本须为三段数字，例如 1.0.1")
         if not product["guides"] or not product["features"]:
             raise ValueError("每个项目至少需要一条功能与使用指南")
         indexes = product.get('feature_guides', [])
@@ -279,12 +346,16 @@ def payload(config, root):
             if not guide["steps"] or any(not isinstance(s, str) for s in guide["steps"]):
                 raise ValueError("指南步骤必须是非空字符串列表")
     for resource in data['products'] + data['catalog']:
+        resource['version'] = display_version(resource['version'])
+        for item in resource.get('versions', []):
+            item['version'] = display_version(item['version'])
         identify_guides(resource)
     return data
 
 
 def hero_stats(products, text):
-    stats = [(item['version'], item['name'] + text['hero_current_version']) for item in products]
+    stats = [(item.get('download_version') or item['version'], item['name'] + text['hero_current_version'])
+             for item in products]
     stats.append((str(sum(len(item['guides']) for item in products)), text['hero_guide_count']))
     return ''.join(f'<div><strong class="num">{html.escape(value)}</strong><span>{html.escape(label)}</span></div>'
                    for value, label in stats)
@@ -321,6 +392,7 @@ def render(config, root):
             raise ValueError("THEME 的颜色须为 #RRGGBB")
     replacements = {
         "__SITE_DATA__": serialized,
+        "__SITE_FAVICON__": base64.b64encode((root / FAVICON_FILE).read_bytes()).decode("ascii"),
         "__SITE_DOWNLOADS__": (root / "AC-Original Code/src/site_downloads.js").read_text(encoding="utf-8"),
         "__SITE_AUDIO__": (root / "AC-Original Code/src/site_audio.js").read_text(encoding="utf-8"),
         "__SITE_AUTH__": (root / "AC-Original Code/src/site_auth.js").read_text(encoding="utf-8"),
@@ -384,7 +456,7 @@ def addin_update_manifest(text, identity, packages=None):
     if not isinstance(asset, dict) or asset.get("filename") != filename or not asset.get("base64"):
         return None
     version = asset.get("version")
-    if not isinstance(version, str) or not re.fullmatch(r"[0-9]{1,5}(\.[0-9]{1,5}){2}", version):
+    if not release_version(version, legacy=True) or version.startswith("v"):
         return None
     if any(int(part) > 65534 for part in version.split(".")):
         return None
@@ -392,9 +464,10 @@ def addin_update_manifest(text, identity, packages=None):
     if data is None:
         return None
     product = next((p for p in json.loads(data.group(1))["products"] if p["id"] == identity), None)
-    if product is None or product["version"] != version:
+    if product is None or display_version(product["version"]) != display_version(version):
         return None
-    notes = next((v["summary"] for v in product["versions"] if v["version"] == version), "")
+    version = display_version(version)
+    notes = next((v["summary"] for v in product["versions"] if display_version(v["version"]) == version), "")
     return {"product": identity, "version": version, "downloadPage": f"/#guide/{identity}/downloads", "notes": notes}
 
 def embedded_snapshot(text):
@@ -422,7 +495,7 @@ def verify_installers(text, packages):
     for identity,(path,expected_version) in packages.items():
         asset=assets[identity];content=Path(path).read_bytes()
         expected_name=INSTALLER_FILENAMES[identity]
-        if (asset.get('filename')!=expected_name or asset.get('version')!=expected_version
+        if (asset.get('filename')!=expected_name or asset.get('version')!=display_version(expected_version)
                 or asset.get('bytes')!=len(content) or asset.get('sha256')!=hashlib.sha256(content).hexdigest()
                 or base64.b64decode(asset.get('base64',''),validate=True)!=content):
             raise ValueError('网页安装包与正式交付不一致：'+identity)
@@ -438,7 +511,7 @@ def preview_installers(root, text):
         path=root.parent/folder/'AA-Program'/(name+'_Setup.exe');item=evidence.get(str(path.resolve()),{})
         try:
             content=path.read_bytes()
-            if item.get('version')==versions[identity] and item.get('bytes')==len(content) and item.get('sha256')==hashlib.sha256(content).hexdigest(): result[identity]=path
+            if display_version(item.get('version'))==versions[identity] and item.get('bytes')==len(content) and item.get('sha256')==hashlib.sha256(content).hexdigest(): result[identity]=path
         except OSError: pass
     return result
 
@@ -484,7 +557,7 @@ def validate_snapshot(path, project=None, require_embedded=False):
         project = Path(project).resolve()
         host = json.loads((project / "AC-Original Code/project.json").read_text(encoding="utf-8-sig"))["host"]
         expected = load(project / "AA-Program" / CONFIGURE[project.name]).get_version()
-        if ids["word" if host == "Word" else "excel"]["version"] != expected:
+        if ids["word" if host == "Word" else "excel"]["version"] != display_version(expected):
             raise ValueError("网站快照与程序版本不一致：" + str(project))
     return path
 

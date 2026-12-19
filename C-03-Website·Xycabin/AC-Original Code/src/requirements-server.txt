@@ -3,4 +3,5 @@ waitress==3.0.2
 Pillow==12.3.0
 cryptography==50.0.2
 pypinyin==0.55.0
+alibabacloud-domain20180129==5.1.1
 # PostgreSQL deployments additionally install psycopg[binary]>=3.2,<4.

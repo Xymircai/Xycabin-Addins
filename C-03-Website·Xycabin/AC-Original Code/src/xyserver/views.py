@@ -34,7 +34,7 @@ from .learning import (can_manage, insert_item, item_data, item_index, item_name
                        move_item, nested_group_counts, organize_items, parent_folder, preview_type, trail,
                        with_learning_sizes)
 from .learning_names import learning_name_sort_key
-from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, SiteVisit, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
+from .models import AuditEvent, Category, LearningItem, Resource, ResourceGroup, SiteSettings, SiteVisit, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
 from .mail_settings import public_profile, save_profile
 from .mail_verification import EmailCodeFailure, checked_email, consume_code, send_code, send_reset_code
 from .registration_review import send_approval_notice
@@ -42,9 +42,9 @@ from . import recycle, visits
 from .site_gate import login_page
 from .site_startup import online_snapshot, signed_in_shell
 from .release_assets import RELEASE_ASSETS, REPOSITORY, mirror_source, registry, release_file, replace_release, record_release_notes, sync_release
-from .services import (NAVIGATION_KEY, NON_CATALOG_CATEGORIES, WEB_DIRECTORY_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
+from .services import (GROUPABLE_CATEGORIES, NAVIGATION_KEY, NON_CATALOG_CATEGORIES, WEB_DIRECTORY_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
                        checked_version, flag, hidden_navigation, installer_channels, load_defaults, managed_resources,
-                       issue_captcha, navigation_key, navigation_selection, position, public_site, published_resources, read_json, resource_data, safe_baidu,
+                       issue_captcha, navigation_key, navigation_selection, position, public_site, published_resources, read_json, resource_data, resource_group_data, safe_baidu,
                        safe_download, system_settings, text, throttle, throttle_key, update_resource_downloads, user_data, valid_slug, validate_guides,
                        validate_resource, web_directory_settings, welcome_download_data, welcome_targets)
 from .submissions import (POLICY_KEY, publish_submission, save_submission, store_upload, submission_attachment,
@@ -967,7 +967,7 @@ def save_user(request, identity=None):
 @endpoint(['GET', 'POST'], administrator=True)
 def categories(request):
     if request.method == 'GET':
-        return JsonResponse({'items': [category_data(c) for c in Category.objects.all()]})
+        return JsonResponse({'items': [category_data(c) for c in Category.objects.prefetch_related('resource_groups')]})
     return save_category(request)
 
 
@@ -985,6 +985,38 @@ def navigation_pane(request):
 @endpoint(['PATCH', 'DELETE'], administrator=True)
 def category_detail(request, slug):
     return save_category(request, slug)
+
+
+@endpoint(['POST'], administrator=True)
+def category_groups(request, slug):
+    return save_resource_group(request, slug)
+
+
+@endpoint(['PATCH', 'DELETE'], administrator=True)
+def category_group_detail(request, slug, identity):
+    return save_resource_group(request, slug, identity)
+
+
+@transaction.atomic
+def save_resource_group(request, slug, identity=None):
+    category = Category.objects.select_for_update().filter(slug=slug).first()
+    if category is None or slug not in GROUPABLE_CATEGORIES:
+        raise Http404()
+    groups = category.resource_groups.all()
+    group = ResourceGroup(category=category) if identity is None else groups.filter(pk=identity).first()
+    if group is None:
+        raise Http404()
+    if request.method == 'DELETE':
+        group.delete()
+        audit(request, 'resource_group.delete', f'{slug}/{identity}')
+        return JsonResponse({'message': '分组已删除，原有资源已归入未分组'})
+    fields = read_json(request)
+    group.name, group.position = text(fields, 'name', 60), position(fields)
+    if groups.exclude(pk=identity).filter(name__iexact=group.name).exists():
+        raise ValidationError({'name': '此分类已有同名分组'})
+    group.save()
+    audit(request, 'resource_group.create' if identity is None else 'resource_group.update', f'{slug}/{group.pk}')
+    return JsonResponse({'item': resource_group_data(group)}, status=201 if identity is None else 200)
 
 
 @endpoint(['GET', 'PATCH'], administrator=True)
@@ -1084,6 +1116,23 @@ def resources(request):
 @endpoint(['PATCH', 'DELETE'], administrator=True)
 def resource_detail(request, slug):
     return save_resource(request, slug)
+
+
+@endpoint(['PATCH'], administrator=True)
+@transaction.atomic
+def resource_group_assignment(request, slug):
+    item = Resource.active().select_for_update().filter(slug=slug).first()
+    if item is None or item.category.slug not in GROUPABLE_CATEGORIES:
+        raise Http404()
+    fields = read_json(request)
+    identity = fields.get('group')
+    if ('group' not in fields or identity is not None and
+            (type(identity) is not int or not item.category.resource_groups.filter(pk=identity).exists())):
+        raise ValidationError({'group': '请选择该分类中的分组'})
+    item.group_id = identity
+    item.save(update_fields=['group'])
+    audit(request, 'resource.group.update', slug)
+    return JsonResponse({'item': resource_data(item)})
 
 
 @endpoint(['PATCH'], administrator=True)

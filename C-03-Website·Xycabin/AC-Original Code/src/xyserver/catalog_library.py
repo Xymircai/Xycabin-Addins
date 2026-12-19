@@ -10,8 +10,8 @@ from .learning import PREVIEW_TYPES, display_options, item_data, trail
 from .learning_names import learning_name_sort_key
 from .models import LearningItem
 from .release_assets import registry, release_file
-from .services import (NON_CATALOG_CATEGORIES, attachment_url, download_targets, managed_resources,
-                       published_resources, resource_data)
+from .services import (GROUPABLE_CATEGORIES, NON_CATALOG_CATEGORIES, attachment_url, download_targets,
+                       managed_resources, published_resources, resource_data, resource_group_data)
 from .submissions import storage_path
 
 
@@ -41,7 +41,7 @@ def resource_entry(row, user, synced, parent_indicators):
     mime = PREVIEW_TYPES.get(Path(filename).suffix.lower()) if submission else None
     return {
         'id': 'resource-' + row.slug, 'resource': row.slug, 'kind': 'file', 'name': resource['name'], 'filename': filename,
-        'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
+        'group': row.group_id, 'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
         'owner': submission.uploader_name if submission else '',
         'size': size, 'updated_at': row.updated_at.isoformat(), 'can_manage': user.is_staff,
         'preview': mime.split('/')[0] if mime else '',
@@ -95,11 +95,20 @@ def list_catalog(category, folder, user, params, *, manage=False):
     synced = registry()
     indicators = policy_indicators(folder)
     sizes, partial = catalog_folder_sizes([row.pk for row in roots], folders, resources, synced)
+    files = resources.filter(library_folder=folder)
+    groups = None
+    if category.slug in GROUPABLE_CATEGORIES:
+        groups = [resource_group_data(group) for group in category.resource_groups.all()]
+        selected = params.get('resource_group', '')
+        if selected == 'ungrouped':
+            files = files.filter(group__isnull=True)
+        elif any(str(group['id']) == selected for group in groups):
+            files = files.filter(group_id=int(selected))
     items = [
         *[dict(item_data(row, user, parent_indicators=indicators), file_type='文件夹',
                size=sizes[row.pk] if sizes[row.pk] or row.pk not in partial else None, size_partial=row.pk in partial)
           for row in roots],
-        *[resource_entry(row, user, synced.get(row.slug), indicators) for row in resources.filter(library_folder=folder)],
+        *[resource_entry(row, user, synced.get(row.slug), indicators) for row in files],
     ]
     query = params.get('q', '').strip()[:160].casefold()
     if query:
@@ -131,4 +140,7 @@ def list_catalog(category, folder, user, params, *, manage=False):
     if sort != 'index':
         items.sort(key=lambda row: row['kind'] != 'folder')
     page = Paginator(items, 30).get_page(params.get('page', 1))
-    return {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages}
+    result = {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages}
+    if groups is not None:
+        result['resource_groups'] = groups
+    return result

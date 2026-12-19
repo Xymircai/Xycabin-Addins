@@ -30,7 +30,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
      grouping=[], groupOrders=new Map(), chosenGroup=null, librarySettings=new Map(),
      sortKey="index", direction="asc", headings=new Map(),
      columns=[["index","索引号"],["name","名称"],["modified","修改时间"],["type","文件类型"],["size","文件大小"],["owner","上传人"]];
- var groupNames=new Map(columns);
+ var groupNames=new Map(columns), resourceGroup=$("resource-group"), resourceGroupNames=new Map();
+ resourceGroup.addEventListener("change",function(){load(1)});
  var selection=createCabinBatchSelection(doc,"批量删除",trashSelected,{canManage:function(item){return item.can_manage},download:downloadSelected});
  var uploadDialog=$("upload-dialog"), uploadForm=$("upload-form"), selectedUploads=[], uploadRules=null;
  var drag=null, dragDestination=null, dragFeedback=$("drag-feedback"), dragFrame=0, pendingMove=null;
@@ -394,6 +395,14 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   cell.append(trigger);
   return cell;
  }
+ function renderResourceGroups(groups){
+  var selected=resourceGroup.value;
+  resourceGroupNames=new Map((groups||[]).map(function(group){return [group.id,group.name]}));
+  $("resource-group-filter").hidden=!resourceGroupNames.size;
+  resourceGroup.replaceChildren(option("","全部"),option("ungrouped","未分组"));
+  resourceGroupNames.forEach(function(label,id){resourceGroup.append(option(String(id),label))});
+  if(Array.from(resourceGroup.options).some(function(choice){return choice.value===selected}))resourceGroup.value=selected;
+ }
  function renderItems(data){
   var items=data.items, counts=new Map(), previousPath=[];
   (data.groups||[]).forEach(function(group){counts.set(JSON.stringify([group.group_key]),group.count)});
@@ -426,6 +435,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    else if(catalog){
     nameLine.append(link(item.name,"#guide/"+item.resource+"/overview","learning-title-link"));
     if(item.filename&&item.filename!==item.name)title.append(node("small",item.filename,"upload-hint"));
+    if(resourceGroupNames.has(item.group))title.append(node("small",resourceGroupNames.get(item.group),"upload-hint"));
    }else nameLine.append(node("span",item.name));
    nameLine.append(cabinPolicyBadges(doc,item));title.prepend(nameLine);
    if(item.version||item.description){
@@ -466,7 +476,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    row.append(actions);
    list.append(row);
   });
-  if(!items.length)list.append(tableMessage(search.value.trim()||chosenGroup!==null?T.learning_no_match:T.learning_empty,"learning-empty"));
+  if(!items.length)list.append(tableMessage(search.value.trim()||chosenGroup!==null||resourceGroup.value?T.learning_no_match:T.learning_empty,"learning-empty"));
   motion.enter(list);
  }
  async function load(number){
@@ -476,6 +486,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   if(folder)params.set("parent",folder);
   grouping.forEach(function(field){params.append("group",field);params.append("group_order",groupDirection(field))});
   if(chosenGroup!==null)params.set("group_value",chosenGroup);
+  if(library!=="learning"&&resourceGroup.value)params.set("resource_group",resourceGroup.value);
   list.setAttribute("aria-busy","true");
   try{
    var data=await api.request(endpoint+"?"+params);
@@ -485,6 +496,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    ready=true;
    breadcrumbs(data.trail);
    if(library==="learning")renderGroups(data.groups);
+   renderResourceGroups(data.resource_groups);
    renderItems(data);
    $("pager").hidden=data.pages<=1;
    $("page-count").textContent=page+" / "+data.pages;
@@ -505,6 +517,10 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   var switched=nextLibrary!==library;
   var reset=identity!==userId||visible!==active||destination!==folder||switched;
   if(identity!==userId||!visible||switched)pendingMove=null;
+  if(identity!==userId||switched){
+   resourceGroup.value="";
+   renderResourceGroups();
+  }
   if(switched){
    librarySettings.set(library,{sortKey:sortKey,direction:direction,grouping:grouping,orders:groupOrders});
    library=nextLibrary;

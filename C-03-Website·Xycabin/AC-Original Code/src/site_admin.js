@@ -746,12 +746,22 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
     if(item.visible)visibility.textContent=libraryVisibility(item);
     cabinPolicyBadges(doc,item,badges);
    }
-   var extra=[rowData.filename,version&&version!=='待补充'?'v'+version:''].filter(Boolean);
+   var group=category.groups?.find(function(entry){return entry.id===rowData.group}),
+       extra=[rowData.filename,version&&version!=='待补充'?'v'+version:'',group?.name].filter(Boolean);
    if(extra.length)title.append(n('small','admin-hint',extra.join(' · ')));
    actions.append(b('下载设置','button',function(){editDownloads(item,category.id)}),
     b('编辑内容','button',function(){resourceEditor(item,categories,category.id)}),
     b('下载密码','button',function(event){editPolicy(event.currentTarget,'resource',item.id,item.name,false,updatePolicy)}),
     b('可见度设置','button',function(event){editPolicy(event.currentTarget,'resource',item.id,item.name,true,updatePolicy)}));
+   if(category.groups?.length)actions.append(b('设置分组','button',function(){
+    editor('设置分组 · '+item.name,function(){
+     var options=[['','未分组']].concat(category.groups.map(function(entry){return [String(entry.id),entry.name]}));
+     field('所属分组','group',rowData.group?String(rowData.group):'',{options:options});
+    },async function(data){
+     await api.request('/api/admin/resources/'+item.id+'/group/',{method:'PATCH',data:{group:data.group?Number(data.group):null}});
+     await refresh();
+    });
+   }));
    if(attachment)actions.append(b('上传更新','button',function(){chooseAttachment(item,category.id,version)}));
    actions.append(b('移入回收站','admin-link-button danger',async function(){
     if(!win.confirm('将资源“'+item.name+'”移入回收站？'))return;
@@ -772,6 +782,34 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    search.type='search';search.placeholder='搜索当前文件夹';search.setAttribute('aria-label',search.placeholder);
    search.addEventListener('input',function(){win.clearTimeout(lastTimer);lastTimer=win.setTimeout(function(){load(1)},180)});
    toolbar.append(path,search);
+   var groupPanel=n('details'), groupControls=n('div','admin-row-actions'),
+       groupEndpoint='/api/admin/categories/'+category.id+'/groups/';
+   groupPanel.append(n('summary','','资源分组'),groupControls);
+   groupPanel.hidden=true;
+   toolbar.append(groupPanel);
+   function renderResourceGroups(groups){
+    groupPanel.hidden=!groups;
+    if(!groups)return;
+    category.groups=groups;
+    function editGroup(group){
+     editor(group?'修改分组':'新增分组',function(){
+      field('分组名称','name',group?group.name:'',{required:true,maxLength:60});
+      field('排序（数字小的在前）','position',group?group.position:10,{type:'number'});
+     },async function(data){
+      await api.request(groupEndpoint+(group?group.id+'/':''),{method:group?'PATCH':'POST',data:data});
+      await load(page);
+     });
+    }
+    groupControls.replaceChildren(b('新增分组','button',function(){editGroup(null)}));
+    groups.forEach(function(group){
+     groupControls.append(b('编辑 '+group.name,'button btn sm',function(){editGroup(group)}),
+      b('删除 '+group.name,'admin-link-button danger',async function(){
+       if(!win.confirm('删除分组「'+group.name+'」？原有资源会归入未分组。'))return;
+       try{await api.request(groupEndpoint+group.id+'/',{method:'DELETE'});await load(page)}
+       catch(error){notify(error.message)}
+      }));
+    });
+   }
    controls.append(b('新建文件夹','button',function(){
     editor('新建文件夹',function(){field('名称','name','',{required:true,maxLength:160})},async function(data){
      var url=isLearning?endpoint:endpoint+'?manage=1';
@@ -802,6 +840,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
      if(ticket!==request||sectionTicket!==sectionSequence)return;
      if(isLearning&&!folder&&!params.get('q'))learningCount.textContent=result.total+' 项';
      page=result.page;body.replaceChildren();
+     renderResourceGroups(result.resource_groups);
      path.replaceChildren(b('根目录','button btn sm',function(){go('')}));
      result.trail.forEach(function(item){path.append(n('span','','/'),b(item.name,'button btn sm',function(){go(item.id)}))});
      if(uploadLink)uploadLink.href='#learning'+(folder?'/'+folder:'');

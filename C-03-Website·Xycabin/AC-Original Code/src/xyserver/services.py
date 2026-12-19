@@ -29,6 +29,7 @@ WEB_DIRECTORY_KEY = 'web_directory'
 BUILTIN_NAVIGATION_CATEGORIES = frozenset({'addins', 'skills', 'tools'})
 NAVIGATION_PAGES = frozenset({'welcome', 'learning', 'upload', 'team', 'feedback', 'links', 'admin'})
 NON_CATALOG_CATEGORIES = ('addins', 'learning')
+GROUPABLE_CATEGORIES = frozenset({'skills', 'tools'})
 
 
 def navigation_key(slug):
@@ -108,7 +109,13 @@ def category_data(row):
     values = configured or {'name': row.name, 'caption': row.caption, 'icon': row.icon}
     result = {'id': row.slug, 'name': values['name'], 'caption': values['caption'], 'icon': values['icon'],
               'position': row.position, 'visible': row.visible, 'protected': row.protected}
+    if row.slug in GROUPABLE_CATEGORIES:
+        result['groups'] = [resource_group_data(group) for group in row.resource_groups.all()]
     return result
+
+
+def resource_group_data(group):
+    return {'id': group.pk, 'name': group.name, 'position': group.position}
 
 
 def attachment_url(filename):
@@ -165,7 +172,7 @@ def resource_data(row, *, public=False):
             data[key] = display_version(data[key])
     for item in data.get('versions', []):
         item['version'] = display_version(item['version'])
-    data.update(id=row.slug, category=row.category.slug)
+    data.update(id=row.slug, category=row.category.slug, group=row.group_id)
     identify_guides(data)
     if not public:
         for guide in data['guides']:
@@ -321,7 +328,7 @@ def public_site(packages=(), user=None):
         attach_tutorials(settings.SITE_ROOT, resource)
     attach_uploaded_tutorials(catalog)
     return {'site': {**base['site'], 'title': config['site_title'], 'intro': config['site_intro']},
-            'categories': [category_data(c) for c in Category.objects.filter(visible=True)],
+            'categories': [category_data(c) for c in Category.objects.filter(visible=True).prefetch_related('resource_groups')],
             'products': products, 'catalog': catalog,
             'downloads': downloads, 'welcome_downloads': welcome_downloads, 'navigation_hidden': hidden_navigation(),
             'web_directory': web_directory_settings()['groups'],

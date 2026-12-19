@@ -1117,7 +1117,30 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(self.client.get(endpoint).json()['items'][0]['size'], len(content))
             self.assertEqual(self.client.get(endpoint, {'parent': folder}).json()['items'][0]['resource'], resource)
 
-    def test_catalog_groups_are_inactive_and_legacy_assignments_survive(self):
+    def test_catalog_resource_groups_are_managed_within_their_category(self):
+        skills = '/api/admin/categories/skills/groups/'
+        tools = '/api/admin/categories/tools/groups/'
+        resource = '/api/admin/resources/ppt-master/group/'
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write(skills, {'name': '文稿', 'position': 10}).status_code, 403)
+        self.login()
+        group = self.write(skills, {'name': '文稿', 'position': 10}).json()['item']['id']
+        other = self.write(tools, {'name': '登录工具', 'position': 10}).json()['item']['id']
+        self.assertEqual(self.write('/api/admin/categories/addins/groups/', {'name': '加载项', 'position': 0})
+                         .status_code, 404)
+        self.assertEqual(self.write(resource, {'group': other}, method='patch').status_code, 400)
+        self.assertEqual(self.write(resource, {'group': group}, method='patch').status_code, 200)
+        self.assertEqual(self.write(skills + str(group) + '/', {'name': '演示文稿', 'position': 1}, method='patch')
+                         .status_code, 200)
+        public = self.client.get('/api/bootstrap/').json()['public']
+        category = next(item for item in public['categories'] if item['id'] == 'skills')
+        self.assertEqual(category['groups'], [{'id': group, 'name': '演示文稿', 'position': 1}])
+        self.assertEqual(next(item for item in public['catalog'] if item['id'] == 'ppt-master')['group'], group)
+        self.assertEqual(self.write(skills + str(group) + '/', method='delete').status_code, 200)
+        self.assertIsNone(Resource.active().get(slug='ppt-master').group_id)
+
+    def test_catalog_legacy_group_can_filter_files_without_changing_folders(self):
         from .models import ResourceGroup
 
         row = Resource.objects.get(slug='ppt-master')
@@ -1125,13 +1148,16 @@ class WebsiteAccounts(TestCase):
         row.group = group
         row.save(update_fields=['group'])
         self.login()
-        listing = self.client.get('/api/catalog/skills/').json()
-        self.assertIn('resource-ppt-master', [item['id'] for item in listing['items']])
-        self.assertNotIn('groups', listing)
-        self.assertEqual(self.client.get('/api/catalog/skills/', {'group': 'name'}).status_code, 400)
-        self.assertEqual(self.write('/api/admin/categories/skills/groups/', {'name': '文稿'}).status_code, 404)
-        self.assertEqual(self.write('/api/admin/resources/ppt-master/group/', {'group': None},
-                                    method='patch').status_code, 404)
+        catalog = '/api/catalog/skills/'
+        folder = self.write(catalog, {'name': '文稿'}).json()['item']['id']
+        self.assertEqual(self.write(catalog + 'resource-ppt-master/move/', {'parent': folder}).status_code, 200)
+        filtered = self.client.get(catalog, {'resource_group': group.pk}).json()
+        self.assertEqual([item['id'] for item in filtered['items']], [folder])
+        self.assertEqual(filtered['resource_groups'], [{'id': group.pk, 'name': '旧分组', 'position': group.position}])
+        inside = self.client.get(catalog, {'parent': folder, 'resource_group': group.pk}).json()['items']
+        self.assertEqual([(item['resource'], item['group']) for item in inside], [('ppt-master', group.pk)])
+        self.assertEqual(self.client.get(catalog, {'parent': folder, 'resource_group': 'ungrouped'}).json()['items'], [])
+        self.assertEqual(self.client.get(catalog, {'group': 'name'}).status_code, 400)
         row.refresh_from_db()
         self.assertEqual(row.group_id, group.pk)
 

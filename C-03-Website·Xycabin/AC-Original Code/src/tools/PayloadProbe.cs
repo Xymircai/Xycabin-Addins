@@ -97,6 +97,7 @@ internal static class PayloadProbe
             if (args.Length != 6) throw new ArgumentException("Expected: project-root assembly installer site-html version helper-generated-assets-xml");
             string root = Path.GetFullPath(args[0]), name = args[1], installer = Path.GetFullPath(args[2]);
             string sitePath = Path.GetFullPath(args[3]), version = args[4];
+            string build = Path.Combine(root, "AD-Temporary Space", "build");
             string clrVersion = version.Split('.').Length == 3 ? version + ".0" : version;
             Assembly setup = Assembly.LoadFile(installer);
             FileVersionInfo file = FileVersionInfo.GetVersionInfo(installer);
@@ -110,10 +111,10 @@ internal static class PayloadProbe
                 {
                     if (input == null) throw new Exception("Missing payload: " + resourceName);
                     input.CopyTo(buffer);
-                    if (Hash(buffer.ToArray()) != Hash(File.ReadAllBytes(Path.Combine(root, "build", resourceName))))
+                    if (Hash(buffer.ToArray()) != Hash(File.ReadAllBytes(Path.Combine(build, resourceName))))
                         throw new Exception("Stale payload: " + resourceName);
                 }
-            Assembly dll = Assembly.LoadFile(Path.Combine(root, "build", name + ".dll"));
+            Assembly dll = Assembly.LoadFile(Path.Combine(build, name + ".dll"));
             if (dll.GetName().Version.ToString() != clrVersion) throw new Exception("DLL version mismatch");
             if (name == "Excel_Iterate" && Array.IndexOf(dll.GetManifestResourceNames(), "Excel_Iterate.MigrationComBinder.exe") >= 0)
                 throw new Exception("Excel payload still embeds the retired migration helper");
@@ -124,7 +125,7 @@ internal static class PayloadProbe
                 {
                     if (input == null) throw new Exception("Embedded document missing: " + document);
                     string filename = document == "DevExperience" ? "EmbeddedDevExperience.md" : "EmbeddedUserGuide.md";
-                    string expected = File.ReadAllText(Path.Combine(root, "build", filename), Encoding.UTF8);
+                    string expected = File.ReadAllText(Path.Combine(build, filename), Encoding.UTF8);
                     
                     expected = expected.Replace("\r\n", "\n").Replace("\r", "\n").Replace("\n", Environment.NewLine);
                     using (var reader = new StreamReader(input, Encoding.UTF8))

@@ -114,7 +114,8 @@ def input_fingerprint(root, addin_roots):
 def atomic_json(path, data):
     path = Path(path)
     path.parent.mkdir(parents=True, exist_ok=True)
-    temporary = path.with_name(path.name + '.' + uuid.uuid4().hex + '.tmp')
+    # Keep the atomic replacement on the same volume without repeating a long cache key.
+    temporary = path.with_name('.' + uuid.uuid4().hex + '.tmp')
     try:
         temporary.write_text(json.dumps(data, ensure_ascii=False, indent=2), encoding='utf-8')
         os.replace(temporary, path)

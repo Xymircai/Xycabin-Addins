@@ -158,7 +158,7 @@ internal static class DataMigrationLiveProbe
                             form.WindowState = FormWindowState.Minimized;
                             other.Activate(); cell.Select();
                         };
-                        var preview = ActionButton(form, "预检与预览");
+                        var preview = ActionButton(form, "开始预检");
                         var execute = ActionButton(form, "执行复制");
                         WaitForRun(form, preview, switchWorkbook);
                         var summary = typeof(DataMigrationForm).GetField("lastPlan", BindingFlags.NonPublic | BindingFlags.Instance);
@@ -494,7 +494,9 @@ internal static class DataMigrationLiveProbe
             dynamic sheet = refs.Take(((dynamic)opened).ActiveSheet);
             dynamic range = refs.Take(sheet.Range["A3:A5"]); range.Select();
             var previous = Connect.HostApplication;
+            var previousBackupChoice = DataMigrationForm.BackupChoiceOverride;
             Connect.HostApplication = application;
+            DataMigrationForm.BackupChoiceOverride = (f, p) => Path.Combine(session.DirectoryPath, "chosen-backups");
             try
             {
                 new Connect().OnDataMigration(null);
@@ -571,7 +573,7 @@ internal static class DataMigrationLiveProbe
                 Check(targets.Select(DataMigrationHost.Digest).SequenceEqual(original), "逐行重算后还原目标原件");
                 form.Close();
             }
-            finally { Connect.CloseDataMigrationForm(); Connect.HostApplication = previous; }
+            finally { DataMigrationForm.BackupChoiceOverride = previousBackupChoice; Connect.CloseDataMigrationForm(); Connect.HostApplication = previous; }
         }
         foreach (string file in Directory.GetFiles(session.DirectoryPath,"*",SearchOption.AllDirectories)) session.TrackFile(file);
     }
@@ -675,6 +677,73 @@ internal static class DataMigrationLiveProbe
                         Check(host.PickSourceRange(source, "源表", picked, null) == null, "native cancel keeps the existing address available");
                     }
                     Check(DataMigrationHost.Digest(source) == originalHash && !Directory.GetFiles(session.DirectoryPath, ".xy-migration-read-*").Any(), "native mouse selection and cancel leave originals intact and remove own copies");
+                    return session.Finish(0);
+                }
+                if (args.Length == 1 && args[0] == "--links")
+                {
+                    const int linkRows = 1453, linkColumns = 21;
+                    string linkSource = session.Output("链接性能源.xlsx"), linkTarget = session.Output("链接性能目标.xlsx");
+                    Make(session, application, linkSource, 51, "Notes", delegate(object b, object s)
+                    {
+                        using (var refs = session.References())
+                        {
+                            dynamic sheet = s;
+                            var values = new object[linkRows, linkColumns];
+                            for (int r = 0; r < linkRows; r++) for (int c = 0; c < linkColumns; c++) values[r, c] = c == 0 ? (object)(r + 1) : "v" + (r + 1) + "_" + (c + 1);
+                            dynamic area = refs.Take(sheet.Range["A1:U" + linkRows]); area.Value2 = values;
+                            Cell(session, s, "B2", "=A2*2", true);
+                            Cell(session, s, "C3", "=普通文本", false);
+                            dynamic merge = refs.Take(sheet.Range["D5:E6"]); merge.Merge(); merge.Value2 = "合并块";
+                            // Contiguous horizontal merges as in real audit Notes sheets.
+                            foreach (string adj in new[] { "A31:C31", "D31:F31", "G31:I31", "J31:L31" })
+                            { dynamic m = refs.Take(sheet.Range[adj]); m.Merge(); m.Value2 = adj; }
+                        }
+                    });
+                    Make(session, application, linkTarget, 51, "Notes", delegate(object b, object s)
+                    {
+                        Cell(session, s, "A1", "保留", false);
+                        using (var refs = session.References())
+                        {
+                            dynamic sheet = s;
+                            string[] formats = { "0.00", "#,##0", "0%", "General" };
+                            for (int c = 0; c < 7; c++)
+                            {
+                                dynamic first = refs.Take(sheet.Range[CellAddress.Name(2, 48 + c * 22)]); first.NumberFormat = "@";
+                                for (int col = 1; col < linkColumns; col++)
+                                { dynamic colRange = refs.Take(sheet.Range[CellAddress.Name(2, 48 + c * 22 + col) + ":" + CellAddress.Name(20, 48 + c * 22 + col)]); colRange.NumberFormat = formats[col % formats.Length]; }
+                            }
+                        }
+                    });
+                    var linkTargets = new List<MigrationTarget>();
+                    for (int c = 0; c < 7; c++) linkTargets.Add(new MigrationTarget { Path = linkTarget, Sheet = "Notes", Start = CellAddress.Name(2, 48 + c * 22) });
+                    var linkRequest = new MigrationRequest { SourcePath = linkSource, SourceSheet = "Notes", SourceRange = "A1:U" + linkRows, PasteLinks = true, Targets = linkTargets };
+                    var previewClock = System.Diagnostics.Stopwatch.StartNew();
+                    using (var host = new DataMigrationHost(application))
+                    {
+                        Drain(host.Preview(linkRequest));
+                        previewClock.Stop();
+                        foreach (var target in linkTargets) Check(target.Ready, "整块粘贴链接预检通过：" + target.Error);
+                        Console.WriteLine("LINKS_PREVIEW_MS=" + previewClock.ElapsedMilliseconds + " for 7×" + (linkRows * linkColumns) + " cells");
+                        host.Keep();
+                        var executeClock = System.Diagnostics.Stopwatch.StartNew();
+                        Drain(host.ExecuteKept());
+                        executeClock.Stop();
+                        Console.WriteLine("LINKS_EXECUTE_MS=" + executeClock.ElapsedMilliseconds);
+                    }
+                    foreach (var target in linkTargets) { Check(target.Status == "成功", "整块粘贴链接执行成功：" + target.Error); if (target.Output.Length > 0) session.TrackFile(target.Output); }
+                    using (var refs = session.References())
+                    {
+                        dynamic books = refs.Take(app.Workbooks), book = refs.Take(books.Open(linkTargets[0].Output, 0, true));
+                        try
+                        {
+                            dynamic sheet = refs.Take(book.Worksheets.Item("Notes"));
+                            dynamic anchor = refs.Take(sheet.Range["AV2"]), follower = refs.Take(sheet.Range["AY7"]), merged = refs.Take(sheet.Range["AY6"]), linked = refs.Take(sheet.Range["BP1454"]);
+                            Check(Convert.ToString(anchor.Formula).EndsWith("!$A$1") && Convert.ToString(anchor.NumberFormat) == "General", "文本格式目标格写入真实链接并恢复常规格式");
+                            Check(Convert.ToString(merged.Formula).EndsWith("!$D$5") && !(bool)follower.HasFormula && follower.Value2 == null, "合并区仅锚点有链接、从属格保持空白");
+                            Check(Convert.ToString(linked.Formula).EndsWith("!$U$1453"), "链接覆盖整块右下角");
+                        }
+                        finally { book.Close(false); }
+                    }
                     return session.Finish(0);
                 }
                 var targets = new List<MigrationTarget>();

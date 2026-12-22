@@ -316,45 +316,49 @@ namespace Excel_Iterate.TestHarness
         private static void RunProgressChecks()
         {
             var plan = new MigrationPlan();
-            foreach (string status in new[] { "成功", "失败", "已取消", "等待写入", "复核源文件", "可执行", "待执行", "待预检" })
+            foreach (string status in new[] { "成功", "失败", "已取消", "已写入", "写入副本", "可执行", "待执行", "待预检" })
                 plan.Mappings.Add(RunMapping(status));
             var snapshot = DataMigrationForm.MeasureRun(plan);
-            Check(snapshot.Total == 8 && snapshot.Done == 3 && snapshot.Active == 2 && snapshot.Prepared == 6
+            Check(snapshot.Total == 8 && snapshot.Done == 4 && snapshot.Active == 1 && snapshot.Prepared == 6
                 && snapshot.Succeeded == 1 && snapshot.Failed == 2,
-                "run progress counts terminal, in-flight and prechecked writes from the shared plan targets");
+                "run progress counts terminal, written, in-flight and prechecked mappings from shared plan targets");
             Check(DataMigrationForm.MeasureRun(null).Total == 0 && DataMigrationForm.MeasureRun(new MigrationPlan()).Total == 0
                 && DataMigrationForm.RunFraction(0, 0, 0, 0) == 0,
                 "run progress is empty without a plan or with no mappings");
-            Check(Math.Abs(DataMigrationForm.RunFraction(0, 0, 8, 8) - 0.25) < 1e-9
-                && Math.Abs(DataMigrationForm.RunFraction(4, 0, 8, 8) - 0.625) < 1e-9
-                && Math.Abs(DataMigrationForm.RunFraction(0, 8, 8, 8) - 0.625) < 1e-9
-                && DataMigrationForm.RunFraction(8, 0, 8, 8) == 1,
-                "read phase owns a quarter of the bar, in-flight writes half weight, terminal writes full weight");
-            Check(DataMigrationForm.RunFraction(0, 0, 4, 8) < DataMigrationForm.RunFraction(0, 0, 8, 8)
-                && DataMigrationForm.RunFraction(0, 0, 8, 8) < DataMigrationForm.RunFraction(4, 0, 8, 8)
-                && DataMigrationForm.RunFraction(4, 0, 8, 8) < DataMigrationForm.RunFraction(8, 0, 8, 8)
-                && DataMigrationForm.RunFraction(99, 99, 99, 8) == 1,
+            Check(DataMigrationForm.RunFraction(0, 0, 8, 8) == 0
+                && Math.Abs(DataMigrationForm.RunFraction(1, 0, 4, 4) - 0.25) < 1e-9
+                && Math.Abs(DataMigrationForm.RunFraction(2, 0, 4, 4) - 0.5) < 1e-9
+                && Math.Abs(DataMigrationForm.RunFraction(3, 0, 4, 4) - 0.75) < 1e-9
+                && DataMigrationForm.RunFraction(4, 0, 4, 4) == 1,
+                "each finished mapping advances the bar by one discrete step (1/N)");
+            Check(DataMigrationForm.RunFraction(0, 0, 4, 4) < DataMigrationForm.RunFraction(1, 0, 4, 4)
+                && DataMigrationForm.RunFraction(1, 0, 4, 4) < DataMigrationForm.RunFraction(2, 0, 4, 4)
+                && DataMigrationForm.RunFraction(2, 0, 4, 4) < DataMigrationForm.RunFraction(4, 0, 4, 4)
+                && DataMigrationForm.RunFraction(99, 99, 99, 4) == 1,
                 "run progress never goes backwards or past 100%");
             var preparing = new DataMigrationForm.RunSnapshot { Total = 8, Prepared = 8 };
             var writing = new DataMigrationForm.RunSnapshot { Total = 8, Prepared = 8, Done = 4, Succeeded = 4 };
-            Check(DataMigrationForm.RunCaption(false, preparing, 0.25).Contains("正在准备源文件")
-                && DataMigrationForm.RunCaption(false, preparing, 0.25).Contains("已核对 8 / 8 处，25%"),
-                "the bar names the read phase and how many writes have been prechecked");
-            Check(DataMigrationForm.RunCaption(false, writing, 0.625).Contains("已完成 4 / 8 处写入（63%）"),
+            var saving = new DataMigrationForm.RunSnapshot { Total = 4, Prepared = 4, Done = 4 };
+            Check(DataMigrationForm.RunCaption(false, preparing, 0).Contains("正在准备源文件")
+                && DataMigrationForm.RunCaption(false, preparing, 0).Contains("已核对 8 / 8 处，0%"),
+                "the bar names the read phase before the first mapping completes writing");
+            Check(DataMigrationForm.RunCaption(false, writing, 0.5).Contains("已完成 4 / 8 处写入（50%）"),
                 "the bar reports finished writes and a percentage while copying");
-            Check(DataMigrationForm.RunCaption(true, writing, 0.625).StartsWith("执行结束")
+            Check(DataMigrationForm.RunCaption(false, saving, 0.95).Contains("已写入 4 / 4 处，正在保存与核验（95%）"),
+                "once all mappings finish writing the caption reports saving and verification");
+            Check(DataMigrationForm.RunCaption(true, writing, 1).StartsWith("执行结束")
                 && DataMigrationForm.RunCaption(false, new DataMigrationForm.RunSnapshot(), 0).Contains("任务数未确定"),
                 "the finished caption stays on screen and an empty plan is reported as undetermined");
             Check(DataMigrationForm.RunTiming(0, 0, 120000).Contains("预计耗时约 2 分")
-                && DataMigrationForm.RunTiming(0, 0, 120000).Contains("按预检估算"),
-                "before any progress the ETA falls back to the precheck estimate");
-            Check(DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("已用 00:01:00")
-                && DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("预计剩余约 1 分")
-                && DataMigrationForm.RunTiming(0.5, 60000, 0).Contains("按当前进度与已用时间估算"),
-                "once work starts the ETA comes from elapsed time and progress");
-            Check(DataMigrationForm.RunTiming(1, 60000, 0).Contains("已全部处理")
-                && DataMigrationForm.RunTiming(0.25, 65000, 0).Contains("预计剩余约 3 分 15 秒"),
-                "ETA scales with the remaining fraction and a full bar reports completion");
+                && DataMigrationForm.RunTiming(0, 0, 120000).Contains("启动前预估"),
+                "before any progress the timing line displays the fixed upfront estimate");
+            Check(DataMigrationForm.RunTiming(0.25, 30000, 120000).Contains("预计耗时约 2 分")
+                && DataMigrationForm.RunTiming(0.5, 60000, 120000).Contains("已用 00:01:00")
+                && DataMigrationForm.RunTiming(0.5, 60000, 120000).Contains("预计耗时约 2 分")
+                && !DataMigrationForm.RunTiming(0.5, 60000, 120000).Contains("预计剩余"),
+                "during execution the upfront estimate stays fixed instead of fluctuating remaining time");
+            Check(DataMigrationForm.RunTiming(1, 60000, 120000).Contains("已全部处理"),
+                "a full bar reports completion");
             Check(DataMigrationForm.RunFinishTiming(65000, 5, 3) == "已用 00:01:05 · 成功 5 处，未成功 3 处",
                 "the finished timing line keeps elapsed time and outcome counts");
             using (var form = new DataMigrationForm())
@@ -386,14 +390,24 @@ namespace Excel_Iterate.TestHarness
                     Check(card.Visible, "copy run shows the progress card [visible=" + card.Visible + "]");
                     Check(bar.Value == 0, "copy run starts at 0% [value=" + bar.Value + "]");
                     Check(caption.Text.Contains("正在准备源文件"), "caption names the read phase [caption=" + caption.Text + "]");
-                    Check(timing.Text.Contains("预计耗时约 2 分"), "timing shows the precheck estimate [timing=" + timing.Text + "]");
+                    Check(timing.Text.Contains("预计耗时约 2 分"), "timing shows the fixed upfront estimate [timing=" + timing.Text + "]");
                     render.Invoke(form, new object[] { "正在读取 " + new string('x', 90), false });
                     Check(timing.Text.Contains("当前：") && timing.Text.EndsWith("…") && timing.Text.Length < 140,
                         "long host messages are shortened on the progress line");
+                    runPlan.Mappings[0].Result.Status = "已写入";
+                    render.Invoke(form, new object[] { "已完成第 1/4 处映射写入", false });
+                    Check(bar.Value == 250 && caption.Text.Contains("已完成 1 / 4 处写入（25%）") && timing.Text.Contains("预计耗时约 2 分"),
+                        "completing mapping 1/4 advances progress bar by one notch (25%) with fixed upfront estimate");
+                    runPlan.Mappings[1].Result.Status = "已写入";
+                    render.Invoke(form, new object[] { "已完成第 2/4 处映射写入", false });
+                    Check(bar.Value == 500 && caption.Text.Contains("已完成 2 / 4 处写入（50%）"),
+                        "completing mapping 2/4 advances progress bar to 50%");
+                    runPlan.Mappings[2].Result.Status = "已写入";
+                    runPlan.Mappings[3].Result.Status = "已写入";
+                    render.Invoke(form, new object[] { "正在保存与核验", false });
+                    Check(bar.Value == 950 && caption.Text.Contains("已写入 4 / 4 处，正在保存与核验（95%）") && timing.Text.Contains("预计耗时约 2 分"),
+                        "save and verification cap progress at 95% while keeping the fixed upfront estimate until commit");
                     foreach (var mapping in runPlan.Mappings) mapping.Result.Status = "成功";
-                    render.Invoke(form, new object[] { "正在写入", false });
-                    Check(bar.Value == 999 && caption.Text.Contains("已完成 4 / 4 处写入（99%）") && timing.Text.Contains("核对最终结果"),
-                        "save and cleanup must finish before showing 100%");
                     finish.Invoke(form, new object[] { null });
                     Check(bar.Value == 1000 && card.Visible && caption.Text.StartsWith("执行结束") && timing.Text.Contains("成功 4 处"),
                         "the completed bar stays visible beside the results instead of jumping straight to results");
@@ -486,6 +500,70 @@ namespace Excel_Iterate.TestHarness
             Check(failed && File.ReadAllText(backup) == "original" && File.ReadAllText(target) == "verified", "existing recovery file is never overwritten");
             string nextBackup = MigrationOutputTransaction.Commit(stage, target, hash, "batch2", out committedHash);
             Check(File.ReadAllText(target) == "next" && File.ReadAllText(nextBackup) == "verified" && File.ReadAllText(backup) == "original", "repeated migration preserves each preceding version independently");
+
+            // Post-execute backup disposition: discard leaves zero backup files/folders;
+            // save relocates with SHA-256 verification, removes temp 复制备份, supports restore,
+            // and never deletes a user-chosen folder when cleared.
+            string dispRoot = Path.Combine(root, "备份选择"); Directory.CreateDirectory(dispRoot);
+            string dTarget1 = Path.Combine(dispRoot, "目标甲.xlsx"), dStage1 = Path.Combine(dispRoot, ".xy-migration-d1.xlsx");
+            File.WriteAllText(dTarget1, "before-discard"); File.WriteAllText(dStage1, "after-discard");
+            string dHash1;
+            string dTemp1 = MigrationOutputTransaction.Commit(dStage1, dTarget1, DataMigrationHost.Digest(dTarget1), "disp1", out dHash1);
+            var discardTarget = new MigrationTarget { Path = dTarget1, Status = "成功", Backup = dTemp1, CommittedHash = dHash1 };
+            var discardPlan = new MigrationPlan { ReplaceTargets = true };
+            discardPlan.Mappings.Add(new MigrationMapping { TargetPath = dTarget1, Result = discardTarget });
+            using (var form = new DataMigrationForm())
+            {
+                int asks = 0;
+                // First choose Save, cancel folder dialog, then choose Do NOT save.
+                string notice = DataMigrationForm.HandlePostExecuteBackups(form, discardPlan, false,
+                    prompt => (++asks) == 1,
+                    () => null);
+                Check(asks == 2 && !File.Exists(dTemp1) && !Directory.Exists(Path.Combine(dispRoot, "复制备份"))
+                    && discardTarget.Backup.Length == 0 && form.RestorableCount == 0 && notice.Contains("无残留"),
+                    "cancelling folder picker re-prompts and choosing not to save deletes all temporary backup files and 复制备份 folders");
+            }
+
+            string dTarget2 = Path.Combine(dispRoot, "目标乙.xlsx"), dStage2 = Path.Combine(dispRoot, ".xy-migration-d2.xlsx");
+            File.WriteAllText(dTarget2, "before-save"); File.WriteAllText(dStage2, "after-save");
+            string origSaveHash = DataMigrationHost.Digest(dTarget2);
+            string dHash2;
+            string dTemp2 = MigrationOutputTransaction.Commit(dStage2, dTarget2, origSaveHash, "disp2", out dHash2);
+            string userFolder = Path.Combine(dispRoot, "用户自选备份目录"); Directory.CreateDirectory(userFolder);
+            // Pre-populate same filename in userFolder to verify collision-free naming.
+            File.WriteAllText(Path.Combine(userFolder, "目标乙.xlsx"), "existing-unrelated");
+            var saveTarget = new MigrationTarget { Path = dTarget2, Status = "成功", Backup = dTemp2, CommittedHash = dHash2 };
+            var savePlan = new MigrationPlan { ReplaceTargets = true };
+            savePlan.Mappings.Add(new MigrationMapping { TargetPath = dTarget2, Result = saveTarget });
+            using (var form = new DataMigrationForm())
+            {
+                string notice = DataMigrationForm.HandlePostExecuteBackups(form, savePlan, false, prompt => true, () => userFolder);
+                Check(!File.Exists(dTemp2) && !Directory.Exists(Path.Combine(dispRoot, "复制备份"))
+                    && saveTarget.Backup.StartsWith(userFolder, StringComparison.OrdinalIgnoreCase)
+                    && File.Exists(saveTarget.Backup) && DataMigrationHost.Digest(saveTarget.Backup) == origSaveHash
+                    && File.ReadAllText(Path.Combine(userFolder, "目标乙.xlsx")) == "existing-unrelated"
+                    && form.RestorableCount == 1 && notice.Contains(userFolder),
+                    "choosing to save relocates backup to user folder without overwriting collisions and removes temp 复制备份");
+                form.RestoreTargets(false);
+                Check(DataMigrationHost.Digest(dTarget2) == origSaveHash, "restore works from user-chosen backup folder");
+                form.ClearBackups(false);
+                Check(!File.Exists(saveTarget.Backup) && Directory.Exists(userFolder)
+                    && File.ReadAllText(Path.Combine(userFolder, "目标乙.xlsx")) == "existing-unrelated",
+                    "clearing backups deletes only saved backup files and keeps user-chosen folder and unrelated files intact");
+            }
+
+            // Saving backup into target's own folder never overwrites target itself.
+            string dStage3 = Path.Combine(dispRoot, ".xy-migration-d3.xlsx");
+            File.WriteAllText(dStage3, "after-same-folder");
+            string dHash3;
+            string dTemp3 = MigrationOutputTransaction.Commit(dStage3, dTarget2, DataMigrationHost.Digest(dTarget2), "disp3", out dHash3);
+            var sameDirMap = MigrationOutputTransaction.RelocateBackups(
+                new[] { new KeyValuePair<string, string>(dTarget2, dTemp3) }, dispRoot);
+            string sameDirSaved = sameDirMap[Path.GetFullPath(dTemp3)];
+            Check(!string.Equals(sameDirSaved, dTarget2, StringComparison.OrdinalIgnoreCase)
+                && File.ReadAllText(dTarget2) == "after-same-folder" && File.ReadAllText(sameDirSaved) == "before-save"
+                && !Directory.Exists(Path.Combine(dispRoot, "复制备份")),
+                "saving backup into target's own directory uses a distinct filename and never overwrites target");
         }
         private static void QuietReplaceChecks(string root)
         {
@@ -939,7 +1017,7 @@ namespace Excel_Iterate.TestHarness
             try
             {
                 if(args.Length==1 && args[0]=="--target-picker-ui") { Console.WriteLine("PICKER_BEGIN"); HostDialogService.Register(); var picked=MigrationTargetPicker.Show(null); foreach(string path in picked)Console.WriteLine("PICKED: "+path); Console.WriteLine("PICKER_END count="+picked.Length+"\n"+UiDiagnostics.Text); Directory.Delete(root,true); return 0; }
-                MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); RunProgressChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks();
+                MappingSummaryChecks(); PathListChecks(root); FormulaChecks(); PackageChecks(root); FidelityChecks(root); WatchChecks(); PickerChecks(root); TargetSelectionChecks(root); SelectionPopupChecks(root); PumpChecks(); RunProgressChecks(); HostChecks(root); TransactionChecks(root); QuietReplaceChecks(root); SnapshotRaceChecks(root); LinkChecks(root); LinkConfigurationChecks(); BulkReadChecks(root); PackagePasteLinkChecks(root); BatchModeChecks(); StopButtonChecks();
                 using (var form = new DataMigrationForm()) Check(!form.Visible && form.Mappings.Count == 0 && form.Sources.Columns.Count == 7 && form.Targets.Columns.Count == 6 && form.Sources.Columns.Contains("pick") && form.Sources.Columns.Contains("trigger") && !form.Targets.Columns.Contains("trigger"), "production form constructs without host access");
                 PathListViewUiChecks(); LayoutChecks(); RecalculationTargetChecks(root); PresetChecks(); ArchitectureChecks();
                 FiveTargetValuesChecks(root); BackgroundBindingChecks(); BackgroundDiscoveryChecks(root); BackgroundLaunchErrorChecks(root);
@@ -1169,6 +1247,583 @@ namespace Excel_Iterate.TestHarness
         }
         private static void CommitMode(MigrationMappingBoard board)
         { board.CommitModeSelection(); }
+        // Bulk reads must produce exactly what the cell-by-cell path produces,
+        // and every unsupported host shape or injected failure must fall back
+        // to that path instead of failing the migration.
+        private static void BulkReadChecks(string root)
+        {
+            string folder = Path.Combine(root, "bulk"); Directory.CreateDirectory(folder);
+            var app = new FakeApp();
+            var sheet = app.Workbooks.Create(Path.Combine(folder, "reader.xlsx"), "S").Sheets[0];
+            sheet.Cell("A1").Value2 = 1.5; sheet.Cell("B1").Value2 = "txt"; sheet.Cell("C1").Formula = "=A1*2";
+            sheet.Cell("A2").Value2 = "=普通文本"; sheet.Cell("C2").Formula = "=B1";
+            var snap = MigrationRangeReader.Read(sheet, MigrationArea.Parse("A1:C2"), true, true);
+            Check(snap.IsFormula[0, 2] && snap.Formulas[0, 2] == "=A1*2" && snap.IsFormula[1, 2] && !snap.IsFormula[1, 0] && !snap.IsFormula[0, 0] && (string)snap.Values[1, 0] == "=普通文本",
+                "bulk read tells formulas from text constants that start with '='");
+            sheet.BulkShape = 1;
+            var shifted = MigrationRangeReader.Read(sheet, MigrationArea.Parse("A1:C2"), true, false);
+            Check(shifted.IsFormula[0, 2] && !shifted.IsFormula[1, 0] && (string)shifted.Values[1, 0] == "=普通文本", "bulk read accepts a one-based two-dimensional array");
+            sheet.BulkShape = 2;
+            var column = MigrationRangeReader.Read(sheet, MigrationArea.Parse("A1:A2"), true, false);
+            Check(column.Values[0, 0] != null && !column.IsFormula[1, 0], "bulk read accepts WPS one-dimensional single-column arrays");
+            sheet.BulkShape = 3;
+            bool unavailable = false; try { MigrationRangeReader.Read(sheet, MigrationArea.Parse("A1:C2"), true, false); } catch (MigrationBulkUnavailableException) { unavailable = true; }
+            Check(unavailable, "unexpected bulk array shapes fall back to the per-cell path");
+            sheet.BulkShape = 0;
+
+            var merges = app.Workbooks.Create(Path.Combine(folder, "merges.xlsx"), "S").Sheets[0];
+            merges.Merges.Add("A1:B2"); merges.Merges.Add("D1:E1"); merges.Merges.Add("C3:C5");
+            merges.Cell("A1").Value2 = "anchor"; merges.Cell("B1").Value2 = "hidden"; merges.Cell("C3").Value2 = 3; merges.Cell("D1").Value2 = "h";
+            var m = MigrationRangeReader.Read(merges, MigrationArea.Parse("A1:E5"), true, false);
+            Check(m.Merges.Select(x => x.Address).SequenceEqual(new[] { "A1:B2", "D1:E1", "C3:C5" }), "bulk merge map finds merged blocks across recursive splits in row-major order");
+            Check(!m.Followers[0, 0] && m.Followers[0, 1] && m.Followers[1, 0] && m.Followers[1, 1] && !m.Followers[0, 3] && m.Followers[0, 4] && m.Followers[3, 2] && !m.Followers[2, 2],
+                "only merged followers are marked; anchors are not");
+            string cut = null; try { MigrationRangeReader.Read(merges, MigrationArea.Parse("A1:A3"), true, false); } catch (InvalidOperationException error) { cut = error.Message; }
+            Check(cut == "区域边界切断合并单元格：A1:B2", "a merge cut by the area border keeps the original blocking message");
+
+            // Adjacent merges (as in Notes D31:F31, G31:I31, J31:L31...): real WPS returns
+            // MergeCells==true across adjacent merges while multi-cell MergeArea throws.
+            var adjacent = app.Workbooks.Create(Path.Combine(folder, "adjacent-merges.xlsx"), "S").Sheets[0];
+            string[] adjList = { "A1:C1", "D1:F1", "G1:I1", "A2:C2", "D2:F2", "G2:I2" };
+            foreach (string addr in adjList) adjacent.Merges.Add(addr);
+            adjacent.Cell("A1").Value2 = "h1"; adjacent.Cell("D1").Value2 = "h2"; adjacent.Cell("G2").Value2 = "h6";
+            var adjSnap = MigrationRangeReader.Read(adjacent, MigrationArea.Parse("A1:I4"), true, false);
+            Check(adjSnap.Merges.Select(x => x.Address).SequenceEqual(adjList), "bulk merge reader resolves contiguous adjacent merges without throwing or dropping blocks");
+            Check(!adjSnap.Followers[0, 0] && adjSnap.Followers[0, 1] && adjSnap.Followers[0, 2] && !adjSnap.Followers[0, 3] && adjSnap.Followers[0, 4] && !adjSnap.Followers[1, 6] && adjSnap.Followers[1, 8],
+                "adjacent merges mark every follower and preserve each anchor");
+
+            using (var cts = new CancellationTokenSource())
+            {
+                cts.Cancel();
+                bool canceledRead = false;
+                try { MigrationRangeReader.Read(adjacent, MigrationArea.Parse("A1:I4"), true, false, cts.Token); }
+                catch (OperationCanceledException) { canceledRead = true; }
+                bool canceledHeights = false;
+                try { MigrationRangeReader.ReadRowHeights(adjacent, MigrationArea.Parse("A1:I4"), cts.Token); }
+                catch (OperationCanceledException) { canceledHeights = true; }
+                bool canceledFormats = false;
+                try { MigrationRangeReader.TextFormatCells(adjacent, MigrationArea.Parse("A1:I4"), cts.Token); }
+                catch (OperationCanceledException) { canceledFormats = true; }
+                Check(canceledRead && canceledHeights && canceledFormats, "bulk COM reader honors CancellationToken with OperationCanceledException instead of falling back");
+            }
+
+            var formats = app.Workbooks.Create(Path.Combine(folder, "formats.xlsx"), "S").Sheets[0];
+            for (int r = 1; r <= 4; r++) { formats.Cell("A" + r).NumberFormat = r == 2 || r == 4 ? "@" : "0.00"; formats.Cell("B" + r).NumberFormat = "General"; }
+            var textCells = MigrationRangeReader.TextFormatCells(formats, MigrationArea.Parse("A1:B4"));
+            Check(textCells.SequenceEqual(new[] { 2, 6 }), "mixed number formats locate every '@' cell without reading each cell");
+            formats.FailBulkFormat = true; bool formatFallback = false;
+            try { MigrationRangeReader.TextFormatCells(formats, MigrationArea.Parse("A1:B4")); } catch (MigrationBulkUnavailableException) { formatFallback = true; }
+            Check(formatFallback, "an unreadable number format falls back to the per-cell writer");
+            formats.FailBulkFormat = false;
+
+            var arrays = app.Workbooks.Create(Path.Combine(folder, "arrays.xlsx"), "S").Sheets[0];
+            arrays.ArrayFlagUnknown = true;
+            MigrationRangeReader.RejectArrays(arrays, MigrationArea.Parse("A1:B2"));
+            Check(true, "an unknown multi-column array flag is settled by single-column checks");
+            arrays.ArrayCells.Add("B2"); bool mixedArray = false;
+            try { MigrationRangeReader.RejectArrays(arrays, MigrationArea.Parse("A1:B2")); } catch (MigrationBulkUnavailableException) { mixedArray = true; }
+            Check(mixedArray, "a mixed array range falls back so the per-cell check reports it");
+            foreach (string address in new[] { "A1", "A2", "B1", "B2" }) arrays.ArrayCells.Add(address);
+            Reject(delegate { MigrationRangeReader.RejectArrays(arrays, MigrationArea.Parse("A1:B2")); }, "a fully array range is rejected in bulk with the original message");
+
+            string sourcePath = Path.Combine(folder, "源.xlsx");
+            var sourceBook = app.Workbooks.Create(sourcePath, "源表");
+            var s = sourceBook.Sheets[0];
+            for (int r = 1; r <= 6; r++)
+            {
+                s.Cell("A" + r).Value2 = r * 10.0;
+                s.Cell("B" + r).Value2 = "t" + r;
+                if (r % 2 == 0) s.Cell("C" + r).Formula = "=A" + r + "*2";
+                s.Cell("D" + r).Value2 = r == 3 ? (object)"=普通文本" : (r == 5 ? null : "v" + r);
+                s.Cell("A" + r).RowHeight = 15 + r;
+            }
+            for (int c = 1; c <= 4; c++) s.Cell(CellAddress.Name(1, c)).ColumnWidth = 8 + c * 0.5;
+            s.Merges.Add("B5:C5"); s.Cell("B5").Value2 = "合并锚点"; s.Cell("C5").Value2 = "隐藏从属值";
+            sourceBook.Persist(); sourceBook.Close(false);
+
+            Func<string, string> makeTarget = delegate(string name)
+            {
+                string path = Path.Combine(folder, name);
+                var book = app.Workbooks.Create(path, "目标表");
+                var t = book.Sheets[0];
+                for (int r = 1; r <= 8; r++) for (int c = 1; c <= 5; c++)
+                {
+                    var cell = t.Cell(CellAddress.Name(r, c));
+                    if ((r + c) % 3 == 0) cell.Value2 = "old" + r + c; else if ((r + c) % 4 == 0) cell.Formula = "=A1";
+                }
+                t.Cell("B2").NumberFormat = "@"; t.Cell("B3").RowHeight = 27; t.Cell("B2").ColumnWidth = 13.5;
+                t.Merges.Add("D4:E5");
+                book.Persist(); book.Close(false);
+                return path;
+            };
+            Func<MigrationRequest, MigrationTarget, string> signature = delegate(MigrationRequest req, MigrationTarget t)
+            {
+                return req.Cells + "|" + req.NonEmptyCells + "|" + req.FormulaCells + "|" + t.Ready + "|" + t.Overwritten + "|" + t.Status + "|" + t.Error + "|"
+                    + string.Join(",", t.Samples.ToArray()) + "|" + string.Join(",", t.Heights.Select(x => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)).ToArray())
+                    + "|" + string.Join(",", t.Widths.Select(x => x.ToString("0.###", System.Globalization.CultureInfo.InvariantCulture)).ToArray());
+            };
+            Action<MigrationRequest, string> setMode = delegate(MigrationRequest req, string mode)
+            {
+                req.ValuesOnly = mode == MigrationPair.ModeValues || mode == MigrationPair.ModeValuesFormat;
+                req.KeepFormat = mode == MigrationPair.ModeValuesFormat || mode == MigrationPair.ModeFormulaFormat;
+                req.PasteLinks = mode == MigrationPair.ModeLinks;
+            };
+            foreach (string mode in MigrationPair.Modes)
+            {
+                string bulkTargetPath = makeTarget("批量-" + mode + ".xlsx"), legacyTargetPath = makeTarget("逐格-" + mode + ".xlsx");
+                var bulkRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = bulkTargetPath, Sheet = "目标表", Start = "B2" } } };
+                setMode(bulkRequest, mode);
+                int valuesBefore = FakeSheet.StatBulkValue, formulasBefore = FakeSheet.StatBulkFormula;
+                using (var host = new DataMigrationHost(app)) Drain(host.Preview(bulkRequest));
+                bool usedBulk = FakeSheet.StatBulkValue > valuesBefore && FakeSheet.StatBulkFormula > formulasBefore;
+                var legacyRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = legacyTargetPath, Sheet = "目标表", Start = "B2" } } };
+                setMode(legacyRequest, mode);
+                app.Workbooks.Opened = delegate(string path)
+                {
+                    var opened = app.Workbooks.Find(path); if (opened == null) return;
+                    foreach (var one in opened.Sheets) { one.FailBulkValue2 = true; one.FailBulkFormula = true; one.FailBulkFormat = true; one.BulkShape = 3; }
+                };
+                int legacyValues = FakeSheet.StatBulkValue;
+                using (var host = new DataMigrationHost(app)) Drain(host.Preview(legacyRequest));
+                app.Workbooks.Opened = null;
+                Check(bulkRequest.Targets[0].Ready && signature(bulkRequest, bulkRequest.Targets[0]) == signature(legacyRequest, legacyRequest.Targets[0]),
+                    "bulk and forced cell-by-cell previews agree for " + mode);
+                Check(usedBulk || mode == MigrationPair.ModeValuesFormat || mode == MigrationPair.ModeFormulaFormat || mode == MigrationPair.ModeFormatOnly,
+                    "bulk preview reads source and target as ranges for " + mode);
+                Check(FakeSheet.StatBulkValue == legacyValues, "the forced legacy preview performs no bulk reads for " + mode);
+            }
+            Check(bulkSampleCount(sourcePath, app, folder, makeTarget) > 0, "bulk paste-link samples are populated");
+
+            string bigSource = Path.Combine(folder, "大源.xlsx"), bigTarget = Path.Combine(folder, "大目标.xlsx");
+            var bigBook = app.Workbooks.Create(bigSource, "S");
+            for (int r = 1; r <= 24; r++) for (int c = 1; c <= 12; c++) bigBook.Sheets[0].Cell(CellAddress.Name(r, c)).Value2 = r * 100 + c;
+            bigBook.Persist(); bigBook.Close(false);
+            var bigTargetBook = app.Workbooks.Create(bigTarget, "T"); bigTargetBook.Persist(); bigTargetBook.Close(false);
+            Func<MigrationRequest, int> countRangeReads = delegate(MigrationRequest req)
+            {
+                int before = FakeSheet.StatRangeReads;
+                using (var host = new DataMigrationHost(app)) Drain(host.Preview(req));
+                return FakeSheet.StatRangeReads - before;
+            };
+            var bigBulk = new MigrationRequest { SourcePath = bigSource, SourceSheet = "S", SourceRange = "A1:L24", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = bigTarget, Sheet = "T", Start = "A1" } } };
+            int bulkCalls = countRangeReads(bigBulk);
+            var bigLegacy = new MigrationRequest { SourcePath = bigSource, SourceSheet = "S", SourceRange = "A1:L24", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = bigTarget, Sheet = "T", Start = "A1" } } };
+            app.Workbooks.Opened = delegate(string path)
+            {
+                var opened = app.Workbooks.Find(path); if (opened == null) return;
+                foreach (var one in opened.Sheets) { one.FailBulkValue2 = true; one.FailBulkFormula = true; one.FailBulkFormat = true; one.BulkShape = 3; }
+            };
+            int legacyCalls = countRangeReads(bigLegacy);
+            app.Workbooks.Opened = null;
+            Check(bigBulk.Targets[0].Ready && bigLegacy.Targets[0].Ready && bulkCalls < 150 && legacyCalls > bulkCalls * 4,
+                "a 24×12 paste-link precheck reads ranges per row/column, not per cell (bulk " + bulkCalls + ", legacy " + legacyCalls + ")");
+
+            string linkTarget = makeTarget("链接目标.xlsx");
+            var linkRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = linkTarget, Sheet = "目标表", Start = "B2" } } };
+            int writesBefore = FakeSheet.StatBulkWrites, verifyReadsBefore = FakeSheet.StatBulkFormula;
+            using (var host = new DataMigrationHost(app))
+            {
+                Drain(host.Preview(linkRequest));
+                Check(linkRequest.Targets[0].Ready, "bulk paste-link preview passes: " + linkRequest.Targets[0].Error);
+                Drain(host.Execute());
+                Check(linkRequest.Targets[0].Status == "成功", "bulk paste-link execution succeeds: " + linkRequest.Targets[0].Error);
+            }
+            Check(FakeSheet.StatBulkWrites > writesBefore && FakeSheet.StatBulkFormula > verifyReadsBefore, "paste-link execution and reopen verification use the bulk path");
+            var output = app.Workbooks.Open(linkRequest.Targets[0].Output, 0, true); var outSheet = output.Sheets[0];
+            Check(outSheet.Cell("B2").Formula.EndsWith("!$A$1") && outSheet.Cell("B2").NumberFormat == "General", "text-formatted target cell receives a real link formula");
+            Check(outSheet.Cell("C6").Formula.EndsWith("!$B$5") && !outSheet.Cell("D6").HasFormula && outSheet.Cell("D6").Value2 == null, "merged source links only the anchor and leaves the follower blank");
+            Check(outSheet.Cell("B3").RowHeight == 27 && outSheet.Cell("B2").ColumnWidth == 13.5, "bulk link writing keeps target row heights and column widths");
+            output.Close(false);
+
+            string fallbackTarget = makeTarget("回退写入目标.xlsx");
+            var fallbackRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = fallbackTarget, Sheet = "目标表", Start = "B2" } } };
+            int stageOpens = 0;
+            app.Workbooks.Opened = delegate(string path)
+            {
+                if (!Path.GetFileName(path).StartsWith(".xy-migration-") || Path.GetFileName(path).StartsWith(".xy-migration-read-")) return;
+                stageOpens++;
+                if (stageOpens == 1) foreach (var one in app.Workbooks.Find(path).Sheets) one.FailBulkWrites = 1;
+            };
+            using (var host = new DataMigrationHost(app)) { Drain(host.Preview(fallbackRequest)); Drain(host.Execute()); }
+            app.Workbooks.Opened = null;
+            Check(fallbackRequest.Targets[0].Status == "成功", "a refused bulk link block falls back to the cell writer and still succeeds: " + fallbackRequest.Targets[0].Error);
+
+            string verifyTarget = makeTarget("回退核验目标.xlsx");
+            var verifyRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = verifyTarget, Sheet = "目标表", Start = "B2" } } };
+            int verifyOpens = 0;
+            app.Workbooks.Opened = delegate(string path)
+            {
+                if (!Path.GetFileName(path).StartsWith(".xy-migration-") || Path.GetFileName(path).StartsWith(".xy-migration-read-")) return;
+                verifyOpens++;
+                if (verifyOpens == 2) foreach (var one in app.Workbooks.Find(path).Sheets) one.CorruptBulkFormula = true;
+            };
+            using (var host = new DataMigrationHost(app)) { Drain(host.Preview(verifyRequest)); Drain(host.Execute()); }
+            app.Workbooks.Opened = null;
+            Check(verifyRequest.Targets[0].Status == "成功", "a corrupted bulk verification read is settled by the single-cell recheck: " + verifyRequest.Targets[0].Error);
+
+            string badTarget = makeTarget("错误核验目标.xlsx");
+            var badRequest = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = badTarget, Sheet = "目标表", Start = "B2" } } };
+            int badOpens = 0;
+            app.Workbooks.Opened = delegate(string path)
+            {
+                if (!Path.GetFileName(path).StartsWith(".xy-migration-") || Path.GetFileName(path).StartsWith(".xy-migration-read-")) return;
+                badOpens++;
+                if (badOpens == 2) app.Workbooks.Find(path).Sheets[0].Cell("B2").Formula = "=BROKEN";
+            };
+            using (var host = new DataMigrationHost(app)) { Drain(host.Preview(badRequest)); Drain(host.Execute()); }
+            app.Workbooks.Opened = null;
+            Check(badRequest.Targets[0].Status == "失败" && badRequest.Targets[0].Error.Contains("核对失败"), "a real mismatch after reopen still fails the target");
+
+            // Workbooks with unreachable external links keep the fast paste-link
+            // path through CountA + merge layout, never through value arrays.
+            string staleSource = Path.Combine(folder, "坏链源.xlsx"), staleTarget = Path.Combine(folder, "坏链目标.xlsx");
+            var staleSourceBook = app.Workbooks.Create(staleSource, "S");
+            var staleSheet = staleSourceBook.Sheets[0];
+            staleSheet.Cell("A1").Value2 = 1.0; staleSheet.Cell("A2").Value2 = "=普通文本"; staleSheet.Cell("A3").Formula = "=A1*2";
+            staleSheet.Merges.Add("B1:B2"); staleSheet.Cell("B1").Value2 = "合并"; staleSheet.Cell("B2").Value2 = "隐藏";
+            staleSourceBook.Links.Add(Path.Combine(folder, "missing-upstream.xlsx"));
+            staleSourceBook.Persist(); staleSourceBook.Close(false);
+            var staleTargetBook = app.Workbooks.Create(staleTarget, "T");
+            staleTargetBook.Sheets[0].Cell("A1").Value2 = "old"; staleTargetBook.Sheets[0].Cell("B2").Formula = "=A1"; staleTargetBook.Sheets[0].Cell("B3").Value2 = 7.0;
+            staleTargetBook.Links.Add(Path.Combine(folder, "missing-upstream.xlsx"));
+            staleTargetBook.Persist(); staleTargetBook.Close(false);
+            int staleValues = FakeSheet.StatBulkValue, staleFormulas = FakeSheet.StatBulkFormula;
+            var staleRequest = new MigrationRequest { SourcePath = staleSource, SourceSheet = "S", SourceRange = "A1:B3", PasteLinks = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = staleTarget, Sheet = "T", Start = "A1" } } };
+            using (var host = new DataMigrationHost(app))
+            {
+                Drain(host.Preview(staleRequest));
+                Check(FakeSheet.StatBulkValue == staleValues && FakeSheet.StatBulkFormula == staleFormulas, "stale-link paste-link precheck does not rely on multi-cell value or formula arrays");
+                Drain(host.Execute());
+            }
+            Check(staleRequest.NonEmptyCells == 4 && staleRequest.FormulaCells == 1 && staleRequest.Targets[0].Overwritten == 3 && staleRequest.Targets[0].Status == "成功",
+                "stale-link workbooks keep the fast paste-link path and count content without value arrays: " + staleRequest.Targets[0].Error);
+            var staleOutput = app.Workbooks.Open(staleRequest.Targets[0].Output, 0, true); var staleOut = staleOutput.Sheets[0];
+            Check(staleOut.Cell("A1").Formula.EndsWith("!$A$1") && staleOut.Cell("B1").Formula.EndsWith("!$B$1") && !staleOut.Cell("B2").HasFormula && staleOut.Cell("B2").Value2 == null,
+                "stale-link paste links write every anchor and clear merged followers");
+            staleOutput.Close(false);
+        }
+        private static void WriteMinimalXlsx(string path, Dictionary<string, string> parts)
+        {
+            using (var file = File.Create(path))
+            using (var zip = new ZipArchive(file, ZipArchiveMode.Create))
+                foreach (var part in parts)
+                    using (var writer = new StreamWriter(zip.CreateEntry(part.Key).Open(), new System.Text.UTF8Encoding(false)))
+                        writer.Write(part.Value);
+        }
+        private static void PackagePasteLinkChecks(string root)
+        {
+            string folder = Path.Combine(root, "pkg-links"); Directory.CreateDirectory(folder);
+            string srcPath = Path.Combine(folder, "！10-01-样例源.xlsx");
+            string tgtPath = Path.Combine(folder, "！10-样例合并.xlsx");
+            string missingPath = Path.Combine(folder, "！10-04-缺失外链.xlsx");
+            const string mainNs = "http://schemas.openxmlformats.org/spreadsheetml/2006/main";
+            const string relNs = "http://schemas.openxmlformats.org/officeDocument/2006/relationships";
+            const string pkgRelNs = "http://schemas.openxmlformats.org/package/2006/relationships";
+            string stylesXml = "<styleSheet xmlns=\"" + mainNs + "\"><numFmts count=\"2\"><numFmt numFmtId=\"164\" formatCode=\"0.00\"/><numFmt numFmtId=\"165\" formatCode=\"@\"/></numFmts>"
+                + "<cellXfs count=\"4\"><xf numFmtId=\"0\"/><xf numFmtId=\"164\"/><xf numFmtId=\"49\"/><xf numFmtId=\"165\"/></cellXfs></styleSheet>";
+
+            WriteMinimalXlsx(srcPath, new Dictionary<string, string> {
+                { "xl/workbook.xml", "<workbook xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" },
+                { "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>" },
+                { "xl/styles.xml", stylesXml },
+                { "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + mainNs + "\"><sheetData>"
+                    + "<row r=\"2\"><c r=\"D2\" s=\"0\"><v>10</v></c><c r=\"E2\" s=\"0\"><f>D2*2</f><v>20</v></c><c r=\"F2\" s=\"0\"><v>30</v></c></row>"
+                    + "<row r=\"3\"><c r=\"D3\" s=\"0\" t=\"inlineStr\"><is><t>标题1</t></is></c><c r=\"E3\" s=\"0\"><v>hidden</v></c><c r=\"G3\" s=\"0\" t=\"inlineStr\"><is><t>标题2</t></is></c></row>"
+                    + "</sheetData><mergeCells count=\"2\"><mergeCell ref=\"D3:F3\"/><mergeCell ref=\"G3:I3\"/></mergeCells></worksheet>" }
+            });
+
+            WriteMinimalXlsx(tgtPath, new Dictionary<string, string> {
+                { "xl/workbook.xml", "<workbook xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                    + "<externalReferences><externalReference r:id=\"rId2\"/></externalReferences>"
+                    + "<definedNames><definedName name=\"KeepName\">Notes!$A$1</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">Notes!$A$1:$O$3</definedName></definedNames></workbook>" },
+                { "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\">"
+                    + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                    + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink1.xml\"/>"
+                    + "</Relationships>" },
+                { "xl/externalLinks/externalLink1.xml", "<externalLink xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><externalBook r:id=\"rId1\"/></externalLink>" },
+                { "xl/externalLinks/_rels/externalLink1.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath\" Target=\"" + Path.GetFileName(missingPath) + "\" TargetMode=\"External\"/></Relationships>" },
+                { "xl/styles.xml", stylesXml },
+                { "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + mainNs + "\"><sheetFormatPr defaultRowHeight=\"17.1\" defaultColWidth=\"18.7\" customHeight=\"1\"/>"
+                    + "<cols><col min=\"10\" max=\"15\" width=\"18.7\" customWidth=\"1\"/></cols>"
+                    + "<sheetData>"
+                    + "<row r=\"2\" ht=\"14\"><c r=\"J2\" s=\"2\"><v>1</v></c><c r=\"K2\" s=\"3\"><v>2</v></c><c r=\"L2\" s=\"1\"/></row>"
+                    + "<row r=\"3\" ht=\"24\" customHeight=\"1\"><c r=\"J3\" s=\"0\"><f>A1</f><v>0</v></c></row>"
+                    + "</sheetData><mergeCells count=\"2\"><mergeCell ref=\"J3:L3\"/><mergeCell ref=\"M3:O3\"/></mergeCells></worksheet>" }
+            });
+
+            Check(MigrationPackageRead.IsOpenXmlWorkbook(srcPath) && MigrationPackageRead.IsOpenXmlWorkbook(tgtPath), "OOXML detector recognizes real .xlsx packages");
+            // Pure OOXML preflight runs with app == null (no WPS process required).
+            var target = new MigrationTarget { Path = tgtPath, Sheet = "Notes", Start = "J2" };
+            var request = new MigrationRequest { SourcePath = srcPath, SourceSheet = "Notes", SourceRange = "D2:I3", PasteLinks = true, Targets = new List<MigrationTarget> { target } };
+            using (var host = new DataMigrationHost(null))
+            {
+                Drain(host.Preview(request));
+                Check(target.Ready && target.PackagePrechecked && request.NonEmptyCells == 5 && request.FormulaCells == 1 && target.Overwritten == 3,
+                    "pure OOXML paste-link preflight counts source/target cells and ignores merged follower hidden data without WPS");
+                Check(target.PackageTextFormatOffsets != null && target.PackageTextFormatOffsets.SequenceEqual(new[] { 0, 1 }),
+                    "OOXML preflight locates built-in (49) and custom '@' text format cells with zero COM calls");
+                Check(target.Samples.Count == 8, "OOXML preflight populates preview link samples");
+            }
+
+            // Cut merge, table overlap, sheet protection, and array formula blocking rules.
+            Reject(delegate { MigrationPackageRead.ReadSourceForLinks(srcPath, "Notes", MigrationArea.Parse("D2:E3"), CancellationToken.None); }, "OOXML source preflight rejects cut merges");
+            string blockedPath = Path.Combine(folder, "blocked.xlsx");
+            WriteMinimalXlsx(blockedPath, new Dictionary<string, string> {
+                { "xl/workbook.xml", "<workbook xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" },
+                { "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>" },
+                { "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + mainNs + "\"><sheetData><row r=\"2\"><c r=\"J2\"><f t=\"array\" ref=\"J2:J3\">A1:A2</f></c></row></sheetData></worksheet>" }
+            });
+            var arrPkg = MigrationPackageRead.LoadTargetPackage(blockedPath, DataMigrationHost.Digest(blockedPath), "Notes", CancellationToken.None);
+            Reject(delegate { arrPkg.InspectArea(MigrationArea.Parse("J2:K3"), CancellationToken.None); }, "OOXML target preflight rejects array formulas");
+
+            string protPath = Path.Combine(folder, "protected.xlsx");
+            WriteMinimalXlsx(protPath, new Dictionary<string, string> {
+                { "xl/workbook.xml", "<workbook xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/></sheets></workbook>" },
+                { "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/></Relationships>" },
+                { "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + mainNs + "\"><sheetProtection sheet=\"1\"/><sheetData/></worksheet>" }
+            });
+            var protPkg = MigrationPackageRead.LoadTargetPackage(protPath, DataMigrationHost.Digest(protPath), "Notes", CancellationToken.None);
+            Reject(delegate { protPkg.InspectArea(MigrationArea.Parse("J2:K3"), CancellationToken.None); }, "OOXML target preflight rejects protected sheets");
+
+            // Post-save OOXML verification: valid stage passes; tampered formula/merge/link fails with IOException.
+            var beforePkg = MigrationPackageRead.LoadTargetPackage(tgtPath, DataMigrationHost.Digest(tgtPath), "Notes", CancellationToken.None);
+            var followers = new bool[2, 6];
+            followers[1, 1] = followers[1, 2] = followers[1, 4] = followers[1, 5] = true;
+            var verifyEntry = new MigrationPackageRead.PasteLinkVerifyEntry
+            {
+                Target = new MigrationTarget { Path = tgtPath, Sheet = "Notes", Area = MigrationArea.Parse("J2:O3") },
+                SourcePath = srcPath, SourceSheet = "Notes", SourceArea = MigrationArea.Parse("D2:I3"),
+                Followers = followers, ExpectedMerges = new List<MigrationArea> { MigrationArea.Parse("J3:L3"), MigrationArea.Parse("M3:O3") }
+            };
+            var beforeMap = new Dictionary<string, MigrationPackageRead.CachedTargetPackage>(StringComparer.OrdinalIgnoreCase) { { "Notes", beforePkg } };
+            Func<string, string, string, string, string> buildStage = delegate(string name, string cellOverride, string extraLink, string row3HeightOverride)
+            {
+                string stage = Path.Combine(folder, name);
+                // Omit auto-height ht on row 2 exactly as WPS does when customHeight is absent.
+                var row2 = new System.Text.StringBuilder("<row r=\"2\">");
+                for (int c = 0; c < 6; c++)
+                {
+                    string addr = CellAddress.Name(2, 10 + c);
+                    string f = (addr == "J2" && cellOverride != null) ? cellOverride : "[2]Notes!$" + CellAddress.ColumnLetters(4 + c) + "$2";
+                    row2.Append("<c r=\"" + addr + "\"><f xml:space=\"preserve\">" + (c == 1 ? " " + f + " " : f) + "</f><v>" + (c + 10) + "</v></c>");
+                }
+                row2.Append("</row>");
+                string row3Ht = row3HeightOverride ?? "24";
+                string row3 = "<row r=\"3\" ht=\"" + row3Ht + "\" customHeight=\"1\"><c r=\"J3\"><f>[2]Notes!$D$3</f></c><c r=\"M3\"><f>[2]Notes!$G$3</f></c></row>";
+                var parts = new Dictionary<string, string> {
+                    { "xl/workbook.xml", "<workbook xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><sheets><sheet name=\"Notes\" sheetId=\"1\" r:id=\"rId1\"/></sheets>"
+                        + "<externalReferences><externalReference r:id=\"rId2\"/><externalReference r:id=\"rId3\"/>" + (extraLink == null ? "" : "<externalReference r:id=\"rId4\"/>") + "</externalReferences>"
+                        + "<definedNames><definedName name=\"KeepName\">Notes!$A$1</definedName><definedName name=\"_xlnm._FilterDatabase\" localSheetId=\"0\" hidden=\"1\">Notes!$A$1:$O$3</definedName></definedNames></workbook>" },
+                    { "xl/_rels/workbook.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\">"
+                        + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet\" Target=\"worksheets/sheet1.xml\"/>"
+                        + "<Relationship Id=\"rId2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink1.xml\"/>"
+                        + "<Relationship Id=\"rId3\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink2.xml\"/>"
+                        + (extraLink == null ? "" : "<Relationship Id=\"rId4\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLink\" Target=\"externalLinks/externalLink3.xml\"/>")
+                        + "</Relationships>" },
+                    { "xl/externalLinks/externalLink1.xml", "<externalLink xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><externalBook r:id=\"rId1\"/></externalLink>" },
+                    { "xl/externalLinks/_rels/externalLink1.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath\" Target=\"" + Path.GetFileName(missingPath) + "\" TargetMode=\"External\"/></Relationships>" },
+                    { "xl/externalLinks/externalLink2.xml", "<externalLink xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><externalBook r:id=\"rId1\"/></externalLink>" },
+                    { "xl/externalLinks/_rels/externalLink2.xml.rels", "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath\" Target=\"" + Path.GetFileName(srcPath) + "\" TargetMode=\"External\"/></Relationships>" },
+                    { "xl/worksheets/sheet1.xml", "<worksheet xmlns=\"" + mainNs + "\"><sheetFormatPr defaultRowHeight=\"17.1\" defaultColWidth=\"18.7\" customHeight=\"1\"/>"
+                        + "<cols><col min=\"10\" max=\"15\" width=\"18.7\" customWidth=\"1\"/></cols>"
+                        + "<sheetData>" + row2 + row3 + "</sheetData><mergeCells count=\"2\"><mergeCell ref=\"J3:L3\"/><mergeCell ref=\"M3:O3\"/></mergeCells></worksheet>" }
+                };
+                if (extraLink != null)
+                {
+                    parts["xl/externalLinks/externalLink3.xml"] = "<externalLink xmlns=\"" + mainNs + "\" xmlns:r=\"" + relNs + "\"><externalBook r:id=\"rId1\"/></externalLink>";
+                    parts["xl/externalLinks/_rels/externalLink3.xml.rels"] = "<Relationships xmlns=\"" + pkgRelNs + "\"><Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/externalLinkPath\" Target=\"" + extraLink + "\" TargetMode=\"External\"/></Relationships>";
+                }
+                WriteMinimalXlsx(stage, parts);
+                return stage;
+            };
+            string okStage = buildStage("stage-ok.xlsx", null, null, null);
+            MigrationPackageRead.VerifySavedPasteLinks(okStage, tgtPath, beforeMap, new List<MigrationPackageRead.PasteLinkVerifyEntry> { verifyEntry }, CancellationToken.None);
+            Check(true, "OOXML post-save verifier accepts valid paste-link workbook with _xlnm._FilterDatabase and WPS-omitted auto row height");
+
+            MigrationPackageRead.VerifySavedNamesAndLinks(okStage, tgtPath, beforePkg, new[] { srcPath }, CancellationToken.None);
+            Check(true, "OOXML-to-OOXML fallback name/link verifier accepts _xlnm._FilterDatabase without COM name prefix mismatch");
+
+            string driftedHeight = buildStage("stage-drifted-height.xlsx", null, null, "30");
+            bool driftedCaught = false;
+            try { MigrationPackageRead.VerifySavedPasteLinks(driftedHeight, tgtPath, beforeMap, new List<MigrationPackageRead.PasteLinkVerifyEntry> { verifyEntry }, CancellationToken.None); }
+            catch (MigrationBulkUnavailableException) { driftedCaught = true; }
+            Check(driftedCaught, "OOXML post-save verifier hands off custom row-height drift to COM verification");
+
+            string badFormula = buildStage("stage-bad-formula.xlsx", "[2]Notes!$D$9", null, null);
+            bool badFormulaCaught = false;
+            try { MigrationPackageRead.VerifySavedPasteLinks(badFormula, tgtPath, beforeMap, new List<MigrationPackageRead.PasteLinkVerifyEntry> { verifyEntry }, CancellationToken.None); }
+            catch (IOException) { badFormulaCaught = true; }
+            Check(badFormulaCaught, "OOXML post-save verifier rejects a wrong cell coordinate");
+
+            string badLink = buildStage("stage-bad-link.xlsx", null, "unplanned.xlsx", null);
+            bool badLinkCaught = false;
+            try { MigrationPackageRead.VerifySavedPasteLinks(badLink, tgtPath, beforeMap, new List<MigrationPackageRead.PasteLinkVerifyEntry> { verifyEntry }, CancellationToken.None); }
+            catch (IOException) { badLinkCaught = true; }
+            Check(badLinkCaught, "OOXML post-save verifier rejects an unplanned external link");
+
+            // Standalone PreviewOnly runs pure-OOXML zero-WPS preflight for 只写数值, 数值+格式, and 只写格式 too.
+            foreach (var modeSpec in new[] {
+                Tuple.Create("只写数值", true, false, false),
+                Tuple.Create("数值+格式", true, true, false),
+                Tuple.Create("只写格式", true, true, true)
+            })
+            {
+                var modeTarget = new MigrationTarget { Path = tgtPath, Sheet = "Notes", Start = "J2" };
+                var modeReq = new MigrationRequest
+                {
+                    SourcePath = srcPath, SourceSheet = "Notes", SourceRange = "D2:I3",
+                    ValuesOnly = modeSpec.Item2, KeepFormat = modeSpec.Item3, FormatOnly = modeSpec.Item4,
+                    Targets = new List<MigrationTarget> { modeTarget }
+                };
+                using (var host = new DataMigrationHost(null) { PreviewOnly = true })
+                {
+                    Drain(host.Preview(modeReq));
+                    Check(modeTarget.Ready && modeTarget.PackagePrechecked && modeReq.NonEmptyCells == 5 && modeReq.FormulaCells == 0 && modeTarget.Overwritten == 3,
+                        "PreviewOnly runs pure-OOXML zero-WPS preflight for " + modeSpec.Item1);
+                }
+            }
+
+            // Bulk values and bulk formulas execution paths (WriteContentChunk + VerifyLinkBlock)
+            // handle guarded text literals, blank clearing, and '@' number format cells.
+            var fakeApp = new FakeApp();
+            string bulkSrcPath = Path.Combine(folder, "bulk-src.xls"), bulkTgtValPath = Path.Combine(folder, "bulk-tgt-val.xls"), bulkTgtFmlPath = Path.Combine(folder, "bulk-tgt-fml.xls");
+            var bSrc = fakeApp.Workbooks.Create(bulkSrcPath, "源表");
+            bSrc.Sheets[0].Cell("A1").Value2 = 123.5;
+            bSrc.Sheets[0].Cell("B1").Formula = "=A1*2";
+            bSrc.Sheets[0].Cell("B1").value = 247.0;
+            bSrc.Sheets[0].Cell("A2").Value2 = "=普通文本";
+            bSrc.Sheets[0].Cell("B2").Value2 = "00123";
+            bSrc.Sheets[0].Cell("A3").Value2 = "普通中文";
+            bSrc.Sheets[0].Cell("B3").Value2 = null;
+            bSrc.Persist();
+            foreach (var pair in new[] { Tuple.Create(bulkTgtValPath, true), Tuple.Create(bulkTgtFmlPath, false) })
+            {
+                var bTgt = fakeApp.Workbooks.Create(pair.Item1, "目标表");
+                bTgt.Sheets[0].Cell("C5").NumberFormat = "@";
+                bTgt.Sheets[0].Cell("D5").NumberFormat = "@";
+                bTgt.Sheets[0].Cell("D7").Value2 = "待清空旧数据";
+                bTgt.Persist();
+                var t = new MigrationTarget { Path = pair.Item1, Sheet = "目标表", Start = "C5" };
+                var req = new MigrationRequest { SourcePath = bulkSrcPath, SourceSheet = "源表", SourceRange = "A1:B3", ValuesOnly = pair.Item2, Targets = new List<MigrationTarget> { t } };
+                using (var host = new DataMigrationHost(fakeApp))
+                {
+                    Drain(host.Preview(req));
+                    Check(t.Ready, "bulk " + (pair.Item2 ? "values" : "formulas") + " preflight ready");
+                    Drain(host.Execute());
+                    Check(t.Status == "成功" && File.Exists(t.Output), "bulk " + (pair.Item2 ? "values" : "formulas") + " execute and reopen verify pass: " + t.Error);
+                    var outBook = fakeApp.Workbooks.Open(t.Output, 0, true);
+                    var os = outBook.Sheets[0];
+                    Check(Convert.ToDouble(os.Cell("C5").Value2) == 123.5 && os.Cell("C5").NumberFormat == "General", "bulk write resets '@' text format for numeric value");
+                    Check(pair.Item2 ? (!os.Cell("D5").HasFormula && Convert.ToDouble(os.Cell("D5").Value2) == 247.0) : (os.Cell("D5").HasFormula && os.Cell("D5").Formula == "=C5*2"),
+                        "bulk write outputs expected " + (pair.Item2 ? "value" : "translated formula"));
+                    Check(!os.Cell("C6").HasFormula && Convert.ToString(os.Cell("C6").Value2) == "=普通文本" && Convert.ToString(os.Cell("D6").Value2) == "00123",
+                        "bulk write guards '=普通文本' and leading-zero string literals");
+                    Check(Convert.ToString(os.Cell("C7").Value2) == "普通中文" && os.Cell("D7").Value2 == null && !os.Cell("D7").HasFormula,
+                        "bulk write copies normal text and clears blank target cells");
+                    outBook.Close(false);
+                }
+            }
+        }
+        private static void StopButtonChecks()
+        {
+            using (var form = new DataMigrationForm())
+            {
+                var all = DialogFormatting.Walk(form).ToList();
+                var stopBtn = all.OfType<RoundedButton>().Single(b => b.Name == "migrationStop");
+                var previewBtn = all.OfType<RoundedButton>().Single(b => b.Text == "开始预检");
+                var executeBtn = all.OfType<RoundedButton>().Single(b => b.Text == "执行复制");
+                Check(stopBtn.Text == "停止操作" && stopBtn.Parent == previewBtn.Parent
+                    && stopBtn.Parent.Controls.GetChildIndex(stopBtn) == stopBtn.Parent.Controls.GetChildIndex(previewBtn) - 1,
+                    "停止操作 button sits immediately left of 开始预检");
+                Check(!stopBtn.Enabled, "停止操作 starts disabled while idle");
+                var flags = BindingFlags.NonPublic | BindingFlags.Instance;
+                var pump = (System.Windows.Forms.Timer)typeof(DataMigrationForm).GetField("pump", flags).GetValue(form);
+                var status = (System.Windows.Forms.Label)typeof(DataMigrationForm).GetField("status", flags).GetValue(form);
+                var closeFlag = typeof(DataMigrationForm).GetField("closeWhenDone", flags);
+                var finish = typeof(DataMigrationForm).GetMethod("Finish", flags);
+                int cancels = 0;
+                form.CancelRequested += delegate { cancels++; };
+                form.Show();
+                try
+                {
+                    form.ClientSize = new Size(900, 560); form.PerformLayout();
+                    Check(stopBtn.Visible && stopBtn.Left >= 0 && stopBtn.Right <= previewBtn.Left && previewBtn.Right <= executeBtn.Left,
+                        "停止操作 does not overlap or clip at minimum 900x560 client size");
+                    var plan = new MigrationPlan();
+                    plan.Mappings.Add(RunMapping("待预检"));
+                    form.Run(Enumerable.Repeat(new MigrationProgress("预检中"), 2), delegate { }, delegate(Exception error) { }, plan, true);
+                    pump.Stop();
+                    Check(stopBtn.Enabled && !previewBtn.Enabled && !executeBtn.Enabled, "停止操作 enables while running");
+                    stopBtn.PerformClick();
+                    Check(cancels == 1 && !stopBtn.Enabled && status.Text.Contains("正在停止") && !(bool)closeFlag.GetValue(form),
+                        "clicking 停止操作 fires CancelRequested once, disables button, shows stopping status, and keeps window open");
+                    form.RequestStop();
+                    Check(cancels == 1, "repeated stop requests while stopping are ignored");
+                    finish.Invoke(form, new object[] { null });
+                    Check(!stopBtn.Enabled && previewBtn.Enabled && !form.IsDisposed && form.Visible,
+                        "after stopping finishes, 停止操作 disables again and the window stays open");
+                }
+                finally { pump.Stop(); form.Hide(); }
+            }
+        }
+        private static int bulkSampleCount(string sourcePath, FakeApp app, string folder, Func<string, string> makeTarget)
+        {
+            string target = makeTarget("样本目标.xlsx");
+            var request = new MigrationRequest { SourcePath = sourcePath, SourceSheet = "源表", SourceRange = "A1:D6", PasteLinks = true, AllowEmptySource = true, Targets = new List<MigrationTarget> { new MigrationTarget { Path = target, Sheet = "目标表", Start = "B2" } } };
+            using (var host = new DataMigrationHost(app)) Drain(host.Preview(request));
+            return request.Targets[0].Samples.Count;
+        }
+        private static void BatchModeChecks()
+        {
+            using (var form = new DataMigrationForm())
+            {
+                var s1 = new MigrationSide { Sheet = "表", Range = "A1:B2" }; s1.Books.Add(@"D:\a.xlsx");
+                var s2 = new MigrationSide { Sheet = "表", Range = "C1:D2" }; s2.Books.Add(@"D:\b.xlsx");
+                var t1 = new MigrationSide { Sheet = "表", Range = "E1" }; t1.Books.Add(@"D:\t.xlsx");
+                var p1 = form.AddSide(false, s1); var p2 = form.AddSide(false, s2); form.AddSide(true, t1);
+                p1.SelectMode(MigrationPair.ModeLinks); p2.SelectMode(MigrationPair.ModeValues); form.RefreshResults();
+                var board = form.Mappings;
+                Check(board.Count == 2 && board.BatchModeTextForTest == "批量选择", "mixed modes show the batch label in the 方式 header");
+                var planField = typeof(DataMigrationForm).GetField("lastPlan", BindingFlags.NonPublic | BindingFlags.Instance);
+                Check(board.BeginBatchModeSelection() && !board.BatchModeMenuOpen && board.PendingBatchMode == null, "batch editor prepares without opening a menu and starts unchecked for mixed modes");
+                planField.SetValue(form, new MigrationPlan());
+                board.PendingBatchMode = "粘贴链接"; board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接" && p2.Mode == "粘贴链接" && planField.GetValue(form) == null, "batch choice applies to every mapping and invalidates precheck");
+                Check(board.BatchModeTextForTest == "粘贴链接", "a common mode is shown in the 方式 header");
+                var unchanged = new MigrationPlan(); planField.SetValue(form, unchanged);
+                board.BeginBatchModeSelection(); Check(board.PendingBatchMode == "粘贴链接", "batch editor starts from the common mode");
+                board.CommitBatchModeSelection();
+                Check(ReferenceEquals(planField.GetValue(form), unchanged), "choosing the existing common mode preserves precheck");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "只写公式"; board.Width++; board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接" && p2.Mode == "粘贴链接", "resizing closes a pending batch choice without applying it");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "只写公式"; form.ShowPage(1); board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接", "changing pages cancels the batch editor");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "只写公式"; board.UpdateItem(0, board[0]); board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接", "a replaced mapping rejects a stale batch commit");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "只写公式"; board.ReadOnly = true; board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接" && !board.BeginBatchModeSelection(), "running locks the batch dropdown"); board.ReadOnly = false;
+                p2.Source.Trigger = new MigrationTrigger(); p2.SelectMode(MigrationPair.ModeValues); p1.SelectMode(MigrationPair.ModeLinks); form.RefreshResults();
+                Check(board.BatchModeAccepts("粘贴链接") && board.BatchModeAccepts("只写数值"), "mixed recalculation rows still accept numeric batch modes");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "粘贴链接"; board.CommitBatchModeSelection();
+                Check(p1.Mode == "粘贴链接" && p2.Mode == "只写数值", "batch links leave a recalculation row unchanged");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "数值+格式"; board.CommitBatchModeSelection();
+                Check(p1.Mode == "数值+格式" && p2.Mode == "数值+格式" && p2.ValuesOnly && p2.KeepFormat, "batch numeric mode also applies to recalculation rows");
+                p1.Source.Trigger = new MigrationTrigger(); p1.SelectMode(MigrationPair.ModeValues); form.RefreshResults();
+                Check(!board.BatchModeAccepts("粘贴链接") && board.BatchModeAccepts("数值+格式"), "all-recalculation mappings only accept the two numeric modes");
+                board.BeginBatchModeSelection(); board.PendingBatchMode = "粘贴链接"; board.CommitBatchModeSelection();
+                Check(p1.Mode == "只写数值" && p2.Mode == "数值+格式", "a mode no row accepts is not applied");
+                board.Width = 1400;
+                var scaleField = typeof(MigrationMappingBoard).GetField("scale", BindingFlags.NonPublic | BindingFlags.Instance);
+                foreach (float factor in new[] { 1f, 1.5f })
+                {
+                    scaleField.SetValue(board, factor);
+                    var column = board.ModeColumnBounds(); var label = board.ModeHeaderLabelBounds(); var pill = board.BatchModePillBounds();
+                    Check(label.Left >= column.Left && label.Right <= column.Right && pill.Left >= label.Right && pill.Right <= column.Right && pill.Top >= 0 && pill.Bottom <= label.Bottom,
+                        "batch pill sits right of 方式 inside its column at " + factor + " scale");
+                }
+                scaleField.SetValue(board, 1f);
+            }
+        }
         private static void LinkConfigurationChecks()
         {
             Check(DataMigrationEngine.SourceLink(@"C:\fixtures\！01-示例集团.xlsx", "Sheet1", 3, 1) == "='C:\\fixtures\\[！01-示例集团.xlsx]Sheet1'!$A$3", "links quote Chinese workbook names and lock both coordinates");
@@ -1438,6 +2093,12 @@ namespace Excel_Iterate.TestHarness
                         board.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size)); bitmap.Save(Path.ChangeExtension(path, ".modes.png"), ImageFormat.Png);
                         Check(board.BeginModeSelection(5) && !board.ModeMenuOpen, "mode editor prepares without showing its menu");
                         board.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size)); bitmap.Save(Path.ChangeExtension(path, ".editor.png"), ImageFormat.Png);
+                        board.CloseModeSelection();
+                        foreach (var entry in entries) { entry.ValuesOnly = false; entry.KeepFormat = false; entry.FormatOnly = false; entry.PasteLinks = true; }
+                        board.SetItems(entries, 5, false);
+                        board.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size)); bitmap.Save(Path.ChangeExtension(path, ".modes-common.png"), ImageFormat.Png);
+                        Check(board.BeginBatchModeSelection() && !board.BatchModeMenuOpen, "batch mode editor prepares without showing its menu");
+                        board.DrawToBitmap(bitmap, new Rectangle(Point.Empty, bitmap.Size)); bitmap.Save(Path.ChangeExtension(path, ".batch-editor.png"), ImageFormat.Png);
                     }
                 }
             }
@@ -1449,6 +2110,7 @@ namespace Excel_Iterate.TestHarness
     public sealed class FakeApp
     {
         public FakeBooks Workbooks { get; private set; }
+        public FakeWorksheetFunction WorksheetFunction { get { return new FakeWorksheetFunction(); } }
         public object ActiveWorkbook { get; set; } public object ActiveSheet { get; set; }
         public bool DisplayAlerts { get; set; } public bool AskToUpdateLinks { get; set; } public bool EnableEvents { get; set; } public bool ScreenUpdating { get; set; }
         public int AutomationSecurity { get; set; } public int Calculation { get; set; }
@@ -1522,6 +2184,13 @@ namespace Excel_Iterate.TestHarness
         public FakeCount ListObjects { get { return new FakeCount(); } } public FakeRanges Range { get { return new FakeRanges(this); } }
         public Dictionary<string, FakeCell> Cells = new Dictionary<string, FakeCell>();
         public List<string> Merges = new List<string>();
+        // Bulk-read fixture controls: count range-level COM calls, emulate WPS
+        // array shapes, and inject failures that must trigger the per-cell fallback.
+        public int RangeReads, BulkValueReads, BulkFormulaReads, BulkFormatReads, BulkWrites;
+        public static int StatRangeReads, StatBulkValue, StatBulkFormula, StatBulkFormat, StatBulkWrites;
+        public bool FailBulkValue2, FailBulkFormula, FailBulkFormat, CorruptBulkFormula, ArrayFlagUnknown;
+        public int FailBulkWrites, BulkShape;
+        public HashSet<string> ArrayCells = new HashSet<string>(), SpillCells = new HashSet<string>();
         public FakeSheet(FakeBook book, string name) { Book = book; Name = name; }
         public FakeCell Cell(string address) { FakeCell c; if (!Cells.TryGetValue(address, out c)) Cells[address] = c = new FakeCell(this, address); return c; }
         public void Activate() { }
@@ -1529,16 +2198,231 @@ namespace Excel_Iterate.TestHarness
     public sealed class FakeRanges
     {
         private readonly FakeSheet sheet; public FakeRanges(FakeSheet s) { sheet = s; }
-        public FakeCell this[string address] { get { return sheet.Cell(address); } }
+        public object this[string address]
+        {
+            get
+            {
+                sheet.RangeReads++;
+                FakeSheet.StatRangeReads++;
+                var area = MigrationArea.Parse(address);
+                if (area.Rows == 1 && area.Columns == 1) return sheet.Cell(CellAddress.Name(area.Row, area.Column));
+                return new FakeRange(sheet, area);
+            }
+        }
+    }
+    // Multi-cell Range: arrays follow WPS (Formula arrays return constants as
+    // text; single row/column may be one-dimensional) and MergeCells /
+    // NumberFormat are tri-state. Single-cell addresses still return FakeCell.
+    public sealed class FakeRange
+    {
+        private readonly FakeSheet sheet; private readonly MigrationArea area;
+        internal FakeRange(FakeSheet s, MigrationArea a) { sheet = s; area = a; }
+        public string Address { get { return area.Address; } }
+        public int Row { get { return area.Row; } }
+        public int Column { get { return area.Column; } }
+        public FakeCount Rows { get { return new FakeCount { Count = area.Rows }; } }
+        public FakeCount Columns { get { return new FakeCount { Count = area.Columns }; } }
+        private FakeCell Cell(int r, int c) { return sheet.Cell(CellAddress.Name(area.Row + r, area.Column + c)); }
+        private object Shape(object[,] values)
+        {
+            int rows = values.GetLength(0), cols = values.GetLength(1);
+            if (sheet.BulkShape == 3) return "not-an-array";
+            if (sheet.BulkShape == 2 && (rows == 1 || cols == 1))
+            {
+                int length = rows == 1 ? cols : rows; var flat = new object[length];
+                for (int i = 0; i < length; i++) flat[i] = rows == 1 ? values[0, i] : values[i, 0];
+                return flat;
+            }
+            if (sheet.BulkShape == 1)
+            {
+                var shifted = Array.CreateInstance(typeof(object), new[] { rows, cols }, new[] { 1, 1 });
+                for (int r = 0; r < rows; r++) for (int c = 0; c < cols; c++) shifted.SetValue(values[r, c], r + 1, c + 1);
+                return shifted;
+            }
+            return values;
+        }
+        public object Value2
+        {
+            get
+            {
+                sheet.BulkValueReads++;
+                if (sheet.FailBulkValue2) throw new InvalidOperationException("injected bulk Value2 failure");
+                FakeSheet.StatBulkValue++;
+                var values = new object[area.Rows, area.Columns];
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) values[r, c] = Cell(r, c).value;
+                return Shape(values);
+            }
+            set { Assign(value, false); }
+        }
+        public object Formula2 { get { return FormulaMatrix(); } set { Assign(value, true); } }
+        public object Formula { get { return FormulaMatrix(); } set { Assign(value, true); } }
+        private object FormulaMatrix()
+        {
+            sheet.BulkFormulaReads++;
+            if (sheet.FailBulkFormula) throw new InvalidOperationException("injected bulk Formula failure");
+            FakeSheet.StatBulkFormula++;
+            var values = new object[area.Rows, area.Columns];
+            for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) values[r, c] = Cell(r, c).WpsFormulaText();
+            if (sheet.CorruptBulkFormula) { sheet.CorruptBulkFormula = false; values[0, 0] = "=CORRUPTED"; }
+            return Shape(values);
+        }
+        private void Assign(object raw, bool formula)
+        {
+            if (formula && sheet.FailBulkWrites > 0) { sheet.FailBulkWrites--; throw new InvalidOperationException("injected bulk write failure"); }
+            Array array = raw as Array;
+            if (array == null)
+            {
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Apply(Cell(r, c), raw, formula);
+                if (formula) { sheet.BulkWrites++; FakeSheet.StatBulkWrites++; }
+                return;
+            }
+            if (array.Rank == 1 && (area.Rows == 1 || area.Columns == 1))
+            {
+                int length = area.Rows == 1 ? area.Columns : area.Rows, lower = array.GetLowerBound(0);
+                if (array.Length != length) throw new InvalidOperationException("fixture matrix shape mismatch");
+                for (int i = 0; i < length; i++) Apply(area.Rows == 1 ? Cell(0, i) : Cell(i, 0), array.GetValue(lower + i), formula);
+                if (formula) { sheet.BulkWrites++; FakeSheet.StatBulkWrites++; }
+                return;
+            }
+            if (array.Rank != 2 || array.GetLength(0) != area.Rows || array.GetLength(1) != area.Columns) throw new InvalidOperationException("fixture matrix shape mismatch");
+            int r0 = array.GetLowerBound(0), c0 = array.GetLowerBound(1);
+            for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Apply(Cell(r, c), array.GetValue(r0 + r, c0 + c), formula);
+            if (formula) { sheet.BulkWrites++; FakeSheet.StatBulkWrites++; }
+        }
+        private static void Apply(FakeCell cell, object value, bool formula)
+        {
+            if (formula)
+            {
+                if (value == null || value is DBNull) cell.ClearContents();
+                else if (value is string && ((string)value).StartsWith("=")) cell.Formula = (string)value;
+                else cell.Value2 = value;
+            }
+            else cell.Value2 = value is DBNull ? null : value;
+        }
+        public object NumberFormat
+        {
+            get
+            {
+                sheet.BulkFormatReads++;
+                if (sheet.FailBulkFormat) throw new InvalidOperationException("injected bulk format failure");
+                FakeSheet.StatBulkFormat++;
+                string first = Cell(0, 0).NumberFormat;
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (Cell(r, c).NumberFormat != first) return null;
+                return first;
+            }
+            set { string text = Convert.ToString(value); for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Cell(r, c).NumberFormat = text; }
+        }
+        public object MergeCells
+        {
+            get
+            {
+                bool any = false, all = true;
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++)
+                {
+                    if (Cell(r, c).MergedAddress == null) all = false;
+                    else any = true;
+                }
+                if (!any) return false;
+                return all ? (object)true : null;
+            }
+        }
+        public FakeRange MergeArea
+        {
+            get
+            {
+                string first = Cell(0, 0).MergedAddress;
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++)
+                    if (Cell(r, c).MergedAddress != first) throw new InvalidOperationException("multi-merge MergeArea failure");
+                return new FakeRange(sheet, MigrationArea.Parse(first ?? area.Address));
+            }
+        }
+        private object FlagState(HashSet<string> flagged)
+        {
+            int count = 0;
+            for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (flagged.Contains(Cell(r, c).Address)) count++;
+            if (count == 0) return false;
+            return count == area.Rows * area.Columns ? (object)true : null;
+        }
+        public object HasArray { get { return sheet.ArrayFlagUnknown && area.Columns > 1 ? (object)DBNull.Value : FlagState(sheet.ArrayCells); } }
+        public object HasSpill { get { return FlagState(sheet.SpillCells); } }
+        public object HasFormula
+        {
+            get
+            {
+                int count = 0;
+                for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (Cell(r, c).HasFormula) count++;
+                if (count == 0) return false;
+                if (count == area.Rows * area.Columns) return true;
+                return DBNull.Value;
+            }
+        }
+        public object RowHeight
+        {
+            get { double first = Cell(0, 0).RowHeight; for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (Cell(r, c).RowHeight != first) return null; return first; }
+            set { double height = Convert.ToDouble(value); for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Cell(r, c).RowHeight = height; }
+        }
+        public object ColumnWidth
+        {
+            get { double first = Cell(0, 0).ColumnWidth; for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (Cell(r, c).ColumnWidth != first) return null; return first; }
+            set { double width = Convert.ToDouble(value); for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Cell(r, c).ColumnWidth = width; }
+        }
+        public FakeFont Font { get { return Cell(0, 0).Font; } }
+        public FakeFill Interior { get { return Cell(0, 0).Interior; } }
+        public FakeBorders Borders { get { return Cell(0, 0).Borders; } }
+        public void Merge() { if (!sheet.Merges.Contains(area.Address)) sheet.Merges.Add(area.Address); }
+        public void UnMerge() { sheet.Merges.RemoveAll(m => area.Contains(MigrationArea.Parse(m))); }
+        public void ClearContents() { for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) Cell(r, c).ClearContents(); }
+        public void Select() { }
+        internal int CountNonEmpty()
+        {
+            int count = 0;
+            for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++) if (Cell(r, c).value != null || Cell(r, c).formula != null) count++;
+            return count;
+        }
+        public FakeSpecialCells SpecialCells(int type)
+        {
+            var parts = new List<FakeRange>();
+            for (int r = 0; r < area.Rows; r++) for (int c = 0; c < area.Columns; c++)
+                if (Cell(r, c).formula != null) parts.Add(new FakeRange(sheet, new MigrationArea { Row = area.Row + r, Column = area.Column + c, Rows = 1, Columns = 1 }));
+            if (parts.Count == 0) throw new InvalidOperationException("No cells were found.");
+            return new FakeSpecialCells { Areas = new FakeAreas(parts) };
+        }
+    }
+    public sealed class FakeWorksheetFunction
+    {
+        public int CountA(object range)
+        {
+            FakeCell cell = range as FakeCell;
+            if (cell != null) return cell.value != null || cell.formula != null ? 1 : 0;
+            FakeRange area = range as FakeRange;
+            return area == null ? 0 : area.CountNonEmpty();
+        }
+    }
+    public sealed class FakeSpecialCells { public FakeAreas Areas { get; set; } }
+    public sealed class FakeAreas
+    {
+        private readonly List<FakeRange> items;
+        public FakeAreas(List<FakeRange> value) { items = value; }
+        public int Count { get { return items.Count; } }
+        public FakeRange Item(int index) { return items[index - 1]; }
     }
     public sealed class FakeCell
     {
-        private FakeSheet sheet; private string formula; private object value;
+        internal FakeSheet sheet; internal string formula; internal object value;
         public string Address; public FakeCell(FakeSheet s, string a) { sheet = s; Address = a; RowHeight = 15; ColumnWidth = 8.5; NumberFormat = "General"; Font = new FakeFont(); Interior = new FakeFill(); Borders = new FakeBorders(); }
-        public bool HasArray { get { return false; } } public bool HasSpill { get { return false; } }
-        private string MergedAddress { get { return sheet.Merges.FirstOrDefault(m => MigrationArea.Parse(m).Contains(MigrationArea.Parse(Address))); } }
+        public bool HasArray { get { return sheet.ArrayCells.Contains(Address); } } public bool HasSpill { get { return sheet.SpillCells.Contains(Address); } }
+        internal string MergedAddress { get { return sheet.Merges.FirstOrDefault(m => MigrationArea.Parse(m).Contains(MigrationArea.Parse(Address))); } }
         public bool MergeCells { get { return MergedAddress != null; } }
         public FakeCell MergeArea { get { return sheet.Cell(MergedAddress); } }
+        // WPS formula arrays return constants as text as well ("99", "text").
+        internal string WpsFormulaText()
+        {
+            if (formula != null) return formula;
+            if (value == null) return null;
+            if (value is string) return (string)value;
+            if (value is bool) return (bool)value ? "TRUE" : "FALSE";
+            return Convert.ToString(value, System.Globalization.CultureInfo.InvariantCulture);
+        }
         public int Row { get { return MigrationArea.Parse(Address).Row; } }
         public int Column { get { return MigrationArea.Parse(Address).Column; } }
         public FakeCount Rows { get { return new FakeCount { Count = MigrationArea.Parse(Address).Rows }; } }

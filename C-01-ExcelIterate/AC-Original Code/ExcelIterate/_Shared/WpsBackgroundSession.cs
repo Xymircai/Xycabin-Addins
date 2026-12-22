@@ -16,16 +16,18 @@ namespace Excel_Iterate
 
     internal sealed class WpsBackgroundSession
     {
-        private const int StartupMilliseconds = MigrationComBridge.StartupMilliseconds, CancelGraceMilliseconds = 10000;
+        private const int StartupMilliseconds = MigrationComBridge.StartupMilliseconds, DefaultCancelGraceMilliseconds = 10000;
         private readonly Action<string> log;
+        private readonly int cancelGraceMilliseconds;
         private string desktopName;
         private IntPtr desktop, job;
         private volatile bool ready;
         private volatile string startupStep = "查找 WPS 表格自动化程序";
 
-        internal WpsBackgroundSession(Action<string> trace)
+        internal WpsBackgroundSession(Action<string> trace, int cancelGraceMilliseconds = DefaultCancelGraceMilliseconds)
         {
             log = trace ?? new Action<string>(Connect.Log);
+            this.cancelGraceMilliseconds = Math.Max(500, cancelGraceMilliseconds);
         }
 
         internal void Run(Action<object, Action> operation, CancellationToken cancellation, uint foregroundPid = 0)
@@ -161,7 +163,7 @@ namespace Excel_Iterate
                     if (cancellation.IsCancellationRequested && cancelledAt < 0) cancelledAt = clock.ElapsedMilliseconds;
                     if (stopped) continue;
                     timedOut = !ready && clock.ElapsedMilliseconds >= StartupMilliseconds;
-                    if (timedOut || (cancelledAt >= 0 && clock.ElapsedMilliseconds - cancelledAt >= CancelGraceMilliseconds))
+                    if (timedOut || (cancelledAt >= 0 && clock.ElapsedMilliseconds - cancelledAt >= cancelGraceMilliseconds))
                     {
                         // Target files are committed by the managed worker only
                         // after saving and verifying the closed stage. Stop just

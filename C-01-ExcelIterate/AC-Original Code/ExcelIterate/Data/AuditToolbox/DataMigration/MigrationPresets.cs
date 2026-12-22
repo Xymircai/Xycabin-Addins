@@ -245,7 +245,7 @@ namespace Excel_Iterate
             line(false, 0).Add(PresetDetailKind.Meta, "保存于 " + (Saved == DateTime.MinValue ? "未知" : Saved.ToString("yyyy-MM-dd HH:mm", CultureInfo.InvariantCulture)) + "　·　源区域 " + Sources + "　·　目标区域 " + Targets + "　·　映射 " + Mappings);
             var options = MigrationJson.Map(Data, "options");
             line(true, 0).Add(PresetDetailKind.Heading, "保存方式");
-            line(false, 1).Add(PresetDetailKind.Text, MigrationJson.Flag(options, "replaceTargets", true) ? "更新目标原文件（自动备份）" : "另存结果副本")
+            line(false, 1).Add(PresetDetailKind.Text, MigrationJson.Flag(options, "replaceTargets", true) ? "更新目标原文件（完成后可选备份）" : "另存结果副本")
                 .Add(PresetDetailKind.Dim, MigrationJson.Flag(options, "allowEmptySource", false) ? "　·　允许全空白源区域" : "");
             Func<Dictionary<string, object>, string> books = delegate(Dictionary<string, object> side)
             {

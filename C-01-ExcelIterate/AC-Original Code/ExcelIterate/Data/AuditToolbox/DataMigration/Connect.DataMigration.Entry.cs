@@ -153,6 +153,7 @@ namespace Excel_Iterate
             MigrationConfiguration snapshot;
             var plan = form.BuildPlan(out snapshot);
             if (!ConfirmOverrides(form, plan) || !ReleaseBusyWorkbooks(form, plan, false)) return;
+            plan.EstimatedMilliseconds = DataMigrationHost.EstimatePrecheckMilliseconds(plan.Passes.Select(p => p.Request), CanRunPackageOnlyPreview(plan));
             StartMigration(form, plan, false, background, delegate { form.ApplyPreview(plan, snapshot); });
         }
 
@@ -188,12 +189,12 @@ namespace Excel_Iterate
                     if (pass.Request.Targets.Count == 0) continue;
                     // The background host reads saved copies; only the explicit
                     // foreground route can borrow an already open workbook.
-                    bool reuse = host != null && (hostSource != null || batch);
+                    bool reuse = host != null && (hostSource != null || batch || !execute);
                     if (!reuse)
                     {
                         var previous = host; host = null;
                         if (previous != null) previous.Dispose();
-                        host = new DataMigrationHost(app, cancellation, foreground) { HoldTargets = batch };
+                        host = new DataMigrationHost(app, cancellation, foreground) { HoldTargets = batch || !execute, PreviewOnly = !execute };
                         hostSource = pass.Request.SourcePath;
                     }
                     Exception failure;
@@ -204,6 +205,7 @@ namespace Excel_Iterate
                     finally { preview.Dispose(); }
                     if (failure != null)
                     {
+                        if (app == null && failure is MigrationBulkUnavailableException) throw failure;
                         MarkPass(pass, failure is OperationCanceledException ? "已取消" : "失败", "源区域预检：" + failure.Message);
                         // A failed pass may leave the host half way; start clean
                         // (a batched run keeps its host: it holds the passes read so far).
@@ -259,7 +261,7 @@ namespace Excel_Iterate
             var empty = previewed.Passes.Where(p => p.Request.NonEmptyCells == 0 && p.Request.Targets.Any(t => t.Ready)).Select(p => p.Source.Label + " " + p.Request.SourceSheet + "!" + p.Request.SourceRange).Distinct().ToList();
             string line = Environment.NewLine + Environment.NewLine;
             string saving = previewed.ReplaceTargets
-                ? "将更新 " + targets + " 个目标原文件（共 " + ready.Count + " 处写入）；原版本自动备份到同目录的“复制备份”文件夹，可用“还原操作”恢复。源文件不修改。"
+                ? "将更新 " + targets + " 个目标原文件（共 " + ready.Count + " 处写入）；复制完成后可选择将更新前备份保存到指定文件夹，或直接清除不留残留。源文件不修改。"
                 : "将为 " + targets + " 个目标各另存一个“复制结果”副本（共 " + ready.Count + " 处写入），目标原文件不修改。";
             double estimate = DataMigrationHost.EstimateMilliseconds(previewed.Passes.Select(p => p.Request), previewed.PrecheckMilliseconds);
             saving += line + "预计耗时：约 " + DataMigrationHost.DurationText(estimate) + "（按刚才的预检耗时估算，仅供参考）。";
@@ -287,14 +289,61 @@ namespace Excel_Iterate
             StartMigration(form, plan, true, background, apply);
         }
 
+        private static bool CanRunPackageOnlyPreview(MigrationPlan plan)
+        {
+            if (plan == null || plan.Passes.Count == 0) return false;
+            foreach (var pass in plan.Passes)
+            {
+                var req = pass.Request;
+                if (req.TriggerCell.Length > 0) return false;
+                if (!req.PasteLinks && !req.ValuesOnly && !req.FormatOnly) return false;
+                if (!MigrationPackageRead.IsOpenXmlWorkbook(req.SourcePath)) return false;
+                foreach (var target in req.Targets)
+                    if (!MigrationPackageRead.IsOpenXmlWorkbook(target.Path)) return false;
+            }
+            return true;
+        }
+
+        private static IEnumerable<MigrationProgress> RunPackagePreviewWithFallback(MigrationPlan plan, bool background, CancellationToken token)
+        {
+            bool fallback = false;
+            var managed = MigrationBackgroundSession.RunManaged(() => RunPlan(null, plan, false, false, token), token).GetEnumerator();
+            try
+            {
+                while (true)
+                {
+                    MigrationProgress step = null;
+                    try { if (!managed.MoveNext()) break; step = managed.Current; }
+                    catch (MigrationBulkUnavailableException error)
+                    {
+                        Log("复制耗时：OOXML 预检遇特殊结构，转交 WPS 宿主：" + error.Message);
+                        fallback = true;
+                        break;
+                    }
+                    yield return step;
+                }
+            }
+            finally { managed.Dispose(); }
+            if (!fallback) yield break;
+            foreach (var pass in plan.Passes)
+                foreach (var target in pass.Request.Targets)
+                { target.Status = "待预检"; target.Ready = false; target.Error = ""; }
+            var hostSteps = background
+                ? MigrationBackgroundSession.Run(app => RunPlan(app, plan, false, false, token), token)
+                : RunPlan(_app, plan, false, true, token);
+            foreach (var step in hostSteps) yield return step;
+        }
+
         private static void StartMigration(DataMigrationForm form, MigrationPlan plan, bool execute, bool background, Action apply)
         {
             var cancellation = new CancellationTokenSource();
             _migrationCancellation = cancellation;
             var token = cancellation.Token;
-            var steps = background
-                ? MigrationBackgroundSession.Run(app => RunPlan(app, plan, execute, false, token), token)
-                : RunPlan(_app, plan, execute, true, token);
+            var steps = !execute && CanRunPackageOnlyPreview(plan)
+                ? RunPackagePreviewWithFallback(plan, background, token)
+                : (background
+                    ? MigrationBackgroundSession.Run(app => RunPlan(app, plan, execute, false, token), token)
+                    : RunPlan(_app, plan, execute, true, token));
             Action<Exception> finish = delegate(Exception error)
             {
                 bool cancelled = cancellation.IsCancellationRequested || error is OperationCanceledException;
@@ -305,6 +354,7 @@ namespace Excel_Iterate
                 {
                     form.OfferForegroundRun(execute, delegate { MigrationAction(form, delegate { TryForeground(form, execute); }); });
                     form.Message(error.Message.TrimEnd('。', '.') + "。可在本窗口选择改用前台运行。");
+                    NotifyMigration(plan, execute, cancelled, error);
                 }
                 else
                 {
@@ -313,13 +363,18 @@ namespace Excel_Iterate
                             MarkPass(pass, cancelled ? "已取消" : "失败", cancelled ? "已取消，未执行" : error.Message);
                     _migrationPlan = !execute && !cancelled && error == null ? plan : null;
                     apply();
+                    form.CompleteProgressDisplay();
+                    NotifyMigration(plan, execute, cancelled, error);
+                    string backupNotice = null;
                     if (execute && plan.ReplaceTargets)
-                        foreach (var target in plan.Mappings.Select(m => m.Result).Where(t => t.Status == "成功"))
-                            form.RecordRestorePoint(target.Path, target.Backup, target.CommittedHash);
-                    if (cancelled) form.Message((execute ? "复制" : "预检") + "已取消。已成功提交的目标及其备份保留。");
+                        backupNotice = DataMigrationForm.HandlePostExecuteBackups(form, plan, cancelled);
+                    if (cancelled)
+                        form.Message(execute
+                            ? (string.IsNullOrEmpty(backupNotice) ? "复制已停止。未提交的目标原文件未修改。" : "复制已停止。" + backupNotice + " 未提交的目标原文件未修改。")
+                            : "预检已停止，未执行复制。");
                     else if (error != null) form.Message(error.Message);
+                    else if (!string.IsNullOrEmpty(backupNotice)) form.Message(backupNotice);
                 }
-                NotifyMigration(plan, execute, cancelled, error);
             };
             try { form.Run(steps, delegate { finish(null); }, finish, plan, !execute); }
             catch { _migrationCancellation = null; cancellation.Dispose(); throw; }

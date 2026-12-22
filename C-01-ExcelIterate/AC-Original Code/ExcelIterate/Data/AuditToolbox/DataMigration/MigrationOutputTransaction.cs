@@ -1,5 +1,6 @@
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.IO;
 using System.Linq;
 
@@ -67,24 +68,111 @@ namespace Excel_Iterate
             string original = DataMigrationHost.Digest(backup);
             string stage = Path.Combine(Path.GetDirectoryName(target), ".xy-migration-restore-" + Guid.NewGuid().ToString("N") + Path.GetExtension(target));
             string displaced = Path.Combine(Path.GetDirectoryName(backup), "还原前_" + Guid.NewGuid().ToString("N").Substring(0, 8) + "_" + Path.GetFileName(target));
+            bool sameVolume = string.Equals(Path.GetPathRoot(target), Path.GetPathRoot(backup), StringComparison.OrdinalIgnoreCase);
+            string localDisplaced = sameVolume ? displaced : Path.Combine(Path.GetDirectoryName(target), ".xy-migration-displaced-" + Guid.NewGuid().ToString("N") + Path.GetExtension(target));
             File.Copy(backup, stage, false);
             try
             {
                 if (DataMigrationHost.Digest(stage) != original) throw new IOException("复制备份时内容不一致，未还原。");
                 if (DataMigrationHost.Digest(target) != expectedCurrentHash) throw new IOException("还原前文件发生变化，未还原。");
-                File.Replace(stage, target, displaced, false);
+                File.Replace(stage, target, localDisplaced, false);
             }
             catch
             {
                 try { if (File.Exists(stage)) File.Delete(stage); } catch { }
                 throw;
             }
+            if (!sameVolume)
+            {
+                try
+                {
+                    PlainPath(displaced);
+                    File.Copy(localDisplaced, displaced, false);
+                    if (DataMigrationHost.Digest(displaced) != expectedCurrentHash) throw new IOException("保存还原前版本核验失败。");
+                    File.SetAttributes(localDisplaced, FileAttributes.Normal);
+                    File.Delete(localDisplaced);
+                }
+                catch { displaced = localDisplaced; }
+            }
             if (DataMigrationHost.Digest(target) != original) throw new IOException("还原后内容与备份不一致；复制后的版本保存在：" + displaced);
             return displaced;
         }
+        // Copy verified temporary backups into a user-chosen folder, verify every
+        // copied file's SHA-256, and only then remove the temporary backups and
+        // their empty auto-created "复制备份" folders.
+        internal static Dictionary<string, string> RelocateBackups(
+            IEnumerable<KeyValuePair<string, string>> targetAndTempBackups,
+            string destinationFolder)
+        {
+            if (string.IsNullOrWhiteSpace(destinationFolder))
+                throw new IOException("未选择有效的备份保存文件夹。");
+            string destDir = Path.GetFullPath(destinationFolder.Trim());
+            PlainPath(destDir);
+            Directory.CreateDirectory(destDir);
+            PlainPath(destDir);
+
+            var items = new List<KeyValuePair<string, string>>();
+            var seenTemp = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            var protectedTargets = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            foreach (var pair in targetAndTempBackups)
+            {
+                if (string.IsNullOrEmpty(pair.Key) || string.IsNullOrEmpty(pair.Value)) continue;
+                string targetFull = Path.GetFullPath(pair.Key);
+                string tempFull = Path.GetFullPath(pair.Value);
+                protectedTargets.Add(targetFull);
+                if (!File.Exists(tempFull) || !seenTemp.Add(tempFull)) continue;
+                items.Add(new KeyValuePair<string, string>(targetFull, tempFull));
+            }
+            var relocated = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
+            if (items.Count == 0) return relocated;
+
+            var created = new List<string>();
+            var reserved = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+            string stamp = DateTime.Now.ToString("yyyyMMdd_HHmmss", CultureInfo.InvariantCulture);
+            try
+            {
+                foreach (var pair in items)
+                {
+                    PlainPath(pair.Value);
+                    string expectedHash = DataMigrationHost.Digest(pair.Value);
+                    string destPath = UniqueBackupPath(destDir, Path.GetFileName(pair.Key), stamp, protectedTargets, reserved);
+                    PlainPath(destPath);
+                    File.Copy(pair.Value, destPath, false);
+                    created.Add(destPath);
+                    if (DataMigrationHost.Digest(destPath) != expectedHash)
+                        throw new IOException("保存备份后文件内容核验不一致：" + destPath);
+                    relocated[pair.Value] = destPath;
+                }
+            }
+            catch
+            {
+                foreach (string file in created)
+                    try { if (File.Exists(file)) { File.SetAttributes(file, FileAttributes.Normal); File.Delete(file); } } catch { }
+                throw;
+            }
+            DeleteBackups(relocated.Keys);
+            return relocated;
+        }
+        private static string UniqueBackupPath(string destDir, string fileName, string stamp, HashSet<string> protectedTargets, HashSet<string> reserved)
+        {
+            string direct = Path.Combine(destDir, fileName);
+            if (!File.Exists(direct) && !Directory.Exists(direct) && !protectedTargets.Contains(direct) && reserved.Add(direct))
+                return direct;
+            string stem = Path.GetFileNameWithoutExtension(fileName);
+            string ext = Path.GetExtension(fileName);
+            string stamped = Path.Combine(destDir, stem + "_备份_" + stamp + ext);
+            if (!File.Exists(stamped) && !Directory.Exists(stamped) && !protectedTargets.Contains(stamped) && reserved.Add(stamped))
+                return stamped;
+            for (int n = 2; ; n++)
+            {
+                string numbered = Path.Combine(destDir, stem + "_备份_" + stamp + " (" + n + ")" + ext);
+                if (!File.Exists(numbered) && !Directory.Exists(numbered) && !protectedTargets.Contains(numbered) && reserved.Add(numbered))
+                    return numbered;
+            }
+        }
         // Permanently delete backup files this window created, then remove
-        // the batch folder and the "复制备份" folder when they end up empty.
-        // Only the listed files are touched; anything else is left in place.
+        // auto-created batch / "复制备份" folders when they end up empty.
+        // User-chosen folders are never deleted.
         internal static void DeleteBackups(IEnumerable<string> files)
         {
             var folders = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
@@ -97,9 +185,11 @@ namespace Excel_Iterate
             }
             foreach (string batch in folders)
             {
-                if (Directory.Exists(batch) && !Directory.EnumerateFileSystemEntries(batch).Any()) Directory.Delete(batch);
                 string root = Path.GetDirectoryName(batch);
-                if ((string.Equals(Path.GetFileName(root), "复制备份", StringComparison.Ordinal) || string.Equals(Path.GetFileName(root), "迁移备份", StringComparison.Ordinal)) && Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
+                bool ownedRoot = string.Equals(Path.GetFileName(root), "复制备份", StringComparison.Ordinal)
+                    || string.Equals(Path.GetFileName(root), "迁移备份", StringComparison.Ordinal);
+                if (ownedRoot && Directory.Exists(batch) && !Directory.EnumerateFileSystemEntries(batch).Any()) Directory.Delete(batch);
+                if (ownedRoot && Directory.Exists(root) && !Directory.EnumerateFileSystemEntries(root).Any()) Directory.Delete(root);
             }
         }
         private static void PlainPath(string path)

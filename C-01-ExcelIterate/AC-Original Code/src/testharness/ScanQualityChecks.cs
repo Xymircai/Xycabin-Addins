@@ -148,6 +148,13 @@ public static class ScanQualityChecks
         }
         using(var form=new EliminationForm(EliminationKind.Receivable))
         {
+            var headerBox=form.Controls.Find("headerRowBox",true);
+            var gapBox=form.Controls.Find("gapRowsBox",true);
+            Check(headerBox.Length==1&&gapBox.Length==1
+                &&Convert.ToString(headerBox[0].Text)=="2"
+                &&((System.Windows.Forms.NumericUpDown)gapBox[0]).Value==1m
+                &&form.BuildRequest().HeaderRow==2&&form.BuildRequest().GapRows==1,
+                "elimination dialog defaults: header row 2 and one blank row between groups");
             var matrix=new EliminationMatrix();matrix.Years.Add("2026");matrix.Columns.AddRange(EliminationMatrixBuilder.BuildColumns(matrix.Years,1));
             for(int i=0;i<5000;i++)matrix.Rows.Add(new MatrixRow {Entity="A",Customer="B",Note=i==4999?"last-data-row":"row"});
             form.SetPreviewMatrix(matrix);

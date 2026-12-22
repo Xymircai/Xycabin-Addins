@@ -4,7 +4,7 @@ import re
 from site_core import addin_update_manifest
 
 from .models import UploadSubmission
-from .release_assets import RELEASE_ASSETS, registry
+from .release_assets import PUBLICATION_ZONE, RELEASE_ASSETS, registry
 from .services import (current_download_version, download_targets,
                        managed_resources, published_resources, resource_data)
 from .submissions import storage_path
@@ -49,6 +49,8 @@ def version_manifest(packages, user, *, page=''):
             notes = (embedded['notes'] if embedded and embedded['version'] == version else next(
                 (item['summary'] for item in resource.get('versions', []) if item['version'] == version), ''))
             products[identity] = {'version': version, 'download_page': download_page, 'notes': notes}
-            if direct == 'release' and synced.get('published_on'):
-                products[identity]['published_on'] = synced['published_on']
+            published_on = (row.updated_at.astimezone(PUBLICATION_ZONE).date().isoformat()
+                            if row.updated_at else synced.get('published_on'))
+            if published_on:
+                products[identity]['published_on'] = published_on
     return {'schema': 1, 'products': products, 'files': files}

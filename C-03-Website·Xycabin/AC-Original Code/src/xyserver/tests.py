@@ -3,7 +3,7 @@ import copy
 import hashlib
 import io
 import json
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone as dt_timezone
 from pathlib import Path
 from tempfile import TemporaryDirectory
 from unittest.mock import patch
@@ -180,6 +180,10 @@ class WebsiteAccounts(TestCase):
         manifest_url = '/update/manifest.json'
         packages = {'excel': package, 'word': {'filename': 'WordUpdater_Setup.exe', 'version': '0.9.9.7', 'base64': 'TVo='}}
         with patch('xyserver.views.site_delivery', return_value=(page, packages)):
+            Resource.objects.filter(slug='excel').update(
+                updated_at=datetime(2026, 12, 20, 6, 43, 19, tzinfo=dt_timezone.utc))
+            Resource.objects.filter(slug='word').update(
+                updated_at=datetime(2026, 12, 19, 12, 33, 46, tzinfo=dt_timezone.utc))
             response = guest.get(excel_url)
             self.assertEqual(response.status_code, 200)
             self.assertEqual(response.json(), {'product': 'excel', 'version': '0.9.9.8',
@@ -190,8 +194,10 @@ class WebsiteAccounts(TestCase):
             manifest = guest.get(manifest_url)
             self.assertEqual(manifest.json()['schema'], 1)
             self.assertEqual(manifest.json()['products'], {
-                'excel': {'version': '0.9.9.8', 'download_page': '/#guide/excel/downloads', 'notes': '表格更新'},
-                'word': {'version': '0.9.9.7', 'download_page': '/#guide/word/downloads', 'notes': '文字更新'},
+                'excel': {'version': '0.9.9.8', 'download_page': '/#guide/excel/downloads', 'notes': '表格更新',
+                          'published_on': '2026-12-20'},
+                'word': {'version': '0.9.9.7', 'download_page': '/#guide/word/downloads', 'notes': '文字更新',
+                         'published_on': '2026-12-19'},
             })
             self.assertTrue(manifest.json()['files']['resource:excel']['available'])
             self.assertIn('no-store', manifest['Cache-Control'])
@@ -307,6 +313,35 @@ class WebsiteAccounts(TestCase):
         body.update(username='other_name', confirm='wrong', captcha_id=self.challenge('register'))
         self.assertEqual(self.write('/api/auth/register/', body).status_code, 400)
 
+    def test_registration_accepts_short_and_unicode_usernames_with_a_15_character_limit(self):
+        self.disable_email_verification()
+        password = 'NewPassword-123'
+        endpoint = '/api/auth/register/'
+        for index, username in enumerate(('杨浩', '杨', 'Ａ 浩·+🚀', '🙂' * 15)):
+            with self.subTest(username=username):
+                result = self.write(endpoint, {'username': username, 'password': password, 'confirm': password,
+                    'email': f'new-{index}@example.test', 'captcha': 'AAAA', 'captcha_id': self.challenge('register')})
+                self.assertEqual(result.status_code, 201, result.content)
+                self.assertTrue(User.objects.filter(username=username).exists())
+        for username in ('🙂' * 16, '   ', '杨\x00浩'):
+            with self.subTest(rejected=username):
+                result = self.write(endpoint, {'username': username, 'password': password, 'confirm': password,
+                    'email': 'rejected@example.test', 'captcha': 'AAAA', 'captcha_id': self.challenge('register')})
+                self.assertEqual(result.status_code, 400)
+                self.assertIn('username', result.json()['errors'])
+        account = User.objects.get(username='Ａ 浩·+🚀')
+        account.registration_status, account.is_active = User.RegistrationStatus.APPROVED, True
+        account.save()
+        result = self.write('/api/auth/login/', {'username': account.username, 'password': password,
+                                                 'captcha': 'AAAA', 'captcha_id': self.challenge()})
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()['user']['username'], 'Ａ 浩·+🚀')
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        result = self.write(f'/api/admin/users/{account.pk}/', self.user_payload(account, active=False), method='patch')
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertFalse(User.objects.get(pk=account.pk).is_active)
+
     def test_logout_invalidates_session(self):
         self.login()
         response = self.write('/api/auth/logout/')
@@ -323,6 +358,26 @@ class WebsiteAccounts(TestCase):
         self.assertFalse(User.objects.get(pk=identity).is_active)
         self.assertEqual(self.write('/api/admin/users/%s/' % identity, method='delete').status_code, 200)
         self.assertFalse(User.objects.filter(pk=identity).exists())
+
+    def test_admin_accepts_same_usernames_as_registration(self):
+        self.login()
+        for index, username in enumerate(('杨浩', '杨', 'Ａ 浩·+🚀', '🙂' * 15)):
+            with self.subTest(username=username):
+                result = self.write('/api/admin/users/', {'username': username, 'email': f'admin-user-{index}@example.test',
+                                                          'password': 'Managed-12345', 'role': 'user', 'active': True})
+                self.assertEqual(result.status_code, 201, result.content)
+                self.assertEqual(result.json()['item']['username'], username)
+                self.assertTrue(User.objects.filter(username=username).exists())
+        for username in ('🙂' * 16, '   ', '杨\x00浩'):
+            with self.subTest(rejected=username):
+                result = self.write('/api/admin/users/', {'username': username, 'email': 'rejected-admin@example.test',
+                                                          'password': 'Managed-12345', 'role': 'user', 'active': True})
+                self.assertEqual(result.status_code, 400, result.content)
+                self.assertIn('username', result.json()['errors'])
+        identity = User.objects.get(username='杨浩').pk
+        result = self.write(f'/api/admin/users/{identity}/', {'username': '浩杨', 'email': '', 'role': 'user', 'active': True}, method='patch')
+        self.assertEqual(result.status_code, 200, result.content)
+        self.assertEqual(result.json()['item']['username'], '浩杨')
 
     def test_current_and_last_admin_guards(self):
         self.login()
@@ -618,6 +673,83 @@ class WebsiteAccounts(TestCase):
             self.assertFalse(stale.exists())
             self.assertEqual(self.write(url, {'items': [selected[0]]}).json()['skipped'], 1)
 
+    def test_disk_history_requires_admin_and_explicit_confirmation(self):
+        from xyserver import disk_inventory
+        url = '/api/admin/operations/disk-cleanup/'
+        key = 'history:' + 'a' * 64
+        with patch.object(disk_inventory, 'host_storage') as helper:
+            self.client.force_login(self.member)
+            self.assertEqual(self.client.get(url).status_code, 403)
+            helper.assert_not_called()
+            self.client.force_login(self.admin)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            helper.return_value = {'items': [{'id': key, 'kind': 'history', 'size': 100}]}
+            listing = self.client.get(url).json()
+            self.assertTrue(listing['history_available'])
+            self.assertIn(key, [item['id'] for item in listing['items']])
+            helper.assert_called_once_with('candidates')
+            helper.reset_mock()
+            self.assertEqual(self.write(url, {'items': [key]}).status_code, 400)
+            helper.assert_not_called()
+            helper.return_value = {'removed': 1, 'skipped': 0, 'failed': 0, 'bytes': 100}
+            cleaned = self.write(url, {'items': [key, key], 'confirm_history': True}).json()
+            self.assertEqual((cleaned['removed'], cleaned['bytes']), (1, 100))
+            helper.assert_called_once_with([key])
+            helper.return_value = None
+            self.assertFalse(self.client.get(url).json()['history_available'])
+
+    def test_deployment_cleanup_requires_explicit_confirmation_and_uses_host_worker(self):
+        from xyserver import disk_inventory
+        url = '/api/admin/operations/disk-cleanup/'
+        key = 'deployment:' + 'b' * 64
+        with patch.object(disk_inventory, 'host_storage') as helper:
+            self.client.force_login(self.admin)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            helper.return_value = {'deployment_available': True, 'items': [
+                {'id': key, 'kind': 'deployment', 'deployment_type': 'archive', 'size': 4096}
+            ]}
+            listing = self.client.get(url).json()
+            self.assertTrue(listing['deployment_available'])
+            self.assertIn(key, [item['id'] for item in listing['items']])
+            helper.reset_mock()
+            self.assertEqual(self.write(url, {'items': [key], 'confirm_history': True}).status_code, 400)
+            helper.assert_not_called()
+            helper.return_value = {'removed': 1, 'skipped': 0, 'failed': 0, 'bytes': 4096}
+            result = self.write(url, {'items': [key], 'confirm_deployment': True}).json()
+            self.assertEqual((result['removed'], result['bytes']), (1, 4096))
+            helper.assert_called_once_with([key])
+            helper.return_value = {'items': []}
+            self.assertFalse(self.client.get(url).json()['deployment_available'])
+
+    def test_empty_sudoers_cleanup_requires_admin_and_its_own_confirmation(self):
+        from xyserver import disk_inventory
+        url = '/api/admin/operations/disk-cleanup/'
+        key = 'sudoers_empty:' + 'c' * 64
+        with patch.object(disk_inventory, 'host_storage') as helper:
+            self.client.force_login(self.member)
+            self.assertEqual(self.client.get(url).status_code, 403)
+            helper.assert_not_called()
+            self.client.force_login(self.admin)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            helper.return_value = {'empty_sudoers_available': True, 'items': [
+                {'id': key, 'kind': 'sudoers_empty', 'size': 0}
+            ]}
+            listing = self.client.get(url).json()
+            self.assertTrue(listing['empty_sudoers_available'])
+            self.assertIn(key, [item['id'] for item in listing['items']])
+            helper.reset_mock()
+            self.assertEqual(self.write(url, {'items': [key], 'confirm_deployment': True}).status_code, 400)
+            self.assertEqual(self.write(url, {
+                'items': ['sudoers_empty:/tmp/snap-private-tmp'], 'confirm_empty_sudoers': True,
+            }).status_code, 400)
+            helper.assert_not_called()
+            helper.return_value = {'removed': 1, 'skipped': 0, 'failed': 0, 'bytes': 0}
+            cleaned = self.write(url, {'items': [key], 'confirm_empty_sudoers': True}).json()
+            self.assertEqual((cleaned['removed'], cleaned['bytes']), (1, 0))
+            helper.assert_called_once_with([key])
+            helper.return_value = {'items': []}
+            self.assertFalse(self.client.get(url).json()['empty_sudoers_available'])
+
     def test_disk_and_memory_details_account_for_reported_capacity(self):
         from xyserver import disk_inventory, operations
 
@@ -629,6 +761,8 @@ class WebsiteAccounts(TestCase):
             runtime.mkdir(parents=True)
             (mount / 'system').mkdir()
             (mount / 'system' / 'package.bin').write_bytes(b'files')
+            (mount / 'var' / 'log').mkdir(parents=True)
+            (mount / 'var' / 'log' / 'app.log').write_bytes(b'logs')
             asset = runtime / 'fixture.blob'
             asset.write_bytes(b'resource')
             with (override_settings(SITE_ROOT=site, RUNTIME_ROOT=runtime),
@@ -640,12 +774,34 @@ class WebsiteAccounts(TestCase):
                 self.assertEqual(disk['state'], 'ready')
                 self.assertGreater(disk['buckets']['skills'], 0)
                 self.assertIn('/system', [entry['path'] for entry in disk['folders']])
+                logs = next(entry for entry in disk['folders'] if entry['path'] == '/var/log')
+                self.assertEqual(logs['category'], '系统与服务日志')
+                self.assertGreater(logs['bytes'], 0)
                 self.assertEqual(sum(disk['buckets'].values())+disk['other_files']+disk['unattributed'], disk['used'])
                 self.assertEqual(disk['used']+disk['available']+disk['reserved'], disk['total'])
                 disk_inventory.invalidate()
         memory = operations.memory_status()
         self.assertEqual(sum(memory['breakdown'].values()), memory['total'])
         self.assertEqual(memory['used'] + memory['breakdown']['free'], memory['total'])
+
+    def test_resource_management_size_and_legacy_attachment_uploader(self):
+        from .release_assets import REGISTRY_KEY, release_file
+
+        self.login()
+        with TemporaryDirectory() as directory, override_settings(RUNTIME_ROOT=Path(directory)):
+            entry = {'filename': 'WordUpdater_Setup.exe', 'tag': '1.0.4', 'sha256': 'a' * 64,
+                     'size': 3, 'source': 'local-upload'}
+            attachment = release_file('word', entry)
+            attachment.parent.mkdir(parents=True)
+            attachment.write_bytes(b'test file')
+            SiteSettings.objects.update_or_create(key=REGISTRY_KEY, defaults={'data': {'word': entry}})
+            AuditEvent.objects.create(actor=self.admin, action='release.replace', target='word')
+            package = {'excel': {'filename': 'Excel_Iterate_Setup.exe', 'bytes': 123}}
+            with patch('xyserver.views.site_delivery', return_value=('', package)):
+                response = self.client.get('/api/admin/resources/')
+            rows = {row['id']: row for row in response.json()['items']}
+            self.assertEqual((rows['word']['size'], rows['word']['owner']), (9, self.admin.username))
+            self.assertEqual((rows['excel']['size'], rows['excel']['owner']), (123, '系统内置'))
 
     def test_renewal_credentials_require_superadmin_and_current_password(self):
         url = '/api/admin/operations/renewal/domain/credentials/'
@@ -808,6 +964,10 @@ class WebsiteAccounts(TestCase):
         with (TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)),
               patch('xyserver.views.site_delivery', return_value=('', {'excel': {'version': '0.9.9.7'}}))):
             from .release_assets import RELEASE_ASSETS, release_file
+            Resource.objects.filter(slug='word').update(
+                updated_at=datetime(2026, 12, 19, 12, 33, 46, tzinfo=dt_timezone.utc))
+            Resource.objects.filter(slug='excel').update(
+                updated_at=datetime(2026, 12, 20, 6, 43, 19, tzinfo=dt_timezone.utc))
             eas = Resource.objects.get(slug='eas-login-helper')
             eas.data['version'] = '待补充'
             eas.save(update_fields=['data'])
@@ -820,10 +980,11 @@ class WebsiteAccounts(TestCase):
             response = guest.get(url)
             self.assertEqual(response.status_code, 200)
             self.assertIn('no-store', response['Cache-Control'])
+
             data = response.json()
             self.assertEqual(data['schema'], 1)
-            self.assertEqual(data['products']['word']['published_on'], '2026-12-01')
-            self.assertNotIn('published_on', data['products']['excel'])
+            self.assertEqual(data['products']['word']['published_on'], '2026-12-19')
+            self.assertEqual(data['products']['excel']['published_on'], '2026-12-20')
             self.assertEqual({key: {field: value[field] for field in ('version', 'download_page')}
                               for key, value in data['products'].items()}, {
                 'word': {'version': '0.9.9.9', 'download_page': '/#guide/word/downloads'},
@@ -857,11 +1018,21 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(self.write(settings_url, data, method='patch').status_code, 400)
             data['direct_download_version'] = '0.9.10'
             self.assertEqual(self.write(settings_url, data, method='patch').status_code, 200)
-            self.assertEqual(guest.get(url).json()['products']['word']['version'], '0.9.10.0')
-            self.assertNotIn('published_on', guest.get(url).json()['products']['word'])
+            direct_product = guest.get(url).json()['products']['word']
+            self.assertEqual(direct_product['version'], '0.9.10.0')
+            self.assertEqual(direct_product['published_on'], '2026-12-19')
             self.assertEqual(self.write(settings_url, {'direct_download_url': 'https://example.test/changed.exe'},
                                         method='patch').status_code, 200)
             self.assertNotIn('word', guest.get(url).json()['products'])
+
+    def test_update_manifest_uses_admin_modified_date_in_publication_timezone(self):
+        Resource.objects.filter(slug='word').update(
+            updated_at=datetime(2026, 12, 31, 18, 0, tzinfo=dt_timezone.utc))
+        Resource.objects.filter(slug='excel').update(
+            updated_at=datetime(2026, 12, 31, 15, 59, 59, tzinfo=dt_timezone.utc))
+        products = Client().get('/update/manifest.json').json()['products']
+        self.assertEqual(products['word']['published_on'], '2027-01-01')
+        self.assertEqual(products['excel']['published_on'], '2026-12-31')
 
     def test_update_manifest_covers_new_managed_downloads_and_respects_visibility(self):
         url = '/update/manifest.json'
@@ -1302,7 +1473,7 @@ class WebsiteAccounts(TestCase):
 
     def submission_form(self, **overrides):
         return {'category': 'skills', 'file_type': 'md', 'title': '示例投稿',
-                'version': '1.0.0', 'description': '用于测试发布与审核。',
+                'version': '1.0.0', 'index_number': 'A-01', 'description': '用于测试发布与审核。',
                 'file': SimpleUploadedFile('示例 Skill.md', b'# Test skill'), **overrides}
 
     def submit_example(self):
@@ -1382,6 +1553,41 @@ class WebsiteAccounts(TestCase):
             self.client.force_login(self.member)
             item = self.client.get('/api/uploads/').json()['items'][0]
             self.assertEqual((item['status'], item['review_note']), ('rejected', '请补充运行说明'))
+
+    def test_submission_metadata_is_required_only_for_exe_zip_and_md(self):
+        self.client.force_login(self.member)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        archive = io.BytesIO()
+        with ZipFile(archive, 'w') as zipfile:
+            zipfile.writestr('readme.txt', 'Test archive')
+        executable = b'MZ' + bytes(58) + (64).to_bytes(4, 'little') + b'PE\x00\x00'
+        cases = (('skills', 'md', 'skill.md', b'# Skill'), ('tools', 'exe', 'tool.exe', executable),
+                 ('tools', 'zip', 'tool.zip', archive.getvalue()))
+        with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)):
+            for category, kind, name, content in cases:
+                with self.subTest(missing=name):
+                    form = self.submission_form(category=category, file_type=kind, file=SimpleUploadedFile(name, content))
+                    for key in ('version', 'index_number', 'description'):
+                        form.pop(key)
+                    response = self.client.post('/api/uploads/', form, HTTP_X_CSRFTOKEN=self.csrf)
+                    self.assertEqual(response.status_code, 400, response.content)
+            for category, kind, name, content in cases:
+                with self.subTest(complete=name):
+                    response = self.client.post('/api/uploads/', self.submission_form(
+                        category=category, file_type=kind, file=SimpleUploadedFile(name, content)),
+                        HTTP_X_CSRFTOKEN=self.csrf)
+                    self.assertEqual(response.status_code, 201, response.content)
+                    item = response.json()['item']
+                    self.assertEqual((item['version'], item['description']), ('1.0.0', '用于测试发布与审核。'))
+                    self.assertEqual(UploadSubmission.objects.get(pk=item['id']).target_index, 'A-01')
+            form = self.submission_form(category='tools', file_type='py', file=SimpleUploadedFile('tool.py', b'print(1)'))
+            for key in ('version', 'index_number', 'description'):
+                form.pop(key)
+            response = self.client.post('/api/uploads/', form, HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertEqual(response.status_code, 201, response.content)
+            item = response.json()['item']
+            self.assertEqual((item['version'], item['description']), ('', ''))
+            self.assertEqual(UploadSubmission.objects.get(pk=item['id']).target_index, '')
 
     def test_submission_category_and_format_matrix(self):
         self.client.force_login(self.member)

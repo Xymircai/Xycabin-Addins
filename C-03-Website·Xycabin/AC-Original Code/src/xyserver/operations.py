@@ -142,7 +142,7 @@ def memory_status():
                     'breakdown': {'combined': data.total - data.available, 'free': data.available}}
         return None
     fields = {'MemTotal', 'MemFree', 'MemAvailable', 'AnonPages', 'Shmem', 'Cached',
-              'Buffers', 'SReclaimable', 'SUnreclaim', 'KernelStack', 'PageTables'}
+              'Buffers', 'SReclaimable', 'SUnreclaim', 'KernelStack', 'PageTables', 'SwapTotal', 'SwapFree'}
     values = {}
     try:
         for line in Path('/proc/meminfo').read_text(encoding='ascii').splitlines():
@@ -161,7 +161,18 @@ def memory_status():
     reclaimable = min(remaining, file_cache + values.get('Buffers', 0) + values.get('SReclaimable', 0))
     remaining -= reclaimable
     kernel = min(remaining, sum(values.get(key, 0) for key in ('SUnreclaim', 'KernelStack', 'PageTables')))
-    return {'total': total, 'used': total - free, 'available': available, 'breakdown': {
+    # MemAvailable includes the kernel's estimate of reclaimable pages.
+    available = min(total, max(0, available))
+    try:
+        process = next(int(line.split()[1]) * 1024 for line in
+                       Path('/proc/self/status').read_text(encoding='ascii').splitlines()
+                       if line.startswith('VmRSS:'))
+    except (OSError, StopIteration, ValueError, IndexError):
+        process = None
+    return {'total': total, 'used': total - free, 'available': available,
+            'working': total - available, 'process_rss': process,
+            'swap_used': max(0, values.get('SwapTotal', 0) - values.get('SwapFree', 0)),
+            'swap_total': values.get('SwapTotal', 0), 'breakdown': {
         'program': program, 'cache': reclaimable, 'kernel': kernel, 'other': remaining - kernel, 'free': free,
     }}
 

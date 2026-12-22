@@ -94,6 +94,9 @@ def asset_entry(latest, filename):
         raise ValidationError('Release 版本或附件标识无效。')
     entry = {'tag': tag, 'filename': filename, 'sha256': digest[7:], 'size': size,
              'release_id': release_id, 'asset_id': asset_id}
+    uploader = asset.get('uploader')
+    if isinstance(uploader, dict) and isinstance(uploader.get('login'), str):
+        entry['uploader'] = uploader['login'].strip()[:64]
     timestamp = latest.get('published_at')
     if isinstance(timestamp, str):
         try:
@@ -213,7 +216,7 @@ def replace_release(slug, upload, version, actor, notes=''):
                 checksum.update(chunk)
                 stream.write(chunk)
         entry = {'tag': version, 'filename': filename, 'sha256': checksum.hexdigest(),
-                 'size': upload.size, 'source': 'local-upload',
+                 'size': upload.size, 'source': 'local-upload', 'uploader': actor.get_username(),
                  'published_on': datetime.now(PUBLICATION_ZONE).date().isoformat()}
         path = release_file(slug, entry)
         path.parent.mkdir(parents=True, exist_ok=True)

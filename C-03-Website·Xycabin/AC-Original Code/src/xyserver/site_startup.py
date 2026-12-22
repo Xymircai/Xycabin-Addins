@@ -2,7 +2,6 @@ import base64
 import hashlib
 import json
 import re
-from functools import lru_cache
 from html import escape
 
 from django.utils.html import json_script
@@ -16,7 +15,6 @@ ACCOUNT_CONTROL = re.compile(r'<(?:a|button|span) id="(register-open|login-open|
 SITE_COPY = re.compile(r'(<(?P<tag>span|strong|p)\b[^>]*data-site="(?P<key>title|intro)"[^>]*>)[^<]*(</(?P=tag)>)')
 
 
-@lru_cache(maxsize=1)
 def online_snapshot(snapshot):
     """Keep the offline delivery intact and request large online media on demand."""
     match = SITE_DATA.search(snapshot)

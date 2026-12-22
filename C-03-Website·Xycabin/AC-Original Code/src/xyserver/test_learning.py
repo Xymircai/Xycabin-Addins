@@ -36,9 +36,9 @@ class LearningLibraryTests(TestCase):
         return self.client.post(self.endpoint, {'name': name, 'parent': parent}, content_type='application/json',
                                 HTTP_X_CSRFTOKEN=self.csrf)
 
-    def upload(self, name, content, folder=''):
-        return self.client.post(self.endpoint, {'parent': folder, 'file': SimpleUploadedFile(name, content)},
-                                HTTP_X_CSRFTOKEN=self.csrf)
+    def upload(self, name, content, folder='', **fields):
+        data = {'parent': folder, 'file': SimpleUploadedFile(name, content), **fields}
+        return self.client.post(self.endpoint, data, HTTP_X_CSRFTOKEN=self.csrf)
 
     def test_folder_totals_follow_visibility_moves_and_size_sort(self):
         root = self.folder('Z-folder').json()['item']['id']
@@ -77,6 +77,28 @@ class LearningLibraryTests(TestCase):
         self.assertEqual(self.upload('empty', b'').status_code, 201)
         self.assertNotIn('max_file_size', self.client.get(self.endpoint).json())
         self.assertEqual(self.client.get('/api/uploads/').json()['max_file_size'], 1024)
+
+    def test_upload_metadata_is_required_only_for_exe_zip_and_md(self):
+        cases = (('tool.exe', b'MZ'), ('pack.zip', b'PK'), ('guide.md', b'# Guide'))
+        for name, content in cases:
+            with self.subTest(missing=name):
+                response = self.client.post(self.endpoint, {'parent': '', 'file': SimpleUploadedFile(name, content)},
+                                            HTTP_X_CSRFTOKEN=self.csrf)
+                self.assertEqual(response.status_code, 400, response.content)
+        for name, content in cases:
+            with self.subTest(complete=name):
+                response = self.client.post(self.endpoint, {
+                    'parent': '', 'file': SimpleUploadedFile(name, content), 'version': '1.0.0',
+                    'index_number': 'A-01', 'description': '用于测试上传资料。'}, HTTP_X_CSRFTOKEN=self.csrf)
+                self.assertEqual(response.status_code, 201, response.content)
+                item = response.json()['item']
+                self.assertEqual((item['version'], item['index_number'], item['description']),
+                                 ('1.0.0', 'A-01', '用于测试上传资料。'))
+        response = self.client.post(self.endpoint, {'parent': '', 'file': SimpleUploadedFile('notes.pdf', b'pdf')},
+                                    HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(response.status_code, 201, response.content)
+        item = response.json()['item']
+        self.assertEqual((item['version'], item['index_number'], item['description']), ('', '', ''))
 
     def test_download_password_prefers_file_then_nearest_folder_and_revokes_old_grants(self):
         parent = self.folder('底稿').json()['item']['id']
@@ -377,6 +399,37 @@ class LearningLibraryTests(TestCase):
             response.close()
         self.assertEqual(reader.get(endpoint, {'item': [hidden_file]}).status_code, 404)
 
+    def test_batch_archive_accepts_multiple_folders_and_loose_files(self):
+        left = self.folder('底稿').json()['item']['id']
+        nested = self.folder('附录', left).json()['item']['id']
+        right = self.folder('另一组').json()['item']['id']
+        self.upload('子文件.txt', b'nested', nested)
+        loose = self.upload('首页.txt', b'loose').json()['item']['id']
+        another = self.upload('第二份.txt', b'another').json()['item']['id']
+        LearningItem.objects.filter(kind='file').update(review_status='approved')
+        reader = Client()
+        reader.force_login(self.reader)
+        endpoint = '/downloads/library/learning/archive'
+        params = {'folder': [left, nested, right], 'item': [loose, another]}
+        plan = reader.get(endpoint, {**params, 'inspect': '1'}).json()
+        self.assertTrue(plan['archive'])
+        self.assertEqual((plan['files'], plan['external']), (3, []))
+        response = reader.get(endpoint, {**params, 'transfer': plan['transfer']})
+        self.assertEqual(response['X-Accel-Buffering'], 'no')
+        payload = b''.join(response.streaming_content)
+        self.assertEqual(plan['bytes'], len(payload))
+        self.assertEqual(int(response['Content-Length']), len(payload))
+        progress = f"/api/download-progress/{plan['transfer']}/"
+        self.assertEqual(reader.get(progress).json()['sent'], len(payload))
+        self.assertEqual(reader.get(progress).json()['state'], 'sent')
+        self.assertEqual(self.client.get(progress).json(), {'state': 'waiting'})
+        with ZipFile(BytesIO(payload)) as archive:
+            self.assertEqual(set(archive.namelist()),
+                             {'底稿/', '底稿/附录/', '底稿/附录/子文件.txt', '另一组/', '首页.txt', '第二份.txt'})
+            self.assertEqual(archive.read('首页.txt'), b'loose')
+            self.assertEqual(archive.read('第二份.txt'), b'another')
+        response.close()
+
     def test_upload_download_preview_and_delete(self):
         video = b'0123456789'
         response = self.upload('演示.mp4', video)
@@ -439,7 +492,8 @@ class LearningLibraryTests(TestCase):
 
     def test_documents_and_active_content_are_attachments(self):
         for name in ('课堂指南.pdf', '示例.docx', '练习.zip', '课程页.html', '示意.svg'):
-            result = self.upload(name, b'fixture content')
+            result = self.upload(name, b'fixture content', **({'version': '1.0.0', 'index_number': 'A-01',
+                                                                'description': '用于测试附件。'} if name.endswith('.zip') else {}))
             self.assertEqual(result.status_code, 201)
             item = result.json()['item']
             self.assertEqual(item['preview'], '')

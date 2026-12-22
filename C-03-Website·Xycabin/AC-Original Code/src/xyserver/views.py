@@ -1,14 +1,16 @@
 import base64
 import io
+from zipfile import ZipFile
 import re
 from collections import defaultdict
 from functools import lru_cache, wraps
 from pathlib import Path
-from uuid import UUID
+from uuid import UUID, uuid4
 
 from django.conf import settings
 from django.contrib.auth import authenticate, login, logout, update_session_auth_hash
 from django.contrib.auth.password_validation import validate_password
+from django.core.cache import cache
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
@@ -24,11 +26,12 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from site_core import (FAVICON_FILE, FAVICON_TYPE, TUTORIAL_TYPES, embedded_snapshot, installer_assets,
+from site_core import (FAVICON_FILE, FAVICON_TYPE, TUTORIAL_TYPES, ASSET_PATTERN, installer_assets,
                        normalize_web_directory, tutorial_files)
 
-from .catalog_library import catalog_preview_asset, list_catalog
-from . import archives, disk_inventory, download_policy, music_library, operations
+from .catalog_library import catalog_preview_asset, list_catalog, managed_file_metadata
+from . import daily, archives, disk_inventory, download_policy, music_library, operations
+from . import almanac, life
 from .file_manifest import version_manifest
 from .learning import (can_manage, insert_item, item_data, item_index, item_name, learning_path,
                        move_item, nested_group_counts, organize_items, parent_folder, preview_type, trail,
@@ -48,8 +51,8 @@ from .services import (GROUPABLE_CATEGORIES, NAVIGATION_KEY, NON_CATALOG_CATEGOR
                        safe_download, system_settings, text, throttle, throttle_key, update_resource_downloads, user_data, valid_slug, validate_guides,
                        validate_resource, web_directory_settings, welcome_download_data, welcome_targets)
 from .submissions import (POLICY_KEY, publish_submission, save_submission, store_upload, submission_attachment,
-                          submission_data, submission_file_types, submission_formats, upload_attachment, upload_categories, upload_filename,
-                          validate_submission_formats)
+                          submission_data, submission_file_types, submission_formats, upload_attachment, upload_categories, upload_details_required,
+                          upload_filename, validate_submission_formats)
 from .tutorial_uploads import delete_tutorials, tutorial_upload_path, validate_tutorial_file
 
 
@@ -144,23 +147,51 @@ def admin_renewal_credentials(request, provider):
 @endpoint(['GET', 'POST'], administrator=True)
 def admin_disk_cleanup(request):
     cutoff = timezone.now()
-    page_caches = (load_defaults, read_site_delivery, online_snapshot, login_page, configured_videos)
+    page_caches = (load_defaults, read_site_delivery, login_page, configured_videos)
     caches = sum(cached.cache_info().currsize for cached in page_caches)
     if request.method == 'GET':
         items = [item for item, _, _ in operations.cleanup_candidates(cutoff)]
         if caches:
             items.append({'id': 'memory_cache', 'kind': 'memory_cache', 'name': '网站内存缓存', 'size': None,
                           'count': caches})
-        return JsonResponse({'items': items})
+        host = disk_inventory.host_storage('candidates')
+        if host:
+            items.extend(host['items'])
+        return JsonResponse({'items': items, 'history_available': bool(host),
+                             'deployment_available': bool(host and host.get('deployment_available')),
+                             'empty_sudoers_available': bool(host and host.get('empty_sudoers_available')),
+                             'held_stages': host.get('held_stages', []) if host else [],
+                             'held_stage_count': host.get('held_stage_count', 0) if host else 0})
 
-    selected = read_json(request).get('items')
+    body = read_json(request)
+    selected = body.get('items')
     if (not isinstance(selected, list) or not selected or len(selected) > 5000
             or any(not isinstance(key, str) or len(key) > 160 for key in selected)):
         raise ValidationError('请选择要清理的项目。')
     selected = set(selected)
     clear_memory = 'memory_cache' in selected
     selected.discard('memory_cache')
-    result = operations.apply_cleanup(selected, operations.cleanup_candidates(cutoff), cutoff)
+    historical = {key for key in selected if key.startswith('history:')}
+    deployment = {key for key in selected if key.startswith('deployment:')}
+    empty_sudoers = {key for key in selected if key.startswith('sudoers_empty:')}
+    host_items = historical | deployment | empty_sudoers
+    if len(host_items) > 1000 or any(not re.fullmatch(r'(?:history|deployment|sudoers_empty):[a-f0-9]{64}', key)
+                                    for key in host_items):
+        raise ValidationError('请刷新清理清单并重新选择项目。一次最多可清理 1000 项主机文件。')
+    if historical and body.get('confirm_history') is not True:
+        raise ValidationError('请先确认清理所选历史整站备份。')
+    if deployment and body.get('confirm_deployment') is not True:
+        raise ValidationError('请先确认已保留仍需使用的更新包。')
+    if empty_sudoers and body.get('confirm_empty_sudoers') is not True:
+        raise ValidationError('请先确认清理所选空 sudoers 临时目录。')
+    result = operations.apply_cleanup(selected - host_items, operations.cleanup_candidates(cutoff), cutoff)
+    if host_items:
+        cleaned = disk_inventory.host_storage(sorted(host_items))
+        if cleaned:
+            for key in ('removed', 'skipped', 'failed', 'bytes'):
+                result[key] += cleaned[key]
+        else:
+            result['failed'] += len(host_items)
     if clear_memory:
         for cached in page_caches:
             cached.cache_clear()
@@ -177,6 +208,42 @@ def session(request):
     return auth_response(request)
 
 
+@never_cache
+@endpoint(['GET', 'POST', 'DELETE'], authenticated=True)
+def daily_reading(request):
+    if request.method == 'DELETE':
+        daily.forget(User, request.user)
+        return JsonResponse({'configured': False})
+    with transaction.atomic():
+        if request.method == 'POST':
+            daily.save(request.user, daily.profile(read_json(request)))
+        edit = request.method == 'GET' and request.GET.get('edit') == '1'
+        return JsonResponse(daily.reading(request.user, request.GET.get('offset', 480), edit))
+
+
+@never_cache
+@endpoint(['GET', 'POST'], authenticated=True)
+def daily_period(request):
+    data = read_json(request) if request.method == 'POST' else None
+    return JsonResponse(almanac.period(request.user, request.GET, data))
+
+
+@never_cache
+@endpoint(['GET', 'POST', 'DELETE'], authenticated=True)
+def daily_life(request):
+    if request.method == 'GET':
+        return JsonResponse(life.read(request.user, request.GET))
+    return JsonResponse(life.write(request.user, read_json(request), request.method == 'DELETE'))
+
+
+@never_cache
+@endpoint(['POST'], authenticated=True)
+def daily_weather(request):
+    if not throttle_key(f'weather:{request.user.pk}', 12, 60):
+        return JsonResponse({'message': '请稍等一分钟再查天气'}, status=429)
+    return JsonResponse(daily.forecast(read_json(request), request.META.get('REMOTE_ADDR', '')))
+
+
 @endpoint(['GET'])
 def captcha(request):
     purpose = request.GET.get('purpose', '')
@@ -187,6 +254,13 @@ def captcha(request):
     return JsonResponse(issue_captcha(request, purpose))
 
 
+def clean_username(raw_username):
+    username = raw_username.strip() if isinstance(raw_username, str) else ''
+    if not 1 <= len(username) <= 15 or re.search(r'[\x00-\x1f\x7f-\x9f\u2028\u2029\ud800-\udfff]', username):
+        raise ValidationError({'username': '请输入 1–15 个字符，支持中文、符号和表情，不含控制字符。'})
+    return username
+
+
 @endpoint(['POST'])
 def register(request):
     if not system_settings()['registration_enabled']:
@@ -194,10 +268,9 @@ def register(request):
     if not throttle(request, 'register', 12, 3600):
         return JsonResponse({'message': '注册尝试过于频繁，请稍后重试'}, status=429)
     data = read_json(request)
+    birth = daily.birthday(data['birthday']) if data.get('birthday') not in ('', None) else None
     consume_captcha(request, 'register', data)
-    username = text(data, 'username', 20)
-    if not re.fullmatch(r'[A-Za-z0-9_\u3400-\u9fff]{3,20}', username):
-        raise ValidationError({'username': '用户名须为 3–20 位中文、字母、数字或下划线'})
+    username = clean_username(data.get('username'))
     password = data.get('password', '')
     if not isinstance(password, str) or len(password) > 64 or not password.strip():
         raise ValidationError({'password': '密码格式无效'})
@@ -216,9 +289,13 @@ def register(request):
         verification = system_settings()['email_verification_enabled']
         email_error = consume_code(request, email, data.get('email_code')) if verification else None
         if email_error is None:
-            user = User.objects.create_user(username=username, email=email, password=password,
-                                            is_active=False, email_verified=verification,
-                                            registration_status=User.RegistrationStatus.PENDING)
+            # Preserve the chosen Unicode spelling so the same input works at sign-in.
+            user = User(username=username, email=email, is_active=False, email_verified=verification,
+                        registration_status=User.RegistrationStatus.PENDING)
+            user.set_password(password)
+            user.save()
+            if birth:
+                daily.save(user, daily.profile({'birthday': birth.isoformat()}))
             AuditEvent.objects.create(actor=user, action='register', target=str(user.pk))
     if email_error:
         raise ValidationError({'email_code': email_error})
@@ -332,7 +409,9 @@ def uploads(request):
     files = request.FILES.getlist('file')
     if len(files) != 1:
         raise ValidationError({'file': '每次请选择一个文件'})
-    item = save_submission(request.user, request.POST, files[0])
+    details = upload_details_required(files[0].name)
+    target_index = item_index(text(request.POST, 'index_number', 64, required=True)) if details else ''
+    item = save_submission(request.user, request.POST, files[0], target_index=target_index)
     return JsonResponse({'item': submission_data(item)}, status=201)
 
 
@@ -454,8 +533,10 @@ def catalog_items(request, library):
         folder = parent_folder(request.POST.get('parent'), library=library, user=request.user)
         fields = request.POST.copy()
         fields['category'] = library
+        details = upload_details_required(files[0].name)
+        target_index = item_index(text(fields, 'index_number', 64, required=True)) if details else ''
         item = save_submission(request.user, fields, files[0], target_folder=folder.pk if folder else None,
-                               target_index=item_index(fields.get('index_number', '')))
+                               target_index=target_index)
         return JsonResponse({'item': submission_data(item)}, status=201)
     if not request.user.is_staff:
         return JsonResponse({'message': '此操作仅限管理员'}, status=403)
@@ -588,10 +669,11 @@ def learning_items(request):
             if len(files) != 1:
                 raise ValidationError({'file': '每次请求须包含一个文件'})
             upload = files[0]
+            details = upload_details_required(upload.name)
             item = insert_item(request.user, folder, item_name(upload.name), upload,
-                               index_number=item_index(request.POST.get('index_number', '')),
-                               version=checked_version(text(request.POST, 'version', 40, required=False)),
-                               description=text(request.POST, 'description', 400, required=False))
+                               index_number=item_index(text(request.POST, 'index_number', 64, required=True)) if details else '',
+                               version=checked_version(text(request.POST, 'version', 40, required=True)) if details else '',
+                               description=text(request.POST, 'description', 400, required=True) if details else '')
         else:
             fields = read_json(request)
             folder = parent_folder(fields.get('parent'), user=request.user)
@@ -919,8 +1001,8 @@ def save_user(request, identity=None):
         return JsonResponse({'message': '账号已删除'})
     data = read_json(request)
     username = text(data, 'username', 64)
-    if not re.fullmatch(r'[A-Za-z0-9_\u3400-\u9fff]{3,64}', username):
-        raise ValidationError({'username': '用户名格式无效'})
+    if username != user.username:
+        username = clean_username(username)
     email = text(data, 'email', 254, False).lower()
     if email:
         try:
@@ -1107,7 +1189,9 @@ def save_category(request, slug=None):
 @endpoint(['GET', 'POST'], administrator=True)
 def resources(request):
     if request.method == 'GET':
-        items = [resource_data(row) for row in managed_resources().select_related('library_folder')]
+        _, packages = site_delivery()
+        rows = list(managed_resources().select_related('library_folder'))
+        items = list(managed_file_metadata(rows, packages))
         learning_root_count = LearningItem.active().filter(library='learning', parent__isnull=True).count()
         return JsonResponse({'items': items, 'learning_root_count': learning_root_count})
     return save_resource(request)
@@ -1435,16 +1519,27 @@ def submission_format_settings(request):
 @lru_cache(maxsize=1)
 def read_site_delivery(path, modified_at, size):
     text = path.read_text(encoding='utf-8')
-    return embedded_snapshot(text), installer_assets(text)['packages']
+    packages = installer_assets(text)['packages']
+    # Store one online snapshot per revision. Discard the original inline media.
+    page = re.sub(ASSET_PATTERN, lambda m: m[1] + '{"packages":{}}' + m[3], text, flags=re.S)
+    if '<script id="site-data" type="application/json">' not in page:
+        return page, packages, {}, {}
+    page, media, labels = online_snapshot(page)
+    return page, packages, media, labels
 
 
-def site_delivery():
+def delivery_parts():
     path = settings.SITE_ROOT / 'AA-Program/XyCabin.html'
     try:
         entry = path.stat()
         return read_site_delivery(path, entry.st_mtime_ns, entry.st_size)
     except FileNotFoundError:
-        return '', {}
+        return '', {}, {}, {}
+
+
+def site_delivery():
+    return delivery_parts()[:2]
+
 
 @never_cache
 @endpoint(['GET', 'HEAD'])
@@ -1471,12 +1566,11 @@ def addin_update(request, product):
 
 @never_cache
 def index(request):
-    page, packages = site_delivery()
+    page, packages, _, labels = delivery_parts()
     if not page:
         return HttpResponse('请先执行 src/run_server.py setup 生成网页', status=503)
     bootstrap = bootstrap_data(request, packages)
     if request.user.is_authenticated:
-        page, _, labels = online_snapshot(page)
         page = signed_in_shell(page, bootstrap, labels)
         data_id = 'site-data'
     else:
@@ -1485,6 +1579,7 @@ def index(request):
     marker = f'<script id="{data_id}" type="application/json">'
     initial_data = json_script(bootstrap, 'site-bootstrap')
     response = HttpResponse(page.replace(marker, initial_data + marker, 1), content_type='text/html; charset=utf-8')
+    response['X-AuditCabin-Revision'] = '20261220-skies'
     response['X-Frame-Options'] = 'SAMEORIGIN'
     response['Content-Security-Policy'] = "frame-ancestors 'self'"
     if request.GET.get('preview') != 'sidebar':
@@ -1504,11 +1599,63 @@ def configured_videos(path, modified_at):
 
 
 @endpoint(['GET', 'HEAD'], authenticated=True)
+def daily_picture(request, name):
+    if not re.fullmatch(r'(?:dish-[01][0-9]{2}|sun|cloud|rain|snow|night)\.webp', name):
+        raise Http404()
+    return _picture(request, 'daily-v1.zip', name)
+
+
+@endpoint(['GET', 'HEAD'], authenticated=True)
+def weather_picture(request, name):
+    if not re.fullmatch(r'(?:sun|cloud|fog|rain|storm|snow|night)-(?:mobile|hd|qhd|uhd)\.webp', name):
+        raise Http404()
+    return _picture(request, 'weather-v2.zip', name)
+
+
+@endpoint(['GET', 'HEAD'], authenticated=True)
+def weather_anime_picture(request, name):
+    if not re.fullmatch(r'(?:dawn|day|dusk|night)-(?:clear|cloudy|overcast|fog|rain|storm|snow)-(?:hd|mobile)\.webp', name):
+        raise Http404()
+    return _picture(request, 'weather-v3.zip', name)
+
+
+def _picture(request, archive, name):
+    try:
+        with ZipFile(settings.SITE_ROOT / 'AB-Graphic' / archive) as bundle:
+            entry = bundle.getinfo(name)
+            content = bundle.read(entry) if request.method == 'GET' else b''
+    except (FileNotFoundError, KeyError):
+        raise Http404()
+    response = HttpResponse(content, content_type='image/webp')
+    response['Content-Length'] = str(entry.file_size)
+    response['Cache-Control'] = 'private, max-age=604800, immutable'
+    return response
+
+
+@endpoint(['GET', 'HEAD'], authenticated=True)
+def atlas_item(request, name):
+    # Only one requested illustration is read. Photos never enter the HTML or session.
+    if not re.fullmatch(r'(?:[0-3]\d-(?:[01]\.jpg|map\.webp)|credits\.json)', name):
+        raise Http404()
+    path = settings.SITE_ROOT / 'AB-Graphic/atlas-v1.zip'
+    try:
+        with ZipFile(path) as bundle:
+            entry = bundle.getinfo(name)
+            content = bundle.read(entry) if request.method == 'GET' else b''
+    except (FileNotFoundError, KeyError):
+        raise Http404()
+    mime = {'jpg': 'image/jpeg', 'webp': 'image/webp', 'json': 'application/json'}[name.split('.')[-1]]
+    response = HttpResponse(content, content_type=mime)
+    response['Cache-Control'] = 'private, max-age=604800, immutable'
+    response['Content-Length'] = str(entry.file_size)
+    return response
+
+
+@endpoint(['GET', 'HEAD'], authenticated=True)
 def site_asset(request, identity):
-    page, _ = site_delivery()
+    page, _, media, _ = delivery_parts()
     if not page or not re.fullmatch(r'[a-f0-9]{64}', identity):
         raise Http404()
-    _, media, _ = online_snapshot(page)
     item = media.get(identity)
     if not item:
         raise Http404()
@@ -1683,59 +1830,74 @@ def resource_download_response(row, channel):
     return external_download(target)
 
 
-def archive_selection(user, library, folder_id, identities):
+def archive_selection(user, library, folder_ids, identities):
+    if not 1 <= len(folder_ids) + len(identities) <= 30:
+        raise ValidationError('请选择 1 至 30 个文件或文件夹')
     folders = download_policy.permitted_learning(
         LearningItem.active().filter(library=library, kind=LearningItem.Kind.FOLDER), user)
     if library == 'learning':
         files = visible_learning_files(
             LearningItem.active().filter(library=library, kind=LearningItem.Kind.FILE), user)
+        file_ids = list(dict.fromkeys(batch_uuid(value) for value in identities))
+        lookup, parent_field = 'pk', 'parent_id'
     else:
         category = catalog_category(library)
         files = published_resources(user).filter(category=category).select_related('submission')
+        file_ids = list(dict.fromkeys(value.removeprefix('resource-') for value in identities))
+        lookup, parent_field = 'slug', 'library_folder_id'
 
-    if not folder_id:
-        if not 1 <= len(identities) <= 30:
-            raise ValidationError('请选择 1 至 30 个文件')
-        ids = list(dict.fromkeys(batch_uuid(value) if library == 'learning' else value.removeprefix('resource-')
-                                for value in identities))
-        lookup = 'pk' if library == 'learning' else 'slug'
-        results = {getattr(row, lookup): row for row in files.filter(**{f'{lookup}__in': ids})}
-        if len(results) != len(ids):
-            raise Http404()
-        names = set()
-        return '批量下载.zip', [(archives.unique_name(archive_filename(results[key]), names), results[key])
-                               for key in ids]
-
-    if identities:
-        raise ValidationError('请分别下载文件夹与选中的文件')
-    folder = folders.filter(pk=batch_uuid(folder_id)).first()
-    if folder is None:
+    selected_files = {getattr(row, lookup): row for row in files.filter(**{f'{lookup}__in': file_ids})}
+    selected_ids = list(dict.fromkeys(batch_uuid(value) for value in folder_ids))
+    if len(selected_files) != len(file_ids):
         raise Http404()
-    by_parent = defaultdict(list)
-    for item in folders.order_by('name_sort_key'):
-        by_parent[item.parent_id].append(item)
-    subtree, frontier = [], [(folder, archives.zip_name(folder.name))]
-    while frontier:
-        item, name = frontier.pop()
-        subtree.append((item.pk, name, item))
-        if len(subtree) > 2000:
-            raise ValidationError('此文件夹包含的项目过多，请分批下载')
-        names = set()
-        frontier.extend((child, name + '/' + archives.unique_name(child.name, names))
-                        for child in reversed(by_parent[item.pk]))
-    parent_field = 'parent_id' if library == 'learning' else 'library_folder_id'
-    directories = {key: name for key, name, _ in subtree}
+
+    root_names = set()
+    directories, entries = {}, []
+    name = '批量下载.zip'
+    if selected_ids:
+        indexed, children = {}, defaultdict(list)
+        for folder in folders.order_by('name_sort_key', 'pk'):
+            indexed[folder.pk] = folder
+            children[folder.parent_id].append(folder)
+        if any(identity not in indexed for identity in selected_ids):
+            raise Http404()
+        selected_set = set(selected_ids)
+        roots = []
+        for identity in selected_ids:
+            parent = indexed[identity].parent_id
+            while parent in indexed and parent not in selected_set:
+                parent = indexed[parent].parent_id
+            if parent not in selected_set:
+                roots.append(indexed[identity])
+        if len(roots) == 1 and not file_ids:
+            name = archives.zip_name(roots[0].name) + '.zip'
+        frontier = [(folder, archives.unique_name(folder.name, root_names)) for folder in roots]
+        while frontier:
+            folder, path = frontier.pop()
+            directories[folder.pk] = path
+            entries.append((path, folder))
+            if len(entries) > 2000:
+                raise ValidationError('所选文件夹包含的项目过多，请分批下载')
+            names = set()
+            frontier.extend((child, path + '/' + archives.unique_name(child.name, names))
+                            for child in children[folder.pk])
+
     used_names = defaultdict(set)
-    for name in directories.values():
-        parent, _, component = name.rpartition('/')
+    for path in directories.values():
+        parent, _, component = path.rpartition('/')
         used_names[parent].add(component.casefold())
-    result = [(name, item) for _, name, item in subtree]
     for row in files.filter(**{f'{parent_field}__in': list(directories)}).iterator():
         parent = directories[getattr(row, parent_field)]
-        result.append((parent + '/' + archives.unique_name(archive_filename(row), used_names[parent]), row))
-        if len(result) > 2000:
-            raise ValidationError('此文件夹包含的项目过多，请分批下载')
-    return folder.name + '.zip', result
+        entries.append((parent + '/' + archives.unique_name(archive_filename(row), used_names[parent]), row))
+        if len(entries) > 2000:
+            raise ValidationError('所选文件夹包含的项目过多，请分批下载')
+    for identity in file_ids:
+        row = selected_files[identity]
+        if getattr(row, parent_field) not in directories:
+            entries.append((archives.unique_name(archive_filename(row), root_names), row))
+    if len(entries) > 2000:
+        raise ValidationError('所选文件夹包含的项目过多，请分批下载')
+    return name, entries
 
 
 def archive_filename(item):
@@ -1758,7 +1920,7 @@ def archive_identity(item):
 @never_cache
 @endpoint(['GET'], authenticated=True)
 def library_archive(request, library):
-    name, items = archive_selection(request.user, library, request.GET.get('folder'), request.GET.getlist('item'))
+    name, items = archive_selection(request.user, library, request.GET.getlist('folder'), request.GET.getlist('item'))
     entries, external, policies, locked = [], [], set(), {}
     nonempty = {path.rpartition('/')[0] for path, _ in items}
     for path, item in items:
@@ -1799,14 +1961,40 @@ def library_archive(request, library):
         if isinstance(attachment, FileResponse):
             stream = attachment.file_to_stream
             with stream:
-                entries.append((path, Path(stream.name)))
+                entries.append((path, stream.getvalue() if isinstance(stream, io.BytesIO) else Path(stream.name)))
         else:
             external.append({'name': item.data['name'], 'url': f'/downloads/resources/{item.slug}{channel}'})
+    try:
+        size = archives.zip_size(entries) if entries else 0
+    except FileNotFoundError as error:
+        raise Http404() from error
+    except ValueError as error:
+        raise ValidationError(str(error)) from error
     if inspect:
-        return JsonResponse({'archive': bool(entries), 'external': external})
-    response = StreamingHttpResponse(archives.zip_stream(entries), content_type='application/zip')
+        return JsonResponse({'archive': bool(entries), 'external': external, 'filename': name,
+                             'bytes': size, 'files': sum(asset is not None for _, asset in entries),
+                             'transfer': str(uuid4())})
+    transfer = request.GET.get('transfer')
+    stream = archives.zip_stream(entries)
+    if transfer:
+        key = f'archive-progress:{request.user.pk}:{batch_uuid(transfer)}'
+
+        def report(sent, elapsed, state):
+            cache.set(key, {'sent': sent, 'total': size, 'elapsed': elapsed, 'state': state}, 300)
+
+        stream = archives.tracked_stream(entries, size, report)
+    response = StreamingHttpResponse(stream, content_type='application/zip')
+    response['Content-Length'] = str(size)
     response['Content-Disposition'] = content_disposition_header(True, name)
+    response['X-Accel-Buffering'] = 'no'
     return response
+
+
+@never_cache
+@endpoint(['GET'], authenticated=True)
+def archive_progress(request, transfer):
+    data = cache.get(f'archive-progress:{request.user.pk}:{transfer}')
+    return JsonResponse(data or {'state': 'waiting'})
 
 
 def accessible_download(user, kind, identity):

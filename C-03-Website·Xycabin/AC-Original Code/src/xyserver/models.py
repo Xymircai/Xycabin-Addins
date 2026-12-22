@@ -28,6 +28,27 @@ class User(AbstractUser):
         super().save(*args, **kwargs)
 
 
+class LifeRoute(models.Model):
+    """Immutable prefix copied on a fork, so deleting a sibling cannot break this story."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    payload = models.TextField()
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['owner', '-updated'], name='life_recent_by_user')]
+
+
+class LifeAction(models.Model):
+    """A retry after deletion must not create another copy of the old route."""
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    token = models.UUIDField()
+    route = models.ForeignKey(LifeRoute, null=True, on_delete=models.SET_NULL)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['owner', 'token'], name='life_once_per_owner')]
+
+
 class DownloadPolicy(models.Model):
     class Audience(models.TextChoices):
         ALL = 'all', '全部登录用户'

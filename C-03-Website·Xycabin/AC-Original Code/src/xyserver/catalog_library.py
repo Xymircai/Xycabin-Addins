@@ -8,35 +8,75 @@ from django.utils.dateparse import parse_datetime
 from .download_policy import permitted_learning, policy_indicators
 from .learning import PREVIEW_TYPES, display_options, item_data, trail
 from .learning_names import learning_name_sort_key
-from .models import LearningItem
+from .models import AuditEvent, LearningItem
 from .release_assets import registry, release_file
 from .services import (GROUPABLE_CATEGORIES, NON_CATALOG_CATEGORIES, attachment_url, download_targets,
                        managed_resources, published_resources, resource_data, resource_group_data)
 from .submissions import storage_path
 
 
-def resource_file_info(row, synced):
+def resource_file_info(row, synced, packages=None):
     resource = resource_data(row, public=True)
+    package = (packages or {}).get(row.slug)
     submission = getattr(row, 'submission', None)
-    direct, _ = download_targets(resource, synced)
-    filename = synced['filename'] if direct == 'release' else (resource.get('filename') or '')
-    size = submission.size if submission else None
+    direct, _ = download_targets(resource, synced, bool(package))
+    filename = resource.get('filename') or ''
     if direct == 'release':
+        filename = synced['filename']
         asset = release_file(row.slug, synced)
+    elif direct == 'embedded':
+        return resource, package.get('filename') or filename, package.get('bytes'), direct
+    elif submission and direct == f'/downloads/resources/{row.slug}':
+        asset = storage_path(submission)
     elif direct and direct == attachment_url(filename):
         asset = settings.SITE_ROOT / 'AD-Temporary Space/build/preview/downloads' / filename
+        direct = 'local'
     else:
         asset = None
+    size = None
     if asset is not None:
         try:
             size = asset.stat().st_size
         except FileNotFoundError:
             pass
-    return resource, filename, size
+    return resource, filename, size, direct
+
+
+def managed_file_metadata(rows, packages):
+    releases = registry()
+    # Legacy release records have an audit actor but no uploader field.
+    actors = {}
+    slugs = [row.slug for row in rows if row.slug in releases and not releases[row.slug].get('uploader')]
+    events = AuditEvent.objects.filter(target__in=slugs, action__in=('release.replace', 'release.sync'))
+    for slug, action, actor in events.order_by('-id').values_list('target', 'action', 'actor__username').iterator():
+        actors.setdefault(slug, (action, actor))
+    for row in rows:
+        data = resource_data(row)
+        entry = releases.get(row.slug)
+        _, filename, size, source = resource_file_info(row, entry, packages)
+        owner = data['owner']
+        if source == 'release':
+            owner = entry.get('uploader') or ''
+            local = entry.get('source') == 'local-upload'
+            action, actor = actors.get(row.slug, (None, None))
+            if not owner and local and action == 'release.replace':
+                owner = actor or ''
+            if not owner and not local and action == 'release.sync' and actor:
+                owner = f'GitHub Release · 同步人 {actor}'
+            if not owner:
+                owner = '站内上传（历史未记录）' if local else 'GitHub Release'
+        elif source == 'embedded':
+            owner = '系统内置'
+        elif source == 'local':
+            owner = '站点附件（历史未记录）'
+        elif not owner:
+            owner = '外部来源' if source or data.get('baidu_download_url') else '未记录'
+        data.update(filename=filename, size=size, owner=owner)
+        yield data
 
 
 def resource_entry(row, user, synced, parent_indicators):
-    resource, filename, size = resource_file_info(row, synced)
+    resource, filename, size, _ = resource_file_info(row, synced)
     submission = getattr(row, 'submission', None)
     mime = PREVIEW_TYPES.get(Path(filename).suffix.lower()) if submission else None
     return {
@@ -77,7 +117,7 @@ def catalog_folder_sizes(roots, folders, resources, synced):
     for row in resources.exclude(library_folder=None).iterator():
         root = root_by_folder.get(row.library_folder_id)
         if root is not None:
-            _, _, size = resource_file_info(row, synced.get(row.slug))
+            _, _, size, _ = resource_file_info(row, synced.get(row.slug))
             if size is None:
                 partial.add(root)
             else:

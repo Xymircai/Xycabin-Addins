@@ -65,7 +65,14 @@ def defaults():
 def load_defaults(path, modified_at):
     from site_core import load, payload
     config = vars(load(path))
-    return payload(config, settings.SITE_ROOT)
+    data = payload(config, settings.SITE_ROOT)
+    # The online page serves these assets by URL. Keep only catalog metadata here.
+    for scene in data['background']['scenes']:
+        scene.pop('audio_base64', None)
+    data.pop('media', None)
+    for member in data.get('team_members', []):
+        member.pop('photo', None)
+    return data
 
 
 def display_brand(value):

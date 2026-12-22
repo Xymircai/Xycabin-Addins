@@ -19,9 +19,14 @@ SUBMISSION_TYPES = {
     'skills': ('md',),
     'tools': ('exe', 'py', 'bat', 'cmd', 'ps1', 'ahk', 'sh', 'vbs', 'js', 'zip'),
 }
+DETAIL_EXTENSIONS = {'exe', 'zip', 'md'}
 NON_TEXT = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 EXTENSION = re.compile(r'[a-z0-9]+(?:\.[a-z0-9]+)*')
 POLICY_KEY = 'submission_formats'
+
+
+def upload_details_required(name):
+    return Path(name).suffix.lower().lstrip('.') in DETAIL_EXTENSIONS
 
 
 def submission_formats():
@@ -130,9 +135,10 @@ def save_submission(user, fields, upload, *, target_folder=None, target_index=''
     if category is None:
         raise ValidationError({'category': '请选择已公开的资源分类'})
     title = text(fields, 'title', 100)
-    description = text(fields, 'description', 400)
-    version = checked_version(text(fields, 'version', 40, required=False))
     name = upload_filename(upload)
+    details = upload_details_required(name)
+    description = text(fields, 'description', 400, required=details) if details else ''
+    version = checked_version(text(fields, 'version', 40, required=details)) if details else ''
     allowed = submission_file_types(slug)
     kind = text(fields, 'file_type', 32, required=allowed is not None)
     if allowed is not None and (kind not in allowed or not name.lower().endswith('.' + kind)):
@@ -147,7 +153,7 @@ def save_submission(user, fields, upload, *, target_folder=None, target_index=''
     item = UploadSubmission(uploader=user, uploader_name=user.username, category=category,
                             category_name=category.name, title=title, description=description,
                             version=version, filename=name, size=upload.size,
-                            target_folder=target_folder, target_index=target_index)
+                            target_folder=target_folder, target_index=target_index if details else '')
     store_upload(storage_path(item), upload, lambda: item.save(force_insert=True))
     return item
 

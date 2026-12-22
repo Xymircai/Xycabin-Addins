@@ -877,7 +877,10 @@ class WebsiteAccounts(TestCase):
         from xyserver.operations import renewal_link
 
         link = 'https://dc.console.aliyun.com/?domain=example.test'
-        default = 'https://dc.console.aliyun.com/'
+        default = (
+            'https://dc.console.aliyun.com/next/index?spm=5176.12818093_47.resourceCenter.1.57ea2cc9c0HwgD'
+            '#/domain-list/all?type='
+        )
         for value, expected in ((link, link), ('http://dc.console.aliyun.com/', default),
                                 ('https://dc.console.aliyun.com.example.test/', default)):
             with patch.dict('os.environ', {'XYCABIN_DOMAIN_RENEW_URL': value}):

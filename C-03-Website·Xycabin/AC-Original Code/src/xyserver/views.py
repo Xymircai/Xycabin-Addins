@@ -123,6 +123,18 @@ def admin_operations(request, panel):
 
 
 @never_cache
+@endpoint(['GET'], administrator=True)
+def admin_renewal_guide_image(request, image):
+    if image not in ('tencent-renew', 'aliyun-product', 'aliyun-domains', 'aliyun-renew'):
+        raise Http404()
+    path = Path(__file__).with_name('renewal_guide') / (image + '.png')
+    try:
+        return FileResponse(path.open('rb'), content_type='image/png')
+    except FileNotFoundError as error:
+        raise Http404() from error
+
+
+@never_cache
 @endpoint(['POST'], administrator=True)
 def admin_renewal_credentials(request, provider):
     if provider not in ('domain', 'server'):

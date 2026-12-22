@@ -1144,6 +1144,37 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    watchQuota.observe(quotaPanel);
   }
   const renewalLinks=Array.from(operations.querySelectorAll('[data-renewal-link]'));
+  const guideButton=operations.querySelector('#renewal-guide-open');
+  const guide=doc.getElementById('renewal-guide-dialog');
+  guideButton.addEventListener('click',function(){
+   guide.querySelectorAll('[data-renewal-guide-image]').forEach(function(image){
+    if(image.hasAttribute('src'))return;
+    image.addEventListener('load',function(){image.closest('.renewal-guide-shot').hidden=false},{once:true});
+    image.src='/api/admin/operations/renewal/guide/'+image.dataset.renewalGuideImage+'/';
+   });
+   if(!guide.open)guide.showModal();
+  });
+  guide.querySelector('#renewal-guide-close').addEventListener('click',function(){guide.close()});
+  const imageDialog=doc.getElementById('renewal-image-dialog');
+  const enlargedImage=imageDialog.querySelector('#renewal-image-original');
+  guide.querySelectorAll('.renewal-guide-shot').forEach(function(button){
+   button.addEventListener('click',function(){
+    const image=button.querySelector('img');
+    enlargedImage.src=image.src;
+    enlargedImage.alt=image.alt;
+    if(!imageDialog.open)imageDialog.showModal();
+   });
+  });
+  imageDialog.querySelector('.renewal-image-frame').addEventListener('click',function(){imageDialog.close()});
+  imageDialog.addEventListener('keydown',function(event){
+   if(event.key!=='Escape')return;
+   event.preventDefault();
+   event.stopPropagation();
+   imageDialog.close();
+  });
+  imageDialog.addEventListener('click',function(event){
+   if(event.target===imageDialog)imageDialog.close();
+  });
   const revealButtons=Array.from(operations.querySelectorAll('[data-renewal-credentials]'));
   const credentials=doc.getElementById('renewal-credentials-dialog');
   const verifyForm=doc.getElementById('renewal-credentials-form');
@@ -1197,7 +1228,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   });
   renewalLinks.forEach(function(link){
    function confirmRenewal(event){
-    if(!win.confirm(T.admin_ops_renew_confirm+'\n'+link.href))event.preventDefault();
+    if(!link.hasAttribute('href')||!win.confirm(T.admin_ops_renew_confirm+'\n'+link.hostname))event.preventDefault();
    }
    link.addEventListener('click',confirmRenewal);
    link.addEventListener('auxclick',event=>{if(event.button===1)confirmRenewal(event)});
@@ -1378,7 +1409,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    display('server-expiry',expiry);
    renewalLinks.forEach(function(link){
     const url=data[link.dataset.renewalLink+'_url'];
-    if(url){link.href=url;link.textContent=url}
+    if(url){link.href=url;link.removeAttribute('aria-disabled')}
    });
   }
   async function refresh(panel,request){
@@ -1586,13 +1617,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    if(event.pointerType!=='touch')showBreakdown(null);
   });
   operations.addEventListener('pointerleave',function(event){
-   if(event.pointerType!=='touch'&&!operations.querySelector(':focus-visible'))showDetails(null);
+   if(event.pointerType!=='touch'&&!guide.open&&!operations.querySelector(':focus-visible'))showDetails(null);
   });
   operations.addEventListener('focusout',function(event){
-   if(!operations.contains(event.relatedTarget)&&!operations.matches(':hover'))showDetails(null);
+   if(!guide.open&&!operations.contains(event.relatedTarget)&&!operations.matches(':hover'))showDetails(null);
   });
   doc.addEventListener('pointerdown',function(event){
-   if(toggle.getAttribute('aria-expanded')==='true'&&!operations.contains(event.target))setExpanded(false);
+   if(!guide.open&&toggle.getAttribute('aria-expanded')==='true'&&!operations.contains(event.target))setExpanded(false);
   });
   operations.addEventListener('keydown',function(event){
    if(event.key!=='Escape'||toggle.getAttribute('aria-expanded')==='false')return;
@@ -1601,7 +1632,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    setExpanded(false);
   });
   root.appendChild(operations);
-  return function(){setExpanded(false);closeReveal();if(cleanup.open&&!cleanBusy)cleanup.close()};
+  return function(){if(imageDialog.open)imageDialog.close();if(guide.open)guide.close();setExpanded(false);closeReveal();if(cleanup.open&&!cleanBusy)cleanup.close()};
  }
  function mountWorkspace(){
   var workspace=n('div','admin-workspace'),rail=n('nav','admin-rail'),brand=n('div','admin-brand');

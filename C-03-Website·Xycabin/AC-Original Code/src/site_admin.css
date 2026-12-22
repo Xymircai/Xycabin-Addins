@@ -337,15 +337,59 @@
 .admin-quota-list dt { font-weight: 650; }
 .admin-renewal-list dd,
 .admin-quota-list dd { min-inline-size: 0; margin: 0; color: var(--muted); }
-.admin-operations-url {
+.admin-renewal-list dt {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-block-end: 6px;
+}
+.admin-renewal-action[aria-disabled="true"] { opacity: .65; cursor: wait; }
+.admin-renewal-action::after { content: "↗"; margin-inline-start: 6px; }
+.renewal-guide-dialog { inline-size: min(680px, calc(100vw - 24px)); }
+.renewal-guide-content { padding: 0 18px 18px; }
+.renewal-guide-content section + section {
+  margin-block-start: 18px;
+  border-block-start: 1px solid var(--line);
+}
+.renewal-guide-content h3 { margin: 14px 0 9px; font-size: 16px; }
+.renewal-guide-content figure { margin: 0; }
+.renewal-guide-content figcaption { margin-block-end: 7px; line-height: 1.5; }
+.renewal-guide-steps { display: grid; gap: 12px; padding-inline-start: 22px; }
+.renewal-guide-steps li { padding-inline-start: 4px; }
+.renewal-guide-steps li::marker { color: var(--word); font-weight: 700; }
+.renewal-guide-shot {
   display: block;
-  margin-block: 5px 4px;
-  padding: 4px 7px;
-  border-radius: 6px;
+  width: 100%;
+  padding: 0;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 8px;
   background: var(--bg);
-  color: var(--ink-2);
-  overflow-wrap: anywhere;
-  font-size: 12px;
+  cursor: zoom-in;
+}
+.renewal-guide-shot img { display: block; width: 100%; height: auto; }
+.renewal-image-dialog {
+  width: fit-content;
+  max-width: calc(100vw - 20px);
+  max-height: calc(100dvh - 20px);
+  padding: 0;
+  overflow: hidden;
+}
+.renewal-image-frame {
+  display: block;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  cursor: zoom-out;
+}
+.renewal-image-frame img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: calc(100vw - 24px);
+  max-height: calc(100dvh - 24px);
 }
 .admin-operations-date time { margin-inline-start: 5px; color: var(--ink-2); }
 .admin-quota-list > div {

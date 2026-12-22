@@ -80,3 +80,6 @@ desktop.ini
 /C-00-Shared/signing/*.pfx
 /C-00-Shared/signing/signing.local.json
 !C-00-Shared/signing/signing.json
+
+# Private cloud-console screenshots shipped in the server update.
+/C-03-Website·Xycabin/AC-Original Code/src/xyserver/renewal_guide/*.png

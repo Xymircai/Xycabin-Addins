@@ -78,6 +78,7 @@ urlpatterns = [
     path('api/admin/release-downloads/<slug:slug>/', views.update_release_download),
     path('api/admin/settings/', views.configuration),
     path('api/admin/operations/disk-cleanup/', views.admin_disk_cleanup),
+    path('api/admin/operations/renewal/guide/<slug:image>/', views.admin_renewal_guide_image),
     path('api/admin/operations/renewal/<slug:provider>/credentials/', views.admin_renewal_credentials),
     path('api/admin/operations/<slug:panel>/', views.admin_operations),
     path('api/admin/music/', views.admin_music),

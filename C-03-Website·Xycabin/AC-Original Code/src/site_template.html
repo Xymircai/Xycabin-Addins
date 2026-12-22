@@ -380,17 +380,16 @@ function cabinRouteParts(hash) {
       <section id="admin-renewal-panel" class="admin-operations-panel" aria-labelledby="admin-renewal-title" hidden>
         <header class="admin-operations-heading">
           <h2 id="admin-renewal-title" data-text="admin_renewal_title"></h2>
+          <button class="button btn sm" id="renewal-guide-open" type="button" aria-haspopup="dialog">如何续费</button>
         </header>
         <dl class="admin-renewal-list">
           <div>
-            <dt><span data-text="admin_domain_renewal"></span><button data-renewal-credentials="domain" class="button btn sm" type="button" hidden>显示账密</button></dt>
-            <dd><a class="admin-operations-url" data-renewal-link="domain" href="https://dc.console.aliyun.com/" target="_blank" rel="noopener noreferrer">https://dc.console.aliyun.com/</a></dd>
+            <dt><a class="button btn sm admin-renewal-action" data-renewal-link="domain" data-text="admin_domain_renewal" aria-disabled="true" target="_blank" rel="noopener noreferrer"></a><button data-renewal-credentials="domain" class="button btn sm" type="button" hidden>显示账密</button></dt>
             <dd class="admin-operations-date"><span data-text="admin_operations_expires"></span> <time data-operation-value="domain-expiry">—</time></dd>
             <dd class="admin-operations-date" data-operation-value="domain-sync" hidden></dd>
           </div>
           <div>
-            <dt><span data-text="admin_server_renewal"></span><button data-renewal-credentials="server" class="button btn sm" type="button" hidden>显示账密</button></dt>
-            <dd><a class="admin-operations-url" data-renewal-link="server" href="https://console.cloud.tencent.com/lighthouse/instance" target="_blank" rel="noopener noreferrer">https://console.cloud.tencent.com/lighthouse/instance</a></dd>
+            <dt><a class="button btn sm admin-renewal-action" data-renewal-link="server" data-text="admin_server_renewal" aria-disabled="true" target="_blank" rel="noopener noreferrer"></a><button data-renewal-credentials="server" class="button btn sm" type="button" hidden>显示账密</button></dt>
             <dd class="admin-operations-date"><span data-text="admin_operations_expires"></span> <span data-operation-value="server-expiry">—</span></dd>
           </div>
         </dl>
@@ -556,6 +555,51 @@ function cabinRouteParts(hash) {
     </div>
   </form>
 </dialog>
+<dialog id="renewal-guide-dialog" class="learning-dialog renewal-guide-dialog" aria-labelledby="renewal-guide-title">
+  <header class="admin-editor-head">
+    <h2 id="renewal-guide-title">如何续费</h2>
+    <button class="icon-btn" id="renewal-guide-close" type="button" aria-label="关闭续费指引" autofocus>×</button>
+  </header>
+  <div class="renewal-guide-content">
+    <section aria-labelledby="renewal-guide-tencent">
+      <h3 id="renewal-guide-tencent">腾讯云服务器续费</h3>
+      <figure>
+        <figcaption>在轻量应用服务器控制台找到要续费的实例，点击卡片右下角的「续费」。</figcaption>
+        <button class="renewal-guide-shot" type="button" hidden aria-label="放大查看图 1 · 服务器卡片右下角的续费入口"><img data-renewal-guide-image="tencent-renew" alt="图 1 · 服务器卡片右下角的续费入口" decoding="async"></button>
+      </figure>
+    </section>
+    <section aria-labelledby="renewal-guide-aliyun">
+      <h3 id="renewal-guide-aliyun">阿里云域名续费</h3>
+      <ol class="renewal-guide-steps">
+        <li>
+          <figure>
+            <figcaption>进入阿里云工作台，点击「域名与网站」。</figcaption>
+            <button class="renewal-guide-shot" type="button" hidden aria-label="放大查看图 2 · 阿里云工作台的域名与网站入口"><img data-renewal-guide-image="aliyun-product" alt="图 2 · 阿里云工作台的域名与网站入口" decoding="async"></button>
+          </figure>
+        </li>
+        <li>
+          <figure>
+            <figcaption>在概览页选择「全部域名」。</figcaption>
+            <button class="renewal-guide-shot" type="button" hidden aria-label="放大查看图 3 · 概览页的全部域名入口"><img data-renewal-guide-image="aliyun-domains" alt="图 3 · 概览页的全部域名入口" decoding="async"></button>
+          </figure>
+        </li>
+        <li>
+          <figure>
+            <figcaption>找到要续费的域名，在对应行右侧点击「续费」。</figcaption>
+            <button class="renewal-guide-shot" type="button" hidden aria-label="放大查看图 4 · 域名列表操作栏中的续费入口"><img data-renewal-guide-image="aliyun-renew" alt="图 4 · 域名列表操作栏中的续费入口" decoding="async"></button>
+          </figure>
+        </li>
+      </ol>
+    </section>
+  </div>
+</dialog>
+
+<dialog id="renewal-image-dialog" class="learning-dialog renewal-image-dialog" aria-label="续费指引大图">
+  <button class="renewal-image-frame" type="button" aria-label="关闭大图" autofocus>
+    <img id="renewal-image-original" alt="">
+  </button>
+</dialog>
+
 <dialog id="renewal-credentials-dialog" class="learning-dialog" aria-labelledby="renewal-credentials-title">
   <div class="upload-form">
     <h2 id="renewal-credentials-title">显示账密</h2>

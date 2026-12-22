@@ -222,7 +222,9 @@ def status(panel):
             'domain_expiry': domain.get('value'),
             'domain_expiry_status': domain,
             'server_expiry': lighthouse.server_expiry_status(),
-            'domain_url': renewal_link('XYCABIN_DOMAIN_RENEW_URL', 'https://dc.console.aliyun.com/', 'aliyun.com'),
+            'domain_url': renewal_link('XYCABIN_DOMAIN_RENEW_URL',
+                                       'https://dc.console.aliyun.com/next/index?spm=5176.12818093_47.resourceCenter.1.57ea2cc9c0HwgD#/domain-list/all?type=',
+                                       'aliyun.com'),
             'server_url': renewal_link('XYCABIN_SERVER_RENEW_URL', 'https://console.cloud.tencent.com/lighthouse/instance', 'cloud.tencent.com'),
         }
     return {

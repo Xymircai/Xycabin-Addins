@@ -95,7 +95,9 @@ namespace Excel_Iterate
                     }
                     else EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
                     if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
-                        result.RowOffsets=EliminationDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
+                        result.RowOffsets=EliminationEngine.HasRole(request.Columns,EliminationRole.Hierarchy)
+                            ?EliminationDiffBuilder.ComputeHierarchyRowOffsets(rows,request.Columns,options)
+                            :EliminationDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
                 }
                 else result.Matrix=EliminationMatrixBuilder.Build(rows,request.Columns,options);
                 token.ThrowIfCancellationRequested();

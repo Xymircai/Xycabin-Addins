@@ -148,6 +148,8 @@ namespace Excel_Iterate
         internal List<string> Warnings = new List<string>();
         internal List<EliminationRow> FilteredRows = new List<EliminationRow>();
         internal string DecorationPrefix = "";
+        /// <summary>全部有效原始主体的往来差异表（集团往来差异汇总表，不含结果表）。</summary>
+        internal EliminationDiffTable GroupSummaryDiff;
     }
 
     /// <summary>层级结构数字路径解析、分组键与排序（零 COM 纯逻辑）。</summary>
@@ -269,6 +271,26 @@ namespace Excel_Iterate
             int c = a.Length.CompareTo(b.Length);
             if (c != 0) return c;
             return CompareTokens(a, b);
+        }
+
+        /// <summary>两个数字层级路径的公共前缀长度（最近共同父分组层级）。</summary>
+        internal static int CommonPrefixLength(int[] a, int[] b)
+        {
+            if (a == null || b == null) return 0;
+            int count = Math.Min(a.Length, b.Length);
+            int i = 0;
+            while (i < count && a[i] == b[i]) i++;
+            return i;
+        }
+
+        /// <summary>判断两主体的最近共同父分组是否为指定前缀（用于逐级抵消行归属）。</summary>
+        internal static bool MatchesCommonPrefix(int[] a, int[] b, int[] prefix)
+        {
+            if (a == null || b == null || prefix == null) return false;
+            if (CommonPrefixLength(a, b) != prefix.Length) return false;
+            for (int i = 0; i < prefix.Length; i++)
+                if (a[i] != prefix[i]) return false;
+            return true;
         }
     }
 
@@ -487,9 +509,11 @@ namespace Excel_Iterate
         }
 
         /// <summary>
-        /// 层级结构模式：层级列只写数字段路径（如 01-、02-01-、02-01-01-），核算主体为真实公司名称。
-        /// 同前缀分组且存在 -01- 母公司、成员至少两家时生成一份合并报表范围；根报表包含全部真实主体。
-        /// 各作用域仅保留双方都属于本范围真实成员的往来行，并复用现有单范围 Build。
+        /// 层级结构模式：层级列写数字段路径（如 01-、01-01-），核算主体为真实公司名称。
+        /// 同一父分组下至少两家被合并主体时生成合并范围；有下级时该层级只作虚拟分组编码，
+        /// 不再对应单独的主体行（主体与下级并存时阻断）。单个主体归属到其与对方的最近共同父分组，
+        /// 逐级只抵消一次；00 根范围仅保留分属不同第一层组的原始主体行，{集团往来差异汇总表}
+        /// 额外保留全部有效原始主体之间的差异。
         /// </summary>
         internal static EliminationScopeSet BuildScopes(IList<EliminationRow> rows,
             IList<EliminationColumn> columns, MatrixOptions options)
@@ -563,10 +587,35 @@ namespace Excel_Iterate
                 return c != 0 ? c : string.Compare(a.Entity, b.Entity, StringComparison.Ordinal);
             });
 
+            // 存在子级时，同层级路径不能再对应主体行（如 01- 与 01-01- 不可并存）。
+            foreach (EliminationHierarchyNode node in ordered)
+            {
+                foreach (EliminationHierarchyNode other in ordered)
+                {
+                    if (ReferenceEquals(node, other)) continue;
+                    if (!EliminationHierarchy.HasPrefix(other.Tokens, node.Tokens, node.Tokens.Length)) continue;
+                    parseErrors.Add("主体「" + node.Entity + "」层级结构「" + node.Raw + "」与下级主体「" + other.Entity
+                        + "」层级结构「" + other.Raw + "」同时存在；存在下级时该层级仅作合并范围编码，不能再对应主体行。");
+                    break;
+                }
+            }
+            if (parseErrors.Count > 0)
+            {
+                set.Errors.AddRange(parseErrors);
+                return set;
+            }
+
+            HashSet<int> topTokens = new HashSet<int>();
+            foreach (EliminationHierarchyNode node in ordered)
+                if (node.Tokens.Length > 0) topTokens.Add(node.Tokens[0]);
+
             List<int[]> prefixes = new List<int[]>();
             HashSet<string> prefixSeen = new HashSet<string>(StringComparer.Ordinal);
-            prefixes.Add(new int[0]);
-            prefixSeen.Add("");
+            if (topTokens.Count >= 2)
+            {
+                prefixes.Add(new int[0]);
+                prefixSeen.Add("");
+            }
             foreach (EliminationHierarchyNode node in ordered)
             {
                 if (node.Tokens.Length < 2) continue;
@@ -587,28 +636,24 @@ namespace Excel_Iterate
                     if (EliminationHierarchy.HasPrefix(node.Tokens, prefix, prefix.Length)) memberNodes.Add(node);
                 if (memberNodes.Count < 2) continue; // 没有下级或仅一家公司的范围不生成合并报表
 
-                EliminationHierarchyNode parent = null;
-                foreach (EliminationHierarchyNode node in memberNodes)
-                    if (EliminationHierarchy.IsParentToken(node.Tokens, prefix, prefix.Length)) { parent = node; break; }
+                // 虚拟分组无单独主体行；展示/日志统一取子树排序后的首个叶子作为代表。
+                EliminationHierarchyNode parent = memberNodes[0];
                 string numericPrefixText = EliminationHierarchy.FormatPrefix(prefix, prefix.Length);
                 string sheetPrefix = EliminationHierarchy.SanitizeSheetPrefix(decoration + numericPrefixText);
-                if (parent == null)
-                {
-                    string parentPath = prefix.Length == 0 ? "01-" : EliminationHierarchy.FormatPath(prefix) + "01-";
-                    scopeErrors.Add((prefix.Length == 0 ? "根合并范围（" + sheetPrefix + "）" : "合并范围「" + sheetPrefix + "」")
-                        + "存在多家主体，但缺少层级结构为「" + parentPath + "」的母公司。");
-                    continue;
-                }
 
                 List<string> members = new List<string>();
                 foreach (EliminationHierarchyNode node in memberNodes) members.Add(node.Entity);
-                HashSet<string> memberSet = new HashSet<string>(members, StringComparer.Ordinal);
                 List<EliminationRow> scopeRows = new List<EliminationRow>();
                 foreach (EliminationRow row in set.FilteredRows)
                 {
+                    EliminationHierarchyNode entityNode, partyNode;
                     string entity = Text(row, EliminationRole.Entity);
                     string party = Text(row, EliminationRole.Counterparty);
-                    if (memberSet.Contains(entity) && memberSet.Contains(party)) scopeRows.Add(row);
+                    if (!byEntity.TryGetValue(entity, out entityNode)) continue;
+                    if (!byEntity.TryGetValue(party, out partyNode)) continue;
+                    if (entity == party) continue;
+                    if (!EliminationHierarchy.MatchesCommonPrefix(entityNode.Tokens, partyNode.Tokens, prefix)) continue;
+                    scopeRows.Add(row);
                 }
 
                 MatrixOptions scopeOptions = CloneOptions(options);
@@ -636,6 +681,16 @@ namespace Excel_Iterate
                 foreach (string warning in diff.Warnings)
                     set.Warnings.Add("[" + scope.ReportName + "] " + warning);
             }
+
+            // 集团往来差异汇总表：全部有效原始主体两两组合，只输出差异表（无结果表）。
+            EliminationDiffTable summaryDiff;
+            EliminationMatrix summaryMatrix;
+            Build(set.FilteredRows, columns, CloneOptions(options), out summaryDiff, out summaryMatrix);
+            set.GroupSummaryDiff = summaryDiff;
+            foreach (string error in summaryDiff.Errors)
+                set.Errors.Add("[集团往来差异汇总表] " + error);
+            foreach (string warning in summaryDiff.Warnings)
+                set.Warnings.Add("[集团往来差异汇总表] " + warning);
 
             List<string> reportAliases = new List<string>();
             foreach (EliminationScopeResult scope in set.Scopes)
@@ -668,11 +723,12 @@ namespace Excel_Iterate
             if (scopeErrors.Count > 0)
             {
                 set.Scopes.Clear();
+                set.GroupSummaryDiff = null;
                 set.Errors.AddRange(scopeErrors);
                 return set;
             }
             if (set.Scopes.Count == 0)
-                set.Errors.Add("层级结构下没有可生成的合并主体（每个合并范围至少需要两家真实主体且存在以 01- 标识的母公司）。");
+                set.Errors.Add("层级结构下没有可生成的合并主体（每个合并分组至少需要两家被合并主体）。");
             return set;
         }
 
@@ -721,6 +777,12 @@ namespace Excel_Iterate
             internal EliminationRow Row;
             internal string Entity = "", Party = "", Account = "", Year = "";
             internal decimal Amount;
+        }
+
+        private sealed class HierarchyOffsetPartition
+        {
+            internal int[] Prefix = new int[0];
+            internal List<EliminationRow> Rows = new List<EliminationRow>();
         }
 
         /// <summary>
@@ -847,6 +909,78 @@ namespace Excel_Iterate
                     AllocateRowOffset(creditor.Assets, cross, result);
                     AllocateRowOffset(debtor.Liabilities, cross, result);
                 }
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 层级结构模式逐行「合并抵消金额」：按主体与对方的最近共同父分组（LCP）划分子集，
+        /// 每个子集沿用 ComputeRowOffsets 的公司对净额/行顺序分摊；各子集互斥，逐级向上不重复累计。
+        /// 未参与、条件否、自配、缺层级或非法行默认 0。
+        /// </summary>
+        internal static Dictionary<int, decimal> ComputeHierarchyRowOffsets(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options)
+        {
+            Dictionary<int, decimal> result = new Dictionary<int, decimal>();
+            if (rows == null || columns == null) return result;
+            if (options == null) options = new MatrixOptions();
+            foreach (EliminationRow row in rows)
+                if (!result.ContainsKey(row.SourceRow)) result[row.SourceRow] = 0m;
+
+            Dictionary<string, EliminationHierarchyNode> byEntity =
+                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
+            foreach (EliminationRow row in rows)
+            {
+                EliminationCancellation.Check();
+                string entity = Text(row, EliminationRole.Entity);
+                if (entity.Length == 0 || byEntity.ContainsKey(entity)) continue;
+                EliminationHierarchyNode node;
+                string error;
+                if (EliminationHierarchy.TryParse(Text(row, EliminationRole.Hierarchy), out node, out error))
+                    byEntity[entity] = node;
+            }
+
+            Dictionary<string, HierarchyOffsetPartition> partitions =
+                new Dictionary<string, HierarchyOffsetPartition>(StringComparer.Ordinal);
+            foreach (EliminationRow row in rows)
+            {
+                EliminationCancellation.Check();
+                if (options.HasConditionColumn)
+                {
+                    string actual = Text(row, EliminationRole.Condition).Trim();
+                    if (!EliminationEngine.IsConditionIncluded(actual)) continue;
+                }
+                string entity = Text(row, EliminationRole.Entity);
+                string party = Text(row, EliminationRole.Counterparty);
+                if (entity.Length == 0 || party.Length == 0 || entity == party) continue;
+                EliminationHierarchyNode entityNode, partyNode;
+                if (!byEntity.TryGetValue(entity, out entityNode)) continue;
+                if (!byEntity.TryGetValue(party, out partyNode)) continue;
+                int common = EliminationHierarchy.CommonPrefixLength(entityNode.Tokens, partyNode.Tokens);
+                int[] prefix = new int[common];
+                if (common > 0) Array.Copy(entityNode.Tokens, prefix, common);
+                string key = EliminationHierarchy.KeyOf(prefix);
+                HierarchyOffsetPartition partition;
+                if (!partitions.TryGetValue(key, out partition))
+                {
+                    partition = new HierarchyOffsetPartition { Prefix = prefix };
+                    partitions[key] = partition;
+                }
+                partition.Rows.Add(row);
+            }
+
+            List<HierarchyOffsetPartition> ordered = new List<HierarchyOffsetPartition>(partitions.Values);
+            ordered.Sort(delegate(HierarchyOffsetPartition a, HierarchyOffsetPartition b)
+            {
+                int c = b.Prefix.Length.CompareTo(a.Prefix.Length);
+                return c != 0 ? c : EliminationHierarchy.CompareTokens(a.Prefix, b.Prefix);
+            });
+            foreach (HierarchyOffsetPartition partition in ordered)
+            {
+                EliminationCancellation.Check();
+                Dictionary<int, decimal> subset = ComputeRowOffsets(partition.Rows, columns, options);
+                foreach (KeyValuePair<int, decimal> entry in subset)
+                    if (result.ContainsKey(entry.Key)) result[entry.Key] = entry.Value;
             }
             return result;
         }

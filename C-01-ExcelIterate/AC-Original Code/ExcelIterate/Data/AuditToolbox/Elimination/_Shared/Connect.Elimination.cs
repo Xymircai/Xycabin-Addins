@@ -534,16 +534,13 @@ namespace Excel_Iterate
                     gateway.PrepareTargetRegion(diffTarget, diffPlan);
                     gateway.Write(diffTarget, diffPlan);
                     gateway.StyleDiffHeader(diffTarget, startRow, startColumn, _eliminationSession.Diff.ColumnCount);
-                    // 差异表：第 1 行表头、第 2 行起数据；金额列 G-N（索引 6-13）；序号 A/年度 B 居中
+                    // 差异表：第 1 行表头、第 2 行起数据；金额列 G-N（索引 6-13）保留会计格式右对齐，其余列全部居中
                     int diffDataTop = startRow + 1;
-                    int diffDataRows = _eliminationSession.Diff.Rows.Count > 0
-                        ? (_eliminationSession.Diff.Rows[_eliminationSession.Diff.Rows.Count - 1].RowNumber - diffDataTop + 1) : 0;
-                    int diffGap = wlOptions.GroupGap > 0 ? wlOptions.GroupGap : 0;
-                    int diffGaps = diffGap > 0 && _eliminationSession.Diff.GroupCount > 1
-                        ? (_eliminationSession.Diff.GroupCount - 1) * diffGap : 0;
+                    int diffDataRows = EliminationGateway.DiffDataRowSpan(_eliminationSession.Diff, diffDataTop);
                     gateway.FinishMatrixOutput(diffTarget, startRow, 1, diffDataTop, startColumn,
-                        _eliminationSession.Diff.ColumnCount, diffDataRows + diffGaps,
-                        new int[] { 6, 7, 8, 9, 10, 11, 12, 13 }, new int[] { 0, 1 });
+                        _eliminationSession.Diff.ColumnCount, diffDataRows,
+                        new int[] { 6, 7, 8, 9, 10, 11, 12, 13 },
+                        EliminationGateway.CenterColumnIndicesFor(_eliminationSession.Diff));
                     diffCells = diffPlan.TotalCells;
                     form.AppendLog("已写入 " + diffCells + " 格到「" + diffTarget.SheetName + "」（往来抵消差异）");
                 }
@@ -559,7 +556,10 @@ namespace Excel_Iterate
                     int dataRows = built.Rows.Count > 0
                         ? (built.Rows[built.Rows.Count - 1].RowNumber - dataTop + 1) : 0;
                     int[] moneyCols = EliminationGateway.MoneyColumnIndices(built);
-                    int[] centerCols = new int[] { 3, 4 };   // 调整事项、会计科目
+                    // 往来抵消结果表：非金额列全部居中；收入成本抵消保持调整事项、会计科目列居中
+                    int[] centerCols = receivable
+                        ? EliminationGateway.CenterColumnIndicesFor(built)
+                        : new int[] { 3, 4 };
                     // 「格式参考」样张变体：宋体 11、slantDashDot 框线、SUBTOTAL 行也走会计格式；
                     // 显式传合计行号，使列宽自适应覆盖首行合计公式与表头/全部数据行
                     gateway.FinishMatrixOutput(target, firstHeaderRow, 2, dataTop, startColumn,
@@ -614,6 +614,10 @@ namespace Excel_Iterate
                     string guard=MergePlanner.Guard(diffPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
                     guard=MergePlanner.Guard(matrixPlan);if(guard!=null)throw new InvalidOperationException("["+scope.ReportName+"] "+guard);
                 }
+                if(set.GroupSummaryDiff==null)throw new InvalidOperationException("集团往来差异汇总表结果不完整。");
+                MergeWritePlan summaryPlan=EliminationGateway.BuildDiffPlan(set.GroupSummaryDiff,prepared.Options);
+                string summaryGuard=MergePlanner.Guard(summaryPlan);
+                if(summaryGuard!=null)throw new InvalidOperationException("["+EliminationGateway.GroupSummaryDefaultSheetName+"] "+summaryGuard);
 
                 string defaultPath=DefaultHierarchyOutputPath(request.Path);
                 string outputPath=HostDialogService.SaveFile(form,"保存往来抵消结果工作簿","Excel 工作簿 (*.xlsx)|*.xlsx",defaultPath);
@@ -646,14 +650,17 @@ namespace Excel_Iterate
 
                 List<EliminationScopeOutput> outputs=new List<EliminationScopeOutput>();
                 List<string> usedNames=new List<string>();
+                EliminationTargetHandle summaryTarget=null;
                 try
                 {
+                    string summaryName=EliminationForm.ScopeSheetCandidate(EliminationGateway.GroupSummaryDefaultSheetName,usedNames);
+                    summaryTarget=gateway.CreateSheetInWorkbook(book,outputFull,summaryName);
                     foreach(EliminationScopeResult scope in set.Scopes)
                     {
-                        string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,usedNames);
                         string resultName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.ReceivableDefaultSheetName,usedNames);
-                        EliminationTargetHandle diffTarget=gateway.CreateSheetInWorkbook(book,outputFull,diffName);
+                        string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,usedNames);
                         EliminationTargetHandle resultTarget=gateway.CreateSheetInWorkbook(book,outputFull,resultName);
+                        EliminationTargetHandle diffTarget=gateway.CreateSheetInWorkbook(book,outputFull,diffName);
                         scope.Options.DiffSheetName=diffTarget.SheetName;
                         if(!request.StaticValues)
                         {
@@ -673,23 +680,17 @@ namespace Excel_Iterate
                     gateway.DeleteWorksheetByName(book,placeholder);
                     gateway.SaveAsNewWorkbook(book,outputFull);
                     session.ScopeOutputs=outputs;
+                    if(summaryPlan!=null&&summaryPlan.TotalCells>0)
+                    {
+                        WriteDiffSheet(gateway,summaryTarget,set.GroupSummaryDiff,summaryPlan,prepared.Options);
+                        form.AppendLog("集团往来差异汇总表：已写入「"+summaryTarget.SheetName+"」差异表 "+set.GroupSummaryDiff.Rows.Count+" 行（全部有效主体）。");
+                    }
                     foreach(EliminationScopeOutput item in outputs)
                     {
                         EliminationScopeResult scope=item.Result;
                         int startRow=scope.Options.StartRow,startColumn=scope.Options.StartColumn;
                         if(item.DiffPlan!=null&&item.DiffPlan.TotalCells>0)
-                        {
-                            gateway.PrepareTargetRegion(item.DiffTarget,item.DiffPlan);
-                            gateway.Write(item.DiffTarget,item.DiffPlan);
-                            gateway.StyleDiffHeader(item.DiffTarget,startRow,startColumn,scope.Diff.ColumnCount);
-                            int diffDataTop=startRow+1;
-                            int diffDataRows=scope.Diff.Rows.Count>0?(scope.Diff.Rows[scope.Diff.Rows.Count-1].RowNumber-diffDataTop+1):0;
-                            int diffGap=scope.Options.GroupGap>0?scope.Options.GroupGap:0;
-                            int diffGaps=diffGap>0&&scope.Diff.GroupCount>1?(scope.Diff.GroupCount-1)*diffGap:0;
-                            gateway.FinishMatrixOutput(item.DiffTarget,startRow,1,diffDataTop,startColumn,
-                                scope.Diff.ColumnCount,diffDataRows+diffGaps,
-                                new int[]{6,7,8,9,10,11,12,13},new int[]{0,1});
-                        }
+                            WriteDiffSheet(gateway,item.DiffTarget,scope.Diff,item.DiffPlan,scope.Options);
                         if(item.MatrixPlan!=null&&item.MatrixPlan.TotalCells>0)
                         {
                             gateway.PrepareTargetRegion(item.Target,item.MatrixPlan);
@@ -700,12 +701,13 @@ namespace Excel_Iterate
                             int dataTop=firstHeaderRow+2;
                             int dataRows=scope.Matrix.Rows.Count>0?(scope.Matrix.Rows[scope.Matrix.Rows.Count-1].RowNumber-dataTop+1):0;
                             int[] moneyCols=EliminationGateway.MoneyColumnIndices(scope.Matrix);
+                            int[] centerCols=EliminationGateway.CenterColumnIndicesFor(scope.Matrix);
                             gateway.FinishMatrixOutput(item.Target,firstHeaderRow,2,dataTop,startColumn,
-                                scope.Matrix.Columns.Count,dataRows,moneyCols,new int[]{3,4},true,
+                                scope.Matrix.Columns.Count,dataRows,moneyCols,centerCols,true,
                                 scope.Options.TotalRow?startRow:0);
                         }
-                        form.AppendLog("合并报表["+scope.ReportName+"]：已写入「"+item.DiffSheetName
-                            +"」差异表 "+scope.Diff.Rows.Count+" 行、「"+item.ResultSheetName+"」结果表 "+scope.Matrix.Rows.Count+" 行。");
+                        form.AppendLog("合并报表["+scope.ReportName+"]：已写入「"+item.ResultSheetName
+                            +"」结果表 "+scope.Matrix.Rows.Count+" 行、「"+item.DiffSheetName+"」差异表 "+scope.Diff.Rows.Count+" 行。");
                     }
                     gateway.SaveTargetBook(book);
                 }
@@ -716,11 +718,11 @@ namespace Excel_Iterate
                 WriteMergedOffsets(form,gateway,prepared,session,true);
                 session.Phase=EliminationPhase.UndoAvailable;
                 form.MarkWritten();
-                form.AppendLog("已生成输出工作簿："+outputFull+"（共 "+outputs.Count+" 个合并主体、"+outputs.Count*2+" 张工作表）"
+                form.AppendLog("已生成输出工作簿："+outputFull+"（共 1 张集团往来差异汇总表 + "+outputs.Count+" 个合并主体、"+outputs.Count*2+" 张结果/差异表，合计 "+(1+outputs.Count*2)+" 张工作表）"
                     +(exists?"；原文件已备份："+backupPath:"")
                     +(session.OffsetBackupPath.Length>0?"；来源工作簿备份："+session.OffsetBackupPath:""));
                 form.SetStatus("生成完成；如需还原请点「取消操作」，确认无误请点「确认操作」。");
-                Log("合并抵消层级写入："+outputFull+" 共 "+outputs.Count+" 组工作表");
+                Log("合并抵消层级写入："+outputFull+" 共 "+(1+outputs.Count*2)+" 张工作表");
             }
             catch(Exception ex)
             {
@@ -736,6 +738,22 @@ namespace Excel_Iterate
                 form.SetBusy(false);
                 _busy=false;
             }
+        }
+
+        /// <summary>写差异表并套用表头/金额格式/列宽适配（与集团汇总表、各作用域差异表共用）。</summary>
+        private static void WriteDiffSheet(EliminationGateway gateway,EliminationTargetHandle target,
+            EliminationDiffTable diff,MergeWritePlan plan,MatrixOptions options)
+        {
+            if(gateway==null||target==null||diff==null||plan==null||plan.TotalCells<=0)return;
+            int startRow=options.StartRow,startColumn=options.StartColumn;
+            gateway.PrepareTargetRegion(target,plan);
+            gateway.Write(target,plan);
+            gateway.StyleDiffHeader(target,startRow,startColumn,diff.ColumnCount);
+            int dataTop=startRow+1;
+            int dataRows=EliminationGateway.DiffDataRowSpan(diff,dataTop);
+            gateway.FinishMatrixOutput(target,startRow,1,dataTop,startColumn,
+                diff.ColumnCount,dataRows,new int[]{6,7,8,9,10,11,12,13},
+                EliminationGateway.CenterColumnIndicesFor(diff));
         }
 
         private static string DefaultHierarchyOutputPath(string sourcePath)
@@ -756,18 +774,20 @@ namespace Excel_Iterate
             text.AppendLine("来源："+request.Path+"  ["+request.SheetName+"]  表头行 "
                 +request.HeaderRow.ToString(CultureInfo.InvariantCulture));
             text.AppendLine("输出工作簿："+outputPath+(exists?"（已存在，将先备份；取消操作可恢复）":"（新建）"));
-            text.AppendLine("合并报表模式：共 "+set.Scopes.Count+" 个合并报表，生成 "+set.Scopes.Count*2+" 张工作表。");
+            text.AppendLine("层级合并模式：共 1 张集团往来差异汇总表 + "+set.Scopes.Count+" 个合并报表，生成 "+(1+set.Scopes.Count*2)+" 张工作表。");
             List<string> used=new List<string>();
+            string summaryName=EliminationForm.ScopeSheetCandidate(EliminationGateway.GroupSummaryDefaultSheetName,used);
+            text.AppendLine("• "+summaryName+"：全部有效主体差异表 "+(set.GroupSummaryDiff==null?0:set.GroupSummaryDiff.Rows.Count)+" 行（仅差异表）");
             foreach(EliminationScopeResult scope in set.Scopes)
             {
-                string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,used);
                 string resultName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.ReceivableDefaultSheetName,used);
-                text.AppendLine("• "+scope.ReportName+"（母公司 "+scope.ScopeEntity+"）：成员 "+scope.Members.Count+" 个；差异表 "
-                    +scope.Diff.Rows.Count+" 行、结果表 "+scope.Matrix.Rows.Count+" 行；工作表「"+diffName+"」「"+resultName+"」");
+                string diffName=EliminationForm.ScopeSheetCandidate(scope.SheetPrefix+EliminationGateway.DiffDefaultSheetName,used);
+                text.AppendLine("• "+scope.ReportName+"（代表主体 "+scope.ScopeEntity+"）：成员 "+scope.Members.Count+" 个；工作表「"+resultName+"」「"+diffName+"」"
+                    +"（结果表 "+scope.Matrix.Rows.Count+" 行、差异表 "+scope.Diff.Rows.Count+" 行）");
             }
             text.AppendLine();
             if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
-                text.AppendLine("来源表「"+request.SheetName+"」的「合并抵消金额」列将按全量来源行回写并自动保存来源工作簿（写入前保存备份，可用「取消操作」还原）。");
+                text.AppendLine("来源表「"+request.SheetName+"」的「合并抵消金额」列将按层级最近共同父范围逐行回写并自动保存来源工作簿（写入前保存备份，可用「取消操作」还原）。");
             text.AppendLine("写入完成后可点「取消操作」关闭并清理本次输出工作簿（覆盖已有文件时恢复备份），确认无误请点「确认操作」。是否继续？");
             return text.ToString();
         }

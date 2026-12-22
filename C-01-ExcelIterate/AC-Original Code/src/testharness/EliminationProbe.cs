@@ -63,6 +63,14 @@ namespace Excel_Iterate.TestHarness
             return null;
         }
 
+        static EliminationScopeResult ScopeByPrefix(EliminationScopeSet set, string sheetPrefix)
+        {
+            if (set == null) return null;
+            foreach (EliminationScopeResult scope in set.Scopes)
+                if (scope.SheetPrefix == sheetPrefix) return scope;
+            return null;
+        }
+
         static decimal OffsetAt(Dictionary<int, decimal> offsets, int sourceRow)
         {
             decimal value;
@@ -1154,122 +1162,133 @@ namespace Excel_Iterate.TestHarness
             Assert("层级结构角色文本/猜测", EliminationEngine.RoleText(EliminationRole.Hierarchy) == "层级结构"
                 && EliminationEngine.GuessRole("层级结构", EliminationKind.Receivable) == EliminationRole.Hierarchy, "");
 
-            // 用户示例：A1(01-) 根；B1(02-01-) 为 02- 组母公司，B2/B3/B4 为 02- 组成员；C1(03-)、D1(04-) 独立
-            List<EliminationRow> sampleRows = new List<EliminationRow>();
-            sampleRows.Add(H(2, "B1", "B2", "应收账款", "1000", "02-01-"));
-            sampleRows.Add(H(3, "B2", "B1", "应付账款", "1000", "02-02-"));
-            sampleRows.Add(H(4, "B3", "B4", "其他应收款", "500", "02-03-"));
-            sampleRows.Add(H(5, "B4", "B3", "其他应付款", "500", "02-04-"));
-            sampleRows.Add(H(6, "A1", "B2", "应收账款", "300", "01-"));
-            sampleRows.Add(H(7, "B2", "A1", "应付账款", "300", "02-02-"));
-            sampleRows.Add(H(8, "B3", "C1", "应收账款", "400", "02-03-"));
-            sampleRows.Add(H(9, "C1", "B3", "应付账款", "400", "03-"));
-            sampleRows.Add(H(10, "C1", "D1", "其他应收款", "200", "03-"));
-            sampleRows.Add(H(11, "D1", "C1", "其他应付款", "200", "04-"));
-            sampleRows.Add(H(12, "D1", "A1", "其他应收款", "100", "04-"));
-            sampleRows.Add(H(13, "A1", "D1", "其他应付款", "100", "01-"));
-            sampleRows.Add(H(14, "A1", "B1", "应收账款", "999999", "01-", "否"));
+            // 新样例：01-01/02/03 归 !01-，02-01~04 归 !02-，03-/04- 为第一层单主体
+            List<EliminationRow> sampleRows = SampleHierarchyRows();
             EliminationScopeSet sampleSet = EliminationDiffBuilder.BuildScopes(sampleRows, DiffMapWithHierarchy(), DiffOpt());
-            Assert("用户示例：无阻断错误、共 2 个合并报表",
-                sampleSet != null && sampleSet.Errors.Count == 0 && sampleSet.Scopes.Count == 2,
+            Assert("新样例：无阻断错误、共 3 个作用域 00/01/02",
+                sampleSet != null && sampleSet.Errors.Count == 0 && sampleSet.Scopes.Count == 3,
                 sampleSet == null ? "null" : sampleSet.Errors.Count + " 错误/" + sampleSet.Scopes.Count + " 个：" + string.Join(" | ", sampleSet.Errors.ToArray()));
-            if (sampleSet != null && sampleSet.Errors.Count == 0 && sampleSet.Scopes.Count == 2)
+            if (sampleSet != null && sampleSet.Errors.Count == 0 && sampleSet.Scopes.Count == 3)
             {
-                EliminationScopeResult rootScope = sampleSet.Scopes[0], groupScope = sampleSet.Scopes[1];
-                Assert("用户示例：根 00-A1（合并），前缀 00-，母公司 A1",
-                    rootScope.ReportName == "00-A1（合并）" && rootScope.SheetPrefix == "00-" && rootScope.ScopeEntity == "A1",
-                    rootScope.ReportName + "/" + rootScope.SheetPrefix + "/" + rootScope.ScopeEntity);
-                Assert("用户示例：02-B1（合并），前缀 02-，母公司 B1",
-                    groupScope.ReportName == "02-B1（合并）" && groupScope.SheetPrefix == "02-" && groupScope.ScopeEntity == "B1",
-                    groupScope.ReportName + "/" + groupScope.SheetPrefix + "/" + groupScope.ScopeEntity);
-                Assert("用户示例：根成员 7 家（含 C1/D1）；02 组仅 B1~B4；独立主体不单独出表",
-                    rootScope.Members.Count == 7 && rootScope.Members.Contains("A1") && rootScope.Members.Contains("B1")
-                    && rootScope.Members.Contains("B4") && rootScope.Members.Contains("C1") && rootScope.Members.Contains("D1")
-                    && groupScope.Members.Count == 4 && groupScope.Members.Contains("B1") && groupScope.Members.Contains("B2")
-                    && groupScope.Members.Contains("B3") && groupScope.Members.Contains("B4") && !groupScope.Members.Contains("A1")
-                    && !groupScope.Members.Contains("C1") && !groupScope.Members.Contains("D1"),
-                    rootScope.Members.Count + "/" + groupScope.Members.Count + " [" + string.Join(",", rootScope.Members.ToArray()) + "]");
-                Assert("用户示例：根 6 对/差异 18 行/结果 12 行且平衡；02 组 2 对/差异 6 行/结果 4 行且平衡",
-                    rootScope.Diff.GroupCount == 6 && rootScope.Diff.Rows.Count == 18
-                    && rootScope.Matrix.Rows.Count == 12 && rootScope.Matrix.Balanced
-                    && groupScope.Diff.GroupCount == 2 && groupScope.Diff.Rows.Count == 6
-                    && groupScope.Matrix.Rows.Count == 4 && groupScope.Matrix.Balanced,
-                    rootScope.Diff.GroupCount + "/" + rootScope.Diff.Rows.Count + "/" + rootScope.Matrix.Rows.Count + "/" + rootScope.Matrix.Balanced
-                    + " || " + groupScope.Diff.GroupCount + "/" + groupScope.Diff.Rows.Count + "/" + groupScope.Matrix.Rows.Count + "/" + groupScope.Matrix.Balanced);
-                MatrixRow b1Asset = ScopeRow(rootScope.Matrix, "B1", "B2", "应收账款");
-                MatrixRow b2Liab = ScopeRow(rootScope.Matrix, "B2", "B1", "应付账款");
-                Assert("用户示例：B1/B2 方向为贷应收账款 1000 / 借应付账款 1000",
-                    b1Asset != null && b1Asset.Credit.ContainsKey("2025") && b1Asset.Credit["2025"].Value == 1000m
-                    && b2Liab != null && b2Liab.Debit.ContainsKey("2025") && b2Liab.Debit["2025"].Value == 1000m, "");
-                Assert("用户示例：条件否行被过滤，根内部行=12；02 组仅组内两对公司行=4",
-                    rootScope.Rows.Count == 12 && groupScope.Rows.Count == 4
-                    && ScopeRow(groupScope.Matrix, "A1", "B2", "应收账款") == null
-                    && ScopeRow(groupScope.Matrix, "B3", "C1", "应收账款") == null,
-                    rootScope.Rows.Count + "/" + groupScope.Rows.Count);
+                EliminationScopeResult rootScope = ScopeByPrefix(sampleSet, "！00-");
+                EliminationScopeResult g1Scope = ScopeByPrefix(sampleSet, "！01-");
+                EliminationScopeResult g2Scope = ScopeByPrefix(sampleSet, "！02-");
+                Assert("新样例：作用域顺序 00/01/02，前缀带 !",
+                    sampleSet.Scopes[0].SheetPrefix == "！00-" && sampleSet.Scopes[1].SheetPrefix == "！01-"
+                    && sampleSet.Scopes[2].SheetPrefix == "！02-" && sampleSet.DecorationPrefix == "！",
+                    sampleSet.Scopes[0].SheetPrefix + "/" + sampleSet.Scopes[1].SheetPrefix + "/" + sampleSet.Scopes[2].SheetPrefix);
+                Assert("新样例：报表显示名仍为 00-A1/01-A1/02-B1（合并）",
+                    rootScope != null && rootScope.ReportName == "00-A1（合并）" && rootScope.ScopeEntity == "A1"
+                    && g1Scope != null && g1Scope.ReportName == "01-A1（合并）" && g1Scope.ScopeEntity == "A1"
+                    && g2Scope != null && g2Scope.ReportName == "02-B1（合并）" && g2Scope.ScopeEntity == "B1",
+                    rootScope == null || g1Scope == null || g2Scope == null ? "缺作用域"
+                    : rootScope.ReportName + "/" + g1Scope.ReportName + "/" + g2Scope.ReportName);
+                Assert("新样例：成员数根 9、01 组 3、02 组 4",
+                    rootScope != null && rootScope.Members.Count == 9
+                    && g1Scope != null && g1Scope.Members.Count == 3 && g1Scope.Members.Contains("A1") && g1Scope.Members.Contains("A3")
+                    && g2Scope != null && g2Scope.Members.Count == 4 && g2Scope.Members.Contains("B1") && g2Scope.Members.Contains("B4"),
+                    (rootScope == null ? -1 : rootScope.Members.Count) + "/" + (g1Scope == null ? -1 : g1Scope.Members.Count) + "/" + (g2Scope == null ? -1 : g2Scope.Members.Count));
+                Assert("新样例：00 仅跨第一层组（9 公司对/27 差异/18 结果/18 行），不含 A1↔A2 内部",
+                    rootScope != null && rootScope.Rows.Count == 18 && rootScope.Diff.GroupCount == 9 && rootScope.Diff.Rows.Count == 27
+                    && rootScope.Matrix.Rows.Count == 18 && rootScope.Matrix.Balanced
+                    && ScopeRow(rootScope.Matrix, "A1", "A2", "应收账款") == null
+                    && ScopeRow(rootScope.Matrix, "A1", "B1", "应收账款") != null
+                    && ScopeRow(rootScope.Matrix, "A2", "D1", "其他应付款") != null,
+                    rootScope == null ? "无根" : rootScope.Rows.Count + "/" + rootScope.Diff.GroupCount + "/" + rootScope.Matrix.Rows.Count);
+                Assert("新样例：01 组内（3 对/9 差异/6 结果/7 行）A1↔A2 抵 70、A1↔A3 500、A3↔A2 230",
+                    g1Scope != null && g1Scope.Rows.Count == 7 && g1Scope.Diff.GroupCount == 3 && g1Scope.Diff.Rows.Count == 9
+                    && g1Scope.Matrix.Rows.Count == 6 && g1Scope.Matrix.Balanced
+                    && ScopeRow(g1Scope.Matrix, "A1", "A2", "应收账款") != null
+                    && ScopeRow(g1Scope.Matrix, "A1", "A2", "应收账款").Credit.ContainsKey("2025")
+                    && ScopeRow(g1Scope.Matrix, "A1", "A2", "应收账款").Credit["2025"].Value == 70m
+                    && ScopeRow(g1Scope.Matrix, "A2", "A1", "应付账款") != null
+                    && ScopeRow(g1Scope.Matrix, "A1", "A3", "预付账款") != null
+                    && ScopeRow(g1Scope.Matrix, "A1", "A3", "预付账款").Credit.ContainsKey("2025")
+                    && ScopeRow(g1Scope.Matrix, "A1", "A3", "预付账款").Credit["2025"].Value == 500m
+                    && ScopeRow(g1Scope.Matrix, "A3", "A2", "其他应收款") != null
+                    && ScopeRow(g1Scope.Matrix, "A3", "A2", "其他应收款").Credit.ContainsKey("2025")
+                    && ScopeRow(g1Scope.Matrix, "A3", "A2", "其他应收款").Credit["2025"].Value == 230m,
+                    g1Scope == null ? "无01" : g1Scope.Rows.Count + "/" + g1Scope.Diff.Rows.Count + "/" + g1Scope.Matrix.Rows.Count);
+                Assert("新样例：02 组内（6 对/18 差异/12 结果/13 行）B1↔B2 抵 800",
+                    g2Scope != null && g2Scope.Rows.Count == 13 && g2Scope.Diff.GroupCount == 6 && g2Scope.Diff.Rows.Count == 18
+                    && g2Scope.Matrix.Rows.Count == 12 && g2Scope.Matrix.Balanced
+                    && ScopeRow(g2Scope.Matrix, "B1", "B2", "应收账款") != null
+                    && ScopeRow(g2Scope.Matrix, "B1", "B2", "应收账款").Credit.ContainsKey("2025")
+                    && ScopeRow(g2Scope.Matrix, "B1", "B2", "应收账款").Credit["2025"].Value == 800m
+                    && ScopeRow(g2Scope.Matrix, "B2", "B1", "应付账款") != null
+                    && ScopeRow(g2Scope.Matrix, "B2", "B1", "应付账款").Debit.ContainsKey("2025")
+                    && ScopeRow(g2Scope.Matrix, "B2", "B1", "应付账款").Debit["2025"].Value == 800m,
+                    g2Scope == null ? "无02" : g2Scope.Rows.Count + "/" + g2Scope.Diff.Rows.Count + "/" + g2Scope.Matrix.Rows.Count);
+                Assert("新样例：集团往来差异汇总表（全部 18 公司对/54 行，无结果表）",
+                    sampleSet.GroupSummaryDiff != null && sampleSet.GroupSummaryDiff.GroupCount == 18
+                    && sampleSet.GroupSummaryDiff.Rows.Count == 54 && sampleSet.GroupSummaryDiff.Errors.Count == 0,
+                    sampleSet.GroupSummaryDiff == null ? "null"
+                    : sampleSet.GroupSummaryDiff.GroupCount + "/" + sampleSet.GroupSummaryDiff.Rows.Count);
                 List<string> usedSampleNames = new List<string>();
-                string sd0 = EliminationForm.ScopeSheetCandidate(rootScope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedSampleNames);
-                string sr0 = EliminationForm.ScopeSheetCandidate(rootScope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedSampleNames);
-                string sd1 = EliminationForm.ScopeSheetCandidate(groupScope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedSampleNames);
-                string sr1 = EliminationForm.ScopeSheetCandidate(groupScope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedSampleNames);
-                Assert("用户示例：表名为 00-往来抵消差异/结果、02-往来抵消差异/结果",
-                    sd0 == "00-往来抵消差异" && sr0 == "00-往来抵消结果"
-                    && sd1 == "02-往来抵消差异" && sr1 == "02-往来抵消结果",
-                    sd0 + "/" + sr0 + "/" + sd1 + "/" + sr1);
+                string summaryName = EliminationForm.ScopeSheetCandidate(EliminationGateway.GroupSummaryDefaultSheetName, usedSampleNames);
+                string r0 = EliminationForm.ScopeSheetCandidate(rootScope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedSampleNames);
+                string d0 = EliminationForm.ScopeSheetCandidate(rootScope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedSampleNames);
+                string r1 = EliminationForm.ScopeSheetCandidate(g1Scope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedSampleNames);
+                string d1 = EliminationForm.ScopeSheetCandidate(g1Scope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedSampleNames);
+                string r2 = EliminationForm.ScopeSheetCandidate(g2Scope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedSampleNames);
+                string d2 = EliminationForm.ScopeSheetCandidate(g2Scope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedSampleNames);
+                Assert("新样例：表名 集团往来差异汇总表 + 00/01/02 结果与差异（前缀带 !）",
+                    summaryName == "集团往来差异汇总表"
+                    && r0 == "！00-往来抵消结果" && d0 == "！00-往来抵消差异"
+                    && r1 == "！01-往来抵消结果" && d1 == "！01-往来抵消差异"
+                    && r2 == "！02-往来抵消结果" && d2 == "！02-往来抵消差异",
+                    summaryName + "/" + r0 + "/" + d0 + "/" + r1 + "/" + d1 + "/" + r2 + "/" + d2);
             }
 
-            // 深层嵌套：00-A1 = 根；02-B0 = 02- 组；02-01-E1 = 02-01- 组（逐层包含）
+            // 深层 LCP：01-01-01/02 归 01-01，和 01-02/03 归 01，跨第一层组归 00
             List<EliminationRow> deepRows = new List<EliminationRow>();
-            deepRows.Add(H(2, "E2", "E3", "其他应收款", "600", "02-01-02-"));
-            deepRows.Add(H(3, "E3", "E2", "其他应付款", "600", "02-01-03-"));
-            deepRows.Add(H(4, "E1", "E2", "应收账款", "400", "02-01-01-"));
-            deepRows.Add(H(5, "E2", "E1", "应付账款", "400", "02-01-02-"));
-            deepRows.Add(H(6, "B0", "E1", "其他应收款", "300", "02-01-"));
-            deepRows.Add(H(7, "E1", "B0", "其他应付款", "300", "02-01-01-"));
-            deepRows.Add(H(8, "A1", "E1", "应收账款", "200", "01-"));
-            deepRows.Add(H(9, "E1", "A1", "应付账款", "200", "02-01-01-"));
-            deepRows.Add(H(10, "C1", "D1", "其他应收款", "150", "03-"));
-            deepRows.Add(H(11, "D1", "C1", "其他应付款", "150", "04-"));
-            deepRows.Add(H(12, "C1", "E3", "应收账款", "120", "03-"));
-            deepRows.Add(H(13, "E3", "C1", "应付账款", "120", "02-01-03-"));
+            deepRows.Add(H(2, "E1", "E2", "应收账款", "100", "！01-01-01-"));
+            deepRows.Add(H(3, "E2", "E1", "应付账款", "100", "！01-01-02-"));
+            deepRows.Add(H(4, "E1", "E3", "其他应收款", "200", "！01-01-01-"));
+            deepRows.Add(H(5, "E3", "E1", "其他应付款", "200", "！01-02-"));
+            deepRows.Add(H(6, "E3", "E4", "应收账款", "300", "！01-02-"));
+            deepRows.Add(H(7, "E4", "E3", "应付账款", "300", "！01-03-"));
+            deepRows.Add(H(8, "B1", "C1", "预付账款", "400", "！02-"));
+            deepRows.Add(H(9, "C1", "B1", "合同负债", "400", "！03-"));
+            deepRows.Add(H(10, "E2", "B1", "应收账款", "500", "！01-01-02-"));
+            deepRows.Add(H(11, "B1", "E2", "应付账款", "500", "！02-"));
             EliminationScopeSet deepSet = EliminationDiffBuilder.BuildScopes(deepRows, DiffMapWithHierarchy(), DiffOpt());
-            Assert("深层嵌套：无阻断错误、共 3 个合并报表",
+            Assert("深层 LCP：无阻断错误、3 个作用域（00/01/01-01）",
                 deepSet != null && deepSet.Errors.Count == 0 && deepSet.Scopes.Count == 3,
                 deepSet == null ? "null" : deepSet.Errors.Count + " 错误/" + deepSet.Scopes.Count + " 个：" + string.Join(" | ", deepSet.Errors.ToArray()));
             if (deepSet != null && deepSet.Errors.Count == 0 && deepSet.Scopes.Count == 3)
             {
-                EliminationScopeResult dRoot = deepSet.Scopes[0], dOuter = deepSet.Scopes[1], dInner = deepSet.Scopes[2];
-                Assert("深层嵌套：报表名依次 00-A1（合并）→ 02-B0（合并）→ 02-01-E1（合并）",
-                    dRoot.ReportName == "00-A1（合并）" && dOuter.ReportName == "02-B0（合并）"
-                    && dInner.ReportName == "02-01-E1（合并）",
-                    dRoot.ReportName + "/" + dOuter.ReportName + "/" + dInner.ReportName);
-                Assert("深层嵌套：表名前缀依次 00- → 02- → 02-01-",
-                    dRoot.SheetPrefix == "00-" && dOuter.SheetPrefix == "02-" && dInner.SheetPrefix == "02-01-",
-                    dRoot.SheetPrefix + "/" + dOuter.SheetPrefix + "/" + dInner.SheetPrefix);
-                Assert("深层嵌套：成员数根 7、外层 4、内层 3 且逐层排除上层公司",
-                    dRoot.Members.Count == 7 && dOuter.Members.Count == 4 && dInner.Members.Count == 3
-                    && dOuter.Members.Contains("B0") && dOuter.Members.Contains("E1") && dOuter.Members.Contains("E2")
-                    && dOuter.Members.Contains("E3") && !dOuter.Members.Contains("A1")
-                    && dInner.Members.Contains("E1") && dInner.Members.Contains("E2") && dInner.Members.Contains("E3")
-                    && !dInner.Members.Contains("B0") && !dInner.Members.Contains("A1"),
-                    dRoot.Members.Count + "/" + dOuter.Members.Count + "/" + dInner.Members.Count);
-                Assert("深层嵌套：根6对18行/12行、外层3对9行/6行、内层2对6行/4行且均平衡",
-                    dRoot.Diff.GroupCount == 6 && dRoot.Diff.Rows.Count == 18 && dRoot.Matrix.Rows.Count == 12 && dRoot.Matrix.Balanced
-                    && dOuter.Diff.GroupCount == 3 && dOuter.Diff.Rows.Count == 9 && dOuter.Matrix.Rows.Count == 6 && dOuter.Matrix.Balanced
-                    && dInner.Diff.GroupCount == 2 && dInner.Diff.Rows.Count == 6 && dInner.Matrix.Rows.Count == 4 && dInner.Matrix.Balanced,
-                    dRoot.Matrix.Rows.Count + "/" + dOuter.Matrix.Rows.Count + "/" + dInner.Matrix.Rows.Count);
-                Assert("深层嵌套：内层/外层/根交易范围正确（B0/E1 在外层和根、E1/E2 在三层、A1/E1 与 C1 交易仅根）",
-                    dInner.Rows.Count == 4 && dOuter.Rows.Count == 6 && dRoot.Rows.Count == 12
-                    && ScopeRow(dInner.Matrix, "E1", "E2", "应收账款") != null
-                    && ScopeRow(dOuter.Matrix, "B0", "E1", "其他应收款") != null
-                    && ScopeRow(dInner.Matrix, "B0", "E1", "其他应收款") == null
-                    && ScopeRow(dOuter.Matrix, "A1", "E1", "应收账款") == null
-                    && ScopeRow(dOuter.Matrix, "C1", "D1", "其他应收款") == null
-                    && ScopeRow(dRoot.Matrix, "A1", "E1", "应收账款") != null
-                    && ScopeRow(dRoot.Matrix, "C1", "E3", "应收账款") != null,
-                    dRoot.Rows.Count + "/" + dOuter.Rows.Count + "/" + dInner.Rows.Count);
-                Assert("深层嵌套：02-01- 组工作表名为 02-01-往来抵消差异/结果",
-                    EliminationForm.ScopeSheetCandidate(dInner.SheetPrefix + EliminationGateway.DiffDefaultSheetName, null) == "02-01-往来抵消差异"
-                    && EliminationForm.ScopeSheetCandidate(dInner.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, null) == "02-01-往来抵消结果", "");
+                EliminationScopeResult dRoot = ScopeByPrefix(deepSet, "！00-");
+                EliminationScopeResult dOuter = ScopeByPrefix(deepSet, "！01-");
+                EliminationScopeResult dInner = ScopeByPrefix(deepSet, "！01-01-");
+                Assert("深层 LCP：作用域前缀含 !00- / !01- / !01-01-",
+                    dRoot != null && dOuter != null && dInner != null
+                    && ScopeByPrefix(deepSet, "！00-") != null && ScopeByPrefix(deepSet, "！01-") != null
+                    && ScopeByPrefix(deepSet, "！01-01-") != null,
+                    dRoot == null || dOuter == null || dInner == null ? "缺作用域" : dRoot.SheetPrefix + "/" + dOuter.SheetPrefix + "/" + dInner.SheetPrefix);
+                Assert("深层 LCP：成员数根6/01组4/01-01组2，报表显示名取首个叶子 E1",
+                    dRoot != null && dRoot.Members.Count == 6 && dRoot.ReportName == "00-E1（合并）"
+                    && dOuter != null && dOuter.Members.Count == 4 && dOuter.ReportName == "01-E1（合并）"
+                    && dInner != null && dInner.Members.Count == 2 && dInner.ReportName == "01-01-E1（合并）",
+                    (dRoot == null ? "" : dRoot.ReportName) + "/" + (dOuter == null ? "" : dOuter.ReportName) + "/" + (dInner == null ? "" : dInner.ReportName));
+                Assert("深层 LCP：各行只归最近共同父组（根4行/01 4行/01-01 2行，均平衡）",
+                    dRoot != null && dRoot.Rows.Count == 4 && dRoot.Diff.Rows.Count == 6 && dRoot.Matrix.Rows.Count == 4 && dRoot.Matrix.Balanced
+                    && dOuter != null && dOuter.Rows.Count == 4 && dOuter.Diff.Rows.Count == 6 && dOuter.Matrix.Rows.Count == 4 && dOuter.Matrix.Balanced
+                    && dInner != null && dInner.Rows.Count == 2 && dInner.Diff.Rows.Count == 3 && dInner.Matrix.Rows.Count == 2 && dInner.Matrix.Balanced,
+                    (dRoot == null ? "-" : dRoot.Rows.Count.ToString()) + "/" + (dOuter == null ? "-" : dOuter.Rows.Count.ToString()) + "/" + (dInner == null ? "-" : dInner.Rows.Count.ToString()));
+                Assert("深层 LCP：01-01 只含 E1↔E2、01 只含跨分支行、00 只含跨第一层行",
+                    dInner != null && ScopeRow(dInner.Matrix, "E1", "E2", "应收账款") != null
+                    && ScopeRow(dInner.Matrix, "E1", "E3", "其他应收款") == null
+                    && dOuter != null && ScopeRow(dOuter.Matrix, "E1", "E3", "其他应收款") != null
+                    && ScopeRow(dOuter.Matrix, "E3", "E4", "应收账款") != null
+                    && ScopeRow(dOuter.Matrix, "E1", "E2", "应收账款") == null
+                    && ScopeRow(dOuter.Matrix, "E2", "B1", "应收账款") == null
+                    && dRoot != null && ScopeRow(dRoot.Matrix, "E2", "B1", "应收账款") != null
+                    && ScopeRow(dRoot.Matrix, "B1", "C1", "预付账款") != null
+                    && ScopeRow(dRoot.Matrix, "E1", "E3", "其他应收款") == null, "");
+                Assert("深层 LCP：工作表名 01-01-结果/差异",
+                    dInner != null && EliminationForm.ScopeSheetCandidate(dInner.SheetPrefix + EliminationGateway.DiffDefaultSheetName, null) == "！01-01-往来抵消差异"
+                    && EliminationForm.ScopeSheetCandidate(dInner.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, null) == "！01-01-往来抵消结果", "");
             }
 
             // 错误场景：格式、重复层级、主体不一致、缺少01母公司、缺层级、报表名误用
@@ -1297,15 +1316,33 @@ namespace Excel_Iterate.TestHarness
                 conflictSet != null && conflictSet.Errors.Exists(e => e.Contains("不一致")),
                 conflictSet == null ? "null" : string.Join(" | ", conflictSet.Errors.ToArray()));
 
-            List<EliminationRow> noParentRows = new List<EliminationRow>();
-            noParentRows.Add(H(2, "B1", "B2", "应收账款", "100", "02-02-"));
-            noParentRows.Add(H(3, "B2", "B1", "应付账款", "100", "02-03-"));
-            EliminationScopeSet noParentSet = EliminationDiffBuilder.BuildScopes(noParentRows, DiffMapWithHierarchy(), DiffOpt());
-            Assert("层级校验：根缺 01- 母公司、02- 组缺 02-01- 母公司均阻断",
-                noParentSet != null && noParentSet.Scopes.Count == 0
-                && noParentSet.Errors.Exists(e => e.Contains("根合并范围") && e.Contains("01-"))
-                && noParentSet.Errors.Exists(e => e.Contains("合并范围「02-」") && e.Contains("02-01-")),
-                noParentSet == null ? "null" : string.Join(" | ", noParentSet.Errors.ToArray()));
+            List<EliminationRow> noRootRows = new List<EliminationRow>();
+            noRootRows.Add(H(2, "B1", "B2", "应收账款", "100", "02-02-"));
+            noRootRows.Add(H(3, "B2", "B1", "应付账款", "100", "02-03-"));
+            EliminationScopeSet noRootSet = EliminationDiffBuilder.BuildScopes(noRootRows, DiffMapWithHierarchy(), DiffOpt());
+            Assert("层级校验：无 01- 根主体且同属 02- 时不再报缺母公司，仅生成 02- 组",
+                noRootSet != null && noRootSet.Errors.Count == 0 && noRootSet.Scopes.Count == 1
+                && noRootSet.Scopes[0].SheetPrefix == "02-" && noRootSet.Scopes[0].Diff.Rows.Count == 3,
+                noRootSet == null ? "null" : noRootSet.Errors.Count + " 错误/" + noRootSet.Scopes.Count + " 个");
+
+            List<EliminationRow> parentAndChildRows = new List<EliminationRow>();
+            parentAndChildRows.Add(H(2, "甲", "乙", "应收账款", "100", "01-01-"));
+            parentAndChildRows.Add(H(3, "乙", "甲", "应付账款", "100", "01-05-"));
+            parentAndChildRows.Add(H(4, "丙", "甲", "应收账款", "50", "01-"));
+            EliminationScopeSet parentAndChildSet = EliminationDiffBuilder.BuildScopes(parentAndChildRows, DiffMapWithHierarchy(), DiffOpt());
+            Assert("层级校验：存在 01- 与 01-01- 子级时阻断（有子级不得再有同层本体）",
+                parentAndChildSet != null && parentAndChildSet.Errors.Count > 0
+                && parentAndChildSet.Errors.Exists(e => e.Contains("同时存在") && e.Contains("下级主体")),
+                parentAndChildSet == null ? "null" : string.Join(" | ", parentAndChildSet.Errors.ToArray()));
+
+            List<EliminationRow> leafTopRows = new List<EliminationRow>();
+            leafTopRows.Add(H(2, "甲公司", "乙公司", "应收账款", "100", "！01-"));
+            leafTopRows.Add(H(3, "乙公司", "甲公司", "应付账款", "100", "！02-"));
+            EliminationScopeSet leafTopSet = EliminationDiffBuilder.BuildScopes(leafTopRows, DiffMapWithHierarchy(), DiffOpt());
+            Assert("层级校验：仅 01-/02- 叶子无子级合法，生成 00 根而不生成 01 子表",
+                leafTopSet != null && leafTopSet.Errors.Count == 0 && leafTopSet.Scopes.Count == 1
+                && leafTopSet.Scopes[0].SheetPrefix == "！00-" && leafTopSet.Scopes[0].Diff.Rows.Count == 3,
+                leafTopSet == null ? "null" : leafTopSet.Errors.Count + " 错误/" + leafTopSet.Scopes.Count + " 个");
 
             List<EliminationRow> missingRows = new List<EliminationRow>();
             missingRows.Add(H(2, "A1", "乙", "应收账款", "100", "01-"));
@@ -1320,7 +1357,7 @@ namespace Excel_Iterate.TestHarness
             aliasRows.Add(H(4, "B2", "B1", "应收账款", "50", "02-02-"));
             aliasRows.Add(H(5, "A1", "02-B1（合并）", "应收账款", "10", "01-"));
             aliasRows.Add(H(6, "A1", "00-A1", "应收账款", "10", "01-"));
-            aliasRows.Add(H(7, "00-A1（合并）", "B1", "应收账款", "10", "01-09-"));
+            aliasRows.Add(H(7, "00-A1（合并）", "B1", "应收账款", "10", "03-"));
             EliminationScopeSet aliasSet = EliminationDiffBuilder.BuildScopes(aliasRows, DiffMapWithHierarchy(), DiffOpt());
             Assert("层级校验：合并报表名（带（合并）/基础名）出现在核算主体或客商时阻断",
                 aliasSet != null && aliasSet.Scopes.Count == 0
@@ -1374,69 +1411,6 @@ namespace Excel_Iterate.TestHarness
                 EliminationEngine.ValidateMapping(EliminationKind.Receivable, offsetMap) == null
                 && EliminationEngine.HasRole(offsetMap, EliminationRole.MergedOffsetAmount), "");
 
-            // 全样例统一带 ！ 前缀：归属/成员/行数不变，仅工作表前缀带 ！
-            List<EliminationRow> decoratedRows = new List<EliminationRow>();
-            decoratedRows.Add(H(2, "B1", "B2", "应收账款", "1000", "！02-01-"));
-            decoratedRows.Add(H(3, "B2", "B1", "应付账款", "1000", "！02-02-"));
-            decoratedRows.Add(H(4, "B3", "B4", "其他应收款", "500", "！02-03-"));
-            decoratedRows.Add(H(5, "B4", "B3", "其他应付款", "500", "！02-04-"));
-            decoratedRows.Add(H(6, "A1", "B2", "应收账款", "300", "！01-"));
-            decoratedRows.Add(H(7, "B2", "A1", "应付账款", "300", "！02-02-"));
-            decoratedRows.Add(H(8, "B3", "C1", "应收账款", "400", "！02-03-"));
-            decoratedRows.Add(H(9, "C1", "B3", "应付账款", "400", "！03-"));
-            decoratedRows.Add(H(10, "C1", "D1", "其他应收款", "200", "！03-"));
-            decoratedRows.Add(H(11, "D1", "C1", "其他应付款", "200", "！04-"));
-            decoratedRows.Add(H(12, "D1", "A1", "其他应收款", "100", "！04-"));
-            decoratedRows.Add(H(13, "A1", "D1", "其他应付款", "100", "！01-"));
-            decoratedRows.Add(H(14, "A1", "B1", "应收账款", "999999", "！01-", "否"));
-            EliminationScopeSet decoratedSet = EliminationDiffBuilder.BuildScopes(decoratedRows, DiffMapWithHierarchy(), DiffOpt());
-            Assert("前缀符号：全样例统一！前缀无错误、2 个合并报表、DecorationPrefix=！",
-                decoratedSet != null && decoratedSet.Errors.Count == 0 && decoratedSet.Scopes.Count == 2
-                && decoratedSet.DecorationPrefix == "！",
-                decoratedSet == null ? "null" : decoratedSet.Errors.Count + " 错误/" + decoratedSet.Scopes.Count + " 个：" + string.Join(" | ", decoratedSet.Errors.ToArray()));
-            if (decoratedSet != null && decoratedSet.Errors.Count == 0 && decoratedSet.Scopes.Count == 2)
-            {
-                EliminationScopeResult dRoot = decoratedSet.Scopes[0], dGroup = decoratedSet.Scopes[1];
-                Assert("前缀符号：报表显示名仍为 00-A1（合并）/02-B1（合并），SheetPrefix 为 ！00-/！02-",
-                    dRoot.ReportName == "00-A1（合并）" && dRoot.SheetPrefix == "！00-"
-                    && dGroup.ReportName == "02-B1（合并）" && dGroup.SheetPrefix == "！02-",
-                    dRoot.ReportName + "/" + dRoot.SheetPrefix + "/" + dGroup.ReportName + "/" + dGroup.SheetPrefix);
-                Assert("前缀符号：成员、差异/结果行数与未加前缀时一致",
-                    dRoot.Members.Count == 7 && dGroup.Members.Count == 4
-                    && dRoot.Diff.GroupCount == 6 && dRoot.Diff.Rows.Count == 18 && dRoot.Matrix.Rows.Count == 12
-                    && dGroup.Diff.GroupCount == 2 && dGroup.Diff.Rows.Count == 6 && dGroup.Matrix.Rows.Count == 4,
-                    dRoot.Members.Count + "/" + dGroup.Members.Count + "/" + dRoot.Diff.Rows.Count + "/" + dGroup.Diff.Rows.Count);
-                List<string> decoratedNames = new List<string>();
-                string dd0 = EliminationForm.ScopeSheetCandidate(dRoot.SheetPrefix + EliminationGateway.DiffDefaultSheetName, decoratedNames);
-                string dr0 = EliminationForm.ScopeSheetCandidate(dRoot.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, decoratedNames);
-                string dd1 = EliminationForm.ScopeSheetCandidate(dGroup.SheetPrefix + EliminationGateway.DiffDefaultSheetName, decoratedNames);
-                string dr1 = EliminationForm.ScopeSheetCandidate(dGroup.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, decoratedNames);
-                Assert("前缀符号：工作表名为 ！00-往来抵消差异/结果、！02-往来抵消差异/结果",
-                    dd0 == "！00-往来抵消差异" && dr0 == "！00-往来抵消结果"
-                    && dd1 == "！02-往来抵消差异" && dr1 == "！02-往来抵消结果",
-                    dd0 + "/" + dr0 + "/" + dd1 + "/" + dr1);
-            }
-
-            // 深层嵌套带 ！ 前缀 → ！02-01-往来抵消差异/结果
-            List<EliminationRow> decoratedDeepRows = new List<EliminationRow>();
-            decoratedDeepRows.Add(H(2, "E2", "E3", "其他应收款", "600", "！02-01-02-"));
-            decoratedDeepRows.Add(H(3, "E3", "E2", "其他应付款", "600", "！02-01-03-"));
-            decoratedDeepRows.Add(H(4, "E1", "E2", "应收账款", "400", "！02-01-01-"));
-            decoratedDeepRows.Add(H(5, "E2", "E1", "应付账款", "400", "！02-01-02-"));
-            decoratedDeepRows.Add(H(6, "B0", "E1", "其他应收款", "300", "！02-01-"));
-            decoratedDeepRows.Add(H(7, "E1", "B0", "其他应付款", "300", "！02-01-01-"));
-            decoratedDeepRows.Add(H(8, "A1", "E1", "应收账款", "200", "！01-"));
-            decoratedDeepRows.Add(H(9, "E1", "A1", "应付账款", "200", "！02-01-01-"));
-            EliminationScopeSet decoratedDeep = EliminationDiffBuilder.BuildScopes(decoratedDeepRows, DiffMapWithHierarchy(), DiffOpt());
-            Assert("前缀符号：深层嵌套 3 个作用域前缀依次 ！00- / ！02- / ！02-01-",
-                decoratedDeep != null && decoratedDeep.Errors.Count == 0 && decoratedDeep.Scopes.Count == 3
-                && decoratedDeep.Scopes[0].SheetPrefix == "！00-"
-                && decoratedDeep.Scopes[1].SheetPrefix == "！02-"
-                && decoratedDeep.Scopes[2].SheetPrefix == "！02-01-"
-                && EliminationForm.ScopeSheetCandidate(decoratedDeep.Scopes[2].SheetPrefix + EliminationGateway.DiffDefaultSheetName, null) == "！02-01-往来抵消差异"
-                && EliminationForm.ScopeSheetCandidate(decoratedDeep.Scopes[2].SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, null) == "！02-01-往来抵消结果",
-                decoratedDeep == null ? "null" : decoratedDeep.Errors.Count + " 错误/" + decoratedDeep.Scopes.Count + " 个");
-
             List<EliminationRow> mixedEmptyPrefix = new List<EliminationRow>();
             mixedEmptyPrefix.Add(H(2, "B1", "B2", "应收账款", "100", "！02-01-"));
             mixedEmptyPrefix.Add(H(3, "B2", "B1", "应付账款", "100", "02-02-"));
@@ -1458,7 +1432,7 @@ namespace Excel_Iterate.TestHarness
             List<EliminationRow> decoratedAliasRows = new List<EliminationRow>();
             decoratedAliasRows.Add(H(2, "B1", "B2", "应收账款", "100", "！02-01-"));
             decoratedAliasRows.Add(H(3, "B2", "B1", "应付账款", "100", "！02-02-"));
-            decoratedAliasRows.Add(H(4, "A1", "！02-B1", "应收账款", "10", "！01-"));
+            decoratedAliasRows.Add(H(4, "A1", "！02-B1", "应收账款", "10", "！01-01-"));
             EliminationScopeSet decoratedAliasSet = EliminationDiffBuilder.BuildScopes(decoratedAliasRows, DiffMapWithHierarchy(), DiffOpt());
             Assert("前缀符号：带！前缀的报表基础名！02-B1 出现在客商时阻断",
                 decoratedAliasSet != null && decoratedAliasSet.Scopes.Count == 0
@@ -1545,6 +1519,31 @@ namespace Excel_Iterate.TestHarness
                 OffsetAt(skipOffsets, 2) + "/" + OffsetAt(skipOffsets, 3) + "/" + OffsetAt(skipOffsets, 4)
                 + "/" + OffsetAt(skipOffsets, 5) + "/" + OffsetAt(skipOffsets, 6) + "/" + OffsetAt(skipOffsets, 7) + "/" + OffsetAt(skipOffsets, 8));
 
+            // 新层级样例：E 列按最近共同父分组（00/01/02）分摊，不重复累计
+            Dictionary<int, decimal> hierarchyOffsets = EliminationDiffBuilder.ComputeHierarchyRowOffsets(sampleRows, offsetMap, DiffOpt());
+            Assert("层级合并抵消金额：跨组行 E15/E16=150、E17/E18=120、E19/E20=90、E2/E3/E4=800",
+                OffsetAt(hierarchyOffsets, 15) == 150m && OffsetAt(hierarchyOffsets, 16) == 150m
+                && OffsetAt(hierarchyOffsets, 17) == 120m && OffsetAt(hierarchyOffsets, 18) == 120m
+                && OffsetAt(hierarchyOffsets, 19) == 90m && OffsetAt(hierarchyOffsets, 20) == 90m
+                && OffsetAt(hierarchyOffsets, 2) == 1000m && OffsetAt(hierarchyOffsets, 23) == 70m,
+                OffsetAt(hierarchyOffsets, 15) + "/" + OffsetAt(hierarchyOffsets, 18) + "/" + OffsetAt(hierarchyOffsets, 19) + "/" + OffsetAt(hierarchyOffsets, 2) + "/" + OffsetAt(hierarchyOffsets, 23));
+            Assert("层级合并抵消金额：01 组 E21=100/E22=30/E23=70、E24~E27=500/500/230/230；02 组 B1/B2=1000/200/800",
+                OffsetAt(hierarchyOffsets, 21) == 100m && OffsetAt(hierarchyOffsets, 22) == 30m
+                && OffsetAt(hierarchyOffsets, 23) == 70m && OffsetAt(hierarchyOffsets, 24) == 500m
+                && OffsetAt(hierarchyOffsets, 25) == 500m && OffsetAt(hierarchyOffsets, 26) == 230m
+                && OffsetAt(hierarchyOffsets, 27) == 230m && OffsetAt(hierarchyOffsets, 2) == 1000m
+                && OffsetAt(hierarchyOffsets, 3) == 200m && OffsetAt(hierarchyOffsets, 4) == 800m,
+                OffsetAt(hierarchyOffsets, 21) + "/" + OffsetAt(hierarchyOffsets, 22) + "/" + OffsetAt(hierarchyOffsets, 23) + "/" + OffsetAt(hierarchyOffsets, 24));
+            int hierarchyNonZero = 0;
+            foreach (KeyValuePair<int, decimal> entry in hierarchyOffsets)
+                if (entry.Value != 0m) hierarchyNonZero++;
+            Assert("层级合并抵消金额：40 源行中 38 行参与非零，条件否 E38/E39=0，跨/组内不重复累计",
+                hierarchyOffsets.Count == 40 && hierarchyNonZero == 38
+                && OffsetAt(hierarchyOffsets, 38) == 0m && OffsetAt(hierarchyOffsets, 39) == 0m
+                && OffsetAt(hierarchyOffsets, 40) == 88m && OffsetAt(hierarchyOffsets, 41) == 88m
+                && OffsetAt(hierarchyOffsets, 28) == 350m && OffsetAt(hierarchyOffsets, 34) == 600m,
+                hierarchyOffsets.Count + "/" + hierarchyNonZero + "/" + OffsetAt(hierarchyOffsets, 38) + "/" + OffsetAt(hierarchyOffsets, 40));
+
             // ===== 16. 往来抵消结果/差异表列宽自适应起点 =====
             Console.WriteLine("--- 16. 列宽自适应区域起点 ---");
             Assert("列宽适配：有首行合计时从合计行开始（含首行公式）",
@@ -1556,6 +1555,34 @@ namespace Excel_Iterate.TestHarness
                 && EliminationGateway.MatrixFitTopRow(5, 0) == 5,
                 EliminationGateway.MatrixFitTopRow(1, 0) + "/" + EliminationGateway.MatrixFitTopRow(5, 0));
 
+            // ===== 17. 往来抵消居中列与差异表空行适配 =====
+            Console.WriteLine("--- 17. 往来抵消居中列与差异表空行跨度 ---");
+            List<EliminationRow> spanRows = new List<EliminationRow>(gapRows);
+            spanRows.Add(Row(8, EliminationRole.Entity, m1, EliminationRole.Counterparty, "丙公司",
+                EliminationRole.Account, "应收账款", EliminationRole.Deadline, "20260630",
+                EliminationRole.Amount, "100", EliminationRole.Condition, "是"));
+            spanRows.Add(Row(9, EliminationRole.Entity, "丙公司", EliminationRole.Counterparty, m1,
+                EliminationRole.Account, "应付账款", EliminationRole.Deadline, "20260630",
+                EliminationRole.Amount, "100", EliminationRole.Condition, "是"));
+            MatrixOptions spanOptions = DiffOpt();
+            spanOptions.GroupGap = 1;
+            EliminationDiffTable spanDiff = null;
+            EliminationMatrix spanMatrix = null;
+            EliminationDiffBuilder.Build(spanRows, DiffMap(), spanOptions, out spanDiff, out spanMatrix);
+            MergeWritePlan spanPlan = EliminationGateway.BuildDiffPlan(spanDiff, spanOptions);
+            int span = EliminationGateway.DiffDataRowSpan(spanDiff, 2);
+            Assert("差异表居中列：除金额列 G-N 外全部列（0-5、14）",
+                string.Join(",", EliminationGateway.CenterColumnIndicesFor(spanDiff)) == "0,1,2,3,4,5,14",
+                string.Join(",", EliminationGateway.CenterColumnIndicesFor(spanDiff)));
+            Assert("矩阵结果表居中列：仅固定五列（多年度不含借方/贷方与分隔列）",
+                string.Join(",", EliminationGateway.CenterColumnIndicesFor(spanMatrix)) == "0,1,2,3,4",
+                string.Join(",", EliminationGateway.CenterColumnIndicesFor(spanMatrix)));
+            Assert("差异表空行跨度不重复计数：1 行空行时跨度为数据行+组间空行",
+                span == spanDiff.Rows.Count + (spanDiff.GroupCount - 1)
+                && spanPlan.Blocks.Count > 0 && spanPlan.Blocks[0].RowCount - 1 == span,
+                span + "/" + spanDiff.Rows.Count + "/" + spanDiff.GroupCount
+                + "/" + (spanPlan.Blocks.Count > 0 ? spanPlan.Blocks[0].RowCount : -1));
+
             Console.WriteLine();
             Console.WriteLine("============================================");
             Console.WriteLine("=== 结果：" + _pass + " PASS / " + _fail + " FAIL ===");
@@ -1563,6 +1590,53 @@ namespace Excel_Iterate.TestHarness
         }
 
         // ---- 往来抵消用辅助 ----
+
+        /// <summary>新层级样例（对应 20261220 源表）：A1/A2/A3→!01-01/02/03，B1~B4→!02-01~04，C1/!03，D1/!04。</summary>
+        static List<EliminationRow> SampleHierarchyRows()
+        {
+            List<EliminationRow> rows = new List<EliminationRow>();
+            rows.Add(H(2, "B1", "B2", "应收账款", "1000", "！02-01-"));
+            rows.Add(H(3, "B1", "B2", "应付账款", "200", "！02-01-"));
+            rows.Add(H(4, "B2", "B1", "应付账款", "1500", "！02-02-"));
+            rows.Add(H(5, "B1", "B3", "其他应收款", "800", "！02-01-"));
+            rows.Add(H(6, "B3", "B1", "其他应付款", "800", "！02-03-"));
+            rows.Add(H(7, "B1", "B4", "预付账款", "600", "！02-01-"));
+            rows.Add(H(8, "B4", "B1", "合同负债", "600", "！02-04-"));
+            rows.Add(H(9, "B2", "B3", "应收账款", "500", "！02-02-"));
+            rows.Add(H(10, "B3", "B2", "应付账款", "500", "！02-03-"));
+            rows.Add(H(11, "B2", "B4", "其他应收款", "400", "！02-02-"));
+            rows.Add(H(12, "B4", "B2", "其他应付款", "400", "！02-04-"));
+            rows.Add(H(13, "B3", "B4", "预付账款", "300", "！02-03-"));
+            rows.Add(H(14, "B4", "B3", "合同负债", "300", "！02-04-"));
+            rows.Add(H(15, "C1", "D1", "预付账款", "150", "！03-"));
+            rows.Add(H(16, "D1", "C1", "合同负债", "150", "！04-"));
+            rows.Add(H(17, "D1", "A1", "应收账款", "120", "！04-"));
+            rows.Add(H(18, "A1", "D1", "应付账款", "120", "！01-01-"));
+            rows.Add(H(19, "A1", "C1", "其他应收款", "90", "！01-01-"));
+            rows.Add(H(20, "C1", "A1", "其他应付款", "90", "！03-"));
+            rows.Add(H(21, "A1", "A2", "应收账款", "100", "！01-01-"));
+            rows.Add(H(22, "A1", "A2", "应付账款", "30", "！01-01-"));
+            rows.Add(H(23, "A2", "A1", "应付账款", "80", "！01-02-"));
+            rows.Add(H(24, "A1", "A3", "预付账款", "500", "！01-01-"));
+            rows.Add(H(25, "A3", "A1", "合同负债", "500", "！01-03-"));
+            rows.Add(H(26, "A3", "A2", "其他应收款", "230", "！01-03-"));
+            rows.Add(H(27, "A2", "A3", "其他应付款", "230", "！01-02-"));
+            rows.Add(H(28, "A1", "B2", "应收账款", "350", "！01-01-"));
+            rows.Add(H(29, "B2", "A1", "应付账款", "350", "！02-02-"));
+            rows.Add(H(30, "B3", "C1", "其他应收款", "250", "！02-03-"));
+            rows.Add(H(31, "C1", "B3", "其他应付款", "250", "！03-"));
+            rows.Add(H(32, "B4", "D1", "预付账款", "80", "！02-04-"));
+            rows.Add(H(33, "D1", "B4", "合同负债", "80", "！04-"));
+            rows.Add(H(34, "A1", "B1", "应收账款", "600", "！01-01-"));
+            rows.Add(H(35, "B1", "A1", "应付账款", "600", "！02-01-"));
+            rows.Add(H(36, "D1", "B3", "其他应收款", "700", "！04-"));
+            rows.Add(H(37, "B3", "D1", "其他应付款", "700", "！02-03-"));
+            rows.Add(H(38, "A1", "E1", "应收账款", "999999", "！01-01-", "否"));
+            rows.Add(H(39, "A1", "F1", "应收账款", "888888", "！01-01-", "否"));
+            rows.Add(H(40, "A2", "D1", "其他应付款", "88", "！01-02-"));
+            rows.Add(H(41, "D1", "A2", "其他应收款", "88", "！04-"));
+            return rows;
+        }
 
         static MatrixOptions DiffOpt()
         {

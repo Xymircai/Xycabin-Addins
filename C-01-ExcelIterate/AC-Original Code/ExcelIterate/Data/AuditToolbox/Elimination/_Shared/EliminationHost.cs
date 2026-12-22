@@ -70,6 +70,8 @@ namespace Excel_Iterate
         internal const int MatrixHeaderRows = 2;
         /// <summary>往来抵消「差异表」的默认名（固定新建，不提供下拉选择）。</summary>
         internal const string DiffDefaultSheetName = "往来抵消差异";
+        /// <summary>层级模式集团全部主体差异汇总表固定名。</summary>
+        internal const string GroupSummaryDefaultSheetName = "集团往来差异汇总表";
         /// <summary>往来抵消「结果表」的默认名。</summary>
         internal const string ReceivableDefaultSheetName = "往来抵消结果";
 
@@ -699,6 +701,41 @@ namespace Excel_Iterate
                     if (hd < 26) header.RowHeight = 26;
                 }
             }
+            CenterHeaderCells(s, headerRow, headerRows, startColumn, columnCount);
+        }
+
+        /// <summary>
+        /// 表头逐格居中：WPS 下对含纵向合并表头的整块区域赋 HorizontalAlignment 后，
+        /// 合并表头可能仍显示靠左；这里在最终格式阶段按每个单元格/合并区单独重设水平、垂直居中。
+        /// 单个单元格失败不影响其余格式。
+        /// </summary>
+        private static void CenterHeaderCells(dynamic sheet, int firstRow, int headerRows, int startColumn, int columnCount)
+        {
+            for (int r = 0; r < headerRows; r++)
+            {
+                for (int c = 0; c < columnCount; c++)
+                {
+                    string address = CellAddress.Name(firstRow + r, startColumn + c);
+                    using (ComBag bag = new ComBag())
+                    {
+                        try
+                        {
+                            dynamic cell = bag.Own(sheet.Range[address]);
+                            dynamic area = cell;
+                            bool merged = false;
+                            try { merged = ComFormulaHost.Boolean(cell.MergeCells, "MergeCells"); } catch { }
+                            if (merged)
+                            {
+                                object mergeArea = cell.MergeArea;
+                                if (!ReferenceEquals(mergeArea, (object)cell)) area = bag.Own(mergeArea);
+                            }
+                            area.HorizontalAlignment = -4108;
+                            area.VerticalAlignment = -4108;
+                        }
+                        catch { }
+                    }
+                }
+            }
         }
 
         /// <summary>
@@ -718,6 +755,41 @@ namespace Excel_Iterate
             foreach (MatrixColumn col in matrix.Columns)
                 if (!col.IsSpacer && col.Year != null && col.Year.Length > 0) list.Add(col.Index);
             return list.ToArray();
+        }
+
+        /// <summary>
+        /// 往来抵消矩阵输出需要水平居中的列：全部非空分隔、非金额列（固定五列：核算主体、明细、备注、调整事项、会计科目）。
+        /// 金额列保留会计数字格式与右对齐。
+        /// </summary>
+        internal static int[] CenterColumnIndicesFor(EliminationMatrix matrix)
+        {
+            if (matrix == null || matrix.Columns == null) return new int[0];
+            List<int> list = new List<int>();
+            foreach (MatrixColumn col in matrix.Columns)
+                if (!col.IsSpacer && string.IsNullOrEmpty(col.Year)) list.Add(col.Index);
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// 往来抵消差异表需要水平居中的列：除金额列 G–N（索引 6–13）以外的全部列（序号、年度、主体、科目、备注）。
+        /// </summary>
+        internal static int[] CenterColumnIndicesFor(EliminationDiffTable diff)
+        {
+            if (diff == null || diff.ColumnCount <= 0) return new int[0];
+            List<int> list = new List<int>();
+            for (int i = 0; i < diff.ColumnCount; i++)
+                if (i < 6 || i > 13) list.Add(i);
+            return list.ToArray();
+        }
+
+        /// <summary>
+        /// 差异表数据区实际行跨度：最后一个数据行的 RowNumber（构建器已计入组间空行）减数据首行再加 1。
+        /// 调用方不得再加空行数，否则会把格式与列宽区域延伸到数据下方。
+        /// </summary>
+        internal static int DiffDataRowSpan(EliminationDiffTable diff, int dataTop)
+        {
+            if (diff == null || diff.Rows == null || diff.Rows.Count == 0) return 0;
+            return diff.Rows[diff.Rows.Count - 1].RowNumber - dataTop + 1;
         }
 
         /// <summary>

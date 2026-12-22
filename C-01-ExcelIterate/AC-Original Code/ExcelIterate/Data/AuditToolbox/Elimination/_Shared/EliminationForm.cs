@@ -31,7 +31,7 @@ namespace Excel_Iterate
         internal EliminationKind Kind = EliminationKind.Receivable;
         internal string Path = "";
         internal string SheetName = "";
-        internal int HeaderRow = 1;
+        internal int HeaderRow = 2;
         internal List<EliminationColumn> Columns = new List<EliminationColumn>();
         internal string TargetSheetItem = EliminationGateway.NewSheetItem;
         /// <summary>往来抵消「差异表」目标（下拉项：新建或指定工作表名）。</summary>
@@ -49,8 +49,8 @@ namespace Excel_Iterate
         internal bool TotalRow = true;
         /// <summary>自动探测表头行（源表首行是汇总行时下移一行）。</summary>
         internal bool AutoHeader = true;
-        /// <summary>每个交易对之间空几行（0=不空行）。</summary>
-        internal int GapRows;
+        /// <summary>每个交易对之间空几行（0=不空行；默认每主体对之间空 1 行）。</summary>
+        internal int GapRows = 1;
         internal EliminationRequest Copy()
         {
             var copy=(EliminationRequest)MemberwiseClone();
@@ -78,7 +78,7 @@ namespace Excel_Iterate
         private readonly CheckBox fullColumnRefs = new UiCheckOption { Text = "引用整列", AutoSize = true, Checked = true, Name = "fullColumnRefsBox" };
         private readonly CheckBox totalRow = new UiCheckOption { Text = "首行合计", AutoSize = true, Checked = true, Name = "totalRowBox" };
         private readonly NumericUpDown gapRows = new UiNumber
-        { Width = 56, Minimum = 0, Maximum = 20, Value = 0, Name = "gapRowsBox" };
+        { Width = 56, Minimum = 0, Maximum = 20, Value = 1, Name = "gapRowsBox" };
 
         private readonly Label hint = Ui.Label("", 9, true);
         private readonly RichTextBox logView = new RichTextBox
@@ -834,8 +834,8 @@ namespace Excel_Iterate
             StringBuilder text = new StringBuilder();
             if (set != null)
             {
-                text.AppendLine("层级结构模式：将新建输出工作簿，执行时选择保存位置；共 "
-                    + set.Scopes.Count + " 个合并报表、应生成 " + (set.Scopes.Count * 2) + " 张工作表。");
+                text.AppendLine("层级合并模式：将新建输出工作簿，执行时选择保存位置；共 1 张集团往来差异汇总表 + "
+                    + set.Scopes.Count + " 个合并报表、应生成 " + (1 + set.Scopes.Count * 2) + " 张工作表。");
                 foreach (string error in set.Errors) text.AppendLine("阻断：" + error);
                 int shownWarnings = 0;
                 foreach (string warning in set.Warnings)
@@ -844,18 +844,21 @@ namespace Excel_Iterate
                     text.AppendLine("提示：" + warning);
                 }
                 List<string> usedNames = new List<string>();
+                string summaryName = ScopeSheetCandidate(EliminationGateway.GroupSummaryDefaultSheetName, usedNames);
+                text.AppendLine("["+summaryName+"] 全部有效主体差异表 "
+                    + (set.GroupSummaryDiff == null ? 0 : set.GroupSummaryDiff.Rows.Count) + " 行（仅差异表）");
                 foreach (EliminationScopeResult scope in set.Scopes)
                 {
-                    string diffName = ScopeSheetCandidate(scope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedNames);
                     string resultName = ScopeSheetCandidate(scope.SheetPrefix + EliminationGateway.ReceivableDefaultSheetName, usedNames);
+                    string diffName = ScopeSheetCandidate(scope.SheetPrefix + EliminationGateway.DiffDefaultSheetName, usedNames);
                     int showMembers = Math.Min(scope.Members.Count, 6);
                     string memberText = showMembers > 0
                         ? string.Join("、", scope.Members.GetRange(0, showMembers).ToArray()) + (scope.Members.Count > showMembers ? " 等" : "")
                         : "无";
-                    text.AppendLine("[" + scope.ReportName + "] 母公司 " + scope.ScopeEntity + "；成员 " + scope.Members.Count
-                        + " 个（" + memberText + "）；差异表 " + scope.Diff.Rows.Count + " 行；结果表 " + scope.Matrix.Rows.Count
+                    text.AppendLine("[" + scope.ReportName + "] 代表主体 " + scope.ScopeEntity + "；成员 " + scope.Members.Count
+                        + " 个（" + memberText + "）；结果表 " + scope.Matrix.Rows.Count
                         + " 行" + (scope.Matrix.Rows.Count > 0 ? (scope.Matrix.Balanced ? "（借贷平衡）" : "（⚠ 借贷不平）") : "")
-                        + "；工作表：" + diffName + "、" + resultName);
+                        + "；差异表 " + scope.Diff.Rows.Count + " 行；工作表：" + resultName + "、" + diffName);
                 }
                 if (set.Errors.Count == 0 && set.Scopes.Count > 0)
                     text.AppendLine("请点「执行写入」，并在弹出的保存对话框中选择新工作簿保存位置。");

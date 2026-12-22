@@ -37,7 +37,50 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   ++editorRequest;
   if(dialog.open)dialog.close();
  }
- function leaveRoute(){++sequence;closeEditor();closeOperations?.()}
+ function leaveRoute(){
+  ++sequence;
+  closeEditor();
+  if(actionPanel.open)actionPanel.close();
+  closeOperations?.();
+ }
+
+ const actionPanel=n('dialog','resource-actions-dialog');
+ actionPanel.setAttribute('aria-labelledby','resource-actions-title');
+ actionPanel.setAttribute('aria-describedby','resource-actions-name');
+ const actionHeading=n('h2');
+ actionHeading.id='resource-actions-title';
+ const resourceName=n('p');
+ resourceName.id='resource-actions-name';
+ const actionHeader=n('header','admin-editor-head');
+ const closeActions=b('×','icon-btn',()=>actionPanel.close());
+ closeActions.setAttribute('aria-label','关闭操作面板');
+ actionHeader.append(actionHeading,closeActions);
+ const actionChoices=n('div','resource-action-list');
+ actionPanel.append(actionHeader,resourceName,actionChoices);
+ doc.body.append(actionPanel);
+ actionPanel.addEventListener('close',()=>{
+  if(!actionPanel.open)actionChoices.replaceChildren();
+ });
+ function actionGroup(label,name,choices){
+  const trigger=b(label,'button resource-action-group',()=>{
+   ++editorRequest;
+   actionHeading.textContent=label;
+   resourceName.textContent=name;
+   actionChoices.replaceChildren(...choices.map(([title,description,run])=>{
+    const option=b('','resource-action-choice',()=>{
+     actionPanel.close();
+     run(trigger);
+    });
+    option.setAttribute('aria-label',title);
+    option.append(n('strong','',title),n('span','',description));
+    return option;
+   }));
+   actionPanel.showModal();
+   actionChoices.firstElementChild.focus({preventScroll:true});
+  });
+  trigger.setAttribute('aria-haspopup','dialog');
+  return trigger;
+ }
  ['admin-editor-close','admin-editor-cancel'].forEach(function(id){doc.getElementById(id).addEventListener('click',closeEditor)});
  dialog.addEventListener('close',function(){if(dialog.open)return;form.reset();fields.replaceChildren();controls={};submitAction=null});
  form.addEventListener('input',function(){doc.getElementById('admin-editor-error').hidden=true});
@@ -664,7 +707,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   row.append(n('td','num learning-col-index',item.index_number||'—'));
   var name=n('td','admin-library-name');name.append(title);
   row.append(name,n('td','',date(item.updated_at)),n('td','',item.file_type||'—'),
-   n('td','num',cabinFolderSizeLabel(item)),n('td','',item.owner||'—'),visibility);
+   n('td','num',item.size==null&&item.resource?'未记录':cabinFolderSizeLabel(item)),n('td','',item.owner||'未记录'),visibility);
   var controls=n('td');controls.append(actions);row.append(controls);body.append(row);
  }
  async function resourcesPage(container,subview){
@@ -749,11 +792,19 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    var group=category.groups?.find(function(entry){return entry.id===rowData.group}),
        extra=[rowData.filename,version&&version!=='待补充'?'v'+version:'',group?.name].filter(Boolean);
    if(extra.length)title.append(n('small','admin-hint',extra.join(' · ')));
-   actions.append(b('下载设置','button',function(){editDownloads(item,category.id)}),
-    b('编辑内容','button',function(){resourceEditor(item,categories,category.id)}),
-    b('下载密码','button',function(event){editPolicy(event.currentTarget,'resource',item.id,item.name,false,updatePolicy)}),
-    b('可见度设置','button',function(event){editPolicy(event.currentTarget,'resource',item.id,item.name,true,updatePolicy)}));
-   if(category.groups?.length)actions.append(b('设置分组','button',function(){
+   const downloads=[
+    ['下载设置','管理下载地址、文件名和版本号',()=>editDownloads(item,category.id)]
+   ];
+   if(attachment){
+    downloads.push(['上传更新',item.builtin?'替换安装包或更新版本号和版本说明':'替换附件或更新文件版本',()=>chooseAttachment(item,category.id,version)]);
+   }
+   const content=[
+    ['编辑内容','修改资源信息和使用说明',()=>resourceEditor(item,categories,category.id)],
+    ['下载密码','管理此资源的下载密码',source=>editPolicy(source,'resource',item.id,item.name,false,updatePolicy)],
+    ['可见度设置','选择可以查看此资源的用户',source=>editPolicy(source,'resource',item.id,item.name,true,updatePolicy)]
+   ];
+   actions.append(actionGroup('更新与下载',item.name,downloads),actionGroup('内容与权限',item.name,content));
+   if(category.groups?.length)content.push(['设置分组','调整资源所属分组',function(){
     editor('设置分组 · '+item.name,function(){
      var options=[['','未分组']].concat(category.groups.map(function(entry){return [String(entry.id),entry.name]}));
      field('所属分组','group',rowData.group?String(rowData.group):'',{options:options});
@@ -761,8 +812,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
      await api.request('/api/admin/resources/'+item.id+'/group/',{method:'PATCH',data:{group:data.group?Number(data.group):null}});
      await refresh();
     });
-   }));
-   if(attachment)actions.append(b('上传更新','button',function(){chooseAttachment(item,category.id,version)}));
+   }]);
    actions.append(b('移入回收站','admin-link-button danger',async function(){
     if(!win.confirm('将资源“'+item.name+'”移入回收站？'))return;
     try{
@@ -771,7 +821,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
      if(refresh)refresh();else reloadCategory(category.id);
     }catch(error){notify(error.message)}
    }));
-   putLibraryRow(body,rowData,title,actions,visibility);
+   putLibraryRow(body,Object.assign({},rowData,{resource:item.id,size:rowData.size??item.size,owner:item.owner||rowData.owner}),title,actions,visibility);
   }
   function mountLibrary(category,list,controls,sectionTicket){
    var isLearning=category.id==='learning', endpoint=isLearning?'/api/learning/':'/api/catalog/'+category.id+'/',
@@ -854,14 +904,17 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
        visibility.textContent=libraryVisibility(saved);
        cabinPolicyBadges(doc,saved,badges);
       }
-      actions.append(b('编辑内容','button',function(){
+      function editEntry(){
        editor('编辑 · '+item.name,function(){
         field('名称','name',item.name,{required:true,maxLength:160});
         field('索引号','index_number',item.index_number,{maxLength:64});
        },async function(data){await api.request(endpoint+item.id+'/',{method:'PATCH',data:data});await load(page)});
-      }),
-      b('下载设置','button',function(event){editPolicy(event.currentTarget,'learning',item.id,item.name,false,updatePolicy)}),
-      b('可见度设置','button',function(event){editPolicy(event.currentTarget,'learning',item.id,item.name,true,updatePolicy)}));
+      }
+      actions.append(actionGroup('内容与权限',item.name,[
+       ['编辑内容','修改名称和索引号',editEntry],
+       ['下载密码','设置下载密码或继承上级设置',source=>editPolicy(source,'learning',item.id,item.name,false,updatePolicy)],
+       ['可见度设置','选择可以查看此项目的用户',source=>editPolicy(source,'learning',item.id,item.name,true,updatePolicy)]
+      ]));
       if(item.kind!=='folder'){
        var download=a(T.learning_download,'/downloads/learning/'+item.id,'button btn');
        download.dataset.downloadName=item.name;actions.append(download);
@@ -1063,11 +1116,17 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    element=>[element.dataset.operationMeter,element]));
   let activePanel, pollTimer, ticket=0;
   const cleanButton=operations.querySelector('#admin-disk-cleanup');
+  operations.querySelector('#admin-disk-breakdown .admin-operations-heading').append(cleanButton);
+  operations.querySelector('.admin-disk-cleanup .admin-hint').textContent='可清理网站缓存、过期临时文件和旧备份。符合条件的空 sudoers 临时目录需单独勾选。';
   const cleanup=doc.getElementById('admin-cleanup-dialog');
   const cleanForm=doc.getElementById('admin-cleanup-form');
   const cleanItems=doc.getElementById('admin-cleanup-items');
+  const heldDetails=n('details','admin-hint');
+  heldDetails.hidden=true;
+  cleanItems.after(heldDetails);
   const cleanResult=doc.getElementById('admin-cleanup-result');
   const cleanAll=doc.getElementById('admin-cleanup-all');
+  cleanAll.nextElementSibling.textContent='全选普通项目（主机清理项目需单独勾选）';
   const cleanSubmit=doc.getElementById('admin-cleanup-submit');
   const cleanCancel=doc.getElementById('admin-cleanup-cancel');
   const cleanClose=doc.getElementById('admin-cleanup-close');
@@ -1183,8 +1242,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    ['database',T.admin_ops_database,'amber'],
    ['uploads',T.admin_ops_disk_uploads,'green'],
    ['website',T.admin_ops_disk_website,'indigo'],
-   ['otherFiles',T.admin_ops_disk_other,'deep-blue'],
-   ['unattributed',T.admin_ops_disk_unattributed,'slate'],
+   ['unattributed','待核实差额','slate'],
    ['reserved',T.admin_ops_disk_reserved,'orange'],
    ['available',T.admin_quota_available,'free']
   ];
@@ -1235,8 +1293,26 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    ring.lastElementChild.textContent=T.admin_ops_capacity_used+' '+formatBytes(data.used);
   }
   function showMemory(data){
-   renderCapacity(memoryRing,memoryList,memorySeries,data?.breakdown||{},data,T.admin_ops_memory_total);
-   display('memory-available',data?T.admin_ops_memory_available+' '+formatBytes(data.available):'');
+   const usage=data?{...data,used:data.working??data.used}:null;
+   meter('memory',usage);
+   renderCapacity(memoryRing,memoryList,memorySeries,usage?.breakdown||{},usage,T.admin_ops_memory_total);
+   if(usage?.total){
+    const ratio=usage.used/usage.total*100;
+    memoryRing.style.setProperty('--capacity-segments','conic-gradient(var(--capacity-blue) '+ratio+'%,var(--capacity-free) 0)');
+    memoryRing.lastElementChild.textContent='估算占用 '+formatBytes(usage.used);
+    memoryList.querySelectorAll('.admin-capacity-dot').forEach(dot=>dot.remove());
+    const estimates=[usageRow('整机估算占用',usage.used),usageRow('整机可用（含可回收）',usage.available)];
+    estimates.forEach((row,i)=>{
+     const dot=n('span','admin-capacity-dot');
+     dot.style.setProperty('--capacity-color',i?'var(--capacity-free)':'var(--capacity-blue)');
+     dot.setAttribute('aria-hidden','true');
+     row.firstElementChild.prepend(dot);
+    });
+    if(Number.isFinite(data.process_rss))estimates.push(usageRow('本站进程常驻内存',data.process_rss));
+    memoryList.prepend(...estimates,usageRow('整机明细（含缓存）',data.used,true));
+    if(data.swap_total)memoryList.append(usageRow('交换空间已用',data.swap_used));
+   }
+   display('memory-available',data?'系统预计可回收约 '+formatBytes(Math.max(0,data.used-usage.used)):'');
   }
   async function loadDiskInventory(){
    if(diskBusy||!diskOpen)return;
@@ -1246,12 +1322,27 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
     const data=await api.request('/api/admin/operations/disk/');
     if(data.state!=='ready')return;
     diskStatus.textContent=data.volume+' · '+T.admin_ops_inventory_stamp+' '+formatTime(data.measured_at);
-    if(data.partial)diskStatus.textContent+='。'+T.admin_ops_inventory_partial;
-    renderCapacity(diskRing,diskList,diskSeries,{
-     ...data.buckets,otherFiles:data.other_files,unattributed:data.unattributed,
-     reserved:data.reserved,available:data.available
-    },data,T.admin_ops_disk_total);
+    diskStatus.textContent+=data.host_scan?' · 主机盘点':' · 站点权限盘点';
+    if(data.partial)diskStatus.textContent+='。部分目录未完成统计';
+    if(data.pending_paths?.length)diskStatus.textContent+='，待扫描 '+data.pending_paths.join('、');
+    if(data.unreadable_count)diskStatus.textContent+='，'+data.unreadable_count+' 处受限';
+    if(data.unattributed)diskStatus.textContent+='。差额为分区已用减去盘点总和，可能含受限目录、文件系统开销和统计期间的变化。';
+    const values={...data.buckets,unattributed:data.unattributed,reserved:data.reserved,available:data.available};
     diskFolders.hidden=!data.folders.length;
+    const categories=new Map();
+    for(const folder of data.folders){
+     const key=folder.category||'其他目录';
+     categories.set(key,(categories.get(key)||0)+folder.bytes);
+    }
+    const colors=['deep-blue','orange','cyan','green','violet','rose','indigo','amber'];
+    const hostSeries=[...categories].sort((a,b)=>b[1]-a[1]).map(([label,bytes],index)=>{
+     const key='folder-'+index;
+     values[key]=bytes;
+     return [key,label,colors[index%colors.length]];
+    });
+    const series=[...diskSeries.slice(0,-3),...hostSeries,...diskSeries.slice(-3)];
+    renderCapacity(diskRing,diskList,series.filter(([key])=>values[key]>0||key==='available'),values,data,T.admin_ops_disk_total);
+    diskFolders.querySelector('summary').textContent='按目录查看占用';
     diskFolders.querySelector('dl').replaceChildren(...data.folders.map(folder=>usageRow(folder.path,folder.bytes)));
    }catch(error){
     diskStatus.textContent=error.message;
@@ -1261,7 +1352,6 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   }
   function showQuota(data){
    meter('disk',data.disk);
-   meter('memory',data.memory);
    display('host-time',T.admin_ops_loaded_at+' '+formatTime(data.updated_at));
    showMemory(data.memory);
    loadDiskInventory();
@@ -1306,9 +1396,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   }
   const cleanEndpoint='/api/admin/operations/disk-cleanup/';
   const cleanupLabels={
-   recycle:T.admin_ops_cleanup_recycle,temporary:T.admin_ops_cleanup_temporary,
+   history:'历史整站备份',recycle:T.admin_ops_cleanup_recycle,temporary:T.admin_ops_cleanup_temporary,
+   sudoers_empty:'空 sudoers 临时目录',
    disk_cache:T.admin_ops_cleanup_disk_cache,memory_cache:T.admin_ops_cleanup_memory_cache
   };
+  function requiresConfirmation(id){
+   return id.startsWith('history:')||id.startsWith('deployment:')||id.startsWith('sudoers_empty:');
+  }
   function setCleanBusy(busy){
    cleanBusy=busy;
    cleanClose.disabled=busy;
@@ -1318,20 +1412,33 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   }
   function syncCleanSelection(showCount=false){
    const inputs=Array.from(cleanItems.querySelectorAll('input'));
-   const checked=inputs.filter(input=>input.checked).length;
-   cleanAll.checked=!!checked&&checked===inputs.length;
-   cleanAll.indeterminate=checked>0&&checked<inputs.length;
-   cleanAll.disabled=cleanBusy||!inputs.length;
+   const selected=inputs.filter(input=>input.checked);
+   const checked=selected.length;
+   const bytes=selected.reduce((sum,input)=>sum+Number(input.dataset.bytes),0);
+   const regular=inputs.filter(input=>!requiresConfirmation(input.value));
+   cleanAll.checked=regular.length>0&&regular.every(input=>input.checked);
+   cleanAll.indeterminate=!cleanAll.checked&&regular.some(input=>input.checked);
+   cleanAll.disabled=cleanBusy||!regular.length;
    cleanSubmit.disabled=cleanBusy||!checked;
-   if(showCount)cleanResult.textContent=T.admin_ops_cleanup_selected.replace('{count}',checked);
+   if(showCount)cleanResult.textContent=T.admin_ops_cleanup_selected.replace('{count}',checked)+' · 预计释放 '+formatBytes(bytes);
   }
   function renderCleanup(items){
-   cleanItems.replaceChildren(...items.map(item=>{
+   const bySize=items.slice().sort((a,b)=>Number(b.kind==='deployment')-Number(a.kind==='deployment')
+    ||(b.size||0)-(a.size||0));
+   cleanItems.replaceChildren(...bySize.map(item=>{
     const input=n('input');
     input.type='checkbox';
     input.value=item.id;
-    const content=n('span','',item.name);
-    content.append(n('small','',[cleanupLabels[item.kind],item.location].filter(Boolean).join(' · ')));
+    input.dataset.bytes=String(item.size||0);
+    const content=n('span','',item.kind==='history'?'整站备份 · '+formatTime(new Date(item.modified*1000).toISOString()):item.name);
+    const details=[cleanupLabels[item.kind],item.location];
+    if(item.kind==='deployment'){
+     details[0]=item.empty_stage?'网站更新空目录':
+      item.deployment_type==='stage'?'网站更新解包目录':'网站更新上传包';
+     details.push(formatTime(new Date(item.modified*1000).toISOString()));
+    }
+    if(item.kind==='sudoers_empty')details.push(formatTime(new Date(item.modified*1000).toISOString()));
+    content.append(n('small','',details.filter(Boolean).join(' · ')));
     const label=n('label');
     label.append(input,content,n('span','',item.count?item.count+' 项':formatBytes(item.size)));
     const row=n('li');
@@ -1340,15 +1447,45 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    }));
    syncCleanSelection();
   }
+  function renderHeldStages(data={}){
+   const held=data.held_stages||[];
+   heldDetails.hidden=!held.length;
+   heldDetails.replaceChildren();
+   if(!held.length)return;
+   const labels={
+    recent:'48 小时保护期内',recent_metadata:'文件属性在最近 48 小时内有变化',
+    ownership_or_type:'属主、权限、文件类型或分区不符',
+    unrecognized_contents:'包含未识别的文件或目录',mount:'目录内存在挂载点',
+    entry_limit:'目录条目超过扫描上限',unreadable:'读取失败',in_use:'仍有进程使用'
+   };
+   heldDetails.append(n('summary','','暂保留的解包目录（'+(data.held_stage_count||held.length)+' 项）'));
+   const entries=n('ul','admin-cleanup-items');
+   held.forEach(item=>{
+    const nextCheck=item.ready?' · '+formatTime(new Date(item.ready*1000).toISOString())+' 后重新检查':'';
+    const row=n('li','',item.name+' · '+(labels[item.reason]||'未通过检查')+nextCheck);
+    if(item.where)row.append(n('small','',' · '+item.where));
+    entries.append(row);
+   });
+   heldDetails.append(entries);
+  }
   cleanButton.addEventListener('click',async function(){
    if(cleanup.open)return;
    cleanup.showModal();
    renderCleanup([]);
+   renderHeldStages();
    cleanResult.textContent=T.admin_ops_inventory_loading;
    try{
     const data=await api.request(cleanEndpoint);
     if(!cleanup.open)return;
+    const hints=['可清理缓存、过期临时文件和到期回收站。'];
+    hints.push(data.deployment_available
+     ?'网站更新文件保留最近 48 小时及最新 2 份上传包。更新文件需单独勾选。'
+     :'主机清理组件未就绪，当前无法读取 /tmp 中的更新文件。');
+    if(data.history_available)hints.push('整站备份保留最近 7 天及最新 3 份，清理后会失去对应恢复点。');
+    if(data.empty_sudoers_available)hints.push('空 sudoers 临时目录需超过 48 小时且无人占用，再单独勾选。Snap 和 systemd 私有目录由系统管理。');
+    cleanup.querySelector('.admin-hint').textContent=hints.join('');
     renderCleanup(data.items);
+    renderHeldStages(data);
     cleanResult.textContent=data.items.length?T.admin_ops_cleanup_selected.replace('{count}',0):T.admin_ops_cleanup_empty;
    }catch(error){cleanResult.textContent=error.message}
   });
@@ -1356,7 +1493,9 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   cleanCancel.addEventListener('click',()=>cleanup.close());
   cleanup.addEventListener('cancel',event=>{if(cleanBusy)event.preventDefault()});
   cleanAll.addEventListener('change',function(){
-   cleanItems.querySelectorAll('input').forEach(input=>{input.checked=cleanAll.checked});
+   cleanItems.querySelectorAll('input').forEach(input=>{
+    if(!requiresConfirmation(input.value))input.checked=cleanAll.checked;
+   });
    syncCleanSelection(true);
   });
   cleanItems.addEventListener('change',()=>syncCleanSelection(true));
@@ -1364,17 +1503,27 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    event.preventDefault();
    const items=Array.from(cleanItems.querySelectorAll('input:checked'),input=>input.value);
    if(cleanBusy||!items.length)return;
+   const history=items.filter(id=>id.startsWith('history:'));
+   const deployment=items.filter(id=>id.startsWith('deployment:'));
+   const emptySudoers=items.filter(id=>id.startsWith('sudoers_empty:'));
+   if(history.length&&!win.confirm('将永久删除 '+history.length+' 份历史整站备份，包含当时的数据库和上传文件副本。确认清理？'))return;
+   if(deployment.length&&!win.confirm('将永久删除 '+deployment.length+' 项过期网站更新文件。请先确认仍需用于重装或回滚的更新包已有副本。确认清理？'))return;
+   if(emptySudoers.length&&!win.confirm('确认清理所选 '+emptySudoers.length+' 个空 sudoers 临时目录？'))return;
    setCleanBusy(true);
    cleanResult.textContent=T.admin_ops_cleanup_running;
    try{
-    const result=await api.request(cleanEndpoint,{method:'POST',data:{items}});
+    const result=await api.request(cleanEndpoint,{method:'POST',data:{
+     items,confirm_history:!!history.length,confirm_deployment:!!deployment.length,confirm_empty_sudoers:!!emptySudoers.length
+    }});
     const messages=[T.admin_ops_cleanup_result.replace('{removed}',result.removed).replace('{size}',formatBytes(result.bytes))];
     if(result.memory_cache)messages.push(T.admin_ops_cleanup_memory_result.replace('{count}',result.memory_cache));
     if(result.skipped||result.failed)messages.push(T.admin_ops_cleanup_skipped.replace('{count}',result.skipped+result.failed));
     cleanResult.textContent=messages.join(' ');
     cleanResult.focus();
     renderCleanup([]);
-    renderCleanup((await api.request(cleanEndpoint)).items);
+    const updated=await api.request(cleanEndpoint);
+    renderCleanup(updated.items);
+    renderHeldStages(updated);
     if(activePanel==='quota'){
      win.clearTimeout(pollTimer);
      refresh('quota',++ticket);

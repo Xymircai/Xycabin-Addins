@@ -56,7 +56,7 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
   h.get("sound-toggle").fire("click"); check(h.get("audio-panel").hidden === false && h.get("sound-toggle").attrs["aria-expanded"] === "true", "volume button opens panel");
   for (const s of data.background.scenes) {
     h.get("audio-scene-" + s.id).fire("change"); h.get("music-play").fire("click"); await flush();
-    check(h.get("music-play").textContent === data.text.music_pause && h.get("audio-status").textContent.includes(s.name), "plays selected scene " + s.id);
+    check(h.get("music-play").textContent === data.text.music_pause && h.get("music-title").textContent === s.name && h.get("audio-status").textContent.includes(data.text.audio_playing), "plays selected scene " + s.id);
     check(h.timers.size === (s.id === "afternoon" ? 1 : 0), "one synth scheduler or looped MP3"); h.get("music-play").fire("click");
     check(h.timers.size === 0 && h.nodes.filter(n => n.started).every(n => n.stopped), "pause releases all scene sources");
   }
@@ -84,7 +84,7 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
   check(h.timers.size === 0 && !h.nodes.some(n => n.started), "pause invalidates pending resume");
   h = harness({pending: true}); h.get("effects-enabled").checked = true; h.get("effects-enabled").fire("change"); h.get("effects-volume").value = "50"; h.get("effects-volume").fire("input"); h.api.click(); h.get("audio-mute").fire("click"); h.release(); await flush(); check(!h.nodes.some(n => n.started), "mute invalidates delayed effects");
   h = harness(); h.get("music-play").fire("click"); await flush();
-  for (const s of data.background.scenes) { h.get("audio-scene-" + s.id).fire("change"); await flush(); check(h.timers.size === (s.id === "afternoon" ? 1 : 0) && h.get("audio-status").textContent.includes(s.name), "live scene switch keeps one active scene " + s.id); }
+  for (const s of data.background.scenes) { h.get("audio-scene-" + s.id).fire("change"); await flush(); check(h.timers.size === (s.id === "afternoon" ? 1 : 0) && h.get("music-title").textContent === s.name && h.get("audio-status").textContent.includes(data.text.audio_playing), "live scene switch keeps one active scene " + s.id); }
   h.events.pagehide(); check(h.timers.size === 0, "page departure releases background sound");
   for (const options of [{noAudio: true}, {constructorFails: true}, {refusesResume: true}]) {
     h = harness(options); h.get("music-play").fire("click"); await flush();

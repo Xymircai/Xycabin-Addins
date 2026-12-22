@@ -12,13 +12,12 @@ function createCabinBatchSelection(doc, actionText, submit, options) {
  if(options.download){
   download=doc.createElement("button");
   download.type="button";download.className="button";download.textContent="批量下载";
-  download.addEventListener("click",function(){if(!busy)options.download(files())});
+  download.addEventListener("click",function(){if(!busy)options.download(checked(),download)});
  }
  toolbar.append(label,action);
  if(download)toolbar.append(download);
  toolbar.append(counter);
  function checked(){return selected().map(function(entry){return entry.item})}
- function files(){return checked().filter(function(item){return item.kind==="file"})}
  function manageable(){return options.canManage?checked().filter(options.canManage):checked()}
  function selected(){return entries.filter(function(entry){return entry.box.checked})}
  function sync(){
@@ -29,7 +28,7 @@ function createCabinBatchSelection(doc, actionText, submit, options) {
   all.disabled=busy;
   action.hidden=!!options.canManage&&!entries.some(function(entry){return options.canManage(entry.item)});
   action.disabled=busy||!manageable().length;
-  if(download)download.disabled=busy||!files().length;
+  if(download)download.disabled=busy||!count;
   counter.textContent="已选 "+count+" 项";
   entries.forEach(function(entry){entry.box.disabled=busy});
  }

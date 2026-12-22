@@ -54,13 +54,13 @@ function cabinVisitFilter(doc,T,initial,onFilter,searchAccounts) {
  dates.hidden=initial!=="custom";
  start.disabled=end.disabled=dates.hidden;
  submit.hidden=dates.hidden&&!account;
- return {element:form,query:query,setDates:function(from,to){
+ return {element:form,period:period,query:query,setDates:function(from,to){
   if(!start.value)start.value=from;
   if(!end.value)end.value=to;
  }};
 }
 
-function createCabinVisits(doc,api,T){
+function createCabinVisits(doc,api,T,stretchTabs){
  "use strict";
  var section=doc.getElementById("welcome-visits"),loaded=false,sequence=0;
  if(!section)return {show:function(){}};
@@ -71,7 +71,30 @@ function createCabinVisits(doc,api,T){
  }
  var heading=doc.getElementById("welcome-visits-heading"),status=doc.getElementById("welcome-visits-status"),
      result=doc.getElementById("welcome-visits-result"),filter=cabinVisitFilter(doc,T,"day",load);
+ const periods=node("div","visit-periods");
+ periods.setAttribute("role","group");
+ periods.setAttribute("aria-label",T.visits_period);
+ const periodButtons=Array.from(filter.period.options,option=>{
+  const choice=node("button","visit-period",option.textContent);
+  choice.type="button";
+  choice.setAttribute("aria-pressed",String(option.selected));
+  choice.addEventListener("click",()=>{
+   if(filter.period.value===option.value)return;
+   filter.period.value=option.value;
+   periodButtons.forEach(item=>item.setAttribute("aria-pressed",String(item===choice)));
+   highlightPeriod();
+   filter.period.dispatchEvent(new Event("change"));
+  });
+  return choice;
+ });
+ periods.append(...periodButtons);
+ filter.period.closest("label").hidden=true;
+ filter.element.prepend(periods);
  heading.after(filter.element);
+ const highlightPeriod=stretchTabs(periods,'[aria-pressed="true"]');
+ const loader=node("span","visit-loader");
+ loader.setAttribute("aria-hidden","true");
+ for(let i=0;i<5;i++)loader.append(node("i"));
  function drawLine(points,unit){
   var chart=node("div","visit-chart"),axis=node("div","visit-count-axis"),plot=node("div","visit-plot"),
       time=node("div","visit-time-axis"),hint=node("p","visit-selection",unit+" · "+T.visits_select_point),
@@ -90,9 +113,19 @@ function createCabinVisits(doc,api,T){
    Object.entries(attributes).forEach(function(pair){element.setAttribute(pair[0],pair[1])});
    return element;
   }
-  var art=svg("svg",{viewBox:"0 0 1000 200",preserveAspectRatio:"none","aria-hidden":"true"}),
-      line=points.map(function(point,index){return (index?"L":"M")+(1000*x(index))+" "+(200*y(point))}).join(" ");
-  art.append(svg("path",{class:"visit-area",d:line+" L "+1000*x(last)+" 200 L "+1000*x(0)+" 200 Z"}),
+  const art=svg("svg",{viewBox:"0 0 1000 200",preserveAspectRatio:"none","aria-hidden":"true"});
+  const defs=svg("defs",{}), fill=svg("linearGradient",{id:"visitor-fill",x2:"0%",y2:"100%"});
+  fill.append(svg("stop",{offset:"0%","stop-color":"currentColor","stop-opacity":".36"}),
+              svg("stop",{offset:"100%","stop-color":"currentColor","stop-opacity":".02"}));
+  defs.append(fill);
+  // Keep the curve inside the two measured values, including adjacent zeroes.
+  let line="M"+1000*x(0)+" "+200*y(points[0]);
+  for(let i=1;i<=last;i++){
+   const mid=500*(x(i-1)+x(i));
+   const height=200*y(points[i]);
+   line+=" C"+mid+" "+200*y(points[i-1])+" "+mid+" "+height+" "+1000*x(i)+" "+height;
+  }
+  art.append(defs,svg("path",{class:"visit-area",d:line+" L "+1000*x(last)+" 200 L "+1000*x(0)+" 200 Z"}),
              svg("path",{class:"visit-line",d:line,"vector-effect":"non-scaling-stroke"}));
 
   var slots=new Map();
@@ -109,8 +142,8 @@ function createCabinVisits(doc,api,T){
    if(last&&index===last)value.classList.add("visit-axis-end");
    time.append(value);
   });
-  var selected=last;
-  points.forEach(function(point,index){if(point.count)selected=index});
+  var selected=points.reduce((best,point,index)=>point.count>points[best].count?index:best,0);
+  const peak=selected;
   function select(index,reveal){
    selected=Math.max(0,Math.min(last,index));
    var point=points[selected],horizontal=x(selected),count=point.count.toLocaleString("zh-CN")+" "+T.visits_unique;
@@ -139,13 +172,13 @@ function createCabinVisits(doc,api,T){
   plot.addEventListener("pointermove",function(event){if(event.pointerType!=="touch")pointer(event)});
   plot.addEventListener("pointerup",pointer);
   plot.addEventListener("pointerleave",function(event){
-   if(event.pointerType!=="touch"&&!plot.matches(":focus-visible"))plot.classList.remove("visit-inspecting");
+   if(event.pointerType!=="touch"&&!plot.matches(":focus-visible"))select(peak,false);
   });
   plot.addEventListener("focus",function(){select(selected,true)});
-  plot.addEventListener("blur",function(){plot.classList.remove("visit-inspecting")});
+  plot.addEventListener("blur",function(){select(peak,false)});
   plot.addEventListener("keydown",function(event){
    var targets={ArrowLeft:selected-1,ArrowDown:selected-1,ArrowRight:selected+1,ArrowUp:selected+1,Home:0,End:last};
-   if(event.key==="Escape")plot.classList.remove("visit-inspecting");
+   if(event.key==="Escape")select(peak,false);
    if(Object.hasOwn(targets,event.key)){event.preventDefault();select(targets[event.key],true)}
   });
   select(selected,false);
@@ -154,21 +187,39 @@ function createCabinVisits(doc,api,T){
  }
  function render(data){
   var rollup=node("div","visit-rollup"),number=node("strong","num",data.total.toLocaleString("zh-CN"));
-  rollup.append(number,node("span","",T.visits_unique),node("span","visit-date-span",data.start+" — "+data.end));
+  const period=data.start===data.end?data.start:data.start+" — "+data.end;
+  const total=node("div","visit-total");
+  total.append(node("span","visit-range",period),number,node("span","",T.visits_unique));
+  rollup.append(total);
+  const peak=data.points.reduce((best,point)=>!best||point.count>best.count?point:best,null);
+  if(peak?.count){
+   const summary=node("div","visit-peak");
+   summary.append(node("span","",T.visits_peak+" · "+peak.label),
+    node("strong","num",peak.count.toLocaleString("zh-CN")),node("span","",T.visits_unique));
+   rollup.append(summary);
+  }
   var unit={hour:T.visits_hour,day:T.visits_date,week:T.visits_week_unit,month:T.visits_month_unit}[data.unit];
   result.replaceChildren(rollup);
-  if(data.points.length)result.append(...drawLine(data.points,unit));
+  if(data.total&&data.points.length)result.append(...drawLine(data.points,unit));
   if(!data.total)result.append(node("p","visit-empty",T.visits_empty));
  }
  async function load(){
   var ticket=++sequence;
-  status.textContent=T.visits_loading;
+  result.replaceChildren();
+  status.replaceChildren(loader,doc.createTextNode(T.visits_loading));
   try{
    var data=await api.request("/api/visits/summary/?"+filter.query());
    if(ticket!==sequence)return;
    filter.setDates(data.start,data.end);
    render(data);status.textContent="";
-  }catch(error){if(ticket===sequence)status.textContent=error.message}
+  }catch(error){
+   if(ticket===sequence){
+    const retry=node("button","button",T.visits_apply);
+    retry.type="button";
+    retry.addEventListener("click",load);
+    status.replaceChildren(doc.createTextNode(error.message),retry);
+   }
+  }
  }
  return {show:function(){
   if(!api.isOnline()||!api.getUser())return;

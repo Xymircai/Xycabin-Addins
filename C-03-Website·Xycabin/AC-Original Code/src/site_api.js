@@ -25,10 +25,14 @@ function createCabinAPI(win) {
   var recording=options.recording===true,method=options.method||"GET";
   var pathPattern=recording?/^\/media\/(?:site-assets\/[a-f0-9]{64}|site-music\/[a-f0-9]{32})$/:/^\/api\/[a-zA-Z0-9_/-]+(?:\?[^\s#\\]*)?$/;
   var readVersionManifest=!recording&&method==="GET"&&path==="/update/manifest.json";
-  if(!readVersionManifest&&!pathPattern.test(path))throw new Error("接口路径无效");
+  var inspectArchive=!recording&&method==="GET"&&/^\/downloads\/library\/[a-zA-Z0-9_-]+\/archive\?[^\s#\\]+$/.test(path)
+    &&new win.URLSearchParams(path.slice(path.indexOf("?")+1)).get("inspect")==="1";
+  if(!readVersionManifest&&!inspectArchive&&!pathPattern.test(path))throw new Error("接口路径无效");
   var sendsEmail=['/api/auth/email-code/','/api/auth/reset-email-code/'].includes(path)||/^\/api\/admin\/users\/\d+\/registration\/$/.test(path);
   var controller=new win.AbortController(),headers={"Accept":recording?"audio/mpeg":"application/json","X-CSRFToken":csrf},
-      timer=options.form?null:win.setTimeout(function(){controller.abort()},path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:sendsEmail?25000:10000);
+      timeout=path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:
+        sendsEmail||path==="/api/admin/operations/disk/"?30000:10000,
+      timer=options.form?null:win.setTimeout(function(){controller.abort()},timeout);
   if(!options.form&&!recording)headers["Content-Type"]="application/json";
   try{
    var response=options.form&&options.progress?

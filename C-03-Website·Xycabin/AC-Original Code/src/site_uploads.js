@@ -69,7 +69,61 @@ function createCabinTransfers(doc,win){
    }
   };
  }
- return {start:start};
+ function archive(plan,api){
+  var card=node("article","","upload-transfer-card archive-transfer"), title=node("strong",plan.filename),
+      header=node("div","","upload-transfer-header"), close=node("button","×","audio-close"),
+      progress=node("progress"), stats=node("div","","upload-transfer-stats"),
+      quantity=node("span"), speed=node("span"), status=node("p","","upload-transfer-status"),
+      began=win.performance.now(), lastChange=began, lastSent=0, timer;
+  close.type="button";
+  close.setAttribute("aria-label","关闭进度面板，下载将继续");
+  close.addEventListener("click",function(){
+   win.clearTimeout(timer);card.remove();panel.hidden=!list.children.length;
+  });
+  header.append(title,close);
+  progress.max=plan.bytes;
+  progress.value=0;
+  progress.setAttribute("aria-label","ZIP 发送进度");
+  stats.append(quantity,speed);
+  quantity.textContent=plan.files+" 个文件 · "+cabinFileSize(plan.bytes);
+  status.textContent="正在连接下载…";
+  card.append(header,progress,stats,status);
+  list.prepend(card);panel.hidden=false;
+  Array.from(list.querySelectorAll("[data-complete]")).slice(3).forEach(function(entry){entry.remove()});
+  function duration(seconds){
+   var value=Math.ceil(seconds);
+   return (value>=60?Math.floor(value/60)+" 分 ":"")+value%60+" 秒";
+  }
+  function finish(message){
+   status.textContent=message;card.dataset.complete="";speed.textContent="";
+  }
+  async function poll(){
+   if(!card.isConnected)return;
+   try{
+    var current=await api.request("/api/download-progress/"+plan.transfer+"/");
+    if(!card.isConnected)return;
+    var now=win.performance.now();
+    if(current.state==="waiting"){
+     if(now-began>15000)return finish("请在浏览器下载列表中确认进度");
+    }else{
+     var sent=current.sent,total=current.total;
+     if(sent!==lastSent){lastSent=sent;lastChange=now}
+     progress.max=total;progress.value=sent;
+     quantity.textContent=Math.floor(sent/total*100)+"% · "+cabinFileSize(sent)+" / "+cabinFileSize(total);
+     if(current.state==="sent")return finish("服务器已发送 · 用时 "+duration(current.elapsed)+"，保存状态见浏览器");
+     if(current.state==="interrupted")return finish("传输中断，请重新下载");
+     var rate=sent/Math.max(0.1,current.elapsed);
+     if(now-lastChange>4000)rate=0;
+     speed.textContent=rate?cabinFileSize(rate)+"/s":"";
+     status.textContent="服务器发送中 · 已用 "+duration((now-began)/1000)+
+      (rate?" · 预计剩余 "+duration((total-sent)/rate):" · 等待传输");
+    }
+   }catch(error){return finish("请在浏览器下载列表中查看进度")}
+   timer=win.setTimeout(poll,1200);
+  }
+  timer=win.setTimeout(poll,450);
+ }
+ return {start:start,archive:archive};
 }
 
 function cabinUploadTypeMatches(filename,type){

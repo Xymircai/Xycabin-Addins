@@ -40,6 +40,18 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   emailTimer=win.setInterval(emailButton,1000);emailButton();
  }
  function isEmail(value){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)}
+ function setPasswordVisibility(button,visible){
+  el(button.dataset.passwordTarget).type=visible?"text":"password";
+  var action=(visible?T.auth_hide_password:T.auth_show_password);
+  if(button.dataset.passwordIcon===undefined){
+   button.textContent=action;
+   button.setAttribute("aria-label",action+T.auth_password);
+  }else{
+   button.title=action+T.auth_password;
+   button.setAttribute("aria-label",T.auth_show_password+T.auth_password);
+  }
+  button.setAttribute("aria-pressed",String(visible));
+ }
  mailModes.forEach(function(which){
   var emailInput=el(which+"-email"),captchaInput=el(which+"-captcha"),codeInput=el(which+"-email-code");
   el(which+"-send-code").addEventListener("click",async function(){
@@ -95,7 +107,9 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    fields[m].forEach(function(name){error(m+"-"+name,"")});
    el(m+"-status").hidden=true;el(m+"-status").textContent="";
   });
-  doc.querySelectorAll("[data-password-target]").forEach(function(b){el(b.dataset.passwordTarget).type="password";b.textContent=T.auth_show_password;b.setAttribute("aria-pressed","false")});
+  doc.querySelectorAll("[data-password-target]").forEach(function(b){setPasswordVisibility(b,false)});
+  const birthday=el("register-birthday");
+  if(birthday)birthday.max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   el("register-email-code-field").hidden=!requiresEmail;el("register-email-code").required=requiresEmail;
  }
  function display(which){
@@ -133,12 +147,30 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  });
  doc.querySelectorAll("[data-auth-placeholder]").forEach(function(n){n.placeholder=T[n.dataset.authPlaceholder]||""});
  doc.querySelectorAll("[data-captcha-mode]").forEach(function(b){b.setAttribute("aria-label",T.auth_captcha_alt);b.addEventListener("click",function(){if(!busy&&!emailRequest)refreshCaptcha(mode)})});
- doc.querySelectorAll("[data-password-target]").forEach(function(b){b.setAttribute("aria-label",T.auth_show_password+T.auth_password);b.addEventListener("click",function(){var n=el(this.dataset.passwordTarget),show=n.type==="password";n.type=show?"text":"password";this.textContent=show?T.auth_hide_password:T.auth_show_password;this.setAttribute("aria-pressed",String(show));this.setAttribute("aria-label",(show?T.auth_hide_password:T.auth_show_password)+T.auth_password)})});
+ doc.querySelectorAll("[data-password-target]").forEach(function(b){
+  setPasswordVisibility(b,false);
+  b.addEventListener("click",function(){setPasswordVisibility(this,el(this.dataset.passwordTarget).type==="password")});
+ });
  ["register","login"].forEach(function(m){el(m+"-form").addEventListener("input",function(e){if(fields[m].some(function(k){return e.target.id===m+"-"+k})){error(e.target.id,"");status("")}});el(m+"-form").addEventListener("submit",async function(e){
   e.preventDefault();if(busy)return;if(!api.isOnline()){status(T.auth_offline_hint);return}var data={},errors=[];fields[m].forEach(function(k){data[k]=el(m+"-"+k).value;error(m+"-"+k,"")});
   function fail(key,message){errors.push(key);error(m+"-"+key,message)}
-  if(!data.username.trim())fail("username",T.auth_username_required);if(!data.password.trim())fail("password",T.auth_password_required);
-  if(m==="register"){if(!/^[A-Za-z0-9_\u3400-\u9fff]{3,20}$/.test(data.username.trim()))fail("username",T.auth_username_invalid);if(data.password.length<8||data.password.length>64)fail("password",T.auth_password_invalid);if(data.confirm!==data.password)fail("confirm",T.auth_confirm_invalid);if(!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(data.email.trim()))fail("email",T.auth_email_invalid);if(requiresEmail&&!/^\d{6}$/.test(data["email-code"].trim()))fail("email-code",T.auth_email_code_invalid)}
+  if(m==="register")data.username=data.username.trim();
+  if(!data.username.trim())fail("username",T.auth_username_required);
+  else if(m==="register"&&(Array.from(data.username).length>15||/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff]/u.test(data.username)))fail("username",T.auth_username_invalid);
+  if(!data.password.trim())fail("password",T.auth_password_required);
+  if(m==="register"){
+   if(data.password.length<8||data.password.length>64)fail("password",T.auth_password_invalid);
+   if(data.confirm!==data.password)fail("confirm",T.auth_confirm_invalid);
+   if(!isEmail(data.email.trim()))fail("email",T.auth_email_invalid);
+   if(requiresEmail&&!/^\d{6}$/.test(data["email-code"].trim()))fail("email-code",T.auth_email_code_invalid);
+  }
+  if(m==="register"){
+   const birthday=el("register-birthday");
+   if(birthday?.value){
+    if(!birthday.checkValidity()){status("请填写有效的公历生日");birthday.focus();return}
+    data.birthday=birthday.value;
+   }
+  }
   if(!data.captcha.trim())fail("captcha",T.auth_captcha_invalid);if(errors.length){el(m+"-"+errors[0]).focus();return}
   busy=true;buttons();data.captcha_id=ids[m];if(m==="register"&&requiresEmail)data.email_code=data["email-code"].trim();delete data["email-code"];status("");
   try{
@@ -146,7 +178,9 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    if(m==="register"&&result.status==="pending"){
     display("login");status(result.message,true);focusForm();await refreshCaptcha("login");
    }else{
-    api.setUser(result.user);syncHeader();if(onChange)onChange(result.user);close();
+    api.setUser(result.user);syncHeader();
+    if(onChange)await onChange(result.user);
+    close();
    }
   }
   catch(failure){if(dialog.open&&mode===m){Object.keys(failure.errors||{}).forEach(function(k){var field=k==="email_code"?"email-code":k;if(fields[m].indexOf(field)>=0)error(m+"-"+field,failure.errors[k])});status(failure.message);await refreshCaptcha(m)}}finally{busy=false;buttons()}

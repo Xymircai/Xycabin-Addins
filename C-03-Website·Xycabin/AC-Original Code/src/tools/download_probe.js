@@ -23,6 +23,8 @@ function element(tag) {
         close() { this.open = false; this.emit("close"); },
         focus() { doc.activeElement = this; },
         appendChild() {},
+        append(...children) { (this.children ??= []).push(...children); },
+        setAttribute() {},
         remove() {},
         click() {
             if (this.disabled) return;
@@ -52,6 +54,8 @@ const data = {text: {}, downloads: {
     invalid: {default: "javascript:alert(1)", baidu: "https://user:pass@pan.baidu.com/s/no"},
 }};
 const createDownloads = vm.runInNewContext(source + "\ncreateCabinDownloads", {Uint8Array});
+const loadController = (file, name) => vm.runInNewContext(
+    fs.readFileSync(path.join(__dirname, "..", file), "utf8") + "\n" + name);
 const word = {id: "word", name: "WordUpdater", version: "0.9.9.8"};
 const trigger = nodes["download-main"], dialog = nodes["download-options"];
 const direct = nodes["download-direct"], baidu = nodes["download-baidu"];
@@ -95,5 +99,44 @@ const controller = createDownloads(data, doc, win, () => word, text => notices.p
     direct.click();
     assert.equal(clicked.length, 4);
     assert.equal(dialog.open, false);
-    console.log("DownloadProbe: modal choices, login gate, safe links and offline installer bytes PASS");
+
+    const batch = loadController("site_batch.js", "createCabinBatchSelection");
+    const folder = {id: "folder", name: "Folder", kind: "folder", can_manage: false};
+    const file = {id: "file", name: "File", kind: "file", can_manage: false};
+    const downloaded = [];
+    const selection = batch(doc, "Delete", () => assert.fail("Non-manager cannot delete"), {
+        canManage: item => item.can_manage,
+        download: (items, button) => downloaded.push([Array.from(items, item => item.id), button]),
+    });
+    const [all, deleteButton, downloadButton] = selection.element.children;
+    assert.equal(downloadButton.disabled, true);
+    const folderCheckbox = selection.add(folder);
+    folderCheckbox.checked = true;
+    folderCheckbox.emit("change");
+    assert.equal(deleteButton.hidden, true);
+    assert.equal(downloadButton.disabled, false);
+    downloadButton.click();
+    assert.deepEqual(downloaded[0], [["folder"], downloadButton]);
+    selection.add(file);
+    all.children[0].checked = true;
+    all.children[0].emit("change");
+    downloadButton.click();
+    assert.deepEqual(downloaded[1], [["folder", "file"], downloadButton]);
+
+    const createApi = loadController("site_api.js", "createCabinAPI");
+    const requests = [];
+    const api = createApi({
+        AbortController, URLSearchParams, setTimeout, clearTimeout,
+        fetch: async (url, options) => {
+            requests.push([url, options.method]);
+            return {ok: true, json: async () => ({archive: true, external: []})};
+        },
+    });
+    const archive = "/downloads/library/learning/archive?folder=abc&folder=def";
+    assert.equal((await api.request(archive + "&inspect=1")).archive, true);
+    await assert.rejects(api.request(archive), /接口路径无效/);
+    await assert.rejects(api.request("/downloads/resources/test?inspect=1"), /接口路径无效/);
+    await assert.rejects(api.request(archive + "&inspect=1", {method: "POST"}), /接口路径无效/);
+    assert.deepEqual(requests, [[archive + "&inspect=1", "GET"]]);
+    console.log("DownloadProbe: batch ZIP selection and preflight, login, safe links and offline installer bytes PASS");
 })().catch(error => { console.error(error); process.exitCode = 1; });

@@ -468,7 +468,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
     dropTarget(row,item.id,item.name);
     controls.prepend(action("下载文件夹",function(event){downloadArchive([item],event.currentTarget)}));
    }
-   if(item.can_manage||!isFolder)select.append(selection.add(item));
+   select.append(selection.add(item));
    main.append(glyph,title);first.append(main);actions.append(controls);
    var date=node("td","","learning-col-modified");date.append(modified);
    row.append(select,indexCell(item,row),first,date,node("td",item.file_type||"无扩展名"),
@@ -557,12 +557,11 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   }
   if(active&&userId&&reset)load(1);
  }
- function downloadSelected(items){downloadArchive(items,selection.element.querySelector("button:last-of-type"))}
+ function downloadSelected(items,source){downloadArchive(items,source)}
  function downloadArchive(items,source){
   if(!items.length||busy||!ready)return;
   var path="/downloads/library/"+library+"/archive", params=new win.URLSearchParams(), stamp=revision;
-  if(items[0].kind==="folder")params.set("folder",items[0].id);
-  else items.forEach(function(item){params.append("item",item.id)});
+  items.forEach(function(item){params.append(item.kind==="folder"?"folder":"item",item.id)});
   var url=path+"?"+params.toString();
   async function prepare(){
    if(stamp!==revision)return;
@@ -573,12 +572,13 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
      access.authorize(result.lock.kind,result.lock.id,result.lock.name,source,prepare);
      return;
     }
-    notice(result.external.length?"下列资源由外部网站提供，请分别打开下载。":"正在下载 ZIP 文件。");
+    notice(result.external.length?"下列资源由外部网站提供，请分别打开下载。":"");
     result.external.forEach(function(item){
      status.append(" ",link(item.name,item.url,"text-link"));
     });
     if(result.archive){
-     var anchor=link("",url);
+     var anchor=link("",url+"&transfer="+result.transfer);
+     transfers.archive(result,api);
      anchor.download="";
      doc.body.append(anchor);anchor.click();anchor.remove();
     }
@@ -652,6 +652,11 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   field.append(node("span",label),input);entry.append(field);
   return input;
  }
+ var uploadDetailExtensions=["exe","zip","md"];
+ function uploadDetails(file){
+  var match=String(file&&file.name||"").toLowerCase().match(/\.([a-z0-9]+)$/);
+  return !!match&&uploadDetailExtensions.indexOf(match[1])>=0;
+ }
  function canUpload(){
   return ready&&!busy&&!uploading&&(library==="learning"||!!uploadRules);
  }
@@ -691,12 +696,14 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    entry.append(node("legend",file.name));
    var fileType=catalog?uploadTypeField(entry,file):null;
    var title=catalog?uploadField(entry,"资源名称","input",file.name.slice(0,100),100,true):null;
-   var version=uploadField(entry,"版本号（选填）","input","",40);
-   version.placeholder="例如 1.0.5";
-   var index=uploadField(entry,"索引号（选填）","input","",64);
-   var description=uploadField(entry,catalog?"资源简介":"资源简介（选填）","textarea","",400,catalog);
+   var details=uploadDetails(file);
+   var version=details?uploadField(entry,"版本号","input","",40,true):null;
+   if(version)version.placeholder="例如 1.0.5";
+   var index=details?uploadField(entry,"索引号","input","",64,true):null;
+   var description=details?uploadField(entry,"资源简介","textarea","",400,true):null;
+   if(!details)entry.append(node("small","该文件类型无需填写版本号、索引号或资源简介。","upload-hint"));
    fields.append(entry);
-   return {file:file,title:title,version:version,index:index,description:description,fileType:fileType};
+   return {file:file,title:title,version:version,index:index,description:description,fileType:fileType,details:details};
   });
   $("upload-review").hidden=library==="learning"&&isAdmin;
   uploadDialog.showModal();
@@ -738,8 +745,9 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   event.preventDefault();
   if(!canUpload()||!selectedUploads.length||!uploadForm.reportValidity())return;
   var files=selectedUploads.map(function(entry){
-   return {file:entry.file,title:entry.title?.value||"",version:entry.version.value,
-           index:entry.index.value,description:entry.description.value,fileType:entry.fileType?.value};
+   return {file:entry.file,title:entry.title?.value||"",version:entry.version?.value||"",
+           index:entry.index?.value||"",description:entry.description?.value||"",fileType:entry.fileType?.value,
+           details:entry.details};
   });
   var owner=userId, parent=folder, target=endpoint, uploaded=0, failures=[];
   uploading=true;uploadDialog.close();buttons();
@@ -748,10 +756,12 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    for(var index=0;index<files.length;index++){
     if(userId!==owner){failures.push("登录账号已变更，余下文件已停止上传");break}
     var item=files[index], file=item.file, form=new win.FormData();
-    form.append("parent",parent);form.append("file",file);
-    form.append("version",item.version);form.append("index_number",item.index);
-    form.append("description",item.description);
-    if(item.fileType){
+     form.append("parent",parent);form.append("file",file);
+     if(item.details){
+      form.append("version",item.version);form.append("index_number",item.index);
+      form.append("description",item.description);
+     }
+     if(item.fileType){
      form.append("title",item.title);
      form.append("file_type",item.fileType);
     }

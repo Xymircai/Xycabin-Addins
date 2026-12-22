@@ -191,19 +191,21 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 3. 收入成本按核算主体、客商、年度三维汇总，年度降序。每组写收入 R、成本 C、成本还原 `(R-C)-U` 和存货 U，验算 `R=C+((R-C)-U)+U`。收入及成本取同口径单体金额。U 有映射列且组内有值时求和，否则逐行计算 `Σ((收入-成本)×未对外销售比例)`。保留负数方向。
 4. 正式写入静态金额。对公式探针，映射 U 使用 SUMIFS，逐行加权使用 SUMPRODUCT 并使条件、金额数组同区间。扩展区间起于数据首行，例如 `$O$3:$O$1048576`。结果表引用实际差异表 M 列，先取得差异表名再生成公式。
 5. 用独立的差异表与结果表记录目标。执行保存、同批快照、拆旧合并、清区间、写入及读回，复用本批备份恢复。金额列用会计格式，表头行高下限 26，结果表按 `#4874CB`、白字和宋体 11 写样式。`EliminationProbe` 检查金额、平衡、日期及范围锚点。宿主回归同时验证两表和恢复。
+6. 往来抵消全部输出表（含非层级两表、层级各作用域结果/差异表与集团往来差异汇总表）的表头及非金额数据列水平、垂直居中，金额列保留会计格式与右对齐；收入成本结果表仍按备注、调整事项、会计科目列居中。WPS 下对含纵向合并表头的整块区域赋对齐可能失效，`FinishMatrixOutput` 在 AutoFit 与行高设置后按单元格或 `MergeArea` 逐格重设居中。差异表格式行跨度取最后一个数据行 `RowNumber` 减数据首行加 1，`RowNumber` 已含组间空行，不再另加空行数。合并抵消弹窗共用同一窗体，表头行默认 2、写入空行默认 1。
 
 ## 6. 批量迁移数据
 
 1. 用户确认源工作簿、源区域和入选目标。`MigrationConfiguration` 生成独立配置快照，`MigrationPlanner` 据此规划，`MigrationNameIndex` 对有序目标建名称索引。预检结果按原行身份回填。单批源区域至多 100000 格。空白源需要显式允许及确认。预检记录范围、目标数、源非空格数和公式格数。
-2. 用统一下拉保存六种方式「只写数值」「数值+格式」「只写公式」「公式+格式」「只写格式」「粘贴链接」。逐行重算仅限两种数值方式。用对象身份绑定下拉与目标筛选草稿，确定后批量应用并令预检失效。Esc、外部点击和执行锁定关闭编辑器。
+2. 用统一下拉保存六种方式「只写数值」「数值+格式」「只写公式」「公式+格式」「只写格式」「粘贴链接」。逐行重算仅限两种数值方式。用对象身份绑定下拉与目标筛选草稿，确定后批量应用并令预检失效。Esc、外部点击和执行锁定关闭编辑器。「方式」表头右侧用同款胶囊提供批量下拉：全部行同一方式时显示该方式，否则显示「批量选择」；六项按 `MigrationPair.Modes` 顺序，全部行同一方式时勾选该项，没有任何行能接受的方式禁用。`BatchModeSelected` 作用于全部映射行（含未启用行），已是目标方式的跳过，逐行重算行遇到非数值方式跳过并在状态栏说明；有变更才 `RefreshRows`/`Changed` 使预检失效，无变更保留预检。批量编辑器用行集版本号 `batchRevision` 拒绝陈旧提交，翻页、缩放、滚动、`SetItems`/`UpdateItem`、只读均关闭菜单。
 3. 普通公式按行列差平移，保留美元符和第三方引用地址，映射源表显式限定并核对同名目标表。递归核对定义名称的作用域和依赖。对无法解释、循环、数组、溢出及结构化引用给出预检地址。粘贴链接用原始 `SourcePath`、源表及双轴锁定地址，转义单引号，合并区仅链接主格。保存重开核实际外链与计划。预设 v2 保存 `pasteLinks`，读取 v1 时沿用原 `keepFormat` 及默认值。
 4. 批量复制使用 `MigrationWpsStartup` 按当前进程视图、另一视图的顺序查找 `KET.Application` 和 `et.Application` 的 `LocalServer32`。登记入口缺失或启动在就绪前失败时，从当前 WPS 进程目录、WPS 安装目录或 `App Paths` 查找并校验金山办公签名的 `et.exe`。公共 `WpsBackgroundSession` 创建私有桌面和 Windows 作业，加载项核对归属后经本地管道传递该实例的自动化入口。`MigrationBackgroundSession` 转发复制进度。记录调用方位数、候选来源、启动阶段和 Win32 错误。用户确认改用前台时，先检查占用及原文件摘要。窗体收尾发送一次通知。
-5. `MigrationRequest.ReplaceTargets` 控制原文件替换或另存副本。替换目标要求原文件关闭、可写且摘要匹配。暂存件保存、重开及包级核验通过后，`File.Replace` 在同目录切换并留下「迁移备份/批次/原文件名」。另存使用独立名称并防覆盖。后续发生并发修改时按提交摘要保护用户版本。恢复只覆盖仍匹配本次提交的字节。
+5. `MigrationRequest.ReplaceTargets` 控制原文件替换或另存副本。替换目标要求原文件关闭、可写且摘要匹配。暂存件保存、重开及包级核验通过后，`File.Replace` 在同目录原子切换并暂存替换前版本于 `复制备份/批次/原文件名` 以保障中途故障可追溯；整批执行结束后经 `DataMigrationForm.HandlePostExecuteBackups` 弹出确认框让用户自行决定去向：选「是」通过 `HostDialogService.Folder` 指定本机文件夹并由 `MigrationOutputTransaction.RelocateBackups` 逐文件拷贝与 SHA-256 核验（自动避让同名碰撞与目标原件）、随后彻底清理原临时 `复制备份` 目录并登记新路径；选「否」则由 `DeleteBackups` 立即彻底删除全部临时备份及空的 `复制备份` 目录，不残留任何备份文件。`Restore` 支持目标与自选备份位于不同盘符的跨卷还原，`DeleteBackups` 仅删除自有 `复制备份`/`迁移备份` 空目录而绝不误删用户自选目录。另存模式使用独立名称并防覆盖。后续发生并发修改时按提交摘要保护用户版本，恢复只覆盖仍匹配本次提交的字节。
 6. 按宿主 STA 管理网关和计时器。Tick 入口检查 `ticking` 并暂停计时器，退出时按会话状态重启。用 `SourceChangeWatch` 按对象识别 `SheetChange`、关闭和增删表，迁移以公式文本和常量作快照。自建读簿按完整路径映射确认归属，原文件继续执行保存要求。日志写事件、线程、匹配状态及失败阶段。只读包按 1900/1904 基准把 `t=d` 日期规范到测试副本，保留数字格式、合并各格样式、行高列宽与 VBA 载荷。
 7. 运行 `DataMigrationProbe` 与 `DataMigrationLiveProbe --background-buttons`，用正式窗体消息泵处理多个目标，核对写入结果、包级保真、原件摘要和恢复。日期样本同时对比日历值和数值序列，公式对比统一逆序矩形坐标并保留美元符。
 
 8. 路径清单在宿主 STA 读取单元格计算值，先核对原地址、工作簿完整路径与表名，再一次性应用。工作簿元数据按路径复用，配对按原单元格位置展开。已确认跳过的位置随配置快照及版本 3 预设保存。逐行重算只将有效文件加入匹配池。
-9. 执行复制的进度条内嵌在 `DataMigrationForm` 状态行下方（`TableLayoutPanel` + `UiProgressBar`），不新增 `Form` 子类，因此无需登记 DialogCatalog。`MigrationPlan.Mappings` 与 `pass.Request.Targets` 共用 `MigrationTarget` 对象，这是唯一可信的进度源：后台会话的 `MigrationBackgroundSession` 只转发 `Message`/`Pause`，不能靠步骤对象携带计数。批量执行先 `Keep()` 读完所有源、再 `ExecuteKept()` 统一写入，若只按终态统计，进度条会在整个读取阶段停在 0%；故 `RunFraction()` 把「已预检」记为 25% 权重、「写入中」记半权、终态记满权，保证单调不回退。`ExecutionPlan()` 新建的目标 `Ready=false`，不能对它再调 `EstimateMilliseconds()`（会算出 0），估算值须由 `ExecutePlan()` 基于预览计划算好后写入 `MigrationPlan.EstimatedMilliseconds`。`Finish()` 不隐藏已完成的进度条，避免结果摘要覆盖唯一状态行造成「直接跳转到结果」；下一次 `Run()` 复位。`Tick()` 每 200 ms 刷新一次、阻塞步骤前强制刷新并重绘，避免长 COM 调用期间窗口看起来无响应。`DataMigrationProbe.RunProgressChecks()` 离线覆盖状态分类、加权单调性、ETA 文案、长消息截断及 0%→100%→执行结束的控件链路。
+9. 执行复制的进度条内嵌在 `DataMigrationForm` 状态行下方（`TableLayoutPanel` + `UiProgressBar`），不新增 `Form` 子类，因此无需登记 DialogCatalog。`MigrationPlan.Mappings` 与 `pass.Request.Targets` 共用 `MigrationTarget` 对象，这是唯一可信的进度源：后台会话的 `MigrationBackgroundSession` 只转发 `Message`/`Pause`，不能靠步骤对象携带计数。批量执行 `WriteGroup` 每完成一个映射写入后将 `target.Status` 置为 `已写入` 并带 `Pause=true` 上报，`MeasureRun()` 将终态与 `已写入`/`保存副本`/`重开核验`/`更新目标原文件` 记入 `Done`，`RunFraction()` 按 `Done / Total` 每完成一个映射推进一格（保存与核验阶段上限 95%，提交结束后到 100%）。`ExecutionPlan()` 新建的目标 `Ready=false`，估算值须由 `ExecutePlan()`（及预检 `PreviewPlan()`）在启动前计算并写入 `MigrationPlan.EstimatedMilliseconds`，运行期间 `RunTiming()` 固定展示该启动前预估耗时，不再随进度实时改写剩余时间导致抖动。`Finish()` 不隐藏已完成的进度条，下一次 `Run()` 复位。`Tick()` 每 200 ms 刷新一次、阻塞步骤前强制刷新并重绘。`DataMigrationProbe.RunProgressChecks()` 离线覆盖状态分类、逐映射推进单调性、固定预估文案、长消息截断及 0%→25%→50%→95%→100%→执行结束的控件链路。
+10. 批量复制多方式按包级优先、COM 整块兜底：`MigrationPackageRead.cs` 对未加密 `.xlsx`/`.xlsm` 以只读流式 `XmlReader` 完成目标簿缓存预检（全六种方式共享 `(路径, 摘要, 表名)` 缓存、含 `SheetNames`/`DefinedNames`/`ExternalLinkSet`/`styles.xml` `@` 文本格偏移及 `customHeight="1"` 行高过滤），独立预检（`PreviewOnly=true`）下「粘贴链接」「只写数值」「数值+格式」「只写格式」经 `MigrationBackgroundSession.RunManaged` 免启动后台 WPS，「公式+格式」预检跳过无用逐格样式采集；执行阶段「粘贴链接」「只写数值」「只写公式」统一分块整块写入（`WriteLinkChunk`/`WriteContentChunk`，非粘贴链接写前整块 `ClearContents` 并经 `NeedsCellTextGuard` 保护 `=普通文本`/前导零字符串）与整块重开核验（`VerifyLinkBlock`，不符格单格 `VerifyCell` 复核），「粘贴链接」优先于关闭态 `stage` 经 `VerifySavedPasteLinks` 全量核验，回退 COM 重开时经 `VerifySavedNamesAndLinks` 保持 OOXML 对 OOXML 同源核对名称与外链（规避 COM 去掉 `_xlnm.` 前缀导致的 `_xlnm._FilterDatabase` 误报）。`MigrationRangeReader`（`MigrationRangeRead.cs`）同步修复 `ReadMerges` 相邻合并区、`ReadRowHeights` 三态二分、`TextFormatCells` 列优先二分与 `SameDefinition` 精确串短路。`DataMigrationForm` 将原「预检与预览」更名为「开始预检」并在其左侧固定放置「停止操作」按钮（`migrationStop`，空闲禁用、运行中浅红启用、点击调用 `RequestStop()` 防重入且不关窗），全链路透传 `CancellationToken` 且后台 WPS 取消宽限为 2 秒。`DataMigrationProbe` 覆盖相邻合并区、取消穿透、`PackagePasteLinkChecks`（含六方式 OOXML 预检、批量数值/公式写入核验、`_xlnm._FilterDatabase` 与自适应行高）与 `StopButtonChecks`；`DataMigrationLiveProbe --links` 含相邻合并区与混合格式实机验证。
 
 ## 7. 批量生成过程表与单体汇总表
 
@@ -255,12 +257,21 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 1. 在 `C3-XycabinSite_Configure.py` 集中维护 `SITE`、`TEXT`、`PRODUCTS`、`THEME`、`WORKFLOW`、`FUTURE`、`DOWNLOADS`、`DOWNLOAD_GUIDE` 与 `FEEDBACK`。版本从新到旧，摘要与 B1 对应版本表逐字一致，每版最多 200 字，各项连续编号。
 2. 按页面区域在 TEXT 登记键，向模板的 `data-text` 或 JS 文字对象接线。文本转义，JS 配置用 JSON 序列化，动态文案用 `textContent`。主题色校验 `#RRGGBB` 后写 CSS 变量。反馈地址对应官网 HTTPS 或 `mailto`，外链使用 `noopener noreferrer`。
 3. 下载链接接受无账号口令的 HTTPS。空配置禁用对应项。下载指南使用有替代文本的站内相对 PNG 和明确操作步骤。运行 `site_probe` 核对主题、导航、项目切换、指南搜索、版本筛选及空配置。
+4. 用户名规则只在 `xyserver/views.py` 的 `clean_username` 维护，注册与管理员新增/修改账号共用 1–15 个字符、支持中文/符号/表情且不含控制字符的校验；编辑时用户名未变化不重校验旧账号，避免历史长用户名无法保存。前端注册表单保持相同上限与错误提示，管理员建号直接显示后端统一校验消息。
 
 ## 2. 布局、按钮与弹窗
 
 1. 下载、版本筛选和局部操作使用对应主题配色。下载主按钮与三角按钮等高，按钮最小 45 px。反馈文本在宽屏呈一行，窄屏按容器宽度换行。
 2. 下载主按钮先开指引，继续执行下载，取消关闭对话框。缺指引或浏览器缺对话框能力时走直接下载路径。下拉用 Esc、外部点击和切换项目关闭，初次焦点用 `preventScroll`。
 3. 菜单常规宽 245 px，限制到可见视口。显示后清旧位移，用 `getBoundingClientRect`、`visualViewport.width` 和 `offsetLeft` 测边界，回退 `clientWidth`。左右各留 8 px，用 `translateX` 修正溢出，在 resize、scroll 重新测量。验收两种主题、两个产品、宽窄屏、打开后改宽、键盘及外部关闭。
+4. 登录成功后仍由服务器重新校验会话。当前标签页只用 `sessionStorage` 传递一次性入场时间，不存登录数据。首页首屏与滚动显现分别处理，普通刷新、返回首页和直达其他页面不重播登录动画。
+5. 判断跨标签切换时比较顶部标签标识。Skill 仓库、效率工具和启学指南可能共用同一视图。先收起工作台并按目标宽度渲染，再做短距离滑入。保留管理页的独立导航与预览，复测连续点击、前进后退、窄屏抽屉和系统减少动态效果。
+6. Cabin 首页左上角自动天气（`.cabin-wx`）只在已登录在线首页挂载，优先复用 15 分钟同小时 `sessionStorage` 缓存，未命中时按定位权限自动选择设备定位（逆地理编码）或公网 IP 定位并回退多源接口，命中后低优先级预加载并解码对应 `weather-v3` 动漫壁纸。全屏天气按“4 时段（日出日落判定）× 7 天气”加载轻量 1080p/900p WebP，新图默认 `opacity:0` 待 `decode()` 完成后淡入，移除 SVG `feTurbulence` 滤镜并延迟 140 ms 启动粒子画布，消除首次进窗逐行加载与卡顿。
+
+7. 运势弹窗由 `site_fortune.js` 管理标签与请求顺序，关闭或换页后忽略迟到的响应。周运与月运按浏览器当地日期划分，只有用户明确开启个性化才读取生日或八字。人生存档按账号加密，每次选择复用同一重试标识，回看改选另存分支。回归时模拟响应丢失、跨设备续玩、重选与账号隔离。回滚网站时保留 0021 表和模型注册，确保旧界面删除账号仍会清理关联记录。
+8. “今日小站”卡片与运势入口文案在 `site_daily.js` 的 `catalog`、`todayView` 和 `site_template.html` 注册生日提示同步维护。线上合并版已将 `site_fortune.js` 并入 `site_daily.js`，纯文案增量需同时更新 `AA-Program/XyCabin.html` 内外脚本与两份源文件，保留 `site-data`、`installer-assets` 和其余字节，不重建离线 HTML 或改动展示逻辑。
+9. 今日标签的左侧建议区使用 `ft-today` 的推算依据标签和节奏装饰填补空白，数据仍来自既有 `mode`、`day`、`element` 字段，不新增接口。上传补充信息只在 EXE、ZIP、MD 显示并由前后端共同要求版本号、索引号和资源简介，其他格式不提交且后端忽略；启学指南工作区用 flex 撑满可用高度，让拖拽提示覆盖整页。
+10. 今日标签的推算依据和“起、承、合”节点使用按钮与 `aria-pressed` 提供点击、键盘聚焦和说明反馈；建议、标签和说明文字放大时必须保留换行保护。右侧用色彩说明、任务开关和小记卡片填充留白，色彩文字与色块使用同一颜色映射；操作按钮所在滚动区域保留底部间距，避免初次显示时边框被裁切。
 
 ## 3. 下载字节与离线验收
 

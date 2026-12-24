@@ -36,6 +36,7 @@ namespace Excel_Iterate
         private BatchProgressSession progressView;
         private readonly BatchPresetActions presets;
         private CompanyWorkbookHost host, parentHost;
+        private bool fixedLeadTemplate;
         private readonly TextBox parentWorkbook = new TextBox { ReadOnly = true, Width = 520, Name = "companyParentWorkbook", AccessibleName = "父合并表" };
         private CompanyWorkbookRequest request;
         private List<CompanyWorkbookRecord> records;
@@ -261,6 +262,13 @@ namespace Excel_Iterate
             }
             var reading = candidate ?? host;
             if (reading == null) throw new InvalidOperationException("请先选择模板；原模板位置：" + preset.Context);
+            bool fixedTarget = reading.HasFixedLeadTemplate();
+            if (fixedTarget)
+            {
+                values["target"] = reading.Sheets.First(name => string.Equals(name, "Lead", StringComparison.OrdinalIgnoreCase));
+                values["targetHeader"] = "1"; values["targetRow"] = "2";
+                values["targetCode"] = "公司简称"; values["targetName"] = "公司全称"; values["update"] = "True";
+            }
             if (!external && !string.IsNullOrEmpty(parentPath))
             {
                 if (OpenTemplate == null) throw new InvalidOperationException("父合并表读取服务尚未连接。");
@@ -293,6 +301,7 @@ namespace Excel_Iterate
                 foreach (var box in new[] { naming, code, full }) { box.Items.Clear(); box.Items.AddRange(new List<string>(sourceHeaders.Keys).ToArray()); }
                 foreach (var box in new[] { targetCode, targetName }) { box.Items.Clear(); box.Items.AddRange(new List<string>(targetHeaders.Keys).ToArray()); }
                 BatchPresetStore.Apply(fields, values);
+                fixedLeadTemplate = fixedTarget;
                 StructureMode.Checked=external;
                 Structure.ApplyConfiguration(structureSettings);
             }
@@ -376,9 +385,9 @@ namespace Excel_Iterate
         private CompanyWorkbookRequest BuildRequest(bool namesOnly)
         {
             return new CompanyWorkbookRequest { SourceSheet = source.Text, TargetSheet = target.Text, NameField = naming.Text, CodeField = code.Text, FullNameField = full.Text,
-                TargetCodeField = targetCode.Text, TargetNameField = targetName.Text, Output = output.Text, HeaderRow = (int)header.Value,
-                FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = (int)leadHeader.Value, TargetRow = (int)leadRow.Value, UpdateLead = (update.Checked || StructureMode.Checked) && !namesOnly,
-                RemoveTailCharacters = (int)RemoveTailCharacters.Value, UpdateStructureFields = StructureMode.Checked };
+                TargetCodeField = fixedLeadTemplate ? "公司简称" : targetCode.Text, TargetNameField = fixedLeadTemplate ? "公司全称" : targetName.Text, Output = output.Text, HeaderRow = (int)header.Value,
+                FirstRow = (int)first.Value, LastRow = (int)last.Value, TargetHeaderRow = fixedLeadTemplate ? 1 : (int)leadHeader.Value, TargetRow = fixedLeadTemplate ? 2 : (int)leadRow.Value, UpdateLead = (fixedLeadTemplate || update.Checked || StructureMode.Checked) && !namesOnly,
+                RemoveTailCharacters = (int)RemoveTailCharacters.Value, UpdateStructureFields = StructureMode.Checked || (fixedLeadTemplate && !namesOnly) };
         }
         private List<CompanyWorkbookRecord> PreviewRecords(CompanyWorkbookRequest value, bool namesOnly)
         {
@@ -622,6 +631,7 @@ namespace Excel_Iterate
                         candidate = OpenTemplate(path);
                     }
                     ReleaseHost(); host = candidate; template.Text = host.TemplateSource;
+                    fixedLeadTemplate = host.HasFixedLeadTemplate();
                     loading = true; target.Items.Clear(); targetCode.Items.Clear(); targetName.Items.Clear();
                     if (OpenTemplate == null) throw new InvalidOperationException("模板读取服务尚未连接。");
 
@@ -686,12 +696,24 @@ namespace Excel_Iterate
                     Select(boxes[i], previous[i]);
                     if (boxes[i].SelectedIndex < 0) Select(boxes[i], isTarget ? (i == 0 ? "编码&简称" : "全称") : (i == 0 ? "公司名称" : i == 1 ? "编码&简称" : "全称"));
                     if (isTarget && boxes[i].SelectedIndex < 0) Select(boxes[i], i == 0 ? "公司简称" : "公司全称");
+                    if (!isTarget && boxes[i].SelectedIndex < 0) Select(boxes[i], i == 0 ? "文件名称" : i == 1 ? "公司简称" : "公司全称");
                 }
             }
             catch (Exception error) { Append("读取字段失败：" + error.Message); }
         }
-        private void SetLeadEnabled() { foreach (Control c in new Control[] { target, leadHeader, leadRow, targetCode, targetName, code, full }) c.Enabled = update.Checked;
-            foreach (string key in new[] { "targetHeader", "targetCode", "targetName", "leadRow", "code", "full" }) selectionButtons[key].Enabled = update.Checked; }
+        private void SetLeadEnabled()
+        {
+            if (fixedLeadTemplate)
+            {
+                bool wasLoading = loading; loading = true;
+                try { Select(target, host.Sheets.First(name => string.Equals(name, "Lead", StringComparison.OrdinalIgnoreCase))); SetNumber(leadHeader, 1); SetNumber(leadRow, 2); Select(targetCode, "公司简称"); Select(targetName, "公司全称"); }
+                finally { loading = wasLoading; }
+            }
+            foreach (Control c in new Control[] { target, leadHeader, leadRow, targetCode, targetName }) c.Enabled = update.Checked && !fixedLeadTemplate;
+            foreach (Control c in new Control[] { code, full }) c.Enabled = update.Checked || fixedLeadTemplate;
+            foreach (string key in new[] { "targetHeader", "targetCode", "targetName", "leadRow" }) selectionButtons[key].Enabled = update.Checked && !fixedLeadTemplate;
+            foreach (string key in new[] { "code", "full" }) selectionButtons[key].Enabled = update.Checked || fixedLeadTemplate;
+        }
         private void SetBusy(bool busy)
         {
             inputs.Parent.Enabled = !busy; start.Enabled = PreviewNames.Enabled = !busy; cancel.Enabled = busy;

@@ -107,6 +107,13 @@ namespace Excel_Iterate
         {
             using (var bag = new ComBag()) return HeadersOn(Sheet(name, bag), row);
         }
+        internal bool HasFixedLeadTemplate()
+        {
+            string lead = Sheets.FirstOrDefault(name => string.Equals(name, "Lead", StringComparison.OrdinalIgnoreCase));
+            if (lead == null) return false;
+            var headers = Headers(lead, 1);
+            return new[] { "时点", "期间", "序号", "公司简称", "公司全称", "文件名称" }.All(headers.ContainsKey);
+        }
         internal List<CompanyStructureTask> StructureRows(string name, CompanyStructureColumns columns)
         {
             var result = new List<CompanyStructureTask>();
@@ -282,6 +289,7 @@ namespace Excel_Iterate
             int name = CompanyWorkbookRules.Column(headers, request.NameField);
             int code = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.CodeField) : 0;
             int full = request.UpdateLead ? CompanyWorkbookRules.Column(headers, request.FullNameField) : 0;
+            int sequence = request.UpdateStructureFields ? CompanyWorkbookRules.Column(headers, "序号") : 0;
             if (request.UpdateLead)
             {
                 using (var bag = new ComBag()) CheckTarget(Sheet(request.TargetSheet, bag), request);
@@ -307,7 +315,9 @@ namespace Excel_Iterate
                         if (request.UpdateLead && (string.IsNullOrWhiteSpace(c) || string.IsNullOrWhiteSpace(f)))
                             throw new InvalidOperationException("来源编码或全称为空。");
                         if (c != c.Trim() || f != f.Trim()) log("提示：第 " + row + " 行编码/全称含前后空格，写入时保留原值。");
-                        result.Add(new CompanyWorkbookRecord { Row = row, Name = n, Code = c, FullName = f });
+                        string number = sequence == 0 ? "" : Read(cells, row, sequence);
+                        if (sequence != 0 && string.IsNullOrWhiteSpace(number)) throw new InvalidOperationException("来源序号为空。");
+                        result.Add(new CompanyWorkbookRecord { Row = row, Name = n, Code = c, FullName = f, Sequence = number });
                     }
                     catch (Exception error) { throw new InvalidOperationException("来源表「" + request.SourceSheet + "」第 " + row + " 行：" + error.Message, error); }
                 }

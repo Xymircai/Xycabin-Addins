@@ -127,6 +127,7 @@ public sealed class CompanyFakeBook
 public sealed class CompanyFakeBooks
 {
     public bool UseCompanyHeaders;
+    public bool UseSixColumnLead;
     public int CorruptIdentityColumn;
     public CompanyFakeBook LastSelection;
     public readonly CompanyFakeBook Template = new CompanyFakeBook();
@@ -140,7 +141,8 @@ public sealed class CompanyFakeBooks
             return LastSelection;
         }
         if (!Path.GetFileName(path).StartsWith(".company-", StringComparison.Ordinal)) return Template;
-        if (!Outputs.ContainsKey(path)) Outputs[path] = new CompanyFakeBook();
+        bool existing = Outputs.ContainsKey(path);
+        if (!existing) Outputs[path] = new CompanyFakeBook();
         var book = Outputs[path]; book.ReadOnly = readOnly; book.Closed = false; book.FailSave = FailSave;
         book.Worksheets.Lead.Cells.Item(1, 2).Value2 = UseCompanyHeaders ? "公司简称" : "code";
         book.Worksheets.Lead.Cells.Item(1, 3).Value2 = UseCompanyHeaders ? "公司全称" : "full";
@@ -151,6 +153,18 @@ public sealed class CompanyFakeBooks
             book.Worksheets.Lead.Cells.Item(3, 1).Value2 = "其他行";
         }
         if (readOnly && CorruptIdentityColumn > 0) book.Worksheets.Lead.Cells.Item(2, CorruptIdentityColumn).Value2 = "旧模板内容";
+        if (UseSixColumnLead)
+        {
+            string[] headers = { "时点", "期间", "序号", "公司简称", "公司全称", "文件名称" };
+            for (int i = 0; i < headers.Length; i++) book.Worksheets.Lead.Cells.Item(1, i + 1).Value2 = headers[i];
+            if (!existing)
+            {
+                book.Worksheets.Lead.Cells.Item(2, 1).Value2 = new DateTime(2028, 12, 31).ToOADate();
+                book.Worksheets.Lead.Cells.Item(2, 1).NumberFormat = "yyyy/mm/dd";
+                book.Worksheets.Lead.Cells.Item(2, 2).Value2 = "2028年度";
+                book.Worksheets.Lead.Cells.Item(3, 3).Value2 = "其他行";
+            }
+        }
         return book;
     }
 }
@@ -168,6 +182,78 @@ public sealed class CompanyFakeApp
 }
 internal static class CompanyWorkbookHostChecks
 {
+    private static void FixedLeadTemplate(string folder, Action<bool, string> check)
+    {
+        var app = new CompanyFakeApp(); app.Workbooks.UseSixColumnLead = true;
+        var parentApp = new CompanyFakeApp();
+        string[] headers = { "时点", "期间", "序号", "公司简称", "公司全称", "文件名称" };
+        for (int i = 0; i < headers.Length; i++)
+        {
+            app.Workbooks.Template.Worksheets.Lead.Cells.Item(1, i + 1).Value2 = headers[i];
+            parentApp.Workbooks.Template.Worksheets.Lead.Cells.Item(1, i + 1).Value2 = headers[i];
+        }
+        for (int row = 2; row <= 3; row++)
+        {
+            var cells = parentApp.Workbooks.Template.Worksheets.Lead.Cells;
+            cells.Item(row, 3).Value2 = "01-0" + row + "-";
+            cells.Item(row, 4).Value2 = "简称" + row;
+            cells.Item(row, 5).Value2 = "公司全称" + row;
+            cells.Item(row, 6).Value2 = "！fixed-company-" + row + ".xlsx";
+        }
+        string templatePath = Path.Combine(folder, "six-column-template.xlsx"), parentPath = Path.Combine(folder, "six-column-parent.xlsx");
+        File.WriteAllText(templatePath, "template"); File.WriteAllText(parentPath, "parent");
+        using (var host = new CompanyWorkbookHost(app, templatePath))
+        using (var parent = new CompanyWorkbookHost(parentApp, parentPath))
+        using (var form = new CompanyWorkbookForm())
+        {
+            var flags = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+            Func<string, object> field = name => typeof(CompanyWorkbookForm).GetField(name, flags).GetValue(form);
+            form.OpenTemplate = path => path == templatePath ? host : parent;
+            try
+            {
+                typeof(CompanyWorkbookForm).GetMethod("LoadTemplate", flags).Invoke(form, new object[] { templatePath });
+                form.LoadParent(parentPath);
+                ((System.Windows.Forms.NumericUpDown)field("first")).Value = 2;
+                ((System.Windows.Forms.NumericUpDown)field("last")).Value = 3;
+                ((System.Windows.Forms.TextBox)field("output")).Text = folder;
+                var build = typeof(CompanyWorkbookForm).GetMethod("BuildRequest", flags);
+                var request = (CompanyWorkbookRequest)build.Invoke(form, new object[] { false });
+                check(request.UpdateStructureFields && request.TargetHeaderRow == 1 && request.TargetRow == 2,
+                    "six-column template enables four-field writing at row two in ordinary list mode");
+                check(!((System.Windows.Forms.NumericUpDown)field("leadRow")).Enabled && request.NameField == "文件名称" && request.CodeField == "公司简称",
+                    "fixed Lead controls and parent field defaults match the supplied template");
+                var preset = form.CapturePreset();
+                preset.Name = "fixed-lead-fixture";
+                preset.Values.Remove("parentWorkbook");
+                preset.Values["targetRow"] = "9"; preset.Values["targetHeader"] = "4";
+                preset.Values["targetCode"] = "序号"; preset.Values["update"] = "False";
+                form.ApplyPreset(preset);
+                var restored = (CompanyWorkbookRequest)build.Invoke(form, new object[] { false });
+                check(restored.UpdateLead && restored.UpdateStructureFields && restored.TargetRow == 2 && restored.TargetHeaderRow == 1 && restored.TargetCodeField == "公司简称",
+                    "legacy preset write positions and copy-only setting normalize to the fixed Lead template");
+                form.StructureMode.Checked = true;
+                var structure = (CompanyWorkbookRequest)build.Invoke(form, new object[] { false });
+                check(structure.UpdateStructureFields && structure.TargetRow == 2, "architecture mode uses the same fixed Lead row");
+                form.StructureMode.Checked = false;
+                var rows = host.Preview(request, delegate { }, parent);
+                check(rows.Count == 2 && rows[0].Sequence == "01-02-" && rows[1].Sequence == "01-03-", "ordinary parent Lead reading retains each company sequence");
+                foreach (var row in rows) host.Generate(request, row, CompanyWorkbookHost.UpdateLead);
+                foreach (var row in rows)
+                {
+                    var output = app.Workbooks.Outputs.Values.Single(book => Convert.ToString(book.Worksheets.Lead.Cells.Item(2, 6).Value2) == Path.GetFileName(row.OutputPath)).Worksheets.Lead.Cells;
+                    check(Convert.ToString(output.Item(2, 3).Value2) == row.Sequence && Convert.ToString(output.Item(2, 4).Value2) == row.Code && Convert.ToString(output.Item(2, 5).Value2) == row.FullName,
+                        "C2 through F2 contain the current company identity " + row.Row);
+                    check(Convert.ToDouble(output.Item(2, 1).Value2) == new DateTime(2028, 12, 31).ToOADate() && Convert.ToString(output.Item(2, 2).Value2) == "2028年度" && Convert.ToString(output.Item(2, 1).NumberFormat) == "yyyy/mm/dd" && Convert.ToString(output.Item(3, 3).Value2) == "其他行",
+                        "date, period, date formatting and other rows survive generation " + row.Row);
+                }
+            }
+            finally
+            {
+                typeof(CompanyWorkbookForm).GetField("host", flags).SetValue(form, null);
+                typeof(CompanyWorkbookForm).GetField("parentHost", flags).SetValue(form, null);
+            }
+        }
+    }
     private static void StructureLeadFields(string folder, Action<bool, string> check, Action<Action, string> reject)
     {
         var app = new CompanyFakeApp(); app.Workbooks.UseCompanyHeaders = true;
@@ -213,6 +299,7 @@ internal static class CompanyWorkbookHostChecks
     internal static void Run(string folder, Action<bool, string> check, Action<Action, string> reject)
     {
         StructureLeadFields(folder, check, reject);
+        FixedLeadTemplate(folder, check);
         var currentApp = new CompanyFakeApp();
         reject(delegate { CompanyWorkbookHost.FromCurrent(currentApp); }, "current template requires open workbook");
         var original = new CompanyFakeBook { FileFormat = 51, Path = "", Name = "Book1" };

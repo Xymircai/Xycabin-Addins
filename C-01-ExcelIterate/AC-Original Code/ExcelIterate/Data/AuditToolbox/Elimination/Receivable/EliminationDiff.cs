@@ -159,11 +159,11 @@ namespace Excel_Iterate
         {
             node = null; error = "";
             string s = (raw ?? "").Trim();
-            if (s.Length == 0) { error = "层级结构为空"; return false; }
+            if (s.Length == 0) { error = "层级编码为空"; return false; }
             string[] parts = s.Split('-');
             int count = parts.Length;
             if (count > 0 && parts[count - 1].Trim().Length == 0) count--;
-            if (count == 0) { error = "层级结构为空"; return false; }
+            if (count == 0) { error = "层级编码为空"; return false; }
             List<int> tokens = new List<int>();
             string decoration = "";
             for (int i = 0; i < count; i++)
@@ -176,7 +176,7 @@ namespace Excel_Iterate
                     while (firstDigit < part.Length && !(part[firstDigit] >= '0' && part[firstDigit] <= '9')) firstDigit++;
                     if (firstDigit >= part.Length)
                     {
-                        error = "层级结构缺少数字层级段";
+                        error = "层级编码缺少数字层级段";
                         return false;
                     }
                     decoration = part.Substring(0, firstDigit);
@@ -185,7 +185,7 @@ namespace Excel_Iterate
                 int value;
                 if (!int.TryParse(part, NumberStyles.None, CultureInfo.InvariantCulture, out value))
                 {
-                    error = "层级结构应为可选非数字前缀加数字段与“-”（如 01-、！02-01-），不能填写公司名称或旧格式编码";
+                    error = "层级编码应为可选非数字前缀加数字段与“-”（如 01-、！02-01-），不能填写公司名称或旧格式编码";
                     return false;
                 }
                 tokens.Add(value);
@@ -509,6 +509,88 @@ namespace Excel_Iterate
         }
 
         /// <summary>
+        /// 统一采集「核算主体层级」与「客商主体层级」：仅处理通过条件列过滤的参与行。
+        /// 两列可任选映射或同时映射，解析后的节点统一进入 byEntity；留空、非法、同主体不一致、前缀不一致均按行记录错误。
+        /// </summary>
+        private sealed class HierarchyCollector
+        {
+            internal readonly Dictionary<string, EliminationHierarchyNode> ByEntity =
+                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
+            private readonly Dictionary<string, EliminationHierarchyNode> byPath =
+                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
+            private readonly Dictionary<string, string> origins =
+                new Dictionary<string, string>(StringComparer.Ordinal);
+            private readonly List<string> errors;
+            private readonly bool mapEntity, mapParty;
+            private string commonDecoration;
+            private bool decorationMismatchReported;
+
+            internal HierarchyCollector(IList<EliminationColumn> columns, List<string> errors)
+            {
+                this.errors = errors ?? new List<string>();
+                mapEntity = EliminationEngine.HasRole(columns, EliminationRole.Hierarchy);
+                mapParty = EliminationEngine.HasRole(columns, EliminationRole.CounterpartyHierarchy);
+            }
+
+            internal string Decoration { get { return commonDecoration ?? ""; } }
+
+            internal void AddRow(EliminationRow row)
+            {
+                if (mapEntity)
+                {
+                    string entity = Text(row, EliminationRole.Entity);
+                    if (entity.Length > 0)
+                        Collect(row, entity, EliminationRole.Hierarchy, Text(row, EliminationRole.Hierarchy), "核算主体");
+                }
+                if (mapParty)
+                {
+                    string party = Text(row, EliminationRole.Counterparty);
+                    if (party.Length > 0)
+                        Collect(row, party, EliminationRole.CounterpartyHierarchy, Text(row, EliminationRole.CounterpartyHierarchy), "客商");
+                }
+            }
+
+            private void Collect(EliminationRow row, string name, EliminationRole role, string raw, string ownerLabel)
+            {
+                string roleName = EliminationEngine.RoleText(role);
+                EliminationHierarchyNode node;
+                string error;
+                if (!EliminationHierarchy.TryParse(raw, out node, out error))
+                {
+                    errors.Add("第" + row.SourceRow + "行" + ownerLabel + "「" + name + "」" + roleName
+                        + "「" + raw + "」无法解析：" + error);
+                    return;
+                }
+                if (commonDecoration == null) commonDecoration = node.DecorationPrefix;
+                else if (!string.Equals(commonDecoration, node.DecorationPrefix, StringComparison.Ordinal) && !decorationMismatchReported)
+                {
+                    errors.Add("第" + row.SourceRow + "行" + roleName + "「" + raw + "」开头前缀「" + node.DecorationPrefix
+                        + "」与其他行前缀「" + commonDecoration + "」不一致；同一来源表请统一使用相同非数字前缀或均不加。");
+                    decorationMismatchReported = true;
+                }
+                node.Entity = name;
+                EliminationHierarchyNode prior;
+                if (ByEntity.TryGetValue(name, out prior))
+                {
+                    if (prior.Key != node.Key)
+                    {
+                        string origin;
+                        if (!origins.TryGetValue(name, out origin)) origin = roleName + "「" + prior.Raw + "」";
+                        errors.Add("主体「" + name + "」存在不一致的层级编码：" + origin
+                            + "与第" + row.SourceRow + "行" + roleName + "「" + raw + "」。");
+                    }
+                    return;
+                }
+                ByEntity[name] = node;
+                origins[name] = "第" + row.SourceRow + "行" + roleName + "「" + raw + "」";
+                EliminationHierarchyNode samePath;
+                if (byPath.TryGetValue(node.Key, out samePath))
+                    errors.Add("层级结构「" + node.DisplayPath + "」重复用于主体「" + samePath.Entity + "」与「" + name + "」。");
+                else byPath[node.Key] = node;
+            }
+        }
+
+        /// <summary>
         /// 层级结构模式：层级列写数字段路径（如 01-、01-01-），核算主体为真实公司名称。
         /// 同一父分组下至少两家被合并主体时生成合并范围；有下级时该层级只作虚拟分组编码，
         /// 不再对应单独的主体行（主体与下级并存时阻断）。单个主体归属到其与对方的最近共同父分组，
@@ -521,14 +603,6 @@ namespace Excel_Iterate
             EliminationScopeSet set = new EliminationScopeSet();
             if (rows == null || columns == null) return set;
             if (options == null) options = new MatrixOptions();
-            Dictionary<string, EliminationHierarchyNode> byEntity =
-                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
-            Dictionary<string, EliminationHierarchyNode> byPath =
-                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
-            List<string> parseErrors = new List<string>();
-            string commonDecoration = null;
-            bool decorationMismatchReported = false;
-
             foreach (EliminationRow row in rows)
             {
                 EliminationCancellation.Check();
@@ -538,46 +612,22 @@ namespace Excel_Iterate
                     if (!EliminationEngine.IsConditionIncluded(actual)) continue;
                 }
                 set.FilteredRows.Add(row);
-                string entity = Text(row, EliminationRole.Entity);
-                if (entity.Length == 0) continue;
-                string raw = Text(row, EliminationRole.Hierarchy);
-                EliminationHierarchyNode node;
-                string error;
-                if (!EliminationHierarchy.TryParse(raw, out node, out error))
-                {
-                    parseErrors.Add("第" + row.SourceRow + "行主体「" + entity + "」层级结构「" + raw + "」无法解析：" + error);
-                    continue;
-                }
-                if (commonDecoration == null) commonDecoration = node.DecorationPrefix;
-                else if (!string.Equals(commonDecoration, node.DecorationPrefix, StringComparison.Ordinal) && !decorationMismatchReported)
-                {
-                    parseErrors.Add("第" + row.SourceRow + "行层级结构「" + raw + "」开头前缀「" + node.DecorationPrefix
-                        + "」与其他行前缀「" + commonDecoration + "」不一致；同一来源表请统一使用相同非数字前缀或均不加。");
-                    decorationMismatchReported = true;
-                }
-                node.Entity = entity;
-                EliminationHierarchyNode prior;
-                if (byEntity.TryGetValue(entity, out prior))
-                {
-                    if (prior.Key != node.Key)
-                        parseErrors.Add("主体「" + entity + "」存在不一致的层级结构：「" + prior.Raw + "」与「" + raw + "」。");
-                }
-                else
-                {
-                    byEntity[entity] = node;
-                    EliminationHierarchyNode samePath;
-                    if (byPath.TryGetValue(node.Key, out samePath))
-                        parseErrors.Add("层级结构「" + node.DisplayPath + "」重复用于主体「" + samePath.Entity + "」与「" + entity + "」。");
-                    else byPath[node.Key] = node;
-                }
             }
 
+            List<string> parseErrors = new List<string>();
+            HierarchyCollector collector = new HierarchyCollector(columns, parseErrors);
+            foreach (EliminationRow row in set.FilteredRows)
+            {
+                EliminationCancellation.Check();
+                collector.AddRow(row);
+            }
+            Dictionary<string, EliminationHierarchyNode> byEntity = collector.ByEntity;
             if (parseErrors.Count > 0)
             {
                 set.Errors.AddRange(parseErrors);
                 return set;
             }
-            string decoration = commonDecoration ?? "";
+            string decoration = collector.Decoration;
             set.DecorationPrefix = decoration;
 
             List<EliminationHierarchyNode> ordered = new List<EliminationHierarchyNode>(byEntity.Values);
@@ -927,21 +977,7 @@ namespace Excel_Iterate
             foreach (EliminationRow row in rows)
                 if (!result.ContainsKey(row.SourceRow)) result[row.SourceRow] = 0m;
 
-            Dictionary<string, EliminationHierarchyNode> byEntity =
-                new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
-            foreach (EliminationRow row in rows)
-            {
-                EliminationCancellation.Check();
-                string entity = Text(row, EliminationRole.Entity);
-                if (entity.Length == 0 || byEntity.ContainsKey(entity)) continue;
-                EliminationHierarchyNode node;
-                string error;
-                if (EliminationHierarchy.TryParse(Text(row, EliminationRole.Hierarchy), out node, out error))
-                    byEntity[entity] = node;
-            }
-
-            Dictionary<string, HierarchyOffsetPartition> partitions =
-                new Dictionary<string, HierarchyOffsetPartition>(StringComparer.Ordinal);
+            List<EliminationRow> filteredRows = new List<EliminationRow>();
             foreach (EliminationRow row in rows)
             {
                 EliminationCancellation.Check();
@@ -950,6 +986,22 @@ namespace Excel_Iterate
                     string actual = Text(row, EliminationRole.Condition).Trim();
                     if (!EliminationEngine.IsConditionIncluded(actual)) continue;
                 }
+                filteredRows.Add(row);
+            }
+
+            HierarchyCollector collector = new HierarchyCollector(columns, new List<string>());
+            foreach (EliminationRow row in filteredRows)
+            {
+                EliminationCancellation.Check();
+                collector.AddRow(row);
+            }
+            Dictionary<string, EliminationHierarchyNode> byEntity = collector.ByEntity;
+
+            Dictionary<string, HierarchyOffsetPartition> partitions =
+                new Dictionary<string, HierarchyOffsetPartition>(StringComparer.Ordinal);
+            foreach (EliminationRow row in filteredRows)
+            {
+                EliminationCancellation.Check();
                 string entity = Text(row, EliminationRole.Entity);
                 string party = Text(row, EliminationRole.Counterparty);
                 if (entity.Length == 0 || party.Length == 0 || entity == party) continue;

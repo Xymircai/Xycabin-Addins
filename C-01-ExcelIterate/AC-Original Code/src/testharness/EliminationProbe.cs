@@ -44,7 +44,7 @@ namespace Excel_Iterate.TestHarness
             return row;
         }
 
-        /// <summary>快速构造往来抵消层级用例行（层级结构为数字段路径，核算主体为真实公司名）。</summary>
+        /// <summary>快速构造往来抵消层级用例行（层级编码为数字段路径，核算主体为真实公司名）。</summary>
         static EliminationRow H(int sourceRow, string entity, string party, string account,
             string amount, string hierarchy, string condition = "是", string deadline = "20251231")
         {
@@ -53,6 +53,16 @@ namespace Excel_Iterate.TestHarness
                 EliminationRole.Account, account, EliminationRole.Deadline, deadline,
                 EliminationRole.Amount, amount, EliminationRole.Condition, condition,
                 EliminationRole.Hierarchy, hierarchy);
+        }
+
+        /// <summary>同时带核算主体层级与客商主体层级的往来抵消用例行。</summary>
+        static EliminationRow H2(int sourceRow, string entity, string party, string account,
+            string amount, string entityHierarchy, string partyHierarchy,
+            string condition = "是", string deadline = "20251231")
+        {
+            EliminationRow row = H(sourceRow, entity, party, account, amount, entityHierarchy, condition, deadline);
+            row.Values[EliminationRole.CounterpartyHierarchy] = partyHierarchy;
+            return row;
         }
 
         static MatrixRow ScopeRow(EliminationMatrix matrix, string entity, string customer, string account)
@@ -1159,8 +1169,15 @@ namespace Excel_Iterate.TestHarness
                 !EliminationHierarchy.TryParse("！00-A", out rejectedNode, out parseError)
                 && !EliminationHierarchy.TryParse("01-甲", out rejectedNode, out parseError)
                 && !EliminationHierarchy.TryParse("", out rejectedNode, out parseError), parseError);
-            Assert("层级结构角色文本/猜测", EliminationEngine.RoleText(EliminationRole.Hierarchy) == "层级结构"
-                && EliminationEngine.GuessRole("层级结构", EliminationKind.Receivable) == EliminationRole.Hierarchy, "");
+            Assert("层级角色文本/猜测：核算主体层级与客商主体层级区分",
+                EliminationEngine.RoleText(EliminationRole.Hierarchy) == "核算主体层级"
+                && EliminationEngine.RoleText(EliminationRole.CounterpartyHierarchy) == "客商主体层级"
+                && EliminationEngine.GuessRole("层级结构", EliminationKind.Receivable) == EliminationRole.Hierarchy
+                && EliminationEngine.GuessRole("核算主体层级", EliminationKind.Receivable) == EliminationRole.Hierarchy
+                && EliminationEngine.GuessRole("客商主体层级", EliminationKind.Receivable) == EliminationRole.CounterpartyHierarchy
+                && EliminationEngine.GuessRole("客商层级", EliminationKind.Receivable) == EliminationRole.CounterpartyHierarchy
+                && EliminationEngine.GuessRole("对方单位层级", EliminationKind.Receivable) == EliminationRole.CounterpartyHierarchy,
+                EliminationEngine.RoleText(EliminationEngine.GuessRole("客商主体层级", EliminationKind.Receivable)));
 
             // 新样例：01-01/02/03 归 !01-，02-01~04 归 !02-，03-/04- 为第一层单主体
             List<EliminationRow> sampleRows = SampleHierarchyRows();
@@ -1350,6 +1367,125 @@ namespace Excel_Iterate.TestHarness
             Assert("层级校验：对方缺少层级编码阻断",
                 missingSet != null && missingSet.Errors.Exists(e => e.Contains("缺少") && e.Contains("乙")),
                 missingSet == null ? "null" : string.Join(" | ", missingSet.Errors.ToArray()));
+
+            // ===== 14b. 客商主体层级：单边余额补全对手方层级、严格逐行校验与跨列冲突 =====
+            Console.WriteLine("--- 14b. 客商主体层级 ---");
+            bool entityHInReceivable = false, partyHInReceivable = false;
+            bool entityHInCost = false, partyHInCost = false;
+            bool entityHRequired = false, partyHRequired = false;
+            foreach (EliminationRole role in EliminationForm.MatrixRoleList.For(EliminationKind.Receivable))
+            {
+                if (role == EliminationRole.Hierarchy) entityHInReceivable = true;
+                if (role == EliminationRole.CounterpartyHierarchy) partyHInReceivable = true;
+            }
+            foreach (EliminationRole role in EliminationForm.MatrixRoleList.For(EliminationKind.RevenueCost))
+            {
+                if (role == EliminationRole.Hierarchy) entityHInCost = true;
+                if (role == EliminationRole.CounterpartyHierarchy) partyHInCost = true;
+            }
+            foreach (EliminationRole role in EliminationEngine.RequiredRoles(EliminationKind.Receivable))
+            {
+                if (role == EliminationRole.Hierarchy) entityHRequired = true;
+                if (role == EliminationRole.CounterpartyHierarchy) partyHRequired = true;
+            }
+            Assert("层级角色：往来下拉含两层级角色、收入成本不含、均非必填",
+                entityHInReceivable && partyHInReceivable && !entityHInCost && !partyHInCost
+                && !entityHRequired && !partyHRequired, "");
+            List<EliminationColumn> bothHierarchyMap = DiffMapWithHierarchies();
+            Assert("层级角色：核算主体层级与客商主体层级可同时映射且任一层级触发层级模式",
+                EliminationEngine.ValidateMapping(EliminationKind.Receivable, bothHierarchyMap) == null
+                && EliminationEngine.IsHierarchyMode(bothHierarchyMap)
+                && EliminationEngine.IsHierarchyMode(DiffMapWithHierarchy())
+                && EliminationEngine.IsHierarchyMode(DiffMapWithPartyHierarchy()), "");
+            List<EliminationColumn> duplicatePartyMap = DiffMapWithPartyHierarchy();
+            duplicatePartyMap.Add(new EliminationColumn { Number = 28, Letter = "AB", Header = "客商主体层级2", Role = EliminationRole.CounterpartyHierarchy });
+            Assert("层级角色：客商主体层级重复映射阻断",
+                EliminationEngine.ValidateMapping(EliminationKind.Receivable, duplicatePartyMap) != null
+                && EliminationEngine.ValidateMapping(EliminationKind.Receivable, duplicatePartyMap).Contains("客商主体层级"), "");
+
+            List<EliminationRow> partyOnlyRows = new List<EliminationRow>();
+            partyOnlyRows.Add(H2(2, "A1", "A4", "应收账款", "100", "01-01-", "01-02-"));
+            partyOnlyRows.Add(H2(3, "A1", "A5", "其他应收款", "100", "01-01-", "01-03-"));
+            EliminationScopeSet partyOnlySet = EliminationDiffBuilder.BuildScopes(partyOnlyRows, DiffMapWithHierarchies(), DiffOpt());
+            EliminationScopeResult partyOnlyScope = ScopeByPrefix(partyOnlySet, "01-");
+            Assert("客商主体层级：A1→A4/A1→A5 单边往来无对手方自身行时不阻断并生成作用域",
+                partyOnlySet != null && partyOnlySet.Errors.Count == 0
+                && partyOnlySet.Scopes.Count == 1 && partyOnlyScope != null
+                && partyOnlyScope.Members.Contains("A1") && partyOnlyScope.Members.Contains("A4") && partyOnlyScope.Members.Contains("A5")
+                && partyOnlyScope.Diff != null && partyOnlyScope.Diff.Rows.Count == 6
+                && partyOnlySet.GroupSummaryDiff != null && partyOnlySet.GroupSummaryDiff.Rows.Count == 6
+                && FindDiff(partyOnlyScope.Diff, "应收账款") != null && FindDiff(partyOnlyScope.Diff, "其他应收款") != null,
+                partyOnlySet == null ? "null" : partyOnlySet.Errors.Count + " 错误/" + partyOnlySet.Scopes.Count + " 作用域/"
+                    + (partyOnlySet.GroupSummaryDiff == null ? -1 : partyOnlySet.GroupSummaryDiff.Rows.Count) + " 汇总行");
+
+            List<EliminationRow> partyOnlySideRows = new List<EliminationRow>();
+            partyOnlySideRows.Add(H2(2, "A1", "A4", "应收账款", "100", "", "01-02-"));
+            partyOnlySideRows.Add(H2(3, "A4", "A1", "应付账款", "100", "", "01-01-"));
+            EliminationScopeSet onlyPartyMapSet = EliminationDiffBuilder.BuildScopes(partyOnlySideRows, DiffMapWithPartyHierarchy(), DiffOpt());
+            Dictionary<int, decimal> onlyPartyOffsets = EliminationDiffBuilder.ComputeHierarchyRowOffsets(partyOnlySideRows, DiffMapWithPartyHierarchy(), DiffOpt());
+            Assert("客商主体层级：仅映射客商主体层级也可收集双方层级并完成行级抵消分摊",
+                onlyPartyMapSet != null && onlyPartyMapSet.Errors.Count == 0 && onlyPartyMapSet.Scopes.Count == 1
+                && onlyPartyMapSet.Scopes[0].Diff.Rows.Count == 3
+                && OffsetAt(onlyPartyOffsets, 2) == 100m && OffsetAt(onlyPartyOffsets, 3) == 100m,
+                onlyPartyMapSet == null ? "null" : onlyPartyMapSet.Errors.Count + " 错误/"
+                    + OffsetAt(onlyPartyOffsets, 2) + "/" + OffsetAt(onlyPartyOffsets, 3));
+
+            List<EliminationRow> blankPartyRows = new List<EliminationRow>();
+            blankPartyRows.Add(H2(2, "A1", "A4", "应收账款", "100", "01-01-", ""));
+            EliminationScopeSet blankPartySet = EliminationDiffBuilder.BuildScopes(blankPartyRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：参与行留空按行阻断",
+                blankPartySet != null && blankPartySet.Errors.Exists(e => e.Contains("第2行") && e.Contains("客商主体层级")
+                    && e.Contains("A4") && e.Contains("无法解析")),
+                blankPartySet == null ? "null" : string.Join(" | ", blankPartySet.Errors.ToArray()));
+
+            List<EliminationRow> blankOwnRows = new List<EliminationRow>();
+            blankOwnRows.Add(H2(2, "A1", "A4", "应收账款", "100", "", "01-02-"));
+            EliminationScopeSet blankOwnSet = EliminationDiffBuilder.BuildScopes(blankOwnRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("核算主体层级：两列同时映射时参与行留空按行阻断",
+                blankOwnSet != null && blankOwnSet.Errors.Exists(e => e.Contains("第2行") && e.Contains("核算主体层级")
+                    && e.Contains("A1") && e.Contains("无法解析")),
+                blankOwnSet == null ? "null" : string.Join(" | ", blankOwnSet.Errors.ToArray()));
+
+            List<EliminationRow> conditionExcludedBlankRows = new List<EliminationRow>(partyOnlyRows);
+            conditionExcludedBlankRows.Add(H2(4, "A1", "E1", "应收账款", "999", "01-01-", "", "否"));
+            EliminationScopeSet conditionExcludedSet = EliminationDiffBuilder.BuildScopes(conditionExcludedBlankRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：条件列未通过的行留空不阻断",
+                conditionExcludedSet != null && conditionExcludedSet.Errors.Count == 0 && conditionExcludedSet.Scopes.Count == 1,
+                conditionExcludedSet == null ? "null" : string.Join(" | ", conditionExcludedSet.Errors.ToArray()));
+
+            List<EliminationRow> partyConflictRows = new List<EliminationRow>();
+            partyConflictRows.Add(H2(2, "A1", "A4", "应收账款", "100", "01-01-", "01-02-"));
+            partyConflictRows.Add(H2(3, "A4", "A1", "应付账款", "100", "01-03-", "01-01-"));
+            EliminationScopeSet partyConflictSet = EliminationDiffBuilder.BuildScopes(partyConflictRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：同一主体跨列层级不一致阻断并提示两角色",
+                partyConflictSet != null && partyConflictSet.Errors.Exists(e => e.Contains("主体「A4」") && e.Contains("不一致")
+                    && e.Contains("核算主体层级") && e.Contains("客商主体层级") && e.Contains("01-02-") && e.Contains("01-03-")),
+                partyConflictSet == null ? "null" : string.Join(" | ", partyConflictSet.Errors.ToArray()));
+
+            List<EliminationRow> sameCodeRows = new List<EliminationRow>();
+            sameCodeRows.Add(H2(2, "A1", "A4", "应收账款", "100", "01-01-", "01-02-"));
+            sameCodeRows.Add(H2(3, "A4", "A1", "应付账款", "100", "01-02-", "01-01-"));
+            EliminationScopeSet sameCodeSet = EliminationDiffBuilder.BuildScopes(sameCodeRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：同一主体两列层级一致时合并通过",
+                sameCodeSet != null && sameCodeSet.Errors.Count == 0 && sameCodeSet.Scopes.Count == 1,
+                sameCodeSet == null ? "null" : string.Join(" | ", sameCodeSet.Errors.ToArray()));
+
+            List<EliminationRow> prefixConflictRows = new List<EliminationRow>();
+            prefixConflictRows.Add(H2(2, "A1", "A4", "应收账款", "100", "！01-01-", "01-02-"));
+            prefixConflictRows.Add(H2(3, "A1", "A5", "其他应收款", "100", "！01-01-", "！01-03-"));
+            EliminationScopeSet prefixConflictSet = EliminationDiffBuilder.BuildScopes(prefixConflictRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：两列装饰前缀不一致阻断",
+                prefixConflictSet != null && prefixConflictSet.Errors.Exists(e => e.Contains("开头前缀") && e.Contains("不一致")
+                    && e.Contains("客商主体层级")),
+                prefixConflictSet == null ? "null" : string.Join(" | ", prefixConflictSet.Errors.ToArray()));
+
+            List<EliminationRow> crossDuplicateRows = new List<EliminationRow>();
+            crossDuplicateRows.Add(H2(2, "A1", "A4", "应收账款", "100", "01-01-", "01-02-"));
+            crossDuplicateRows.Add(H2(3, "B1", "A5", "应收账款", "100", "01-03-", "01-01-"));
+            EliminationScopeSet crossDuplicateSet = EliminationDiffBuilder.BuildScopes(crossDuplicateRows, DiffMapWithHierarchies(), DiffOpt());
+            Assert("客商主体层级：跨列路径重复用于不同主体阻断",
+                crossDuplicateSet != null && crossDuplicateSet.Errors.Exists(e => e.Contains("重复用于主体") && e.Contains("A1") && e.Contains("A5")),
+                crossDuplicateSet == null ? "null" : string.Join(" | ", crossDuplicateSet.Errors.ToArray()));
 
             List<EliminationRow> aliasRows = new List<EliminationRow>();
             aliasRows.Add(H(2, "A1", "B1", "应收账款", "100", "01-"));
@@ -1679,6 +1815,20 @@ namespace Excel_Iterate.TestHarness
         {
             List<EliminationColumn> list = DiffMap();
             list.Add(new EliminationColumn { Number = 27, Letter = "AA", Header = "层级结构", Role = EliminationRole.Hierarchy });
+            return list;
+        }
+
+        static List<EliminationColumn> DiffMapWithPartyHierarchy()
+        {
+            List<EliminationColumn> list = DiffMap();
+            list.Add(new EliminationColumn { Number = 27, Letter = "AA", Header = "客商主体层级", Role = EliminationRole.CounterpartyHierarchy });
+            return list;
+        }
+
+        static List<EliminationColumn> DiffMapWithHierarchies()
+        {
+            List<EliminationColumn> list = DiffMapWithHierarchy();
+            list.Add(new EliminationColumn { Number = 28, Letter = "AB", Header = "客商主体层级", Role = EliminationRole.CounterpartyHierarchy });
             return list;
         }
 

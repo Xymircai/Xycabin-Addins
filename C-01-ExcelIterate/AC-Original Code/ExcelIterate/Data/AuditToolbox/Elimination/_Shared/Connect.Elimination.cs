@@ -428,7 +428,7 @@ namespace Excel_Iterate
             if (!File.Exists(request.Path)) return "来源文件不存在：" + request.Path;
             if (!string.Equals(Path.GetExtension(request.Path), ".xlsx", StringComparison.OrdinalIgnoreCase))
                 return "来源工作簿需为 .xlsx：" + request.Path;
-            bool hierarchy=request.Kind==EliminationKind.Receivable&&HasRole(request.Columns,EliminationRole.Hierarchy);
+            bool hierarchy=request.Kind==EliminationKind.Receivable&&EliminationEngine.IsHierarchyMode(request.Columns);
             if(request.Kind==EliminationKind.Receivable&&!hierarchy&&request.DiffSheetItem!=EliminationGateway.NewSheetItem&&request.DiffSheetItem==request.TargetSheetItem)
                 return "差异表和结果表必须使用不同的工作表，避免互相覆盖。";
             return null;

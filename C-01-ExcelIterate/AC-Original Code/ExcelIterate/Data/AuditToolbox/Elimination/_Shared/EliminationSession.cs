@@ -82,7 +82,8 @@ namespace Excel_Iterate
                 var result=new EliminationPrepared {Request=request,Headers=headers,Options=options};
                 if(request.Kind==EliminationKind.Receivable)
                 {
-                    if(EliminationEngine.HasRole(request.Columns,EliminationRole.Hierarchy))
+                    bool hierarchyMode=EliminationEngine.IsHierarchyMode(request.Columns);
+                    if(hierarchyMode)
                     {
                         EliminationScopeSet set=EliminationDiffBuilder.BuildScopes(rows,request.Columns,options);
                         result.ScopeSet=set;
@@ -95,7 +96,7 @@ namespace Excel_Iterate
                     }
                     else EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
                     if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
-                        result.RowOffsets=EliminationEngine.HasRole(request.Columns,EliminationRole.Hierarchy)
+                        result.RowOffsets=hierarchyMode
                             ?EliminationDiffBuilder.ComputeHierarchyRowOffsets(rows,request.Columns,options)
                             :EliminationDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
                 }

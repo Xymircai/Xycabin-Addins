@@ -533,7 +533,7 @@ namespace Excel_Iterate
                 EliminationRole.Ignore, EliminationRole.Entity, EliminationRole.Counterparty,
                 EliminationRole.Account, EliminationRole.Amount, EliminationRole.Deadline,
                 EliminationRole.Condition, EliminationRole.BadDebt, EliminationRole.Hierarchy,
-                EliminationRole.MergedOffsetAmount
+                EliminationRole.CounterpartyHierarchy, EliminationRole.MergedOffsetAmount
             };
                 return new[]
                 {

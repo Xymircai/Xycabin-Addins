@@ -1,4 +1,7 @@
 Django==5.2.19
+openpyxl==3.1.5
+et_xmlfile==2.0.0
+defusedxml==0.7.1
 waitress==3.0.2
 Pillow==12.3.0
 cryptography==50.0.2

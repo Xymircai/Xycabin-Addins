@@ -1,7 +1,14 @@
 from django.urls import path
 from . import views
 
+from . import invoice_api
+
 urlpatterns = [
+    path('api/invoices/<slug:op>/', invoice_api.api),
+    path('downloads/invoices/<slug:kind>/<uuid:identity>/', invoice_api.download),
+    path('api/auth/activate/', views.activate),
+    path('api/admin/accounts/', views.account_actions),
+    path('api/admin/accounts/excel/', views.account_excel),
     path('', views.index), path('index.html', views.index), path('XyCabin.html', views.index),
     path('favicon.ico', views.favicon),
     path('update/manifest.json', views.update_manifest),
@@ -31,6 +38,11 @@ urlpatterns = [
     path('api/download-progress/<uuid:transfer>/', views.archive_progress),
     path('api/download-access/<slug:kind>/<slug:identity>/', views.download_access),
     path('api/admin/download-policy/<slug:kind>/<slug:identity>/', views.admin_download_policy),
+    path('api/admin/folder-rules/', views.admin_folder_rules),
+    path('api/admin/folder-rules/<uuid:identity>/', views.admin_folder_rule_detail),
+    path('api/admin/folder-rules/<uuid:identity>/folders/', views.admin_folder_rule_folders),
+    path('api/admin/folder-rules/<uuid:identity>/duplicate/', views.admin_folder_rule_duplicate),
+    path('api/admin/folder-rule-assignment/<uuid:identity>/', views.admin_folder_rule_assignment),
     path('api/bootstrap/', views.bootstrap), path('api/auth/session/', views.session),
     path('api/daybook/reading/', views.daily_reading),
     path('api/daybook/period/', views.daily_period),
@@ -60,6 +72,7 @@ urlpatterns = [
     path('api/auth/email-code/', views.registration_email_code),
     path('api/auth/reset-email-code/', views.password_reset_email_code),
     path('api/auth/reset-password/', views.password_reset),
+    path('api/auth/profile/<slug:action>/', views.account_profile),
     path('api/auth/login/', views.sign_in), path('api/auth/logout/', views.sign_out),
     path('api/admin/overview/', views.overview), path('api/admin/users/', views.users),
     path('api/admin/users/<int:identity>/', views.user_detail),

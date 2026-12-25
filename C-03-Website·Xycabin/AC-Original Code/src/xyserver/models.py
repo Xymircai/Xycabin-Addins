@@ -20,7 +20,26 @@ class User(AbstractUser):
     registration_reviewed_at = models.DateTimeField(null=True, blank=True)
     approval_email_sent_at = models.DateTimeField(null=True, blank=True)
 
+    grants = models.JSONField(null=True, blank=True)
+    grant_source = models.JSONField(default=dict, blank=True)
+    previous_grant = models.JSONField(default=dict, blank=True)
+    removed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    removed_by = models.CharField(max_length=150, blank=True)
+    activation_due = models.DateTimeField(blank=True, null=True)
+    session_epoch = models.PositiveIntegerField(default=0)
+
+    def _get_session_auth_hash(self, secret=None):
+        original = super()._get_session_auth_hash(secret)
+        if not self.session_epoch:
+            return original
+        from django.utils.crypto import salted_hmac
+        return salted_hmac('cabin-epoch', f'{original}/{self.session_epoch}', secret=secret, algorithm='sha256').hexdigest()
+
     def save(self, *args, **kwargs):
+        if self._state.adding and self.grants is None:
+            # Trusted local provisioning. Website appointments always supply an explicit list.
+            from .authority import CAPS
+            self.grants = sorted(CAPS) if self.is_staff else []
         self.username = self.username.strip()
         self.username_key = self.username.casefold()
         self.email = self.email.strip().lower()
@@ -109,7 +128,20 @@ class Resource(DownloadPolicy):
         return cls.objects.filter(trashed_at__isnull=True)
 
 
+class VisitDay(models.Model):
+    day = models.DateField(primary_key=True)
+    visits = models.PositiveIntegerField(default=0)
+    browsers = models.PositiveIntegerField(default=0)
+    trimmed = models.BooleanField(default=False)
+
+
+class VisitMark(models.Model):
+    expires = models.PositiveIntegerField(db_index=True)
+    key = models.CharField(max_length=72, unique=True)
+
+
 class SiteVisit(models.Model):
+    account_id = models.PositiveBigIntegerField(null=True, db_index=True)
     browser_key = models.CharField(max_length=64, db_index=True)
     session_key = models.CharField(max_length=64)
     username = models.CharField(max_length=150)
@@ -121,6 +153,7 @@ class SiteVisit(models.Model):
     entered_at = models.DateTimeField(db_index=True)
 
     class Meta:
+        indexes = [models.Index(fields=['-entered_at', '-id'], name='visit_recent')]
         constraints = [
             models.UniqueConstraint(fields=['session_key', 'interval'], name='visit_per_session_interval'),
         ]
@@ -168,10 +201,36 @@ class SubmissionTutorial(models.Model):
         ordering = ['created_at', 'id']
 
 
+class FolderRule(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    name = models.CharField(max_length=80)
+    name_key = models.CharField(max_length=160, unique=True, editable=False)
+    description = models.CharField(max_length=240, blank=True, default='')
+    separator = models.CharField(max_length=8, default='—')
+    allowed_extensions = models.JSONField(default=list, blank=True)
+    fields = models.JSONField(default=list)
+    created_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    def save(self, *args, **kwargs):
+        self.name = self.name.strip()
+        self.name_key = self.name.casefold()
+        super().save(*args, **kwargs)
+
+    class Meta:
+        ordering = ['name_key', 'id']
+
+
 class LearningItem(DownloadPolicy):
     class Kind(models.TextChoices):
         FOLDER = 'folder', '文件夹'
         FILE = 'file', '文件'
+
+    class RuleMode(models.TextChoices):
+        INHERIT = 'inherit', '继承上级'
+        CUSTOM = 'custom', '应用规则'
+        NONE = 'none', '禁用规则'
 
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     parent = models.ForeignKey('self', null=True, on_delete=models.PROTECT, related_name='children')
@@ -187,6 +246,8 @@ class LearningItem(DownloadPolicy):
     description = models.CharField(max_length=400, blank=True, default='')
     review_status = models.CharField(max_length=12, choices=UploadSubmission.Status.choices,
                                      default=UploadSubmission.Status.APPROVED, db_index=True)
+    rule_mode = models.CharField(max_length=10, choices=RuleMode.choices, default=RuleMode.INHERIT)
+    folder_rule = models.ForeignKey(FolderRule, null=True, blank=True, on_delete=models.SET_NULL, related_name='folders')
     created_at = models.DateTimeField(auto_now_add=True)
     updated_at = models.DateTimeField(auto_now=True)
     trashed_at = models.DateTimeField(null=True, blank=True)
@@ -270,3 +331,82 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=64)
     target = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+class FolderInvoicePolicy(models.Model):
+    folder = models.OneToOneField(LearningItem, on_delete=models.CASCADE, related_name='invoice_config')
+    options = models.JSONField(default=dict)
+    grants = models.JSONField(default=dict)
+
+
+class UploadFieldSnapshot(models.Model):
+    identity = models.CharField(max_length=90, unique=True)
+    filename = models.CharField(max_length=180)
+    schema = models.JSONField(default=list)
+    values = models.JSONField(default=dict)
+
+
+class InvoiceDocument(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    folder = models.ForeignKey(LearningItem, on_delete=models.PROTECT)
+    original = models.CharField(max_length=180)
+    filename = models.CharField(max_length=160, blank=True)
+    published = models.CharField(max_length=90, blank=True, db_index=True)
+    options = models.JSONField(default=dict)
+    schema = models.JSONField(default=list)
+    stage = models.CharField(max_length=24, default='reading', db_index=True)
+    digest = models.CharField(max_length=64)
+    message = models.CharField(max_length=256, blank=True)
+    created = models.DateTimeField(auto_now_add=True)
+
+
+class InvoiceRecord(models.Model):
+    document = models.ForeignKey(InvoiceDocument, related_name='pages', on_delete=models.CASCADE)
+    page = models.PositiveIntegerField()
+    kind = models.CharField(max_length=16, default='invoice')
+    initial = models.JSONField(default=dict)
+    fields = models.JSONField(default=dict)
+    values = models.JSONField(default=dict)
+    identity = models.CharField(max_length=96, blank=True, db_index=True)
+    duplicate = models.ForeignKey('self', null=True, blank=True, on_delete=models.SET_NULL)
+    name = models.CharField(max_length=160, blank=True)
+    state = models.CharField(max_length=24, default='draft', db_index=True)
+    reason = models.CharField(max_length=200, blank=True)
+    amount = models.DecimalField(max_digits=17, decimal_places=2, null=True)
+    booked = models.DecimalField(max_digits=17, decimal_places=2, null=True)
+    effective = models.DecimalField(max_digits=17, decimal_places=2, null=True)
+    checked = models.DateTimeField(null=True)
+    due = models.DateTimeField(null=True, db_index=True)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['document','page'], name='invoice_page_unique')]
+
+
+class InvoiceEvent(models.Model):
+    record = models.ForeignKey(InvoiceRecord, related_name='events', on_delete=models.CASCADE)
+    actor = models.ForeignKey(User, null=True, on_delete=models.SET_NULL)
+    created = models.DateTimeField(auto_now_add=True)
+    state = models.CharField(max_length=24)
+    note = models.CharField(max_length=250)
+    details = models.JSONField(default=dict)
+
+
+class InvoiceTask(models.Model):
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    key = models.CharField(max_length=120, unique=True, null=True)
+    kind = models.CharField(max_length=16)
+    status = models.CharField(max_length=16, default='waiting', db_index=True)
+    payload = models.JSONField(default=dict)
+    message = models.CharField(max_length=255, blank=True)
+    tries = models.PositiveIntegerField(default=0)
+    progress = models.PositiveIntegerField(default=0)
+    due = models.DateTimeField(db_index=True)
+    updated = models.DateTimeField(auto_now=True)
+
+
+class InvoiceApiUsage(models.Model):
+    folder = models.ForeignKey(LearningItem, null=True, on_delete=models.SET_NULL)
+    service = models.CharField(max_length=16)
+    estimate = models.DecimalField(max_digits=11, decimal_places=4)
+    created = models.DateTimeField(auto_now_add=True, db_index=True)

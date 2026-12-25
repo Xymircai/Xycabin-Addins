@@ -4,8 +4,12 @@ from django.contrib.auth import get_user_model
 
 class CabinBackend(ModelBackend):
     def user_can_authenticate(self, user):
-        return (user.registration_status == user.RegistrationStatus.APPROVED
+        return (not user.removed_at and user.registration_status == user.RegistrationStatus.APPROVED
                 and super().user_can_authenticate(user))
+
+    def get_user(self, user_id):
+        user = super().get_user(user_id)
+        return None if user and user.activation_due else user
 
     def authenticate(self, request, username=None, password=None, **kwargs):
         User = get_user_model()

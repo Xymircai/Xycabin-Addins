@@ -195,9 +195,13 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(manifest.json()['schema'], 1)
             self.assertEqual(manifest.json()['products'], {
                 'excel': {'version': '0.9.9.8', 'download_page': '/#guide/excel/downloads', 'notes': '表格更新',
-                          'published_on': '2026-12-20'},
+                          'published_on': '2026-12-20', 'published_at': '2026-12-20T14:43:19+08:00',
+                          'releases': [{'version': '0.9.9.8', 'published_on': '2026-12-20',
+                                        'published_at': '2026-12-20T14:43:19+08:00'}]},
                 'word': {'version': '0.9.9.7', 'download_page': '/#guide/word/downloads', 'notes': '文字更新',
-                         'published_on': '2026-12-19'},
+                         'published_on': '2026-12-19', 'published_at': '2026-12-19T20:33:46+08:00',
+                         'releases': [{'version': '0.9.9.7', 'published_on': '2026-12-19',
+                                       'published_at': '2026-12-19T20:33:46+08:00'}]},
             })
             self.assertTrue(manifest.json()['files']['resource:excel']['available'])
             self.assertIn('no-store', manifest['Cache-Control'])
@@ -357,7 +361,10 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(response.status_code, 200)
         self.assertFalse(User.objects.get(pk=identity).is_active)
         self.assertEqual(self.write('/api/admin/users/%s/' % identity, method='delete').status_code, 200)
-        self.assertFalse(User.objects.filter(pk=identity).exists())
+        removed = User.objects.get(pk=identity)
+        self.assertFalse(removed.is_active)
+        self.assertIsNotNone(removed.removed_at)
+        self.assertNotIn(identity, [row['id'] for row in self.client.get('/api/admin/users/').json()['items']])
 
     def test_admin_accepts_same_usernames_as_registration(self):
         self.login()
@@ -478,6 +485,11 @@ class WebsiteAccounts(TestCase):
             download = self.client.get(path)
             self.assertEqual(b''.join(download.streaming_content), content)
             download.close()
+            from .release_assets import asset_entry
+            metadata['published_at'] = '2026-12-22T16:56:01Z'
+            entry, _ = asset_entry(metadata, 'WordUpdater_Setup.exe')
+            self.assertEqual(entry['published_on'], '2026-12-23')
+            self.assertEqual(entry['published_at'], '2026-12-23T00:56:01+08:00')
         self.client.logout()
         self.assertEqual(self.client.get(path).status_code, 401)
 
@@ -536,7 +548,12 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(result.status_code, 200)
             self.assertEqual(result.json()['item']['source'], 'local-upload')
             product = self.client.get('/api/bootstrap/').json()['public']['products'][0]
-            self.assertEqual(product['versions'][0], {'version': '1.2.3', 'summary': '1. 更新说明'})
+            self.assertEqual(product['versions'][0]['version'], '1.2.3')
+            self.assertEqual(product['versions'][0]['summary'], '1. 更新说明')
+            first_published_at = product['versions'][0]['published_at']
+            self.assertEqual(datetime.fromisoformat(first_published_at).utcoffset(), timedelta(hours=8))
+            self.assertEqual(self.client.get('/update/manifest.json').json()['products']['word']['published_at'],
+                             first_published_at)
             updated_time = Resource.objects.get(slug='word').updated_at
             self.assertGreater(updated_time, original_time)
             self.assertEqual(upload('bad-version').status_code, 400)
@@ -565,8 +582,18 @@ class WebsiteAccounts(TestCase):
             self.assertIn('extensionless', download['Content-Disposition'])
             download.close()
             self.assertEqual(self.client.get('/updates/word.json').json()['version'], '1.2.6')
+            patched_manifest = self.client.get('/update/manifest.json').json()['products']['word']
+            self.assertEqual(patched_manifest['published_at'], saved_entry['published_at'])
+            self.assertEqual(patched_manifest['published_on'], saved_entry['published_on'])
+            patched_history = {entry['version']: entry for entry in patched_manifest['releases']}
+            self.assertEqual(patched_history['1.2.6']['published_at'], saved_entry['published_at'])
+            self.assertEqual(patched_history['1.2.4']['published_at'], saved_entry['published_at'])
             self.assertContains(self.client.get('/'), '1.2.6')
             self.assertEqual(upload('1.2.7', b'new bytes').status_code, 200)
+            latest_manifest = self.client.get('/update/manifest.json').json()['products']['word']
+            latest_history = {entry['version']: entry for entry in latest_manifest['releases']}
+            self.assertEqual(latest_history['1.2.4']['published_at'], saved_entry['published_at'])
+            self.assertEqual(latest_manifest['published_at'], registry()['word']['published_at'])
             self.assertEqual(self.client.get('/updates/word.json').json()['version'], '1.2.7')
 
     def test_lighthouse_operations_read_cloud_metrics_and_keep_cached_values_on_error(self):
@@ -1035,7 +1062,10 @@ class WebsiteAccounts(TestCase):
             updated_at=datetime(2026, 12, 31, 15, 59, 59, tzinfo=dt_timezone.utc))
         products = Client().get('/update/manifest.json').json()['products']
         self.assertEqual(products['word']['published_on'], '2027-01-01')
+        self.assertEqual(products['word']['published_at'], '2027-01-01T02:00:00+08:00')
         self.assertEqual(products['excel']['published_on'], '2026-12-31')
+        self.assertEqual(products['excel']['published_at'], '2026-12-31T23:59:59+08:00')
+        self.assertEqual(products['excel']['releases'][0]['published_at'], '2026-12-31T23:59:59+08:00')
 
     def test_update_manifest_covers_new_managed_downloads_and_respects_visibility(self):
         url = '/update/manifest.json'

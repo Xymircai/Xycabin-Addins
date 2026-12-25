@@ -292,25 +292,321 @@
   actions.append(link(T.learn_product+" ↗",route(p.id),"product-link button-quiet"),resourceDownload(p,T.home_download_button,"button btn"));
   card.appendChild(actions);$("product-cards").appendChild(card);
  });
- var roster=$("team-members");
- (D.team_members||[]).forEach(function(member){
-  var card=node("article","team-member"), portrait=node("div","team-portrait");
-  if(member.photo){
-   var photo=node("img");photo.src=member.photo;photo.alt="";photo.width=80;photo.height=80;photo.loading="lazy";
-   portrait.append(photo);
+ (function buildTeamPage(){
+  // Progressively upgrade #team-page markup so template & server HTML stay baseline-compatible.
+  var teamPage=$("team-page");
+  var hero=document.getElementById("team-hero");
+  var heroActions=document.getElementById("team-hero-actions");
+  var metrics=document.getElementById("team-metrics");
+  if(teamPage&&!hero){
+   var oldHead=teamPage.querySelector(".wrap > .sec-head");
+   var titleNode=$("team-title"), introNode=teamPage.querySelector('[data-text="team_intro"]');
+   hero=node("header","team-hero");hero.id="team-hero";
+   var inner=node("div","team-hero-inner");
+   var eyebrow=node("span","team-eyebrow");
+   var dot=node("i");dot.setAttribute("aria-hidden","true");
+   eyebrow.append(dot,"AUDITCABIN · MAKERS & ARCHITECTURE");
+   inner.append(eyebrow);
+   if(titleNode)inner.append(titleNode);
+   inner.append(node("p","team-hero-lead","以工程之尺，丈量重复工作的终点。"));
+   if(introNode){introNode.classList.add("team-hero-intro");inner.append(introNode)}
+   heroActions=node("div","team-hero-actions");heroActions.id="team-hero-actions";
+   inner.append(heroActions);
+   metrics=node("div","team-metrics");metrics.id="team-metrics";metrics.setAttribute("aria-label","项目里程碑");
+   hero.append(inner,metrics);
+   if(oldHead)oldHead.replaceWith(hero);
+   [["workflow","ENGINEERING CRAFT"],["future","NEXT HORIZON"]].forEach(function(pair){
+    var sec=$(pair[0]), box=sec&&sec.querySelector(".sec-head > div");
+    if(box&&!box.querySelector(".team-sec-tag"))box.prepend(node("span","team-sec-tag",pair[1]));
+   });
+   if($("workflow-steps"))$("workflow-steps").className="team-craft";
+   if($("future-items"))$("future-items").className="plans team-plans";
   }
-  portrait.setAttribute("aria-hidden","true");
-  var signature=node("blockquote","team-signature",member.signature||"—");
-  signature.setAttribute("aria-label",T.team_signature);
-  var details=node("dl","team-details");
-  [["team_responsibility","responsibility"],["team_school","school"]].forEach(function(field){
-   details.append(node("dt","",T[field[0]]),node("dd","",member[field[1]]||"—"));
+  var members=(D.team_members||[]).map(function(m,idx){
+   var sig=String(m.signature||"—").replace(/^荟聚于此，但愿诸位，/,"");
+   return Object.assign({},m,{signature:sig,index:idx,isOrigin:idx===0||m.name==="向宇"});
   });
-  card.append(portrait,node("h2","",member.name),signature,details);
-  roster.append(card);
- });
- D.workflow.forEach(function(s,i){var item=node("article","step");item.append(node("span","step-no num",String(i+1).padStart(2,"0")),node("h3","",s.title),node("p","",s.text));$("workflow-steps").appendChild(item)});
- D.future.forEach(function(s,i){var item=node("article","plan");item.append(node("span","plan-no num","0"+(i+1)),node("h3","",s.title),node("p","",s.text));$("future-items").appendChild(item)});
+  function openFeedback(kindIndex,preset){
+   location.hash="#feedback";
+   requestAnimationFrame(function(){
+    var kind=$("feedback-kind"),msg=$("feedback-message");
+    if(kind&&kind.options&&kind.options[kindIndex]){
+     kind.selectedIndex=kindIndex;
+     kind.dispatchEvent(new Event("change"));
+    }
+    if(msg&&preset&&!msg.value.trim()){
+     msg.value=preset;
+     msg.dispatchEvent(new Event("input"));
+    }
+    if(msg)msg.focus({preventScroll:true});
+   });
+  }
+  function copyMotto(text){
+   if(navigator.clipboard&&navigator.clipboard.writeText){
+    navigator.clipboard.writeText(text).then(function(){notify("已复制个人铭言")},function(){notify("请长按或手动选择文字复制")});
+   }else{
+    notify("已选中铭言："+text);
+   }
+  }
+  var memberLinks=[
+   [
+    {label:"Excel-Iterate 指南",href:route("excel","overview")},
+    {label:"WordUpdater 指南",href:route("word","overview")},
+    {label:"体验联动演示",href:"#welcome"},
+    {label:"启学指南",href:"#learning"}
+   ],
+   [
+    {label:"WPS 插件",href:"#addins"},
+    {label:"Skill 仓库",href:"#skills"},
+    {label:"网址导航",href:"#links"}
+   ],
+   [
+    {label:"效率工具",href:"#tools"},
+    {label:"启学指南",href:"#learning"},
+    {label:"欢迎上传",href:"#upload"}
+   ],
+   [
+    {label:"Skill 仓库",href:"#skills"},
+    {label:"效率工具",href:"#tools"},
+    {label:"问题反馈",action:function(){openFeedback(1,"")}}
+   ]
+  ];
+  var memberTaglines=[
+   "从零构建 AuditCabin 全栈体系与双 WPS 加载项核心架构，持续打磨自动化审计与办公流转。",
+   "专注界面体验与视觉秩序，让复杂工具在光影与节奏中回归简洁直觉。",
+   "深耕前端交互与业务功能落地，打通日常资料协作与效率场景。",
+   "探索更细腻的交互细节与功能边界，让每一次操作都有清晰回应。"
+  ];
+
+  // 1. Hero Actions & Interactive Project Milestones
+  if(heroActions){
+   heroActions.replaceChildren(
+    link("探索 WPS 插件 →","#addins","button btn primary team-cta"),
+    link("Skill 仓库","#skills","button btn team-cta"),
+    link("启学指南","#learning","button btn team-cta"),
+    link("参与共建上传","#upload","button btn team-cta"),
+    button("向团队提建议","button btn ghost team-cta",function(){openFeedback(1,"")})
+   );
+  }
+  if(metrics){
+   var totalVersions=(D.products||[]).reduce(function(sum,p){return sum+(p.versions||[]).length},0);
+   var schools=Array.from(new Set(members.map(function(m){return m.school}).filter(Boolean)));
+   [
+    {num:String((D.products||[]).length||2),unit:"款加载项",label:"Excel-Iterate · WordUpdater",run:function(){location.hash="#addins"}},
+    {num:totalVersions+"+",unit:"次版本演进",label:"持续打磨稳定交付",run:function(){location.hash=route("excel","downloads")+"/versions"}},
+    {num:String(members.length),unit:"位共建成员",label:schools.join(" · ")||"跨校协作",run:function(){$("team-members").scrollIntoView({behavior:"smooth",block:"start"})}},
+    {num:String((D.workflow||[]).length),unit:"道工程工艺",label:"从想法到签名打包验收",run:function(){$("workflow").scrollIntoView({behavior:"smooth",block:"start"})}}
+   ].forEach(function(item){
+    var card=button("","team-metric-card",item.run);
+    var top=node("div","team-metric-top");
+    top.append(node("strong","num",item.num),node("span","team-metric-unit",item.unit));
+    card.append(top,node("span","team-metric-label",item.label),node("span","team-metric-arrow","↗"));
+    metrics.appendChild(card);
+   });
+  }
+
+  // 2. Immersive Clickable Avatar Portrait Dossier Dialog
+  var dossier=null, activeIdx=0;
+  var likes=saved("cabin-team-likes",{});
+  function ensureDossier(){
+   if(dossier)return dossier;
+   dossier=node("dialog","team-dialog");
+   dossier.id="team-dossier";
+   dossier.setAttribute("aria-label","成员档案");
+   dossier.addEventListener("click",function(e){if(e.target===dossier)dossier.close()});
+   dossier.addEventListener("keydown",function(e){
+    if(e.key==="ArrowLeft"){e.preventDefault();openDossier((activeIdx-1+members.length)%members.length)}
+    else if(e.key==="ArrowRight"){e.preventDefault();openDossier((activeIdx+1)%members.length)}
+   });
+   document.body.appendChild(dossier);
+   return dossier;
+  }
+  function openDossier(index){
+   if(!members.length)return;
+   activeIdx=index;
+   var m=members[index], dlg=ensureDossier(), links=memberLinks[index]||memberLinks[1];
+   var head=node("div","team-dlg-head");
+   head.append(
+    node("span","team-dlg-index num",String(index+1).padStart(2,"0")+" / "+String(members.length).padStart(2,"0")+(m.isOrigin?" · ORIGIN":"")),
+    button("关闭","button btn sm",function(){dlg.close()})
+   );
+   var body=node("div","team-dlg-body");
+   var visual=node("div","team-dlg-visual");
+   var frame=button("","team-dlg-photo-wrap",function(){visual.classList.toggle("is-zoomed")});
+   frame.title="点击切换肖像缩放";
+   frame.setAttribute("aria-label","缩放查看 "+m.name+" 的肖像");
+   if(m.photo){
+    var img=node("img");img.src=m.photo;img.alt=m.name+" 肖像";frame.append(img);
+   }
+   visual.append(frame,node("small","team-dlg-zoom-hint","点击肖像可放大 / 还原"));
+   var info=node("div","team-dlg-info");
+   var titleRow=node("div","team-dlg-title");
+   titleRow.append(node("h2","",m.name),node("span","team-school-pill",m.school||"—"));
+   var roleLine=node("p","team-dlg-role",m.responsibility||"—");
+   var bioLine=node("p","team-dlg-bio",memberTaglines[index]||"参与 AuditCabin 界面设计与功能共建。");
+   var quoteBox=node("blockquote","team-dlg-quote",m.signature);
+   var actions=node("div","team-dlg-tools");
+   var liked=!!likes[m.name];
+   var likeBtn=button(liked?"已点亮致谢 ✦":"点亮致谢 ✧","button btn sm team-like-btn"+(liked?" is-liked":""),function(){
+    likes[m.name]=!likes[m.name];
+    store("cabin-team-likes",likes);
+    likeBtn.classList.toggle("is-liked",!!likes[m.name]);
+    likeBtn.textContent=likes[m.name]?"已点亮致谢 ✦":"点亮致谢 ✧";
+    if(likes[m.name])notify("已向 "+m.name+" 送出致谢 ✦");
+   });
+   actions.append(likeBtn,button("复制铭言","button btn sm",function(){copyMotto(m.signature)}));
+   var linkTitle=node("div","team-dlg-link-title","关联站内模块与快捷入口");
+   var linkRow=node("div","team-dlg-links");
+   links.forEach(function(item){
+    if(item.href){
+     var a=link(item.label+" ↗",item.href,"team-chip-link");
+     a.addEventListener("click",function(){dlg.close()});
+     linkRow.append(a);
+    }else if(item.action){
+     linkRow.append(button(item.label+" ↗","team-chip-link",function(){dlg.close();item.action()}));
+    }
+   });
+   info.append(titleRow,roleLine,bioLine,quoteBox,actions,linkTitle,linkRow);
+   body.append(visual,info);
+   var foot=node("div","team-dlg-foot");
+   foot.append(
+    button("← 上一位","button btn sm",function(){openDossier((activeIdx-1+members.length)%members.length)}),
+    node("span","team-dlg-foot-hint","支持键盘 ← / → 切换成员"),
+    button("下一位 →","button btn sm",function(){openDossier((activeIdx+1)%members.length)})
+   );
+   dlg.replaceChildren(head,body,foot);
+   if(!dlg.open)dlg.showModal();
+  }
+
+  // 3. Member Roster: 1 Full-Width Architectural Origin Card (向宇) + 3 Peer Cards
+  var roster=$("team-members");
+  roster.replaceChildren();
+  members.forEach(function(member,idx){
+   var isOrigin=member.isOrigin;
+   var card=node("article","team-member "+(isOrigin?"team-member--origin":"team-member--peer"));
+   var portraitBtn=button("","team-portrait-btn",function(){openDossier(idx)});
+   portraitBtn.setAttribute("aria-label","点击查看 "+member.name+" 的高清头像与成员档案");
+   portraitBtn.title="点击查看 "+member.name+" 的高清头像与档案";
+   var portrait=node("span","team-portrait");
+   if(member.photo){
+    var photo=node("img");photo.src=member.photo;photo.alt=member.name;photo.width=isOrigin?140:96;photo.height=isOrigin?140:96;photo.loading="lazy";
+    portrait.append(photo);
+   }
+   portraitBtn.append(portrait,node("span","team-portrait-cue","查看档案"));
+
+   var content=node("div","team-member-body");
+   var topMeta=node("div","team-member-meta");
+   topMeta.append(
+    node("span","team-member-no num",String(idx+1).padStart(2,"0")+(isOrigin?" · ORIGIN":"")),
+    node("span","team-school-pill",member.school||"—")
+   );
+   var heading=node("h2","",member.name);
+   var role=node("div","team-member-role",member.responsibility||"—");
+   var signature=node("blockquote","team-signature",member.signature||"—");
+   signature.setAttribute("aria-label",T.team_signature);
+   var bio=isOrigin?node("p","team-origin-bio",memberTaglines[0]):null;
+   var links=memberLinks[idx]||memberLinks[1];
+   var chips=node("div","team-member-links");
+   links.slice(0,isOrigin?4:2).forEach(function(item){
+    if(item.href)chips.append(link(item.label+" ↗",item.href,"team-chip-link"));
+    else if(item.action)chips.append(button(item.label+" ↗","team-chip-link",item.action));
+   });
+   chips.append(button("成员档案","team-chip-link team-chip-dossier",function(){openDossier(idx)}));
+
+   if(isOrigin){
+    var visualCol=node("div","team-origin-visual");
+    visualCol.append(portraitBtn);
+    content.append(topMeta,heading,role,signature,bio,chips);
+    card.append(visualCol,content);
+   }else{
+    var headRow=node("div","team-peer-head");
+    headRow.append(portraitBtn,node("div","team-peer-id"));
+    headRow.lastChild.append(topMeta,heading,role);
+    content.append(headRow,signature,chips);
+    card.append(content);
+   }
+   roster.appendChild(card);
+  });
+
+  // 4. Interactive 5-Stage Engineering Craft Track (#workflow-steps)
+  var wfHost=$("workflow-steps");
+  var wfSteps=D.workflow||[];
+  if(wfHost&&wfSteps.length){
+   wfHost.replaceChildren();
+   var wfLinks=[
+    [{label:"体验首页表格与文档联动演示",href:"#welcome"}],
+    [{label:"浏览 Skill 仓库",href:"#skills"},{label:"查看效率工具",href:"#tools"}],
+    [{label:"阅读 Excel-Iterate 使用指南",href:route("excel","overview")}],
+    [{label:"查看加载项版本与下载",href:route("excel","downloads")}],
+    [{label:"阅读 WordUpdater 使用指南",href:route("word","overview")},{label:"提交使用反馈",action:function(){openFeedback(0,"")}}]
+   ];
+   var rail=node("div","team-craft-rail"), panel=node("div","team-craft-panel");
+   rail.setAttribute("role","tablist");rail.setAttribute("aria-label",T.workflow_title);
+   var activeStep=0, tabBtns=[];
+   function renderStep(idx){
+    activeStep=idx;
+    var s=wfSteps[idx], no=String(idx+1).padStart(2,"0");
+    tabBtns.forEach(function(b,i){
+     b.classList.toggle("active",i===idx);
+     b.setAttribute("aria-selected",String(i===idx));
+    });
+    var wm=node("span","team-craft-wm num",no);wm.setAttribute("aria-hidden","true");
+    var stage=node("div","team-craft-stage");
+    stage.append(node("span","team-craft-kicker num","STAGE "+no+" / "+String(wfSteps.length).padStart(2,"0")),
+     node("h3","",s.title),node("p","",s.text));
+    var linkBar=node("div","team-craft-actions");
+    (wfLinks[idx]||wfLinks[0]).forEach(function(item){
+     if(item.href)linkBar.append(link(item.label+" ↗",item.href,"button btn sm primary"));
+     else if(item.action)linkBar.append(button(item.label+" ↗","button btn sm primary",item.action));
+    });
+    var navBar=node("div","team-craft-nav");
+    var prev=button("← 上一阶段","button btn sm",function(){renderStep((activeStep-1+wfSteps.length)%wfSteps.length)});
+    var next=button("下一阶段 →","button btn sm",function(){renderStep((activeStep+1)%wfSteps.length)});
+    navBar.append(prev,next);
+    var foot=node("div","team-craft-foot");
+    foot.append(linkBar,navBar);
+    panel.replaceChildren(wm,stage,foot);
+    motion.enter(panel);
+   }
+   wfSteps.forEach(function(s,i){
+    var b=button("","team-craft-tab",function(){renderStep(i)});
+    b.setAttribute("role","tab");
+    b.append(node("span","team-craft-no num",String(i+1).padStart(2,"0")),node("span","team-craft-name",s.title));
+    b.addEventListener("keydown",function(e){
+     if(e.key==="ArrowRight"||e.key==="ArrowLeft"){
+      e.preventDefault();
+      var next=(i+(e.key==="ArrowRight"?1:-1)+wfSteps.length)%wfSteps.length;
+      renderStep(next);tabBtns[next].focus({preventScroll:true});
+     }
+    });
+    tabBtns.push(b);rail.appendChild(b);
+   });
+   wfHost.append(rail,panel);
+   renderStep(0);
+  }
+
+  // 5. Interactive Future Horizon Blueprints (#future-items)
+  var futureHost=$("future-items");
+  var futurePlans=D.future||[];
+  if(futureHost&&futurePlans.length){
+   futureHost.replaceChildren();
+   var futureCtas=[
+    {tag:"稳定演进",label:"查看版本迭代历程 ↗",href:route("excel","downloads")+"/versions"},
+    {tag:"需求共创",label:"提交功能建议 ↗",action:function(){openFeedback(1,"我希望下一版重点优化：")}},
+    {tag:"生态共建",label:"进入启学指南 / 投稿 ↗",href:"#upload"}
+   ];
+   futurePlans.forEach(function(s,i){
+    var item=node("article","plan team-plan-card"), cta=futureCtas[i]||futureCtas[0];
+    var head=node("div","team-plan-head");
+    head.append(node("span","plan-no num",String(i+1).padStart(2,"0")),node("span","team-plan-tag",cta.tag));
+    var foot=node("div","team-plan-foot");
+    if(cta.href)foot.append(link(cta.label,cta.href,"team-chip-link"));
+    else if(cta.action)foot.append(button(cta.label,"team-chip-link",cta.action));
+    item.append(head,node("h3","",s.title),node("p","",s.text),foot);
+    futureHost.appendChild(item);
+   });
+  }
+ })();
 
  var versionsSection=$("versions");
  function renderVersions(product,animate){

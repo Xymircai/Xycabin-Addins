@@ -145,6 +145,8 @@ def purge_resource(identity, cutoff):
     tutorial_ids = list(item.submission_tutorials.values_list('pk', flat=True))
     filename = local_attachment_to_delete(item) if submission is None else ''
     slug = item.slug
+    from .invoice_jobs import purge_published
+    purge_published(item)
     # Acquire the write lock before unlinking. On I/O error the rows roll back and the next run retries.
     WelcomeDownload.objects.filter(resource_slug=slug).delete()
     item.delete()
@@ -167,6 +169,9 @@ def purge_learning_item(identity, cutoff):
     if not item or item.children.exists():
         return False
     path = learning_path(item) if item.kind == LearningItem.Kind.FILE else None
+    if item.kind == LearningItem.Kind.FILE:
+        from .invoice_jobs import purge_published
+        purge_published(item)
     item.delete()
     if path:
         root = settings.RUNTIME_ROOT / 'learning'
@@ -200,6 +205,10 @@ def start_cleanup(interval=300):
             try:
                 close_old_connections()
                 purge_expired()
+                from .console import expire_accounts
+                from .models import VisitMark
+                expire_accounts()
+                VisitMark.objects.filter(expires__lte=int(timezone.now().timestamp()) // 1800).delete()
             except DatabaseError:
                 logger.warning('Could not scan expired resources', exc_info=True)
             finally:

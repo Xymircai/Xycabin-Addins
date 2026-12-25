@@ -6,14 +6,14 @@ from ipaddress import ip_address
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import DatabaseError
+from django.db import DatabaseError, transaction, connection
 from django.db.models import Count
 from django.db.models.functions import TruncHour, TruncMonth, TruncWeek
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date
 
-from .models import SiteVisit
+from .models import SiteVisit, VisitMark, VisitDay
 
 COOKIE = 'xycabin_browser'
 COOKIE_AGE = 365 * 24 * 60 * 60
@@ -41,6 +41,35 @@ def device_label(agent):
     return f'{system} · {browser}'[:120]
 
 
+@transaction.atomic
+def record_visit(now, session_key, browser_key, **details):
+    # Serialize the rollover with increments, including on SQLite (no row locks).
+    if connection.vendor == 'sqlite':
+        VisitMark.objects.filter(pk=-1).update(expires=0)
+    else:
+        with connection.cursor() as cur:
+            cur.execute('SELECT pg_advisory_xact_lock(73510921)')
+    now = now or timezone.now()
+    day, bucket = timezone.localdate(now), int(now.timestamp()) // 1800
+    VisitMark.objects.filter(expires__lte=bucket).delete()
+    if not VisitMark.objects.get_or_create(key='s:' + session_key, defaults={'expires': bucket+1})[1]:
+        return False
+    midnight = bucket + 48 - (bucket + 16) % 48  # UTC+8
+    fresh = VisitMark.objects.get_or_create(key='b:' + browser_key, defaults={'expires': midnight})[1]
+    SiteVisit.objects.create(day=day, interval=bucket, session_key=session_key, browser_key=browser_key,
+                             entered_at=now, **details)
+    counts, _ = VisitDay.objects.get_or_create(day=day)
+    counts.visits += 1
+    counts.browsers += int(fresh)
+    counts.save()
+    # Stable tie break. At steady state just one record crosses the boundary.
+    overflow = list(SiteVisit.objects.order_by('-entered_at', '-id').values_list('id', 'day')[15000:])
+    if overflow:
+        VisitDay.objects.filter(day__in={d for pk, d in overflow}, trimmed=False).update(trimmed=True)
+        SiteVisit.objects.filter(pk__in=[pk for pk, d in overflow]).delete()
+    return True
+
+
 def record_entry(request, response):
     if (request.method != 'GET' or not request.user.is_authenticated
             or request.headers.get('Sec-Fetch-Dest') == 'iframe'
@@ -58,13 +87,9 @@ def record_entry(request, response):
     except ValueError:
         address = None
     try:
-        SiteVisit.objects.get_or_create(
-            session_key=salted_hmac('visit-session', session, algorithm='sha256').hexdigest(),
-            interval=int(now.timestamp()) // 1800,
-            defaults={'browser_key': browser_key, 'username': request.user.username, 'ip': address,
-                      'device': device_label(agent), 'user_agent': agent,
-                      'day': timezone.localdate(now), 'entered_at': now},
-        )
+        record_visit(None, salted_hmac('visit-session', session, algorithm='sha256').hexdigest(), browser_key,
+                     username=request.user.username, account_id=request.user.pk, ip=address,
+                     device=device_label(agent), user_agent=agent)
     except DatabaseError:
         logger.warning('Could not record a website visit', exc_info=True)
     if not stored_key:
@@ -94,6 +119,22 @@ def summary(query):
     start, end = date_bounds(query)
     visits = SiteVisit.objects.filter(day__range=(start, end))
     span = (end - start).days
+    daily = VisitDay.objects.filter(day__range=(start, end))
+    if daily.filter(trimmed=True).exists():
+        values = {d.day: d for d in daily}
+        earliest = VisitDay.objects.order_by('day').values_list('day', flat=True).first()
+        first = max(start, earliest)
+        days = (end - first).days + 1
+        points = {}
+        for idx in range(days):
+            date = first + timedelta(days=idx)
+            label = date.isoformat()[:7 if days > 180 else 10]
+            points[label] = points.get(label, 0) + (values[date].visits if date in values else 0)
+        return {'start': first.isoformat(), 'end': end.isoformat(), 'mode': 'aggregate',
+                'partial': first > start, 'unit': 'month' if days > 180 else 'day',
+                'total': sum(points.values()), 'daily_avg': round(sum(d.browsers for d in values.values()) / days, 2),
+                'peak': max(d.browsers for d in values.values()),
+                'points': [{'label': key, 'count': n} for key, n in points.items()]}
     total = visits.values('browser_key').distinct().count()
     if span == 0:
         rows = visits.annotate(bucket=TruncHour('entered_at')).values('bucket').annotate(count=Count('browser_key', distinct=True))
@@ -125,6 +166,6 @@ def summary(query):
 
 
 def entry_data(entry):
-    return {'username': entry.username, 'ip': entry.ip, 'device': entry.device, 'user_agent': entry.user_agent,
+    return {'account_id': entry.account_id, 'username': entry.username, 'ip': entry.ip, 'device': entry.device, 'user_agent': entry.user_agent,
             'browser': entry.browser_key[:12], 'session': entry.session_key[:12],
             'entered_at': entry.entered_at.isoformat()}

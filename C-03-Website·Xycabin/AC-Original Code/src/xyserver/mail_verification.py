@@ -26,7 +26,8 @@ class EmailCodeFailure(Exception):
 
 
 def binding(request, create=False, purpose='register'):
-    session_key = 'registration_email_token' if purpose == 'register' else 'password_reset_email_token'
+    session_key = {'register':'registration_email_token', 'reset':'password_reset_email_token',
+                   'activate':'activation_email_token'}[purpose]
     token = request.session.get(session_key)
     if not token and create:
         token = secrets.token_urlsafe(32)
@@ -124,9 +125,13 @@ def send_reset_code(request, data):
     return {'message': '如果邮箱已验证并可用于找回密码，请查收验证码。验证码10分钟内有效。', 'retry_after': 60, 'expires_in': 600}
 
 
-def consume_code(request, email, code, account=None):
+def consume_code(request, email, code, account=None, *, purpose=None):
     """Called in the account transaction; return errors so failed attempts commit."""
-    key = binding(request, purpose='reset' if account is not None else 'register')
+    key = binding(request, purpose=purpose or ('reset' if account is not None else 'register'))
+    return consume_bound_code(key, email, code, account)
+
+
+def consume_bound_code(key, email, code, account):
     row = EmailVerification.objects.select_for_update().filter(binding_hash=key).first() if key else None
     if not row or row.email != email or row.consumed or not row.sent_at or row.expires_at <= timezone.now():
         return '邮箱验证码未发送、已使用或已过期，请重新获取'

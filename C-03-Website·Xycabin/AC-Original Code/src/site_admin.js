@@ -3,7 +3,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
  var T=D.text;
  var root=doc.getElementById("admin-content"),dialog=doc.getElementById("admin-editor"),form=doc.getElementById("admin-editor-form"),fields=doc.getElementById("admin-editor-fields"),controls={},submitAction=null,sequence=0;
  var editorRequest=0,saveButton=doc.getElementById('admin-editor-save');
- var tabs=[['users',T.admin_users,'◎'],['content',T.admin_content,'▤'],['resources',T.admin_resources,'⇩'],['welcome',T.admin_welcome,'↓'],['uploads',T.admin_uploads,'✓'],['visits',T.admin_visits,'◷'],['recycle',T.admin_recycle,'♲'],['settings',T.admin_settings,'⚙']];
+ var tabs=[['users',T.admin_users,'◎'],['content',T.admin_content,'▤'],['resources',T.admin_resources,'⇩'],['welcome',T.admin_welcome,'↓'],['uploads',T.admin_uploads,'✓'],['invoices','发票管理','▧'],['visits',T.admin_visits,'◷'],['recycle',T.admin_recycle,'♲'],['settings',T.admin_settings,'⚙']];
  var panel=null,tabLinks=new Map(),closeOperations=null;
  function n(tag,cls,text){var node=doc.createElement(tag);if(cls)node.className=cls;if(text!==undefined)node.textContent=text;return node}
  function b(text,cls,action){var button=n('button',cls,text);button.type='button';if(action)button.addEventListener('click',action);return button}
@@ -62,6 +62,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   if(!actionPanel.open)actionChoices.replaceChildren();
  });
  function actionGroup(label,name,choices){
+  choices=choices.filter(([title])=>{
+   if(/下载密码|可见度设置/.test(title))return has('access');
+   if(/下载设置|版本发布|发布版本/.test(title))return has('publish');
+   if(/命名规则/.test(title))return has('rules');
+   return true
+  });
+  if(!choices.length)return n('span');
   const trigger=b(label,'button resource-action-group',()=>{
    ++editorRequest;
    actionHeading.textContent=label;
@@ -98,94 +105,256 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   try{win.sessionStorage.setItem('auditcabin-open-admin-category',identity)}catch(error){}
   reload();
  }
- function userEditor(user,refresh){
+ function has(key){
+  var u=api.getUser();
+  return !!u?.is_admin&&(u.is_superuser||!Array.isArray(u.permissions)||u.permissions.includes(key))
+ }
+ function choice(label,items){
+  var select=n('select','ac-control');select.setAttribute('aria-label',label);
+  items.forEach(function(o){var opt=n('option','',o[1]);opt.value=o[0];select.append(opt)});return select
+ }
+ function tick(label,checked,change){
+  var input=n('input');input.type='checkbox';input.checked=checked;input.setAttribute('aria-label',label);
+  input.onchange=function(){change(input.checked)};return input
+ }
+ function pages(holder,res,load){
+  var index=res.page,max=res.page_count;
+  holder.replaceChildren(n('span','ac-count','共 '+res.total.toLocaleString('zh-CN')+' 条'));
+  function jump(text,to,disabled){
+   var button=b(text,'ac-btn',function(){load(to)});button.disabled=disabled;holder.append(button)
+  }
+  jump('首页',1,index===1);jump('上一页',index-1,index===1);
+  var input=n('input','ac-control');input.type='number';input.min=1;input.max=max;input.value=index;
+  input.setAttribute('aria-label','跳至页码');
+  input.onkeydown=function(e){if(e.key==='Enter'){e.preventDefault();go()}};
+  function go(){load(Math.min(max,Math.max(1,parseInt(input.value,10)||1)))}
+  holder.append(input,n('span','','/ '+max),b('跳转','ac-btn',go));jump('下一页',index+1,index===max);jump('末页',max,index===max)
+ }
+ function ledger(card,labels){
+  var box=n('div','ac-scroll'),table=n('table','ac-table'),head=n('thead'),titles=n('tr'),body=n('tbody');
+  labels.forEach(function(label){var th=n('th');th.append(label);titles.append(th)});
+  head.append(titles);table.append(head,body);box.append(table);card.append(box);return body
+ }
+ var accounts='/api/admin/accounts/',excel=accounts+'excel/';
+ function postAccount(data){return api.request(accounts,{method:'POST',data:data})}
+ function userEditor(user,refresh,matrix){
+  var grantData=function(){return {}};
   editor(user?'编辑用户':'新增用户',function(){
-   field('用户名','username',user?user.username:'',{required:true});
-   field('邮箱','email',user?user.email:'',{type:'email'});
-   if(user?.is_superuser){
-    field('角色','role','超级管理员',{readonly:true});
-   }else if(api.getUser().is_superuser){
-    field('角色','role',user?user.role:'user',{options:[['user','普通用户'],['admin','管理员']]});
+   field('用户名','username',user?.username||'',{required:true,readonly:!!user&&!has('rename')});
+   field('邮箱','email',user?.email||'',{type:'email',readonly:!!user&&(!has('email')||user.needs_activation)});
+   if(!user?.is_superuser){
+    var enabled=field('账号启用','active',user?user.active:true,{type:'checkbox'});
+    enabled.disabled=!!user&&!has('state')
    }
-   if(!user?.is_superuser)field('账号启用','active',user?user.active:true,{type:'checkbox'});
-   field(user?'设置新密码':'初始密码','password','',{type:'password',required:!user,
-    hint:user?'留空保留原密码，修改后该用户的其他登录会话失效。':'至少 8 个字符。'});
+   if(!user||has('password')&&!user.needs_activation)field(user?'设置新密码':'初始密码','password','',{type:'password',required:!user,hint:user?'留空保留现有密码。':'至少 8 个字符。'});
+   if(!matrix||user?.is_superuser||user?.needs_activation)return;
+   var role=field('角色','role',user?.role||'user',{options:[['user','普通用户'],['admin','管理员']]}),
+       panel=n('section','ac-grants'),tools=n('div','ac-tools'),grid=n('div','ac-grid'),checks={},templates=matrix.templates;
+   var select=choice('权限模板',[['','自定义权限']].concat(Object.keys(matrix.presets).map(k=>['preset:'+k,k]),Object.keys(templates).map(k=>['saved:'+k,'我的模板 · '+k])));
+   function use(keys){Object.keys(checks).forEach(k=>checks[k].checked=keys.includes(k))}
+   Object.entries(matrix.labels).forEach(function(pair){
+    var label=n('label'),key=pair[0];
+    checks[key]=tick(pair[1],false,function(){});label.append(checks[key],pair[1]);grid.append(label)
+   });
+   select.onchange=function(){var v=select.value;if(v)use(v.startsWith('saved:')?templates[v.slice(6)]:matrix.presets[v.slice(7)])};
+   use(user?.permissions||[]);
+   if(user?.source?.name&&Object.hasOwn(templates,user.source.name))select.value='saved:'+user.source.name;
+   function selected(){return Object.keys(checks).filter(k=>checks[k].checked)}
+   grantData=function(){
+    if(role.value!=='admin')return {};
+    var name=select.value.startsWith('saved:')?select.value.slice(6):'';
+    if(user?.is_admin&&name===user.source?.name&&JSON.stringify(selected().sort())===JSON.stringify((user.permissions||[]).slice().sort()))return {};
+    return {permissions:selected(),template:name,base:templates[name]}
+   };
+   tools.append(select,b('全选','ac-btn',()=>use(Object.keys(checks))),b('清空','ac-btn',()=>use([])));
+   if(user?.previous?.permissions)tools.append(b('载入历史授权','ac-btn',()=>{select.value='';use(user.previous.permissions)}));
+   tools.append(b('保存为模板','ac-btn',async function(){
+    var name=win.prompt('模板名称，同名保存只更新模板，已授权人员需手动同步。',grantData().template);
+    if(!name||!name.trim())return;name=name.trim();
+    try{
+     var known=Object.hasOwn(templates,name);
+     if(known&&!win.confirm('更新模板「'+name+'」？'))return;
+     var result=await postAccount({action:'template',name:name,permissions:selected(),base:known?templates[name]:null});
+     templates=matrix.templates=result.templates;
+     if(!known){var opt=n('option','','我的模板 · '+name);opt.value='saved:'+name;select.append(opt)}
+     select.value='saved:'+name;notify('模板已保存，原账号授权保持不变')
+    }catch(e){win.alert(e.message)}
+   }));
+   panel.append(tools,note('账号相关权限需同时勾选查看账号。批量导入还需批量操作及对应字段权限。删除曲目需同时允许编辑音乐盒。'),grid);
+   fields.append(panel);role.onchange=function(){panel.hidden=role.value!=='admin'};role.onchange()
   },async function(data){
-   if(user?.is_superuser)delete data.role;
-   await api.request('/api/admin/users/'+(user?user.id+'/':''),{method:user?'PATCH':'POST',data:data});
+   if(data.role==='admin'&&!win.confirm('确认授予所选管理员权限？'))throw new Error('请核对权限后重新保存');
+   await api.request('/api/admin/users/'+(user?user.id+'/':''),{method:user?'PATCH':'POST',data:Object.assign(data,grantData())});
    if(user&&user.id===api.getUser().id)await api.refreshSession();
-   notify('用户信息已保存');
-   await refresh();
-  });
+   notify('用户信息已保存');await refresh()
+  })
  }
  async function usersPage(container){
-  var endpoint='/api/admin/users/',overview=await api.request('/api/admin/overview/');
-  var stats=n('div','admin-stats');
-  [['可管理用户',overview.users],['有效管理员',overview.administrators],['资源条目',overview.resources]].forEach(function(item){
-   var card=n('div','admin-stat');card.append(n('span','',item[0]),n('strong','num',String(item[1])));stats.append(card);
-  });
-  container.append(stats);
-  var card=n('section','admin-card'),toolbar=n('div','admin-toolbar'),search=n('input'),filter=n('select');
-  search.type='search';search.placeholder='搜索用户名或邮箱';search.setAttribute('aria-label','搜索用户');
-  filter.setAttribute('aria-label','注册审核状态');
-  [['','全部用户'],['pending','待审核注册'],['approved','已通过'],['rejected','未通过'],['unsent','待发送通知']].forEach(function(item){
-   filter.add(new Option(item[1],item[0]));
-  });
-  toolbar.append(search,filter,b('新增用户','auth-button',function(){userEditor(null,load)}));
-  var wrapper=n('div','admin-table-wrap'),table=n('table','admin-table admin-users-table'),head=n('thead'),titles=n('tr'),body=n('tbody');
-  ['账号','邮箱','角色','状态','注册时间','操作'].forEach(function(title){titles.append(n('th','',title))});
-  head.append(titles);table.append(head,body);wrapper.append(table);
-  card.append(toolbar,wrapper,note(api.getUser().is_superuser?'可将账号设为管理员或普通用户。':'可审核注册、修改账号信息和停用账号。'));
-  container.append(card);
+  var endpoint='/api/admin/users/',selected=new Set(),page=1,trash=false,revision=0,last,loaded=false;
+  var matrix=api.getUser().is_superuser?await api.request(accounts):null;
+  var stats=n('div','ac-metrics'),card=n('section','admin-card ac-card'),filters=n('form','ac-tools'),
+      actions=n('div','ac-tools'),bulk=n('div','ac-tools ac-selection'),pager=n('div','ac-pages'),
+      q=n('input','ac-control'),role=choice('角色',[['','全部角色'],['admin','管理员'],['user','普通用户']]),
+      state=choice('状态',[['','全部状态'],['1','启用'],['0','停用'],['pending','待激活']]),
+      reg=choice('审核',[['','全部审核状态'],['pending','待审核注册'],['approved','已通过'],['rejected','未通过'],['unsent','待发送通知']]);
+  q.type='search';q.placeholder='搜索用户名或邮箱';q.setAttribute('aria-label',q.placeholder);
+  filters.append(q,role,state,reg,b('查询','ac-btn primary',reset),b('重置','ac-btn',clear));
+  filters.onsubmit=function(e){e.preventDefault();reset()};
+  var timer;
+  q.oninput=function(){++revision;list.inert=true;actions.inert=true;selected.clear();bulk.hidden=true;clearTimeout(timer);timer=setTimeout(reset,300)};
+  [reg,state,role].forEach(x=>x.onchange=reset);
+  var area=n('div'),list=n('div'),notice=note(''),heading=n('div','ac-tools');
+  heading.append(n('strong','','账号目录'),actions);
+  card.append(heading,filters,bulk,notice,list,pager);area.append(stats,card);container.append(area);
+  function clear(){q.value=role.value=state.value=reg.value='';reset()}
+  function reset(){clearTimeout(timer);selected.clear();return load(1)}
+  function refresh(){selected.clear();return load(page)}
+  function query(){
+   var v=new URLSearchParams({q:q.value.trim(),active:state.value,role:role.value,trash:trash?'1':'0'});
+   if(reg.value==='unsent')v.set('notification','unsent');else v.set('registration',reg.value);
+   return v
+  }
+  function commands(){
+   actions.replaceChildren();heading.firstChild.textContent=trash?'账号回收站':'账号目录';
+   if(has('restore'))actions.append(b(trash?'返回用户列表':'账号回收站','ac-btn',function(){trash=!trash;clear()}));
+   if(trash){
+    actions.append(note('保留 '+last.days+' 天，恢复后默认停用。'));
+    if(has('retention'))actions.append(b('保留期限','ac-btn',function(){
+     editor('设置账号保留期限',function(){field('保留天数','days',last.days,{type:'number',required:true,hint:'缩短期限可能使现有记录立即到期。'})},async function(data){
+      if(!win.confirm('确认调整保留期限？到期账号将被永久清理。'))throw new Error('未调整保留期限');
+      await postAccount({action:'retention',days:data.days});await refresh()
+     })
+    }));
+    return
+   }
+   if(has('import')&&has('bulk'))actions.append(a('下载模板',excel+'?template=1','ac-btn'),b('导入 Excel','ac-btn',chooseSheet));
+   if(has('export'))actions.append(b('导出 Excel','ac-btn',function(){
+    var params=query();if(selected.size)params.set('ids',Array.from(selected).join(','));
+    var anchor=a('',excel+'?'+params);anchor.download='AuditCabin-users.xlsx';anchor.click()
+   }));
+   if(has('create'))actions.append(b('＋ 新增用户','ac-btn primary',()=>userEditor(null,refresh,matrix)))
+  }
+  function chooseSheet(){
+   var file=n('input');file.type='file';file.accept='.xlsx';
+   file.onchange=async function(){
+    if(!file.files.length)return;
+    var payload=new win.FormData();payload.append('file',file.files[0]);
+    try{
+     var res=await api.request(excel,{method:'POST',form:payload}),picked={};
+     editor('导入预览 · '+res.rows.length+' 行',function(){
+      fields.append(note('新用户首次登录须自行验证邮箱并修改密码。已有用户仅更新勾选字段，空邮箱不覆盖。'));
+      if(res.rows.some(r=>r.fields.includes('new')))field('新用户统一临时密码','password','',{type:'password',hint:'至少 8 位，有效期 7 天。共享密码可能被他人抢先使用，请及时通知用户。'});
+      var preview=n('div','ac-preview'),checks=[];
+      function all(on){checks.forEach(x=>{x.checked=on;x.onchange()})}
+      fields.append(b('全选可导入项','ac-btn',()=>all(true)),b('清空','ac-btn',()=>all(false)),preview);
+      res.rows.forEach(function(row){
+       var line=n('div','ac-diff');line.append(n('strong','','第 '+row.line+' 行 · '+row.name),note(row.reason));
+       row.fields.forEach(function(key){
+        var label=n('label'),desc=key==='new'?'新增 '+(row.email||''):((key==='email'?'邮箱':'用户名')+' '+(row.original[key]||'空')+' → '+(key==='email'?row.email:row.name));
+        var box=tick(desc,key==='new',function(on){
+         var set=new Set(picked[row.line]);if(on)set.add(key);else set.delete(key);
+         if(set.size)picked[row.line]=Array.from(set);else delete picked[row.line]
+        });box.onchange();checks.push(box);label.append(box,desc);line.append(label)
+       });preview.append(line)
+      })
+     },async function(data){
+      var done=await api.request(excel,{method:'POST',data:{token:res.token,picked:picked,password:data.password}});
+      notify('新增 '+done.created+' 人，更新 '+done.updated+' 人，跳过 '+done.skipped+' 行');await refresh()
+     })
+    }catch(e){notify(e.message)}
+   };file.click()
+  }
+  async function apply(action,label,ids){
+   var template='';
+   if(['sync','promote'].includes(action)){
+    var names=Object.keys(matrix.templates);
+    if(action==='sync'&&!names.length)return notify('请先在管理员编辑页保存自定义模板');
+    template=win.prompt('输入模板名 '+names.join(' / ')+(action==='promote'?'。留空将不授予权限。':''),names[0]||'');
+    if(template===null)return;
+    if((template||action==='sync')&&!Object.hasOwn(matrix.templates,template))return notify('请选择已有模板')
+   }
+   try{
+    var res=await postAccount({action:action,ids:ids,template:template}),affected=res.rows.filter(x=>!x.reason).length;
+    editor(label+' · 确认影响范围',function(){
+     fields.append(note('将执行 '+affected+' 人，排除 '+(ids.length-affected)+' 人。'+(action==='purge'?'彻底删除不可恢复。':'预览在 10 分钟内有效。')));
+     if(action==='temporary')field('新临时密码','password','',{type:'password',required:true});
+     var list=n('div','ac-preview');fields.append(list);
+     res.rows.forEach(function(row){
+      var line=n('div','ac-diff');line.append(n('strong','',row.name),note(row.reason||label));
+      ['added','removed'].forEach(k=>{if(row[k]?.length)line.append(note((k==='added'?'增加 ':'移除 ')+row[k].map(v=>matrix.labels[v]).join('、')))});
+      list.append(line)
+     });
+     saveButton.disabled=!affected
+    },async function(data){
+     var result=await postAccount({action:action,token:res.token,password:data.password});
+     await refresh();
+     notice.hidden=false;notice.textContent='成功 '+result.done+' 人 · 跳过 '+result.skipped.length+' 人 · 失败 '+result.failed+' 人 '+result.skipped.map(r=>r.name+'（'+r.reason+'）').join('、')
+    })
+   }catch(e){notify(e.message)}
+  }
   async function review(user,action){
    if(action==='reject'&&!win.confirm('拒绝 '+user.username+' 的注册申请？'))return;
-   try{
-    var result=await api.request(endpoint+user.id+'/registration/',{method:'POST',data:{action:action}});
-    notify(result.message);
-    await load();
-   }catch(error){notify(error.message)}
+   try{var result=await api.request(endpoint+user.id+'/registration/',{method:'POST',data:{action:action}});notify(result.message);await refresh()}catch(e){notify(e.message)}
   }
-  function render(items){
-   body.replaceChildren();
-   items.forEach(function(user){
-    var row=n('tr'),name=n('td'),role=n('td'),state=n('td'),actions=n('td','admin-row-actions'),
-        registration=user.registration_status||'approved',pending=registration==='pending';
-    name.append(n('strong','',user.username));
-    if(user.id===api.getUser().id)name.append(n('small','admin-self','当前账号'));
-    role.append(pill(user.is_superuser?'超级管理员':user.is_admin?'管理员':'普通用户',user.is_admin));
-    state.append(pill(pending?'待审核':registration==='rejected'?'未通过':user.active?'启用':'停用',registration==='approved'&&user.active));
-    if(pending){
-     actions.append(b('审核通过','auth-button',function(){review(user,'approve')}),
-                    b('拒绝','admin-link-button danger',function(){review(user,'reject')}));
-    }else if(registration==='approved'){
-     actions.append(b('编辑','admin-link-button',function(){userEditor(user,load)}));
-     if(user.registration_reviewed&&!user.approval_email_sent&&user.active){
-      actions.append(b('重发通知','admin-link-button',function(){review(user,'retry-email')}));
-     }
+  function selection(){
+   bulk.replaceChildren();bulk.hidden=!selected.size;
+   if(bulk.hidden)return;
+   bulk.append(n('strong','','已选 '+selected.size+' 人'),b('清空','ac-btn',()=>{selected.clear();render()}));
+   if(has('bulk')||has('export'))bulk.append(b('全选筛选结果（'+last.total+'）','ac-btn',async function(){
+    var rev=revision;
+    try{var data=await api.request(endpoint+'?'+query()+'&ids=1');if(rev===revision){selected=new Set(data.ids);render()}}catch(e){notify(e.message)}
+   }));
+   var buttons=trash?[['restore','恢复'],['purge','彻底删除']]:[['enable','启用','state'],['disable','停用','state'],['temporary','重置临时密码','password'],['delete','删除']];
+   if(matrix&&!trash)buttons.push(['promote','任命管理员'],['demote','转为普通用户'],['sync','同步模板']);
+   if(has('bulk')||selected.size===1)buttons.forEach(function(o){
+    if(!matrix&&!has(o[2]||o[0]))return;
+    bulk.append(b(o[1],'ac-btn'+(['purge','delete'].includes(o[0])?' danger':''),()=>apply(o[0],o[1],Array.from(selected))))
+   })
+  }
+  function render(){
+   list.replaceChildren();commands();selection();
+   var all=tick('全选本页',false,function(on){last.items.forEach(u=>on?selected.add(u.id):selected.delete(u.id));render()});
+   function sync(){var count=last.items.filter(u=>selected.has(u.id)).length;all.checked=!!count&&count===last.items.length;all.indeterminate=!!count&&!all.checked}
+   sync();
+   var body=ledger(list,[all,'账号 / 邮箱','角色','状态',trash?'移除 / 到期':'注册时间','操作']);
+   last.items.forEach(function(u){
+    var row=n('tr'),check=n('td'),name=n('td'),role=n('td'),state=n('td'),dateCell=n('td','num'),cell=n('td'),tools=n('div','ac-inline');
+    var own=u.id===api.getUser().id,editable=!u.is_admin||!!matrix,approved=u.registration_status==='approved';
+    check.append(tick('选择 '+u.username,selected.has(u.id),function(on){on?selected.add(u.id):selected.delete(u.id);sync();selection()}));
+    name.append(n('strong','',u.username+(own?' · 我':'')),n('small','',u.email||'未设置邮箱'));
+    role.append(pill(u.is_superuser?'超级管理员':u.is_admin?'管理员':'普通用户',u.is_admin));
+    state.append(pill(!approved?(u.registration_status==='pending'?'待审核':'未通过'):!u.active?'停用':u.needs_activation?'待激活':'启用',u.active&&!u.needs_activation));
+    dateCell.textContent=date(trash?u.removed:u.created_at);
+    if(trash){
+     dateCell.append(n('small','',u.removed_by+' · '+date(u.expires)+' 到期'));
+     if(editable)tools.append(b('恢复','ac-btn',()=>apply('restore','恢复',[u.id])))
+    }else if(editable){
+     if(approved&&(matrix||['email','rename','password','state'].some(has)))tools.append(b('编辑','ac-btn',()=>userEditor(u,refresh,matrix)));
+     if(has('approve')&&u.registration_status==='pending')tools.append(b('通过','ac-btn',()=>review(u,'approve')),b('拒绝','ac-btn danger',()=>review(u,'reject')));
+     if(has('approve')&&approved&&u.active&&u.registration_reviewed&&!u.approval_email_sent)tools.append(b('重发通知','ac-btn',()=>review(u,'retry-email')));
+     if(!own&&has('delete'))tools.append(b('删除','ac-btn danger',()=>apply('delete','删除',[u.id])))
     }
-    if(user.id!==api.getUser().id){
-     actions.append(b('删除','admin-link-button danger',async function(){
-      if(!win.confirm('确认删除账号“'+user.username+'”？此操作不可恢复。'))return;
-      try{await api.request(endpoint+user.id+'/',{method:'DELETE'});notify('账号已删除');await load()}
-      catch(error){notify(error.message)}
-     }));
-    }
-    row.append(name,n('td','',user.email||'未设置'),role,state,n('td','admin-date',date(user.created_at)),actions);
-    body.append(row);
+    if(!tools.childElementCount)tools.append(note('只读'));cell.append(tools);row.append(check,name,role,state,dateCell,cell);body.append(row)
    });
-   if(!items.length){var cell=n('td','admin-empty','没有找到用户'),row=n('tr');cell.colSpan=6;row.append(cell);body.append(row)}
+   if(!last.items.length)list.append(note('没有匹配的账号，请调整筛选条件。'));
+   pages(pager,last,load)
   }
-  var revision=0,debounce;
-  async function load(){
-   var ticket=++revision,params=new URLSearchParams({q:search.value});
-   if(filter.value==='unsent')params.set('notification','unsent');
-   else if(filter.value)params.set('registration',filter.value);
-   try{var result=await api.request(endpoint+'?'+params);if(ticket===revision)render(result.items)}
-   catch(error){if(ticket===revision)notify(error.message)}
+  async function load(index){
+   var ticket=++revision;
+   list.inert=true;actions.inert=true;bulk.inert=true;
+   try{
+    var result=await Promise.all([api.request(endpoint+'?'+query()+'&page='+index),api.request('/api/admin/overview/')]);
+    if(ticket!==revision)return;
+    last=result[0];page=last.page;var overview=result[1];
+    stats.replaceChildren();
+    [['可管理用户',overview.users],['有效管理员',overview.administrators],['资源条目',overview.resources]].forEach(function(item){
+     var metric=n('div');metric.append(n('span','',item[0]),n('strong','num',item[1]));stats.append(metric)
+    });
+    notice.hidden=true;render();loaded=true
+   }catch(e){if(ticket===revision){if(!loaded)throw e;list.replaceChildren(statusError(e.message));pager.replaceChildren();bulk.hidden=true;actions.replaceChildren()}}
+   finally{if(ticket===revision){list.inert=false;actions.inert=false;bulk.inert=false}}
   }
-  search.addEventListener('input',function(){win.clearTimeout(debounce);debounce=win.setTimeout(load,250)});
-  filter.addEventListener('change',load);
-  await load();
+  await load(1)
  }
  function iconField(selected){
   var labels={home:'首页',guide:'指南',feedback:'反馈',addins:'加载项',skills:'Skill',tools:'效率工具',theme:'夜间',music:'音乐',admin:'管理'};
@@ -493,6 +662,8 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   pager.append(prev,counter,next);pager.hidden=true;
   filter.addEventListener('change',function(){load(1)});
   toolbar.append(n('h3','',T.admin_review_title),filter);
+  if(api.getUser().is_superuser||api.getUser().permissions?.includes('invoice_review'))
+   toolbar.append(a('发票投稿审核 ↗','#admin/invoices/approval','button btn sm'));
   card.append(toolbar,list,pager);
   container.append(card);
   await load(1);
@@ -516,6 +687,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   }
   async function load(){
    var ticket=++revision;
+   list.inert=true;
    try{
     var data=await api.request(endpoint+'?status='+filter.value);
     if(ticket!==revision)return;
@@ -533,6 +705,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
     });
     if(!data.items.length)list.append(note('当前没有符合筛选条件的文件。'));
    }catch(error){if(ticket===revision)list.replaceChildren(statusError(error.message))}
+   finally{if(ticket===revision)list.inert=false}
   }
   filter.addEventListener('change',load);
   await load();
@@ -590,16 +763,125 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    info.append(n('strong','',track.name),n('small','',[track.description,track.filename||T.audio_track_builtin,order].filter(Boolean).join(' · ')));
    actions.append(pill(track.enabled?T.audio_track_enabled:T.audio_track_disabled,track.enabled),
     b(T.audio_track_edit_action,'auth-button',function(){editTrack(track)}));
-   if(!track.builtin)actions.append(b(T.audio_track_delete_action,'auth-button danger',function(){removeTrack(track)}));
+   if(!track.builtin&&has("music_delete"))actions.append(b(T.audio_track_delete_action,'auth-button danger',function(){removeTrack(track)}));
    row.append(info,actions);list.append(row);
   });
  }
  async function settingsPage(container){
-  var result=await api.request('/api/admin/settings/'),data=result.item,card=n('section','admin-card'),f=n('form','admin-settings-form'),saved=n('p','admin-form-result');saved.hidden=true;var local={};
-  function add(label,key,value,type){var wrap=n('div','admin-field'),l=n('label','',label),input=n(type==='textarea'?'textarea':'input');input.id='settings-'+key;l.htmlFor=input.id;if(type!=='textarea')input.type=type||'text';if(type==='checkbox')input.checked=value;else input.value=value;if(type==='number'){input.min='1';input.max='720'}if(type==='textarea')input.rows=4;local[key]=input;wrap.append(l,input);f.appendChild(wrap)}
-  add('网站名称','site_title',data.site_title);add('网站简介','site_intro',data.site_intro,'textarea');add('允许新用户注册','registration_enabled',data.registration_enabled,'checkbox');add('注册时验证邮箱','email_verification_enabled',data.email_verification_enabled,'checkbox');add('登录有效期（小时）','session_hours',data.session_hours,'number');f.appendChild(note('登录有效期在下次登录时生效。注册验证码使用下方发信邮箱；邮件找回暂未开放。'));
-  var info=n('div','admin-system-status');info.append(pill('数据库：'+result.database,true),pill(data.email_verification_enabled?'邮箱验证：已启用':'邮箱验证：未启用',data.email_verification_enabled));f.append(info,saved);var submit=b('保存设置','auth-button');submit.type='submit';f.appendChild(submit);f.addEventListener('submit',async function(e){e.preventDefault();submit.disabled=true;try{await api.request('/api/admin/settings/',{method:'PATCH',data:{site_title:local.site_title.value,site_intro:local.site_intro.value,registration_enabled:local.registration_enabled.checked,email_verification_enabled:local.email_verification_enabled.checked,session_hours:Number(local.session_hours.value)}});reload()}catch(error){saved.textContent=error.message;saved.hidden=false}finally{submit.disabled=false}});card.appendChild(f);container.appendChild(card);
-  await Promise.all([musicSettingsPage(container),submissionFormatsPage(container),mailSettingsPage(container)]);
+  var tabs=n('div','ac-switch'),layout=n('div','ac-settings'),summary=n('aside','admin-card ac-summary'),
+      parts={},buttons={},saved={},data={},db='',keys=['site','login','mail','formats'].filter(has);
+  var labels={overview:'总览',site:'网站资料',login:'注册与登录',mail:'发信邮箱',formats:'投稿格式'};
+  if(has('site')||has('login')){
+   var res=await api.request('/api/admin/settings/');data=res.item;db=res.database
+  }
+  function summarize(){
+   summary.replaceChildren(n('h3','','已保存的设置'));
+   var rows=[['网站名称',data.site_title],['数据库',db],['允许注册',data.registration_enabled],['邮箱验证',data.email_verification_enabled],['登录有效期',data.session_hours?data.session_hours+' 小时':''],['发信邮箱',saved.mail],['投稿格式',saved.formats]];
+   rows.forEach(function(row){
+    if(row[1]===undefined||row[1]==='')return;
+    var item=n('div');item.append(n('span','',row[0]),n('strong','',typeof row[1]==='boolean'?(row[1]?'开启':'关闭'):row[1]));summary.append(item)
+   });
+   if(!summary.querySelector('div'))summary.append(note('当前仅显示已授权的设置分类。'))
+  }
+  function group(key,fields,hint){
+   var form=n('form','admin-card ac-config'),inputs={},msg=note(''),actions=n('div','ac-tools');
+   form.append(n('h3','',labels[key]),note(hint));
+   fields.forEach(function(item){
+    var id=item[0],kind=item[2],label=n('label',kind==='checkbox'?'ac-toggle':'admin-field'),
+        input=n(kind==='textarea'?'textarea':'input','ac-control');
+    if(kind==='textarea')input.rows=4;else input.type=kind||'text';
+    input.id='settings-'+id;input.required=kind!=='checkbox';
+    if(kind==='number'){input.min=1;input.max=720}
+    input.maxLength=kind==='textarea'?1000:60;inputs[id]=input;label.append(n('span','',item[1]),input);form.append(label)
+   });
+   var save=b('保存'+labels[key],'ac-btn primary');save.type='submit';
+   function reset(){
+    Object.keys(inputs).forEach(k=>{var x=inputs[k];if(x.type==='checkbox')x.checked=data[k];else x.value=data[k]});
+    msg.textContent='';save.disabled=true
+   }
+   actions.append(save,b('撤销','ac-btn',reset),msg);form.append(actions);reset();
+   form.oninput=function(){save.disabled=false;msg.textContent='尚未保存'};
+   form.onsubmit=async function(e){
+    e.preventDefault();var patch={previous:{}};
+    Object.keys(inputs).forEach(function(k){var x=inputs[k];patch.previous[k]=data[k];patch[k]=x.type==='checkbox'?x.checked:x.type==='number'?Number(x.value):x.value});
+    save.disabled=true;Array.from(form.elements).forEach(x=>x.disabled=true);
+    var ok=false;
+    try{
+     var result=await api.request('/api/admin/settings/',{method:'PATCH',data:patch});
+     Object.keys(inputs).forEach(k=>data[k]=result.item[k]);summarize();reset();msg.textContent='已保存';ok=true
+    }catch(err){msg.textContent=err.message}
+    finally{Array.from(form.elements).forEach(x=>x.disabled=false);save.disabled=ok}
+   };parts[key].append(form)
+  }
+  async function switchTo(key){
+   Object.keys(buttons).forEach(k=>buttons[k].setAttribute('aria-pressed',String(k===key)));
+   var overview=key==='overview';
+   layout.classList.toggle('detail',!overview);summary.hidden=overview;
+   for(var k of keys)parts[k].hidden=overview?!['site','login'].includes(k):k!==key;
+   if(!overview&&!parts[key].childElementCount){
+    var load=key==='mail'?mailSettingsPage:submissionFormatsPage;
+    await load(parts[key],function(text){saved[key]=text;summarize()})
+   }
+  }
+  if(keys.some(k=>['site','login'].includes(k)))keys.unshift('overview');
+  keys.forEach(function(k){
+   buttons[k]=b(labels[k],'ac-btn',()=>switchTo(k));tabs.append(buttons[k]);
+   if(k!=='overview'){parts[k]=n('div','ac-section');layout.append(parts[k])}
+  });
+  keys=keys.filter(k=>k!=='overview');
+  if(has('site'))group('site',[['site_title','网站名称'],['site_intro','网站简介','textarea']],'用于站点标题和 Cabin 首页介绍。');
+  if(has('login'))group('login',[['registration_enabled','允许新用户注册','checkbox'],['email_verification_enabled','注册时验证邮箱','checkbox'],['session_hours','登录有效期（小时）','number']],'登录时长在下次登录后生效。首次激活始终需要邮箱验证。');
+  summarize();layout.append(summary);container.append(tabs,layout);await switchTo(buttons.overview?'overview':keys[0])
+ }
+ async function visitsPage(container){
+  var card=n('section','admin-card ac-card'),title=n('div','ac-tools'),tools=n('form','ac-tools'),
+      advanced=n('div','ac-tools'),listing=n('div'),pager=n('div','ac-pages'),message=note(''),
+      period=choice('日期',[['','全部日期'],['day','今天'],['week','本周'],['month','本月'],['year','今年'],['custom','自定义日期']]),
+      fields={},dates=n('div','ac-inline'),query=new URLSearchParams(),revision=0,person=null,prior=1,page=1;
+  function add(target,key,label,type){
+   var x=n('input','ac-control');x.type=type||'search';x.placeholder=label;x.setAttribute('aria-label',label);x.maxLength=150;
+   fields[key]=x;target.append(x)
+  }
+  function range(){dates.hidden=period.value!=='custom';fields.start.required=fields.end.required=!dates.hidden}
+  tools.append(period,dates);add(dates,'start','开始日期','date');add(dates,'end','结束日期','date');range();period.onchange=range;
+  add(tools,'account','账号');add(tools,'ip','IP 地址');add(tools,'browser','浏览器');
+  add(advanced,'system','设备或系统');add(advanced,'browser_id','浏览器编号');add(advanced,'session_id','会话编号');
+  var search=b('查询','ac-btn primary');search.type='submit';
+  var more=b('高级查询','ac-btn',function(){advanced.hidden=!advanced.hidden;more.setAttribute('aria-expanded',String(!advanced.hidden))});
+  advanced.hidden=true;more.setAttribute('aria-expanded','false');
+  tools.append(search,more,b('重置','ac-btn',function(){tools.reset();range();person=null;query=new URLSearchParams();load(1)}),advanced);
+  tools.onsubmit=function(e){
+   e.preventDefault();query=new URLSearchParams();
+   if(period.value)query.set('period',period.value);
+   Object.keys(fields).forEach(k=>{if(fields[k].value.trim()&&(!dates.hidden||!['start','end'].includes(k)))query.set(k,fields[k].value.trim())});
+   load(1)
+  };
+  card.append(title,tools,message,listing,pager);container.append(card);
+  async function load(index){
+   var request=++revision,params=new URLSearchParams(query);params.set('page',index);
+   if(person){params.set('person',person.account_id||'legacy');params.set('exact',person.username)}
+   try{
+    var result=await api.request('/api/admin/visits/?'+params);if(request!==revision)return;
+    page=result.page;listing.replaceChildren();pager.replaceChildren();
+    title.replaceChildren(n('strong','',person?'个人轨迹 · '+person.username:'全站访问明细'));
+    if(person)title.append(b('← 返回全站明细','ac-btn',function(){person=null;load(prior)}));
+    title.append(pill('最近 15,000 条',true),note('北京时间 · 每个登录会话在固定半小时内计一次'));
+    tools.hidden=!!person;
+    message.textContent=person?(person.account_id?'当前筛选范围内的账号轨迹':'历史记录仅按当时的用户名匹配'):'点击账号查看个人轨迹，展开设备查看浏览器详情。';
+    var body=ledger(listing,['访问时间','账号','IP 地址','设备与浏览器','浏览器编号','会话编号']);
+    result.items.forEach(function(item){
+     var row=n('tr'),device=n('td'),source=n('details','visit-agent'),who=n('td');
+     source.append(n('summary','',item.device),n('small','',item.user_agent));device.append(source);
+     if(person)who.textContent=item.username;
+     else who.append(b(item.username,'ac-link',function(){prior=page;person=item;load(1)}));
+     row.append(n('td','num',siteDate(item.entered_at)),who,n('td','num',item.ip||'—'),device,n('td','ac-id',item.browser),n('td','ac-id',item.session));
+     body.append(row)
+    });
+    if(!result.total)listing.append(note('没有符合条件的访问记录。'));
+    pages(pager,result,load)
+   }catch(e){if(request===revision){message.textContent=e.message;person=null;tools.hidden=false;listing.replaceChildren();pager.replaceChildren()}}
+  }
+  await load(1)
  }
  function buildNavigationPreview(){
   var section=n('section','admin-card admin-navigation-preview'),tree=doc.getElementById('resource-tree').cloneNode(true);
@@ -711,11 +993,18 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   var controls=n('td');controls.append(actions);row.append(controls);body.append(row);
  }
  async function resourcesPage(container,subview){
+  if(has('music')){
+   var links=n('div','ac-switch'),music=subview==='music'||(!has('resources')&&!has('rules'));
+   if(has('resources')||has('rules'))links.append(a('资源目录','#admin/resources','ac-btn'+(music?'':' primary')));
+   links.append(a('音乐盒','#admin/resources/music','ac-btn'+(music?' primary':'')));container.append(links);
+   if(music)return musicSettingsPage(container)
+  }
   var data=await Promise.all([
-   api.request('/api/admin/categories/'),api.request('/api/admin/resources/'),api.request('/update/manifest.json'),
-   api.request('/api/admin/release-downloads/')
+   has('resources')?api.request('/api/admin/categories/'):{items:[]},has('resources')?api.request('/api/admin/resources/'):{items:[],learning_root_count:0},has('resources')?api.request('/update/manifest.json'):{files:[]},
+   has('publish')?api.request('/api/admin/release-downloads/'):{items:[]},has('rules')?api.request('/api/admin/folder-rules/'):{items:[]}
   ]);
   var categories=data[0].items,resources=data[1].items,metadata=data[2].files,
+      folderRules=data[4].items||[],
       resourceIndex=new Map(resources.map(function(item){return [item.id,item]})),
       attachments=new Map(data[3].items.map(function(item){return [item.id,item]})),
       tabTitles={addins:T.nav_addins,skills:T.nav_skills,tools:T.nav_tools,learning:T.nav_learning},
@@ -725,7 +1014,18 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    category:category,title:tabTitles[category.id]||category.name,
    items:resources.filter(function(item){return item.category===category.id})
   }});
-  var learningCount=n('small','num',data[1].learning_root_count+' 项');
+  var learningCount=n('small','num',data[1].learning_root_count+' 项'),
+      rulesCount=n('small','num',folderRules.length+' 套'),
+      rulesNames=n('span','admin-group-names');
+  function syncRulesCard(){
+   rulesCount.textContent=folderRules.length+' 套';
+   rulesNames.replaceChildren();
+   if(folderRules.length){
+    folderRules.slice(0,3).forEach(function(item){rulesNames.append(n('span','',item.name))});
+    if(folderRules.length>3)rulesNames.append(n('span','','等 '+folderRules.length+' 套'));
+   }else rulesNames.append(n('span','','设置文件命名字段与接收类型'));
+  }
+  syncRulesCard();
   sections.push({category:{id:'learning',icon:'guide'},title:T.nav_learning,items:[]});
   sections.sort(function(first,second){
    function rank(item){return Object.hasOwn(tabTitles,item.category.id)?tabOrder.indexOf(item.category.id):tabOrder.length}
@@ -749,7 +1049,562 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    }else names.append(n('span','',category.id==='learning'?'管理文件、文件夹和下载权限':'暂无资源'));
    choice.append(top,names);buttons.set(category.id,choice);chooser.append(choice);
   });
-  showGroup(sections.find(function(section){return section.category.id===lastCategory})||sections[0]);
+  var rulesChoice=b('','admin-resource-group',function(){showFolderRules()}),
+      rulesTop=n('span','admin-group-card-heading');
+  rulesChoice.setAttribute('aria-controls',detail.id);
+  rulesTop.append(icon('tools','•',true),n('strong','','规则文件夹'),rulesCount);
+  rulesChoice.append(rulesTop,rulesNames);
+  if(has('rules')){buttons.set('folder-rules',rulesChoice);chooser.append(rulesChoice)}
+  if(!has('resources'))chooser.replaceChildren(rulesChoice);
+  async function reloadFolderRules(){
+   var res=await api.request('/api/admin/folder-rules/');
+   folderRules=res.items||[];
+   syncRulesCard();
+   return folderRules;
+  }
+  function editFolderRule(rule,asCopy){
+   var editingExisting=!!(rule&&!asCopy);
+   var draftFields=rule&&rule.fields&&rule.fields.length
+    ?rule.fields.map(function(f){return {key:asCopy?'':f.key,label:f.label,field_type:f.field_type||'text',required:!!f.required,placeholder:f.placeholder||''}})
+    :[{key:'',label:'',field_type:'text',required:true,placeholder:''}];
+   var sepInput=null,limitToggle=null,extInput=null,extWrap=null,fieldList=null,previewBox=null,sepButtons=[],extChips=[];
+   var commonExts=['pdf','xlsx','xls','docx','png','jpg','zip','md'];
+   function parseExtInput(){
+    return (extInput?.value||'').split(/[,，;\s；]+/).map(function(x){return x.trim().toLowerCase().replace(/^\.+/,'')}).filter(function(x,i,arr){return x&&arr.indexOf(x)===i});
+   }
+   function syncChips(){
+    var selected=parseExtInput();
+    extChips.forEach(function(entry){entry.btn.setAttribute('aria-pressed',String(selected.indexOf(entry.ext)>=0))});
+    var sep=sepInput?sepInput.value:'—';
+    sepButtons.forEach(function(entry){entry.btn.setAttribute('aria-pressed',String(sep===entry.value))});
+   }
+   function updatePreview(){
+    if(!previewBox)return;
+    var sep=sepInput.value||'—';
+    var valid=draftFields.filter(function(f){return f.label.trim()});
+    var types=limitToggle.checked?parseExtInput():[];
+    var ext=types.length?'.'+types[0]:'.pdf';
+    var fmt=valid.map(function(f){return f.label.trim()+(f.required?'':'（选填）')}).join(sep);
+    function sampleFor(f){return f.field_type==='date'?'20261222':f.field_type==='number'?'1280.50':f.label.trim()}
+    var fullSample=valid.length?valid.map(sampleFor).join(sep)+ext:'请至少填写 1 个字段名称';
+    var reqOnly=valid.filter(function(f){return f.required});
+    var reqSample=reqOnly.length&&reqOnly.length<valid.length?reqOnly.map(sampleFor).join(sep)+ext:'';
+    previewBox.replaceChildren();
+    var line1=n('div','','命名格式：');line1.append(n('strong','',fmt||'—'));
+    var line2=n('div','','完整示例：');line2.append(n('strong','',fullSample));
+    previewBox.append(line1,line2);
+    if(reqSample){var line3=n('div','','选填留空示例：');line3.append(n('strong','',reqSample));previewBox.append(line3)}
+    previewBox.append(n('div','','接收类型：'+(limitToggle.checked?(types.length?types.map(function(e){return '.'+e}).join('、'):'请至少填写或勾选 1 个文件后缀'):'不限文件类型')));
+    syncChips();
+   }
+   function renderFieldRows(){
+    fieldList.replaceChildren();
+    draftFields.forEach(function(entry,idx){
+     var row=n('div','admin-rule-field-row');
+     var idxSpan=n('span','admin-rule-idx','#'+(idx+1));
+     var labelInput=n('input');labelInput.type='text';labelInput.maxLength=30;labelInput.required=true;
+     labelInput.placeholder='字段名（如 姓名）';labelInput.value=entry.label;
+     labelInput.setAttribute('aria-label','第 '+(idx+1)+' 个字段名称');
+     labelInput.addEventListener('input',function(){entry.label=labelInput.value;updatePreview()});
+     var typeSelect=n('select');typeSelect.setAttribute('aria-label','第 '+(idx+1)+' 个字段格式类型');
+     [['text','普通文本'],['date','日期'],['number','数字/金额']].forEach(function(pair){
+      var o=n('option','',pair[1]);o.value=pair[0];typeSelect.append(o);
+     });
+     typeSelect.value=entry.field_type||'text';
+     typeSelect.addEventListener('change',function(){entry.field_type=typeSelect.value;updatePreview()});
+     var reqLabel=n('label','admin-rule-field-req'),reqCheck=n('input');
+     reqCheck.type='checkbox';reqCheck.checked=!!entry.required;
+     reqCheck.addEventListener('change',function(){entry.required=reqCheck.checked;updatePreview()});
+     reqLabel.append(reqCheck,n('span','','必填'));
+     var hintInput=n('input');hintInput.type='text';hintInput.maxLength=60;
+     hintInput.placeholder='填写提示（选填）';hintInput.value=entry.placeholder||'';
+     hintInput.setAttribute('aria-label','第 '+(idx+1)+' 个字段填写提示');
+     hintInput.addEventListener('input',function(){entry.placeholder=hintInput.value});
+     var ops=n('div','admin-rule-field-ops');
+     var up=b('↑','button btn sm',function(){
+      if(idx===0)return;var t=draftFields[idx-1];draftFields[idx-1]=draftFields[idx];draftFields[idx]=t;renderFieldRows();
+     });up.disabled=idx===0;up.title='上移';up.setAttribute('aria-label','上移字段');
+     var down=b('↓','button btn sm',function(){
+      if(idx===draftFields.length-1)return;var t=draftFields[idx+1];draftFields[idx+1]=draftFields[idx];draftFields[idx]=t;renderFieldRows();
+     });down.disabled=idx===draftFields.length-1;down.title='下移';down.setAttribute('aria-label','下移字段');
+     var del=b('×','button btn sm',function(){
+      if(draftFields.length<=1)return;draftFields.splice(idx,1);renderFieldRows();
+     });del.disabled=draftFields.length<=1;del.title='删除字段';del.setAttribute('aria-label','删除字段');
+     ops.append(up,down,del);
+     row.append(idxSpan,labelInput,typeSelect,reqLabel,hintInput,ops);
+     fieldList.append(row);
+    });
+    updatePreview();
+   }
+   editor(editingExisting?'编辑规则文件夹 · '+rule.name:'新建规则文件夹',function(){
+    field('规则名称','name',rule?(asCopy?rule.name+' 副本':rule.name):'',{required:true,maxLength:80,hint:'例如：PDF 发票命名规则、合同归档规则。'});
+    field('规则说明（选填）','description',rule?rule.description:'',{maxLength:240,hint:'展示在对应文件夹顶部，方便上传者理解填写要求。'});
+    var sepWrap=n('div','admin-field'),sepLabel=n('label','','字段连接符');
+    sepInput=n('input');sepInput.type='text';sepInput.maxLength=4;sepInput.required=true;sepInput.value=rule?rule.separator:'—';
+    sepInput.id='admin-rule-separator';sepLabel.htmlFor=sepInput.id;
+    sepInput.addEventListener('input',updatePreview);
+    var sepBar=n('div','admin-rule-sep-bar');
+    [['—','— 全角破折号'],['-','- 短横线'],['_','_ 下划线'],['·','· 间隔号']].forEach(function(pair){
+     var chip=b(pair[1],'admin-rule-chip',function(){sepInput.value=pair[0];updatePreview()});
+     sepButtons.push({value:pair[0],btn:chip});sepBar.append(chip);
+    });
+    sepWrap.append(sepLabel,sepInput,sepBar,note('默认使用“—”连接各字段；选填字段留空时自动跳过，不产生多余连接符。'));
+    fields.append(sepWrap);
+    var hasExts=!!(rule&&rule.allowed_extensions&&rule.allowed_extensions.length);
+    limitToggle=field('限制可上传的文件类型','limit_extensions',hasExts,{type:'checkbox',hint:'勾选后仅接收下方指定后缀的文件，未勾选则不限制文件类型。'});
+    extWrap=n('div','admin-field');
+    var extLabel=n('label','','允许接收的文件后缀');
+    extInput=n('input');extInput.type='text';extInput.id='admin-rule-extensions';extLabel.htmlFor=extInput.id;
+    extInput.placeholder='例如：pdf, xlsx（用逗号或空格分隔）';
+    extInput.value=hasExts?rule.allowed_extensions.join(', '):'';
+    extInput.addEventListener('input',updatePreview);
+    var chipBar=n('div','admin-rule-ext-chips');
+    commonExts.forEach(function(ext){
+     var chip=b(ext.toUpperCase(),'admin-rule-chip',function(){
+      var current=parseExtInput(),pos=current.indexOf(ext);
+      if(pos>=0)current.splice(pos,1);else current.push(ext);
+      extInput.value=current.join(', ');updatePreview();
+     });
+     extChips.push({ext:ext,btn:chip});chipBar.append(chip);
+    });
+    extWrap.append(extLabel,extInput,chipBar);
+    function toggleExt(){extWrap.hidden=!limitToggle.checked;updatePreview()}
+    limitToggle.addEventListener('change',toggleExt);
+    fields.append(extWrap);
+    var fieldsSection=n('div','admin-field'),fieldsHead=n('div','admin-rule-fields-head');
+    fieldsHead.append(n('label','','命名字段（按顺序拼接，至少 1 个必填）'),b('+ 添加字段','button btn sm',function(){
+     if(draftFields.length>=12){notify('最多设置 12 个命名字段');return}
+     draftFields.push({key:'',label:'',field_type:'text',required:true,placeholder:''});
+     renderFieldRows();
+     var last=fieldList.querySelector('.admin-rule-field-row:last-child input[type="text"]');if(last)last.focus();
+    }));
+    fieldList=n('div','admin-rule-fields-list');
+    fieldsSection.append(fieldsHead,fieldList);
+    fields.append(fieldsSection);
+    previewBox=n('div','admin-rule-preview-box');
+    fields.append(previewBox);
+    toggleExt();
+    renderFieldRows();
+   },async function(data){
+    var exts=limitToggle.checked?parseExtInput():[];
+    if(limitToggle.checked&&!exts.length)throw new Error('勾选限制文件类型后，请至少填写或选择一个允许的文件后缀');
+    if(!draftFields.some(function(f){return f.required}))throw new Error('至少需要将一个命名字段设为必填');
+    var payload={
+     name:data.name,description:data.description,separator:sepInput.value,
+     allowed_extensions:exts,
+     fields:draftFields.map(function(f){return {key:f.key||'',label:f.label,field_type:f.field_type,required:!!f.required,placeholder:f.placeholder||''}})
+    };
+    await api.request('/api/admin/folder-rules/'+(editingExisting?rule.id+'/':''),{method:editingExisting?'PATCH':'POST',data:payload});
+    await reloadFolderRules();
+    showFolderRules();
+    notify(editingExisting?'规则文件夹已更新':'规则文件夹已创建');
+   });
+  }
+  function showFolderRules(){
+   ++sectionSequence;
+   buttons.forEach(function(choice,id){choice.setAttribute('aria-pressed',String(id==='folder-rules'))});
+   var headBar=n('div','admin-toolbar'),heading=n('div'),controls=n('div','admin-row-actions'),listWrap=n('div','admin-resource-list');
+   heading.append(n('h3','','规则文件夹'),n('small','admin-group-detail-meta',folderRules.length+' 套规则 · 嵌套目录中层级越深（子文件夹）规则优先级越高'));
+   controls.append(b('新建规则文件夹','auth-button',function(){editFolderRule(null,false)}));
+   headBar.append(heading,controls);
+   detail.replaceChildren(headBar,listWrap);
+   if(!folderRules.length){
+    listWrap.append(note('尚未设置任何规则文件夹。点击右上角「新建规则文件夹」配置命名字段与允许上传的文件类型，随后即可在新建或编辑文件夹时应用。'));
+    return;
+   }
+   var wrap=n('div','admin-table-wrap'),table=n('table','admin-table admin-folder-rules-table'),thead=n('thead'),tr=n('tr'),tbody=n('tbody');
+   ['规则名称','命名格式与示例','接收文件类型','已应用文件夹','操作'].forEach(function(label){var th=n('th','',label);th.scope='col';tr.append(th)});
+   thead.append(tr);table.append(thead,tbody);wrap.append(table);listWrap.append(wrap);
+   folderRules.forEach(function(rule){
+    var row=n('tr');
+    var nameTd=n('td'),nameMeta=n('div','admin-rule-table-meta');
+    nameMeta.append(n('strong','',rule.name));
+    if(rule.description)nameMeta.append(n('small','',rule.description));
+    nameTd.append(nameMeta);
+    var fmtTd=n('td'),fmtMeta=n('div','admin-rule-table-meta');
+    fmtMeta.append(n('span','',rule.format_summary),n('small','','连接符「'+rule.separator+'」 · 示例：'+rule.example));
+    fmtTd.append(fmtMeta);
+    var typesText=rule.allowed_extensions&&rule.allowed_extensions.length
+     ?rule.allowed_extensions.map(function(e){return e.toUpperCase()}).join('、'):'不限类型';
+    var opsTd=n('td','admin-row-actions');
+    opsTd.append(
+     b('编辑','button btn sm',function(){editFolderRule(rule,false)}),
+     b('管理','button btn sm',function(event){manageFolderRuleFolders(event.currentTarget,rule)}),
+     b('删除','admin-link-button danger',async function(){
+      if(!win.confirm('确认删除规则文件夹「'+rule.name+'」？'))return;
+      try{
+       await api.request('/api/admin/folder-rules/'+rule.id+'/',{method:'DELETE'});
+       await reloadFolderRules();showFolderRules();notify('规则已删除');
+      }catch(error){notify(error.message)}
+     })
+    );
+    row.append(nameTd,fmtTd,n('td','',typesText),n('td','num',(rule.folder_count||0)+' 个'),opsTd);
+    tbody.append(row);
+   });
+  }
+  async function manageFolderRuleFolders(source,rule){
+   var endpoint='/api/admin/folder-rules/'+rule.id+'/folders/',req=++editorRequest,route=win.location.hash;
+   function owns(){return req===editorRequest&&source.isConnected&&route===win.location.hash}
+   try{
+    var payload=await api.request(endpoint);
+    if(!owns())return;
+    var ruleInfo=payload.rule||rule,ruleId=ruleInfo.id,folders=payload.folders||[],libraries=payload.libraries||[];
+    var folderById=new Map(),childrenByParent=new Map();
+    folders.forEach(function(f){folderById.set(f.id,f)});
+    folders.forEach(function(f){
+     if(f.parent_id&&folderById.has(f.parent_id)){
+      var kids=childrenByParent.get(f.parent_id);
+      if(!kids){kids=[];childrenByParent.set(f.parent_id,kids)}
+      kids.push(f.id);
+     }
+    });
+    var hasNested=childrenByParent.size>0,expanded=new Set();
+    var draft=new Map();
+    function resetDraft(){
+     draft.clear();
+     folders.forEach(function(f){draft.set(f.id,{mode:f.rule_mode,ruleId:f.folder_rule_id||'',ruleName:f.folder_rule_name||''})});
+    }
+    resetDraft();
+    var activeLib='',statusFilter='all',searchText='';
+    var summaryStats=null,pendingBadge=null,copyStatus=null,clearAllBtn=null,resetBtn=null,libBar=null,treeOps=null,expandAllBtn=null,collapseAllBtn=null,treeBox=null;
+    function computePreview(){
+     var result=new Map(),directCount=0,inheritedCount=0;
+     folders.forEach(function(f){
+      var parentState=f.parent_id?result.get(f.parent_id):null;
+      var parentEff=parentState&&parentState.eff&&parentState.eff.ruleId?parentState.eff:null;
+      var d=draft.get(f.id);
+      var eff;
+      if(d.mode==='custom'&&d.ruleId){
+       eff={ruleId:d.ruleId,ruleName:d.ruleName,status:'direct',sourceId:f.id,sourceName:f.name,level:f.depth};
+      }else if(d.mode==='none'){
+       eff={ruleId:'',ruleName:'',status:parentEff?'disabled':'',sourceId:f.id,sourceName:f.name,level:f.depth};
+      }else if(parentEff){
+       eff={ruleId:parentEff.ruleId,ruleName:parentEff.ruleName,status:'inherited',sourceId:parentEff.sourceId,sourceName:parentEff.sourceName,level:parentEff.level};
+      }else{
+       eff={ruleId:'',ruleName:'',status:'',sourceId:'',sourceName:'',level:0};
+      }
+      if(eff.ruleId===ruleId){
+       if(eff.status==='direct')directCount++;
+       else if(eff.status==='inherited')inheritedCount++;
+      }
+      var changed=d.mode!==f.rule_mode||d.ruleId!==(f.folder_rule_id||'');
+      var rowChanged=changed||((f.effective_rule_id===ruleId)!==(eff.ruleId===ruleId));
+      result.set(f.id,{eff:eff,parentEff:parentEff,checked:eff.ruleId===ruleId,changed:changed,rowChanged:rowChanged,draft:d});
+     });
+     var desc=new Map();
+     for(var idx=folders.length-1;idx>=0;idx--){
+      var node=folders[idx],kids=childrenByParent.get(node.id)||[];
+      var total=0,active=0,chCount=0;
+      kids.forEach(function(cid){
+       var cs=result.get(cid),cd=desc.get(cid);
+       total+=1+cd.total;
+       active+=(cs.checked?1:0)+cd.active;
+       chCount+=(cs.rowChanged?1:0)+cd.changed;
+      });
+      desc.set(node.id,{total:total,active:active,changed:chCount});
+     }
+     return {map:result,desc:desc,directCount:directCount,inheritedCount:inheritedCount};
+    }
+    function collectChanges(previewMap){
+     var applyIds=[],removeIds=[],restoreIds=[];
+     folders.forEach(function(f){
+      var d=draft.get(f.id);
+      if(d.mode===f.rule_mode&&d.ruleId===(f.folder_rule_id||''))return;
+      if(d.mode==='custom'&&d.ruleId===ruleId){
+       applyIds.push(f.id);
+      }else if(d.mode==='inherit'&&f.rule_mode==='none'&&previewMap.get(f.id).eff.ruleId===ruleId){
+       restoreIds.push(f.id);
+      }else{
+       removeIds.push(f.id);
+      }
+     });
+     return {apply_ids:applyIds,remove_ids:removeIds,restore_inherit_ids:restoreIds};
+    }
+    function toggleFolder(f,wantChecked,previewMap){
+     var state=previewMap.get(f.id),parentEff=state.parentEff;
+     var parentUsesThis=!!(parentEff&&parentEff.ruleId===ruleId);
+     if(wantChecked){
+      if(parentUsesThis){
+       if(f.rule_mode==='custom'&&f.folder_rule_id===ruleId)draft.set(f.id,{mode:'custom',ruleId:ruleId,ruleName:ruleInfo.name});
+       else draft.set(f.id,{mode:'inherit',ruleId:'',ruleName:''});
+      }else{
+       draft.set(f.id,{mode:'custom',ruleId:ruleId,ruleName:ruleInfo.name});
+      }
+     }else{
+      if(parentUsesThis){
+       draft.set(f.id,{mode:'none',ruleId:'',ruleName:''});
+      }else if(f.rule_mode==='custom'&&f.folder_rule_id&&f.folder_rule_id!==ruleId){
+       draft.set(f.id,{mode:f.rule_mode,ruleId:f.folder_rule_id,ruleName:f.folder_rule_name||''});
+      }else if(f.rule_mode==='none'){
+       draft.set(f.id,{mode:'none',ruleId:'',ruleName:''});
+      }else{
+       draft.set(f.id,{mode:'inherit',ruleId:'',ruleName:''});
+      }
+     }
+    }
+    function describeRow(f,state){
+     var eff=state.eff,d=state.draft,origActive=f.effective_rule_id===ruleId;
+     if(state.changed){
+      if(d.mode==='custom'&&d.ruleId===ruleId){
+       if(f.rule_mode==='custom'&&f.folder_rule_id&&f.folder_rule_id!==ruleId){
+        return {text:'将从「'+f.folder_rule_name+'」切换为本规则',cls:'is-switch'};
+       }
+       return {text:'将应用本规则',cls:'is-apply'};
+      }
+      if(d.mode==='inherit'&&f.rule_mode==='none'&&eff.ruleId===ruleId){
+       return {text:'将恢复继承本规则',cls:'is-apply'};
+      }
+      if(d.mode==='none'&&state.parentEff&&state.parentEff.ruleId===ruleId){
+       return {text:'将排除本规则（禁用继承）',cls:'is-remove'};
+      }
+      return {text:'将移除本规则',cls:'is-remove'};
+     }
+     if(origActive&&!state.checked)return {text:'随上级解除本规则',cls:'is-remove'};
+     if(!origActive&&state.checked&&eff.status==='inherited')return {text:'将继承自「'+eff.sourceName+'」',cls:'is-apply'};
+     if(eff.ruleId===ruleId){
+      if(eff.status==='direct')return {text:'直接应用',cls:'is-direct'};
+      return {text:'继承自「'+eff.sourceName+'」',cls:'is-inherited'};
+     }
+     if(eff.ruleId){
+      return {text:(eff.status==='direct'?'其他规则 · ':'继承其他规则 · ')+eff.ruleName,cls:'is-other'};
+     }
+     if(eff.status==='disabled')return {text:'已禁用规则',cls:'is-disabled'};
+     return {text:'未应用',cls:'is-none'};
+    }
+    function renderTree(focusKey){
+     var preview=computePreview(),pmap=preview.map,dmap=preview.desc,diff=collectChanges(pmap);
+     var pendingTotal=diff.apply_ids.length+diff.remove_ids.length+diff.restore_inherit_ids.length;
+     summaryStats.textContent='当前生效 '+(preview.directCount+preview.inheritedCount)+' 个文件夹（直接应用 '+preview.directCount+' 个，继承 '+preview.inheritedCount+' 个 / 共 '+folders.length+' 个）';
+     if(pendingTotal){
+      var parts=[];
+      var addN=diff.apply_ids.length+diff.restore_inherit_ids.length;
+      if(addN)parts.push('+'+addN+' 应用');
+      if(diff.remove_ids.length)parts.push('-'+diff.remove_ids.length+' 移除');
+      pendingBadge.textContent='待保存：'+parts.join(' · ');
+      pendingBadge.hidden=false;
+     }else{
+      pendingBadge.hidden=true;
+     }
+     if(clearAllBtn)clearAllBtn.disabled=preview.directCount===0;
+     if(resetBtn)resetBtn.disabled=pendingTotal===0;
+     if(libBar){
+      libBar.replaceChildren();
+      var allBtn=b('全部栏目 ('+folders.length+')','admin-rule-chip',function(){activeLib='';renderTree()});
+      allBtn.setAttribute('aria-pressed',String(activeLib===''));
+      libBar.append(allBtn);
+      libraries.forEach(function(lib){
+       var libActive=folders.filter(function(f){return f.library===lib.id&&pmap.get(f.id).checked}).length;
+       var label=lib.name+' ('+(libActive?libActive+'/':'')+lib.folder_count+')';
+       var chip=b(label,'admin-rule-chip',function(){activeLib=lib.id;renderTree()});
+       chip.setAttribute('aria-pressed',String(activeLib===lib.id));
+       libBar.append(chip);
+      });
+     }
+     var kw=searchText.trim().toLowerCase(),isFlat=!!(kw||statusFilter!=='all');
+     if(treeOps){
+      treeOps.hidden=!hasNested;
+      if(hasNested){
+       var scopeParents=folders.filter(function(f){return (!activeLib||f.library===activeLib)&&childrenByParent.has(f.id)});
+       expandAllBtn.disabled=isFlat||!scopeParents.length||scopeParents.every(function(f){return expanded.has(f.id)});
+       collapseAllBtn.disabled=isFlat||!scopeParents.some(function(f){return expanded.has(f.id)});
+      }
+     }
+     treeBox.replaceChildren();
+     if(!folders.length){
+      treeBox.append(note('全站尚未创建任何文件夹。可在「启学指南」「Skill仓库」「效率工具」或自定义分类中先新建文件夹。'));
+      return;
+     }
+     var visible;
+     if(isFlat){
+      visible=folders.filter(function(f){
+       if(activeLib&&f.library!==activeLib)return false;
+       var st=pmap.get(f.id);
+       if(statusFilter==='active'&&!st.checked)return false;
+       if(statusFilter==='inactive'&&st.checked)return false;
+       if(kw&&f.name.toLowerCase().indexOf(kw)<0&&f.path.toLowerCase().indexOf(kw)<0&&f.library_name.toLowerCase().indexOf(kw)<0)return false;
+       return true;
+      });
+     }else{
+      var shownIds=new Set();
+      visible=folders.filter(function(f){
+       if(activeLib&&f.library!==activeLib)return false;
+       var isRoot=!f.parent_id||!folderById.has(f.parent_id);
+       var showRow=isRoot||(shownIds.has(f.parent_id)&&expanded.has(f.parent_id));
+       if(showRow)shownIds.add(f.id);
+       return showRow;
+      });
+     }
+     if(!visible.length){
+      treeBox.append(note('当前筛选条件下没有匹配的文件夹。'));
+      return;
+     }
+     var lastLib='',focusTarget=null,showToggleCol=!isFlat&&hasNested;
+     visible.forEach(function(f){
+      if(f.library!==lastLib){
+       lastLib=f.library;
+       treeBox.append(n('div','admin-rule-manage-group',f.library_name));
+      }
+      var st=pmap.get(f.id),dInfo=dmap.get(f.id),badge=describeRow(f,st);
+      var kids=childrenByParent.get(f.id)||[],hasKids=kids.length>0,isOpen=hasKids&&expanded.has(f.id);
+      var row=n('div','admin-rule-manage-row'+(st.rowChanged?' is-changed':'')+(showToggleCol?'':' is-flat')+(isOpen?' is-expanded':''));
+      row.style.setProperty('--depth',String(isFlat?0:Math.max(0,f.depth-1)));
+      if(showToggleCol){
+       if(hasKids){
+        var toggleBtn=b('▸','admin-rule-manage-toggle'+(isOpen?' is-open':''),function(){
+         if(expanded.has(f.id))expanded.delete(f.id);else expanded.add(f.id);
+         renderTree('toggle:'+f.id);
+        });
+        toggleBtn.setAttribute('aria-expanded',String(isOpen));
+        toggleBtn.setAttribute('aria-label',(isOpen?'收起子文件夹：':'展开子文件夹：')+f.path);
+        if(focusKey==='toggle:'+f.id)focusTarget=toggleBtn;
+        row.append(toggleBtn);
+       }else{
+        var spacer=n('span','admin-rule-manage-toggle-spacer');
+        spacer.setAttribute('aria-hidden','true');
+        row.append(spacer);
+       }
+      }
+      var checkWrap=n('label','admin-rule-manage-check');
+      var cb=n('input');cb.type='checkbox';cb.checked=st.checked;
+      cb.setAttribute('aria-label',(st.checked?'移除规则：':'应用规则：')+f.library_name+' / '+f.path);
+      cb.addEventListener('change',function(){toggleFolder(f,cb.checked,pmap);renderTree('check:'+f.id)});
+      if(focusKey==='check:'+f.id)focusTarget=cb;
+      var info=n('span','admin-rule-manage-info'),titleLine=n('span','admin-rule-manage-name');
+      titleLine.append(n('strong','',f.name));
+      info.append(titleLine);
+      var metaParts=[];
+      if(f.parent_path)metaParts.push(f.parent_path);
+      if(hasKids&&!isOpen&&!isFlat){
+       if(dInfo.total>kids.length)metaParts.push(kids.length+' 个直接子夹 / 共 '+dInfo.total+' 个下级');
+       else metaParts.push(kids.length+' 个子夹');
+       if(st.checked&&dInfo.active<dInfo.total)metaParts.push('下级已排除 '+(dInfo.total-dInfo.active)+' 个');
+       else if(!st.checked&&dInfo.active>0)metaParts.push('含 '+dInfo.active+' 个下级生效');
+       if(dInfo.changed>0)metaParts.push('含 '+dInfo.changed+' 处下级待保存');
+      }else if(f.child_folder_count){
+       metaParts.push(f.child_folder_count+' 个子夹');
+      }
+      metaParts.push(f.file_count+' 个文件');
+      info.append(n('small','',metaParts.join(' · ')));
+      checkWrap.append(cb,info);
+      var pillEl=n('span','admin-rule-manage-pill '+badge.cls,badge.text);
+      row.append(checkWrap,pillEl);
+      treeBox.append(row);
+     });
+     if(focusTarget)focusTarget.focus({preventScroll:true});
+    }
+    editor('管理规则 · '+ruleInfo.name,function(){
+     dialog.classList.add('admin-editor-rule-manage');
+     dialog.addEventListener('close',function(){dialog.classList.remove('admin-editor-rule-manage')},{once:true});
+     var summary=n('div','admin-rule-manage-summary');
+     var summaryMain=n('div','admin-rule-manage-summary-main');
+     summaryMain.append(n('strong','',ruleInfo.summary||ruleInfo.format_summary));
+     summaryStats=n('small','');
+     pendingBadge=n('span','admin-rule-manage-pending');pendingBadge.hidden=true;
+     copyStatus=n('small','admin-rule-manage-copy-note');copyStatus.hidden=true;
+     summaryMain.append(summaryStats,pendingBadge,copyStatus);
+     var summaryOps=n('div','admin-rule-manage-summary-ops');
+     var dupBtn=b('复制规则','button btn sm',async function(){
+      if(dupBtn.disabled)return;
+      dupBtn.disabled=true;dupBtn.textContent='复制中…';
+      try{
+       var created=await api.request('/api/admin/folder-rules/'+ruleId+'/duplicate/',{method:'POST',data:{}});
+       await reloadFolderRules();showFolderRules();
+       var copyName=created.item?created.item.name:'新规则副本';
+       copyStatus.textContent='已直接创建副本「'+copyName+'」';copyStatus.hidden=false;
+       notify('已新建规则副本「'+copyName+'」');
+      }catch(error){notify(error.message)}
+      finally{if(dupBtn.isConnected){dupBtn.disabled=false;dupBtn.textContent='复制规则'}}
+     });
+     clearAllBtn=b('移除全部应用','button btn sm',function(){
+      folders.forEach(function(f){
+       if(f.rule_mode==='custom'&&f.folder_rule_id===ruleId){
+        draft.set(f.id,{mode:'inherit',ruleId:'',ruleName:''});
+       }else{
+        draft.set(f.id,{mode:f.rule_mode,ruleId:f.folder_rule_id||'',ruleName:f.folder_rule_name||''});
+       }
+      });
+      renderTree();
+     });
+     resetBtn=b('重置修改','button btn sm',function(){resetDraft();renderTree()});
+     summaryOps.append(dupBtn,clearAllBtn,resetBtn);
+     summary.append(summaryMain,summaryOps);
+     fields.append(summary);
+
+     var filters=n('div','admin-rule-manage-filters');
+     libBar=n('div','admin-rule-manage-libs');
+     var filterRow=n('div','admin-rule-manage-filter-row');
+     var searchInput=n('input');searchInput.type='search';searchInput.placeholder='搜索文件夹名称或路径';
+     searchInput.setAttribute('aria-label','搜索文件夹');
+     searchInput.addEventListener('input',function(){searchText=searchInput.value;renderTree()});
+     var scopeSelect=n('select');scopeSelect.setAttribute('aria-label','按规则状态筛选');
+     [['all','全部文件夹'],['active','已生效本规则'],['inactive','未生效本规则']].forEach(function(pair){
+      var o=n('option','',pair[1]);o.value=pair[0];scopeSelect.append(o);
+     });
+     scopeSelect.addEventListener('change',function(){statusFilter=scopeSelect.value;renderTree()});
+     treeOps=n('div','admin-rule-manage-tree-ops');
+     expandAllBtn=b('全部展开','button btn sm',function(){
+      folders.forEach(function(f){if((!activeLib||f.library===activeLib)&&childrenByParent.has(f.id))expanded.add(f.id)});
+      renderTree();
+     });
+     collapseAllBtn=b('全部收起','button btn sm',function(){
+      folders.forEach(function(f){if(!activeLib||f.library===activeLib)expanded.delete(f.id)});
+      renderTree();
+     });
+     treeOps.append(expandAllBtn,collapseAllBtn);
+     filterRow.append(searchInput,scopeSelect,treeOps);
+     filters.append(libBar,filterRow);
+     fields.append(filters);
+
+     treeBox=n('div','admin-rule-manage-tree');
+     fields.append(treeBox);
+     fields.append(note('勾选即为现有文件夹应用本规则，取消勾选即移除本规则限制（若上级目录仍使用本规则，将对该子文件夹设为禁用继承）。规则仅作用于后续上传、重命名与移入的文件，不影响原有文件。'));
+     renderTree();
+    },async function(){
+     var preview=computePreview(),diff=collectChanges(preview.map);
+     var total=diff.apply_ids.length+diff.remove_ids.length+diff.restore_inherit_ids.length;
+     if(!total){notify('未作变更');return}
+     var res=await api.request(endpoint,{method:'PATCH',data:diff});
+     await reloadFolderRules();
+     showFolderRules();
+     var ch=res.changes||{};
+     var msgs=[];
+     if(ch.applied)msgs.push('新应用 '+ch.applied+' 个');
+     if(ch.restored)msgs.push('恢复继承 '+ch.restored+' 个');
+     if(ch.removed)msgs.push('移除 '+ch.removed+' 个');
+     notify(msgs.length?'文件夹规则已更新：'+msgs.join('，'):'文件夹规则已保存');
+    });
+   }catch(error){if(owns())notify(error.message)}
+  }
+  async function editFolderRuleAssignment(source,item,onSave){
+   var endpoint='/api/admin/folder-rule-assignment/'+item.id+'/',req=++editorRequest,route=win.location.hash;
+   function owns(){return req===editorRequest&&source.isConnected&&route===win.location.hash}
+   try{
+    var current=await api.request(endpoint);
+    if(!owns())return;
+    var selectEl=null;
+    editor('文件夹规则 · '+item.name,function(){
+     var levelInfo='当前位于第 '+current.level+' 层（目录嵌套时，子文件夹层级更深、优先级更高）。';
+     var parentInfo=current.inherited_rule
+      ?'上级继承规则：「'+current.inherited_rule.name+'」（来自第 '+current.inherited_rule.level+' 层「'+current.inherited_rule.source_folder_name+'」 · '+current.inherited_rule.summary+'）。'
+      :'当前上级目录未设置规则。';
+     fields.append(note(levelInfo),note(parentInfo));
+     var wrap=n('div','admin-field'),lbl=n('label','','应用规则方式');
+     selectEl=n('select');selectEl.id='admin-folder-rule-select';lbl.htmlFor=selectEl.id;
+     cabinRuleHelpers.populateSelect(doc,selectEl,current.available_rules,current.inherited_rule,current.rule_mode,current.folder_rule_id);
+     wrap.append(lbl,selectEl);
+     if(!current.available_rules.length)wrap.append(note('尚无可用规则模板，可先在「资源与管理 → 规则文件夹」中创建。'));
+     fields.append(wrap);
+    },async function(){
+     var payload=cabinRuleHelpers.parseSelect(selectEl.value);
+     await api.request(endpoint,{method:'PATCH',data:payload});
+     await reloadFolderRules();
+     if(onSave)await onSave();
+     notify('文件夹规则已保存');
+    });
+   }catch(error){if(owns())notify(error.message)}
+  }
+  if((lastCategory==='folder-rules'||!has('resources'))&&has('rules'))showFolderRules();
+  else showGroup(sections.find(function(section){return section.category.id===lastCategory})||sections[0]);
   function showGroup(section){
    var category=section.category, head=n('div','admin-toolbar'),heading=n('div'),
        controls=n('div','admin-row-actions'),list=n('div','admin-resource-list'), ticket=++sectionSequence;
@@ -826,9 +1681,11 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   function mountLibrary(category,list,controls,sectionTicket){
    var isLearning=category.id==='learning', endpoint=isLearning?'/api/learning/':'/api/catalog/'+category.id+'/',
        toolbar=n('div','admin-library-toolbar'),path=n('nav','breadcrumb admin-library-path'),
+       ruleBanner=n('div','learning-rule-banner'),activeRule=null,
        search=n('input'),status=n('p','admin-hint admin-library-status'),pager=n('div','submission-pages'),
        previous=b('上一页','button btn sm',function(){load(page-1)}),next=b('下一页','button btn sm',function(){load(page+1)}),
        count=n('span','num'), folder='', page=1,sort='name',direction='asc',request=0,lastTimer=0;
+   ruleBanner.hidden=true;
    search.type='search';search.placeholder='搜索当前文件夹';search.setAttribute('aria-label',search.placeholder);
    search.addEventListener('input',function(){win.clearTimeout(lastTimer);lastTimer=win.setTimeout(function(){load(1)},180)});
    toolbar.append(path,search);
@@ -861,16 +1718,29 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
     });
    }
    controls.append(b('新建文件夹','button',function(){
-    editor('新建文件夹',function(){field('名称','name','',{required:true,maxLength:160})},async function(data){
+    var ruleSelect=null;
+    editor('新建文件夹',function(){
+     field('名称','name','',{required:true,maxLength:160});
+     field('索引号（选填）','index_number','',{maxLength:64});
+     var wrap=n('div','admin-field'),lbl=n('label','','文件夹规则');
+     ruleSelect=n('select');ruleSelect.id='admin-new-folder-rule';lbl.htmlFor=ruleSelect.id;
+     cabinRuleHelpers.populateSelect(doc,ruleSelect,folderRules,activeRule,'inherit','');
+     wrap.append(lbl,ruleSelect);
+     if(!folderRules.length)wrap.append(note('可在「资源与管理 → 规则文件夹」中先创建命名规则模板。'));
+     fields.append(wrap);
+    },async function(data){
      var url=isLearning?endpoint:endpoint+'?manage=1';
-     await api.request(url,{method:'POST',data:{name:data.name,parent:folder}});await load(1);
+     var ruleChoice=cabinRuleHelpers.parseSelect(ruleSelect.value);
+     await api.request(url,{method:'POST',data:Object.assign({name:data.name,index_number:data.index_number||'',parent:folder},ruleChoice)});
+     await reloadFolderRules();
+     await load(1);
     });
    }));
    if(isLearning){
     var uploadLink=a('打开文件夹上传','#learning','button btn');
     controls.append(uploadLink);
    }
-   status.setAttribute('role','status');list.append(toolbar,status);
+   status.setAttribute('role','status');list.append(toolbar,ruleBanner,status);
    var body=libraryTable(list,function(key,th){
     direction=key===sort&&direction==='asc'?'desc':'asc';sort=key;
     th.parentElement.querySelectorAll('[aria-sort]').forEach(function(cell){cell.removeAttribute('aria-sort')});
@@ -890,6 +1760,8 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
      if(ticket!==request||sectionTicket!==sectionSequence)return;
      if(isLearning&&!folder&&!params.get('q'))learningCount.textContent=result.total+' 项';
      page=result.page;body.replaceChildren();
+     activeRule=result.active_rule||null;
+     cabinRuleHelpers.renderBanner(doc,ruleBanner,activeRule);
      renderResourceGroups(result.resource_groups);
      path.replaceChildren(b('根目录','button btn sm',function(){go('')}));
      result.trail.forEach(function(item){path.append(n('span','','/'),b(item.name,'button btn sm',function(){go(item.id)}))});
@@ -901,20 +1773,40 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
           name=item.kind==='folder'?b('打开 '+item.name,'button btn sm',function(){go(item.id)}):n('strong','',item.name);
       title.append(name,badges);
       function updatePolicy(saved){
-       visibility.textContent=libraryVisibility(saved);
-       cabinPolicyBadges(doc,saved,badges);
+       Object.assign(item,{audience:saved.audience,download_status:saved.download_status,visibility_status:saved.visibility_status});
+       visibility.textContent=libraryVisibility(item);
+       cabinPolicyBadges(doc,item,badges);
       }
       function editEntry(){
+       var ruleEditor=null;
+       var useRule=item.kind!=='folder'&&!!activeRule;
        editor('编辑 · '+item.name,function(){
-        field('名称','name',item.name,{required:true,maxLength:160});
+        if(useRule){
+         ruleEditor=cabinRuleHelpers.buildFieldEditor(doc,activeRule,item.name,null,null);
+         fields.append(ruleEditor.element);
+        }else{
+         field('名称','name',item.name,{required:true,maxLength:160});
+        }
         field('索引号','index_number',item.index_number,{maxLength:64});
-       },async function(data){await api.request(endpoint+item.id+'/',{method:'PATCH',data:data});await load(page)});
+       },async function(data){
+        var payload={index_number:data.index_number};
+        if(useRule){
+         var err=ruleEditor.validate();
+         if(err)throw new Error(err);
+         payload.rule_values=ruleEditor.getValues();
+        }else payload.name=data.name;
+        await api.request(endpoint+item.id+'/',{method:'PATCH',data:payload});await load(page);
+       });
       }
-      actions.append(actionGroup('内容与权限',item.name,[
-       ['编辑内容','修改名称和索引号',editEntry],
+      var itemChoices=[['编辑内容','修改名称和索引号',editEntry]];
+      if(item.kind==='folder'){
+       itemChoices.push(['文件夹规则','套用规则模板、继承上级或禁用规则',source=>editFolderRuleAssignment(source,item,()=>load(page))]);
+      }
+      itemChoices.push(
        ['下载密码','设置下载密码或继承上级设置',source=>editPolicy(source,'learning',item.id,item.name,false,updatePolicy)],
        ['可见度设置','选择可以查看此项目的用户',source=>editPolicy(source,'learning',item.id,item.name,true,updatePolicy)]
-      ]));
+      );
+      actions.append(actionGroup('内容与权限',item.name,itemChoices));
       if(item.kind!=='folder'){
        var download=a(T.learning_download,'/downloads/learning/'+item.id,'button btn');
        download.dataset.downloadName=item.name;actions.append(download);
@@ -968,25 +1860,6 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
  }
  function siteDate(value){
   return new Date(value).toLocaleString('zh-CN',{hour12:false,timeZone:'Asia/Hong_Kong'});
- }
- async function visitsPage(container){
-  var card=n('section','admin-card'),filter=cabinVisitFilter(doc,T,'all',function(){load()},true);
-  var details=note('按访问时间从新到旧排列。同一登录会话每 30 分钟区间最多记录一次。设备信息来自浏览器报告。时间为 UTC+8。');
-  card.append(details,filter.element);container.append(card);
-  var load=adminPagedTable(card,['访问时间','账号','IP 地址','设备与浏览器','浏览器编号','会话编号'],function(page){
-   var query=filter.query();query.set('page',page);
-   return api.request('/api/admin/visits/?'+query);
-  },function(item){
-   var row=n('tr'),device=n('td');
-   if(item.user_agent){
-    var source=n('details','visit-agent'),summary=n('summary','',item.device);
-    source.append(summary,n('small','',item.user_agent));device.append(source);
-   }else device.textContent=item.device;
-   row.append(n('td','admin-date',siteDate(item.entered_at)),n('td','',item.username),
-              n('td','num',item.ip||'—'),device,n('td','num',item.browser),n('td','num',item.session));
-   return row;
-  },'没有符合条件的访问记录。');
-  await load();
  }
  async function recyclePage(container){
   var endpoint='/api/admin/recycle/',card=n('section','admin-card'),settingsForm=n('form','visit-filter recycle-policy'),
@@ -1043,7 +1916,8 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   },'回收站为空。',selected.reset);
   await load();
  }
- async function submissionFormatsPage(container){
+ async function submissionFormatsPage(container,onSaved){
+  function report(item){onSaved(['skills','tools'].map(k=>(k==='skills'?'Skill ':'工具 ')+(item[k]===null?'不限':item[k].length+' 种')).join(' · '))}
   var endpoint='/api/admin/submission-formats/', card=n('section','admin-card admin-mail-card'),
       form=n('form','admin-settings-form'), saved=n('p','admin-form-result'), controls={};
   card.append(n('h3','',T.submission_formats_title),note(T.submission_formats_hint));
@@ -1051,6 +1925,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   try{
    var response=await api.request(endpoint);
   }catch(error){card.append(statusError(error.message));return}
+  report(response.item);
   [['skills',T.nav_skills],['tools',T.nav_tools]].forEach(function(group){
    var key=group[0], existing=response.item[key], panel=n('fieldset','admin-guide-editor'),
        mode=n('label','submission-format-mode',T.submission_formats_any),
@@ -1076,12 +1951,12 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
     Object.keys(controls).forEach(function(key){
      if(result.item[key])controls[key].extensions.value=result.item[key].map(function(ext){return '.'+ext}).join(', ');
     });
-    saved.textContent=T.submission_formats_saved;saved.classList.add('success');
+    report(result.item);saved.textContent=T.submission_formats_saved;saved.classList.add('success');
    }catch(error){saved.textContent=error.message;saved.classList.remove('success')}
    finally{saved.hidden=false;submit.disabled=false}
   });
  }
- async function mailSettingsPage(container){
+ async function mailSettingsPage(container,onSaved){
   var card=n('section','admin-card admin-mail-card'),heading=n('div','admin-section-title');heading.append(n('h3','','发送验证码邮箱设置'),b('设置教程','admin-help-link',function(){doc.getElementById('mail-help-dialog').showModal()}));card.append(heading,n('p','admin-mail-description','注册验证码通过这里保存的邮箱发送。保存设置本身不会发送邮件。'));container.appendChild(card);
   var result;try{result=await api.request('/api/admin/mail-settings/')}catch(error){card.appendChild(statusError(error.message));return}
   var data=result.item,f=n('form','admin-settings-form admin-mail-form'),local={},secretHint,clearBox;
@@ -1091,7 +1966,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   input('SMTP登录账号','smtp_username',data.smtp_username,{max:254,hint:'通常与发信邮箱地址相同；留空时使用上方邮箱地址。'});
   var secret=input('邮箱授权码','auth_code','',{type:'password',max:2048,placeholder:data.has_auth_code?'已保存；留空保留原授权码':'填写邮箱提供的SMTP授权码'});secretHint=note('');secret.appendChild(secretHint);clearBox=input('清除已保存的授权码','clear_auth_code',false,{type:'checkbox'});clearBox.hidden=!data.has_auth_code;
   var state=n('p','admin-hint'),message=n('p','admin-form-result');message.hidden=true;message.setAttribute('role','status');var save=b('保存发信设置','auth-button');save.type='submit';f.append(state,message,save);card.appendChild(f);
-  function sync(profile){secretHint.textContent=profile.has_auth_code?'授权码已加密保存，不回显；留空保存会保留原值。':'尚未保存授权码，可先保存其他发信参数。';state.textContent=profile.configured?'发信参数已保存，获取注册验证码时会使用这些设置。':'请完善发信参数和授权码，注册验证码才能发送。';clearBox.hidden=!profile.has_auth_code;local.auth_code.placeholder=profile.has_auth_code?'已保存；留空保留原授权码':'填写邮箱提供的SMTP授权码'}
+  function sync(profile){onSaved(profile.configured?profile.smtp_username||"已配置":"未配置");secretHint.textContent=profile.has_auth_code?'授权码已加密保存，不回显；留空保存会保留原值。':'尚未保存授权码，可先保存其他发信参数。';state.textContent=profile.configured?'发信参数已保存，获取注册验证码时会使用这些设置。':'请完善发信参数和授权码，注册验证码才能发送。';clearBox.hidden=!profile.has_auth_code;local.auth_code.placeholder=profile.has_auth_code?'已保存；留空保留原授权码':'填写邮箱提供的SMTP授权码'}
   sync(data);f.addEventListener('input',function(){message.hidden=true});f.addEventListener('submit',async function(e){e.preventDefault();if(!f.reportValidity())return;save.disabled=true;message.hidden=true;try{var payload={};Object.keys(local).forEach(function(key){payload[key]=local[key].type==='checkbox'?local[key].checked:local[key].type==='number'?Number(local[key].value):local[key].value});var saved=await api.request('/api/admin/mail-settings/',{method:'PATCH',data:payload});local.auth_code.value='';local.clear_auth_code.checked=false;local.smtp_username.value=saved.item.smtp_username;sync(saved.item);message.textContent='发信设置已保存。';message.classList.add('success');message.hidden=false}catch(error){message.classList.remove('success');message.textContent=error.message;message.hidden=false}finally{save.disabled=false}});
  }
  function mountOperations(){
@@ -1116,6 +1991,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    element=>[element.dataset.operationMeter,element]));
   let activePanel, pollTimer, ticket=0;
   const cleanButton=operations.querySelector('#admin-disk-cleanup');
+  if(!has('cleanup'))cleanButton.hidden=true;
   operations.querySelector('#admin-disk-breakdown .admin-operations-heading').append(cleanButton);
   operations.querySelector('.admin-disk-cleanup .admin-hint').textContent='可清理网站缓存、过期临时文件和旧备份。符合条件的空 sudoers 临时目录需单独勾选。';
   const cleanup=doc.getElementById('admin-cleanup-dialog');
@@ -1639,7 +2515,9 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   rail.setAttribute('aria-label','管理导航');
   brand.append(n('strong','',D.site.title+' 管理'),n('small','','内容与账号工作台'));
   rail.appendChild(brand);
+  var required={users:['users'],content:['navigation'],resources:['resources','music','rules'],welcome:['welcome'],uploads:['review'],invoices:['invoice_ocr','invoice_verify','invoice_review','invoice_stats','invoice_cost','invoice_original'],visits:['visits'],recycle:['recycle'],settings:['site','login','mail','formats']};
   tabs.forEach(function(tab){
+   if(!required[tab[0]].some(has)&&!(tab[0]==='invoices'&&has('rules')&&has('review')))return;
    var link=a(tab[2]+' '+tab[1],'#admin/'+tab[0],'admin-tab');
    tabLinks.set(tab[0],link);
    rail.appendChild(link);
@@ -1648,19 +2526,20 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
   panel=n('div','admin-main');
   workspace.append(rail,panel);
   root.appendChild(workspace);
-  closeOperations=mountOperations();
+  if(has('operations'))closeOperations=mountOperations();
  }
  async function show(tab,subview){
   if(!api.getUser()?.is_admin)return;
   if(!panel)mountWorkspace();
-  if(!tabLinks.has(tab))tab='users';
+  if(!tabLinks.has(tab))tab=tabLinks.keys().next().value;
+  if(!tab){panel.replaceChildren(note('当前没有已授权的管理页面。'));return}
   var ticket=++sequence;
   tabLinks.forEach(function(link,key){
    link.classList.toggle('active',key===tab);
    if(key===tab)link.setAttribute('aria-current','page');else link.removeAttribute('aria-current');
   });
   var header=n('div','admin-heading'),title=n('div'),headingActions=n('div','admin-heading-actions');
-  title.append(n('div','eyebrow','ADMIN / '+tab.toUpperCase()),n('h1','',tabs.find(function(t){return t[0]===tab})[1]),n('p','',T.admin_intro));
+  title.append(n('div','eyebrow','ADMIN / '+tab.toUpperCase()),n('h1','',tabs.find(function(t){return t[0]===tab})[1]),n('p','',({invoices:'逐票核对原件、查验结果及有效金额。',users:'按账号、角色或状态定位用户，跨页选择后统一处理。',visits:'查看全站记录或追踪单个账号的访问时间线。',settings:'各组单独保存，切换分类时保留当前草稿。'})[tab]||T.admin_intro));
   headingActions.appendChild(pill(api.getUser().is_superuser?'超级管理员':'管理员',true));
   var inlinePreview=null;
   if(tab==='content'){
@@ -1688,6 +2567,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    else if(tab==='resources')await resourcesPage(content,subview);
    else if(tab==='welcome')await welcomePage(content);
    else if(tab==='uploads')await Promise.all([reviewPage(content,subview),reviewSharedFiles(content)]);
+   else if(tab==='invoices')await cabinInvoiceDesk(doc,win,api).admin(content,subview);
    else if(tab==='visits')await visitsPage(content);
    else if(tab==='recycle')await recyclePage(content);
    else await settingsPage(content);
@@ -1698,6 +2578,23 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers){
    loading.replaceWith(statusError(error.message));
    if(error.status===401||error.status===403){try{var session=await api.refreshSession();api.setUser(session.user);if(!session.user||!session.user.is_admin)win.location.hash='#welcome'}catch(e){}}
   }
+ }
+ // The server rechecks every write. Invalidate stale editors across tabs.
+ var checking=false;
+ async function checkSession(){
+  var old=api.getUser();
+  if(checking||!old||doc.hidden||!api.refreshSession)return;
+  checking=true;
+  try{
+   var current=(await api.request('/api/auth/session/')).user;
+   if(!current||old.id!==current.id||old.is_admin!==current.is_admin||
+      old.is_superuser!==current.is_superuser||JSON.stringify(old.permissions)!==JSON.stringify(current.permissions)){
+    leaveRoute();win.location.reload()
+   }
+  }catch(e){}finally{checking=false}
+ }
+ if(win.setInterval&&api.refreshSession){
+  win.setInterval(checkSession,4000);doc.addEventListener('visibilitychange',checkSession)
  }
  return {show:show,leaveRoute:leaveRoute};
 }

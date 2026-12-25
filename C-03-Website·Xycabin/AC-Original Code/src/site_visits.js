@@ -95,7 +95,7 @@ function createCabinVisits(doc,api,T,stretchTabs){
  const loader=node("span","visit-loader");
  loader.setAttribute("aria-hidden","true");
  for(let i=0;i<5;i++)loader.append(node("i"));
- function drawLine(points,unit){
+ function drawLine(points,unit,metric){
   var chart=node("div","visit-chart"),axis=node("div","visit-count-axis"),plot=node("div","visit-plot"),
       time=node("div","visit-time-axis"),hint=node("p","visit-selection",unit+" · "+T.visits_select_point),
       marker=node("span","visit-marker"),tooltip=node("div","visit-tooltip"),
@@ -146,7 +146,7 @@ function createCabinVisits(doc,api,T,stretchTabs){
   const peak=selected;
   function select(index,reveal){
    selected=Math.max(0,Math.min(last,index));
-   var point=points[selected],horizontal=x(selected),count=point.count.toLocaleString("zh-CN")+" "+T.visits_unique;
+   var point=points[selected],horizontal=x(selected),count=point.count.toLocaleString("zh-CN")+" "+metric;
    plot.style.setProperty("--visit-x",100*horizontal+"%");
    plot.style.setProperty("--visit-y",100*y(point)+"%");
    plot.classList.toggle("visit-tip-left",horizontal>=.5);
@@ -186,21 +186,25 @@ function createCabinVisits(doc,api,T,stretchTabs){
   return [chart,hint];
  }
  function render(data){
+  var aggregate=data.mode==="aggregate",metric=aggregate?"次访问":T.visits_unique;
   var rollup=node("div","visit-rollup"),number=node("strong","num",data.total.toLocaleString("zh-CN"));
   const period=data.start===data.end?data.start:data.start+" — "+data.end;
   const total=node("div","visit-total");
-  total.append(node("span","visit-range",period),number,node("span","",T.visits_unique));
+  total.append(node("span","visit-range",period),number,node("span","",metric));
   rollup.append(total);
   const peak=data.points.reduce((best,point)=>!best||point.count>best.count?point:best,null);
-  if(peak?.count){
+  if(aggregate){
+   rollup.append(node("p","visit-peak","日均独立访客 "+data.daily_avg+" · 单日峰值 "+data.peak))
+  }else if(peak?.count){
    const summary=node("div","visit-peak");
    summary.append(node("span","",T.visits_peak+" · "+peak.label),
-    node("strong","num",peak.count.toLocaleString("zh-CN")),node("span","",T.visits_unique));
+    node("strong","num",peak.count.toLocaleString("zh-CN")),node("span","",metric));
    rollup.append(summary);
   }
   var unit={hour:T.visits_hour,day:T.visits_date,week:T.visits_week_unit,month:T.visits_month_unit}[data.unit];
   result.replaceChildren(rollup);
-  if(data.total&&data.points.length)result.append(...drawLine(data.points,unit));
+  if(aggregate)result.append(node("p","visit-selection","部分明细已清理，趋势按访问次数统计，日均和峰值按每日独立浏览器计算。"+(data.partial?"仅统计已覆盖日期。":"")));
+  if(data.total&&data.points.length)result.append(...drawLine(data.points,unit,metric));
   if(!data.total)result.append(node("p","visit-empty",T.visits_empty));
  }
  async function load(){

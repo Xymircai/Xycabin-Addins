@@ -260,6 +260,8 @@ def main():
             run_process([node, '--check'], input=script, text=True, encoding='utf-8', check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/download_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/auth_probe.js"), str(output)], check=True)
+        run_process([node, str(ROOT / "AC-Original Code/src/tools/review_probe.js"), str(output)], check=True)
+        run_process([node, str(ROOT / "AC-Original Code/src/tools/learning_probe.js")], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/motion_probe.js")], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/audio_probe.js"), str(output)], check=True)
         # Test customized gain/volume/scene with the same production controller.
@@ -271,7 +273,7 @@ def main():
         finally:
             custom_path.unlink()
     else:
-        print("SKIP: 缺少 Node.js；audio_probe/download_probe 未执行，音频与下载逻辑另行验收（记入门禁摘要）")
+        print("SKIP: 缺少 Node.js；脚本语法及 auth/learning/motion/audio/download 探针未执行，相关交互另行验收（记入门禁摘要）")
     print("SiteProbe: central source, project histories, sound/feedback/HTTPS customization, default theme, escaping, version sources and current preview PASS")
 
 

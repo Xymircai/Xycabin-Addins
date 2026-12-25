@@ -144,7 +144,7 @@ function cabinRouteParts(hash) {
       </div>
     </div>
   </section>
-</div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="sky" aria-hidden="true"><i></i></span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" hidden>退出</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
+</div><button id="theme-toggle" class="icon-btn" type="button" aria-label="切换深浅主题"><span class="sky" aria-hidden="true"><i></i></span></button><div class="auth-actions" role="group" data-label-text="account_area"><button id="register-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_register"></button><button id="login-open" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" data-text="auth_login"></button><span id="account-name" class="account-name" hidden></span><button id="logout-button" class="auth-button auth-header-button" type="button" aria-haspopup="dialog" hidden>设置</button></div></div></div><div id="reading-progress" class="progress" aria-hidden="true"></div></header>
 <div class="shell"><aside id="resource-sidebar" class="resource-sidebar" data-label-text="sidebar_heading"><div class="sidebar-controls"><button id="desktop-sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_collapse" aria-controls="sidebar-body" aria-expanded="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button></div><div id="sidebar-body" class="sidebar-body"><div class="sidebar-home"><span class="sidebar-symbol" data-site-icon="home">⌂</span><span><span data-site="title"></span><span data-text="sidebar_brand_suffix"></span><small><span data-text="sidebar_tagline"></span></small></span></div><div class="sidebar-label"><span data-text="sidebar_explore"></span> <span id="sidebar-count">5</span></div><nav id="resource-tree" data-label-text="sidebar_tree"></nav><div class="sidebar-foot"><span class="status-dot"></span><span data-text="sidebar_status"></span></div></div></aside><button id="sidebar-scrim" class="sidebar-scrim" type="button" data-label-text="sidebar_close" hidden></button>
 <div id="sidebar-resizer" class="sidebar-resizer" role="separator" aria-orientation="vertical" data-label-text="sidebar_resize" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" data-title-text="sidebar_resize_hint"></div>
 <div class="shell-main"><main id="main">
@@ -278,6 +278,7 @@ function cabinRouteParts(hash) {
           </div>
         </div>
       </div>
+      <div id="learning-rule-banner" class="learning-rule-banner" hidden></div>
       <p id="learning-status" role="status" hidden></p>
       <div class="learning-file-drop-overlay" aria-hidden="true">松开鼠标，将文件上传到当前文件夹</div>
       <div id="learning-drag-feedback" class="learning-drag-feedback" role="status" hidden></div>
@@ -547,7 +548,9 @@ function cabinRouteParts(hash) {
     <h2 id="learning-edit-title"></h2>
     <p id="learning-edit-prompt" hidden></p>
     <label id="learning-name-label"><span data-text="learning_name"></span><input id="learning-name" required maxlength="160"></label>
+    <div id="learning-rename-rule-fields" class="learning-rule-fields" hidden></div>
     <label id="learning-new-index-label"><span>索引号（选填）</span><input id="learning-new-index" maxlength="64"></label>
+    <label id="learning-new-rule-label" hidden><span>文件夹规则</span><select id="learning-new-rule"></select><small id="learning-new-rule-hint" class="upload-hint" hidden></small></label>
     <p id="learning-edit-error" class="submission-error" role="alert" hidden></p>
     <div class="learning-actions">
       <button id="learning-edit-save" class="button btn primary" type="submit" data-text="learning_save"></button>

@@ -9,6 +9,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.http import FileResponse, Http404
 
+from .folder_rules import (allocate_unique_rule_filename, compose_filename, is_single_required_rule,
+                           split_filename_extension, validate_filename_against_rule)
 from .models import Category, Resource, SiteSettings, UploadSubmission
 from site_core import display_version
 
@@ -129,18 +131,42 @@ def valid_content(kind, upload):
     return True
 
 
-def save_submission(user, fields, upload, *, target_folder=None, target_index=''):
+def save_submission(user, fields, upload, *, target_folder=None, target_index='', folder_rule=None, rule_values=None):
     slug = text(fields, 'category', 48)
     category = Category.objects.filter(slug=slug, visible=True).exclude(slug__in=NON_CATALOG_CATEGORIES).first()
     if category is None:
         raise ValidationError({'category': '请选择已公开的资源分类'})
-    title = text(fields, 'title', 100)
     name = upload_filename(upload)
+    if folder_rule is not None:
+        if rule_values is not None:
+            if is_single_required_rule(folder_rule):
+                used_keys = set()
+                if target_folder is not None:
+                    folder_id = getattr(target_folder, 'pk', target_folder)
+                    for row in Resource.active().filter(library_folder_id=folder_id):
+                        fname = (row.data.get('filename') or row.data.get('name') or '').strip()
+                        if fname:
+                            used_keys.add(fname.casefold())
+                    for fname in UploadSubmission.objects.filter(
+                        target_folder=folder_id,
+                        status__in=(UploadSubmission.Status.PENDING, UploadSubmission.Status.APPROVED),
+                    ).values_list('filename', flat=True):
+                        if fname:
+                            used_keys.add(fname.casefold())
+                name = allocate_unique_rule_filename(folder_rule, name, rule_values, used_keys)
+            else:
+                name = compose_filename(folder_rule, name, rule_values)
+        else:
+            validate_filename_against_rule(folder_rule, name)
+    allowed = list(folder_rule.allowed_extensions) if (folder_rule and folder_rule.allowed_extensions) else submission_file_types(slug)
+    stem, _, inferred_ext = split_filename_extension(name, allowed)
+    title = text(fields, 'title', 100, required=folder_rule is None) or stem[:100]
     details = upload_details_required(name)
     description = text(fields, 'description', 400, required=details) if details else ''
     version = checked_version(text(fields, 'version', 40, required=details)) if details else ''
-    allowed = submission_file_types(slug)
-    kind = text(fields, 'file_type', 32, required=allowed is not None)
+    kind = text(fields, 'file_type', 32, required=allowed is not None and folder_rule is None)
+    if folder_rule is not None and not kind and allowed is not None:
+        kind = inferred_ext
     if allowed is not None and (kind not in allowed or not name.lower().endswith('.' + kind)):
         formats = '、'.join('.' + ext for ext in allowed)
         raise ValidationError({'file': f'此分类支持 {formats}，请选择与文件类型匹配的文件'})

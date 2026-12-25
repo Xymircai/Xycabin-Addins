@@ -64,7 +64,7 @@ def signed_in_shell(page, bootstrap, labels):
         return tag if match[1] in visible else tag[:-1] + ' hidden>'
 
     page = ACCOUNT_CONTROL.sub(account_visibility, page)
-    page = ACCOUNT_NAME.sub(lambda match: match[1] + escape(user['username']) + match[2], page, count=1)
+    page = ACCOUNT_NAME.sub(lambda match: match[1] + escape(user.get('nickname') or user['username']) + match[2], page, count=1)
     # Online data arrives in the permission-filtered bootstrap, including for direct URL loads.
     def remove_offline_catalog(match):
         data = json.loads(match[1])

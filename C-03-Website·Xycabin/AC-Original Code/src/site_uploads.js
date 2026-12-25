@@ -64,7 +64,16 @@ function createCabinTransfers(doc,win){
    },
    finish:function(message,error){
     status.textContent=message;status.classList.toggle("submission-error",!!error);
-    if(!error)update(total,0);else speed.textContent="";
+    if(!error){
+     update(total,0);
+     speed.textContent="已完成";
+     chart.classList.add("is-complete");
+     chart.replaceChildren(...Array.from({length:28},function(){
+      var bar=node("span");bar.style.height="100%";return bar;
+     }));
+    }else{
+     speed.textContent="";
+    }
     close.hidden=false;card.dataset.complete="";
    }
   };
@@ -376,12 +385,13 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T,transfers){
   syncButton();
   notice(T.upload_sending);
   try{
-   await api.request("/api/uploads/",{method:"POST",form:new win.FormData(form),progress:task.file(selected,0)});
-   task.finish("已上传，等待审核");
+   const response=await api.request("/api/uploads/",{method:"POST",form:new win.FormData(form),progress:task.file(selected,0)});
+   const published=response.item?.status==="approved";
+   task.finish(published?"已上传并发布":"已上传，等待审核");
    if(userId!==owner)return;
    form.reset();
    syncTypes();
-   notice(T.upload_sent);
+   notice(published?"已上传并发布，所有可访问此目录的用户均可查看。":T.upload_sent);
    await load(1);
   }catch(error){
    task.finish(error.message,true);

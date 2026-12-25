@@ -1,3 +1,4 @@
+from .authority import can
 from collections import defaultdict
 from pathlib import Path
 
@@ -6,6 +7,7 @@ from django.core.paginator import Paginator
 from django.utils.dateparse import parse_datetime
 
 from .download_policy import permitted_learning, policy_indicators
+from .folder_rules import active_rule_payload, effective_folder_rule
 from .learning import PREVIEW_TYPES, display_options, item_data, trail
 from .learning_names import learning_name_sort_key
 from .models import AuditEvent, LearningItem
@@ -83,7 +85,7 @@ def resource_entry(row, user, synced, parent_indicators):
         'id': 'resource-' + row.slug, 'resource': row.slug, 'kind': 'file', 'name': resource['name'], 'filename': filename,
         'group': row.group_id, 'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
         'owner': submission.uploader_name if submission else '',
-        'size': size, 'updated_at': row.updated_at.isoformat(), 'can_manage': user.is_staff,
+        'size': size, 'updated_at': row.updated_at.isoformat(), 'can_manage': can(user, 'resources'),
         'preview': mime.split('/')[0] if mime else '',
         **policy_indicators(row, parent_indicators=parent_indicators),
     }
@@ -129,11 +131,12 @@ def list_catalog(category, folder, user, params, *, manage=False):
     sort, direction, _ = display_options(params, groups=())
     folders = permitted_learning(LearningItem.active().filter(library=category.slug,
                                                                kind=LearningItem.Kind.FOLDER), user)
-    roots = list(folders.filter(parent=folder).select_related('owner'))
+    roots = list(folders.filter(parent=folder).select_related('owner', 'folder_rule'))
     rows = managed_resources() if manage else published_resources(user)
     resources = rows.filter(category=category)
     synced = registry()
     indicators = policy_indicators(folder)
+    parent_rule = effective_folder_rule(folder)
     sizes, partial = catalog_folder_sizes([row.pk for row in roots], folders, resources, synced)
     files = resources.filter(library_folder=folder)
     groups = None
@@ -145,7 +148,7 @@ def list_catalog(category, folder, user, params, *, manage=False):
         elif any(str(group['id']) == selected for group in groups):
             files = files.filter(group_id=int(selected))
     items = [
-        *[dict(item_data(row, user, parent_indicators=indicators), file_type='文件夹',
+        *[dict(item_data(row, user, parent_indicators=indicators, parent_rule=parent_rule), file_type='文件夹',
                size=sizes[row.pk] if sizes[row.pk] or row.pk not in partial else None, size_partial=row.pk in partial)
           for row in roots],
         *[resource_entry(row, user, synced.get(row.slug), indicators) for row in files],
@@ -180,7 +183,8 @@ def list_catalog(category, folder, user, params, *, manage=False):
     if sort != 'index':
         items.sort(key=lambda row: row['kind'] != 'folder')
     page = Paginator(items, 30).get_page(params.get('page', 1))
-    result = {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages}
+    result = {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
+              'active_rule': active_rule_payload(folder, effective=parent_rule)}
     if groups is not None:
         result['resource_groups'] = groups
     return result

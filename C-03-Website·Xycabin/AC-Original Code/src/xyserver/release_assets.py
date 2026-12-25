@@ -16,6 +16,8 @@ from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import transaction
 
+from site_core import display_version
+
 from .models import AuditEvent, Resource, SiteSettings
 
 REPOSITORY = 'Xymircai/Xycabin-Addins'
@@ -61,6 +63,22 @@ def release_file(slug, entry):
     return directory / entry['sha256'] / entry['filename']
 
 
+def publication_timestamp(value):
+    """Return an aware publication timestamp in the website's fixed UTC+8 zone."""
+    if isinstance(value, datetime):
+        published = value
+    elif isinstance(value, str) and value.strip():
+        try:
+            published = datetime.fromisoformat(value.strip().replace('Z', '+00:00'))
+        except ValueError:
+            return ''
+    else:
+        return ''
+    if published.tzinfo is None:
+        return ''
+    return published.astimezone(PUBLICATION_ZONE).isoformat(timespec='seconds')
+
+
 def release_mirror():
     return settings.RUNTIME_ROOT / 'release-mirror'
 
@@ -102,7 +120,9 @@ def asset_entry(latest, filename):
         try:
             published = datetime.fromisoformat(timestamp.replace('Z', '+00:00'))
             if published.tzinfo is not None:
-                entry['published_on'] = published.astimezone(PUBLICATION_ZONE).date().isoformat()
+                localized = published.astimezone(PUBLICATION_ZONE)
+                entry['published_on'] = localized.date().isoformat()
+                entry['published_at'] = localized.isoformat(timespec='seconds')
         except ValueError:
             pass
     return entry, asset
@@ -215,9 +235,10 @@ def replace_release(slug, upload, version, actor, notes=''):
             for chunk in upload.chunks():
                 checksum.update(chunk)
                 stream.write(chunk)
+        published_at = datetime.now(PUBLICATION_ZONE).isoformat(timespec='seconds')
         entry = {'tag': version, 'filename': filename, 'sha256': checksum.hexdigest(),
                  'size': upload.size, 'source': 'local-upload', 'uploader': actor.get_username(),
-                 'published_on': datetime.now(PUBLICATION_ZONE).date().isoformat()}
+                 'published_on': published_at[:10], 'published_at': published_at}
         path = release_file(slug, entry)
         path.parent.mkdir(parents=True, exist_ok=True)
         staged.replace(path)
@@ -245,17 +266,37 @@ def publish_release(slug, entry, actor, *, notes=''):
     if local and not resource.builtin:
         resource.data['version'] = entry['tag']
     if resource.builtin:
-        record_release_notes(resource, entry['tag'], notes)
+        if previous:
+            previous_at = previous.get('published_at') or resource.updated_at
+            record_release_notes(resource, previous['tag'], '', previous_at, previous.get('published_on'))
+        record_release_notes(resource, entry['tag'], notes, entry.get('published_at'), entry.get('published_on'))
     resource.save(update_fields=['data', 'updated_at'])
     row.data[slug] = entry
     row.save(update_fields=['data'])
     AuditEvent.objects.create(actor=actor, action='release.replace' if local else 'release.sync', target=slug)
 
 
-def record_release_notes(resource, version, notes):
+def record_release_notes(resource, version, notes, published_at=None, published_on=None):
+    """Keep release notes and publication metadata together without resetting older timestamps."""
+    history = resource.data.get('published_versions', [])
+    identity = display_version(version)
+    existing = next((entry for entry in history if display_version(entry.get('version')) == identity), None)
+    if existing is None and not notes and not published_at and not published_on:
+        return
+    if existing is not None:
+        entry = dict(existing)
+    else:
+        configured = next((item for item in resource.data.get('versions', [])
+                           if display_version(item.get('version')) == identity), {})
+        entry = {'version': identity, 'summary': configured.get('summary', '')}
     if notes:
-        history = resource.data.get('published_versions', [])
-        resource.data['published_versions'] = [
-            {'version': version, 'summary': notes},
-            *(entry for entry in history if entry['version'] != version),
-        ]
+        entry['summary'] = notes
+    precise = publication_timestamp(published_at)
+    if precise:
+        entry['published_at'] = precise
+        entry['published_on'] = precise[:10]
+    elif published_on:
+        entry['published_on'] = published_on
+    resource.data['published_versions'] = [
+        entry, *(item for item in history if display_version(item.get('version')) != identity),
+    ]

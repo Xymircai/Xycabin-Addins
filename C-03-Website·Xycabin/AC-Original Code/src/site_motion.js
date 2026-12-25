@@ -10,8 +10,12 @@ function createCabinMotion(doc,win){
  function enter(el,direction){
   cancel(el);
   if(!el||doc.hidden||reduced()||!el.animate)return;
+  var isTableGroup=el.tagName==='TBODY'||el.tagName==='THEAD'||el.tagName==='TFOOT';
   var offset=direction?'translateX('+direction*11+'px)':'translateY(5px)';
-  var animation=el.animate([{opacity:direction ? .42 : 0,transform:offset},{opacity:1,transform:'none'}],
+  var frames=isTableGroup
+   ?[{opacity:0},{opacity:1}]
+   :[{opacity:direction ? .42 : 0,transform:offset},{opacity:1,transform:'none'}];
+  var animation=el.animate(frames,
    {duration:direction?230:240,easing:'cubic-bezier(.2,.75,.24,1)'});
   running.set(el,animation);
   function release(){if(running.get(el)===animation)running.delete(el)}

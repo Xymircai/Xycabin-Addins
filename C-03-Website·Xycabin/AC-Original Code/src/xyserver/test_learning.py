@@ -1,4 +1,5 @@
 from io import BytesIO
+import json
 from pathlib import Path
 from zipfile import ZipFile
 from tempfile import TemporaryDirectory
@@ -8,7 +9,7 @@ from django.core.files.uploadedfile import SimpleUploadedFile
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone
 
-from .models import LearningItem, SiteSettings, UploadSubmission, User
+from .models import Category, FolderRule, LearningItem, Resource, SiteSettings, UploadSubmission, User
 from .recycle import purge_expired
 
 
@@ -528,3 +529,469 @@ class LearningLibraryTests(TestCase):
         self.assertEqual([row['id'] for row in result], [folder, first, second])
         self.assertTrue(all(row['ok'] for row in result))
         self.assertNotIn(f'learning:{first}', Client().get('/update/manifest.json').json()['files'])
+
+    def _invoice_rule_payload(self, name='发票命名规则'):
+        return {
+            'name': name,
+            'description': '发票统一按姓名—时间—金额—发票号归档',
+            'separator': '—',
+            'allowed_extensions': ['pdf', 'xlsx'],
+            'fields': [
+                {'label': '姓名', 'field_type': 'text', 'required': True, 'placeholder': '如 张三'},
+                {'label': '时间', 'field_type': 'date', 'required': True, 'placeholder': '如 20261222'},
+                {'label': '金额', 'field_type': 'number', 'required': True, 'placeholder': '如 1280.50'},
+                {'label': '发票号', 'field_type': 'text', 'required': False, 'placeholder': '选填'},
+            ],
+        }
+
+    def test_folder_rule_crud_and_validation(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        self.assertEqual(self.client.get('/api/admin/folder-rules/').status_code, 403)
+        bad_payloads = [
+            {**self._invoice_rule_payload(), 'name': '   '},
+            {**self._invoice_rule_payload(), 'separator': '.'},
+            {**self._invoice_rule_payload(), 'separator': '/'},
+            {**self._invoice_rule_payload(), 'allowed_extensions': ['bad/ext']},
+            {**self._invoice_rule_payload(), 'fields': [{'label': '备注', 'field_type': 'text', 'required': False}]},
+            {**self._invoice_rule_payload(), 'fields': [
+                {'label': '姓名', 'field_type': 'text', 'required': True},
+                {'label': '姓名', 'field_type': 'text', 'required': False},
+            ]},
+            {**self._invoice_rule_payload(), 'fields': [{'label': '姓名', 'field_type': 'regex', 'required': True}]},
+        ]
+        for bad in bad_payloads:
+            self.assertEqual(admin.post('/api/admin/folder-rules/', bad, content_type='application/json').status_code, 400)
+        created = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload(), content_type='application/json')
+        self.assertEqual(created.status_code, 201)
+        rule = created.json()['item']
+        self.assertEqual(rule['separator'], '—')
+        self.assertEqual(rule['allowed_extensions'], ['pdf', 'xlsx'])
+        self.assertEqual(rule['folder_count'], 0)
+        self.assertEqual(admin.post('/api/admin/folder-rules/', self._invoice_rule_payload('发票命名规则'),
+                                    content_type='application/json').status_code, 400)
+        folder_res = admin.post('/api/learning/', {
+            'name': '报销单', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': rule['id'],
+        }, content_type='application/json')
+        self.assertEqual(folder_res.status_code, 201)
+        folder_id = folder_res.json()['item']['id']
+        listed = admin.get('/api/admin/folder-rules/').json()['items']
+        self.assertEqual(listed[0]['folder_count'], 1)
+        self.assertEqual(admin.delete(f"/api/admin/folder-rules/{rule['id']}/").status_code, 409)
+        updated = admin.patch(f"/api/admin/folder-rules/{rule['id']}/",
+                              {**self._invoice_rule_payload('发票归档规则'), 'separator': '_'},
+                              content_type='application/json')
+        self.assertEqual(updated.status_code, 200)
+        self.assertEqual(updated.json()['item']['separator'], '_')
+        self.assertEqual(admin.patch(f'/api/admin/folder-rule-assignment/{folder_id}/',
+                                     {'rule_mode': 'inherit'}, content_type='application/json').status_code, 200)
+        self.assertEqual(admin.delete(f"/api/admin/folder-rules/{rule['id']}/").status_code, 200)
+        self.assertFalse(FolderRule.objects.filter(pk=rule['id']).exists())
+
+    def test_folder_rule_nested_hierarchy_priority(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        rule_a = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload('一级发票规则'),
+                            content_type='application/json').json()['item']
+        rule_b = admin.post('/api/admin/folder-rules/', {
+            'name': '二级合同规则', 'separator': '-', 'allowed_extensions': ['docx'],
+            'fields': [
+                {'label': '合同号', 'field_type': 'text', 'required': True},
+                {'label': '日期', 'field_type': 'date', 'required': True},
+            ],
+        }, content_type='application/json').json()['item']
+        f1 = admin.post('/api/learning/', {'name': '1', 'parent': '', 'rule_mode': 'custom',
+                                           'folder_rule_id': rule_a['id']}, content_type='application/json').json()['item']
+        self.assertEqual((f1['rule_status'], f1['rule_level'], f1['rule_name']), ('direct', 1, '一级发票规则'))
+        f_user = self.client.post('/api/learning/', {'name': '用户子夹', 'parent': f1['id'], 'rule_mode': 'none'},
+                                  content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).json()['item']
+        self.assertEqual((f_user['rule_status'], f_user['rule_name']), ('inherited', '一级发票规则'))
+        f2 = admin.post('/api/learning/', {'name': '2', 'parent': f1['id']}, content_type='application/json').json()['item']
+        self.assertEqual((f2['rule_status'], f2['rule_level'], f2['rule_source_name']), ('inherited', 1, '1'))
+        assigned = admin.patch(f"/api/admin/folder-rule-assignment/{f2['id']}/",
+                               {'rule_mode': 'custom', 'folder_rule_id': rule_b['id']},
+                               content_type='application/json')
+        self.assertEqual(assigned.status_code, 200)
+        self.assertEqual((assigned.json()['rule_status'], assigned.json()['level'], assigned.json()['rule_name']),
+                         ('direct', 2, '二级合同规则'))
+        listing_f2 = admin.get(f"/api/learning/?parent={f2['id']}").json()
+        self.assertEqual((listing_f2['active_rule']['name'], listing_f2['active_rule']['level']), ('二级合同规则', 2))
+        f3 = admin.post('/api/learning/', {'name': '3', 'parent': f2['id']}, content_type='application/json').json()['item']
+        self.assertEqual((f3['rule_status'], f3['rule_level'], f3['rule_name'], f3['rule_source_name']),
+                         ('inherited', 2, '二级合同规则', '2'))
+        disabled = admin.patch(f"/api/admin/folder-rule-assignment/{f3['id']}/",
+                               {'rule_mode': 'none'}, content_type='application/json')
+        self.assertEqual(disabled.status_code, 200)
+        self.assertEqual(disabled.json()['rule_status'], 'disabled')
+        listing_f3 = admin.get(f"/api/learning/?parent={f3['id']}").json()
+        self.assertIsNone(listing_f3['active_rule'])
+        self.assertEqual(self.upload('自由文件.txt', b'free', f3['id']).status_code, 201)
+        f4 = admin.post('/api/learning/', {'name': '4', 'parent': f3['id'], 'rule_mode': 'custom',
+                                           'folder_rule_id': rule_a['id']}, content_type='application/json').json()['item']
+        self.assertEqual((f4['rule_status'], f4['rule_level'], f4['rule_name']), ('direct', 4, '一级发票规则'))
+
+    def test_folder_rule_upload_rename_move_and_optional_skip(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        rule = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload(),
+                          content_type='application/json').json()['item']
+        folder_id = admin.post('/api/learning/', {'name': '发票夹', 'parent': '', 'rule_mode': 'custom',
+                                                  'folder_rule_id': rule['id']},
+                               content_type='application/json').json()['item']['id']
+        self.assertEqual(self.upload('张三—20261222—100.txt', b'x', folder_id).status_code, 400)
+        self.assertEqual(self.upload('扫描件.pdf', b'%PDF-1.4', folder_id).status_code, 400)
+        for bad_values in (
+            {'f1': '张三', 'f2': '20261222', 'f3': '', 'f4': ''},
+            {'f1': '张三', 'f2': '20260230', 'f3': '100', 'f4': ''},
+            {'f1': '张三', 'f2': '20261222', 'f3': 'abc', 'f4': ''},
+            {'f1': '张—三', 'f2': '20261222', 'f3': '100', 'f4': ''},
+        ):
+            self.assertEqual(self.upload('scan.pdf', b'%PDF-1.4', folder_id,
+                                         rule_values=json.dumps(bad_values)).status_code, 400)
+        full = self.upload('IMG_001.PDF', b'%PDF-1.4', folder_id,
+                           rule_values=json.dumps({'f1': '张三', 'f2': '20261222', 'f3': '1280.50', 'f4': 'FP001'}))
+        self.assertEqual(full.status_code, 201)
+        item_full = full.json()['item']
+        self.assertEqual(item_full['name'], '张三—20261222—1280.50—FP001.pdf')
+        opt = self.upload('raw.xlsx', b'PK\x03\x04', folder_id,
+                          rule_values=json.dumps({'f1': '李四', 'f2': '20261222', 'f3': '500', 'f4': ''}))
+        self.assertEqual(opt.status_code, 201)
+        self.assertEqual(opt.json()['item']['name'], '李四—20261222—500.xlsx')
+        raw_ok = self.upload('王五—2026.12.22—99.pdf', b'%PDF-1.4', folder_id)
+        self.assertEqual(raw_ok.status_code, 201)
+        self.assertEqual(self.client.patch(f"/api/learning/{item_full['id']}/", {'name': '随便改.pdf'},
+                                           content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 400)
+        renamed = self.client.patch(f"/api/learning/{item_full['id']}/",
+                                    {'rule_values': {'f1': '赵六', 'f2': '20261222', 'f3': '888.88', 'f4': ''}},
+                                    content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()['item']['name'], '赵六—20261222—888.88.pdf')
+        bad_root = self.upload('杂项.pdf', b'%PDF-1.4').json()['item']['id']
+        good_root = self.upload('陈七—20261222—66.pdf', b'%PDF-1.4').json()['item']['id']
+        self.assertEqual(self.client.post(f'/api/learning/{bad_root}/move/', {'parent': folder_id},
+                                          content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 400)
+        self.assertEqual(self.client.post(f'/api/learning/{good_root}/move/', {'parent': folder_id},
+                                          content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+        self.assertEqual(self.client.post(f'/api/learning/{good_root}/move/', {'parent': ''},
+                                          content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+        self.assertEqual(self.client.patch(f'/api/learning/{good_root}/', {'name': '普通文件.pdf'},
+                                           content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+
+    def test_catalog_library_folder_rules_upload_rename_move(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        Category.objects.get_or_create(slug='skills', defaults={'name': 'Skill 仓库', 'visible': True})
+        rule = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload('资料发票规则'),
+                          content_type='application/json').json()['item']
+        folder_id = admin.post('/api/catalog/skills/?manage=1', {
+            'name': '发票区', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': rule['id'],
+        }, content_type='application/json').json()['item']['id']
+        listing = self.client.get(f'/api/catalog/skills/?parent={folder_id}').json()
+        self.assertEqual(listing['active_rule']['name'], '资料发票规则')
+        self.assertEqual(listing['upload_rules']['file_types'], ['pdf', 'xlsx'])
+        bad_sub = self.client.post('/api/catalog/skills/', {
+            'parent': folder_id, 'title': '测试', 'file_type': 'docx',
+            'file': SimpleUploadedFile('a.docx', b'not-pdf'),
+            'rule_values': json.dumps({'f1': '张三', 'f2': '20261222', 'f3': '100', 'f4': ''}),
+        }, HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(bad_sub.status_code, 400)
+        ok_sub = self.client.post('/api/catalog/skills/', {
+            'parent': folder_id, 'title': '张三—20261222—1200', 'file_type': 'pdf',
+            'file': SimpleUploadedFile('raw.pdf', b'%PDF-1.4'),
+            'rule_values': json.dumps({'f1': '张三', 'f2': '20261222', 'f3': '1200', 'f4': ''}),
+        }, HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(ok_sub.status_code, 201)
+        sub = ok_sub.json()['item']
+        self.assertEqual(sub['filename'], '张三—20261222—1200.pdf')
+        approved = admin.patch(f"/api/admin/uploads/{sub['id']}/", {'status': 'approved'},
+                               content_type='application/json')
+        self.assertEqual(approved.status_code, 200)
+        slug = approved.json()['item']['published_slug']
+        self.assertEqual(admin.patch(f'/api/catalog/skills/resource-{slug}/', {'name': '不合规名字'},
+                                     content_type='application/json').status_code, 400)
+        renamed = admin.patch(f'/api/catalog/skills/resource-{slug}/',
+                              {'rule_values': {'f1': '李四', 'f2': '20261222', 'f3': '2400.00', 'f4': 'NO88'}},
+                              content_type='application/json')
+        self.assertEqual(renamed.status_code, 200)
+        self.assertEqual(renamed.json()['item']['filename'], '李四—20261222—2400.00—NO88.pdf')
+        other = Resource.objects.create(slug='plain-skill', category=Category.objects.get(slug='skills'),
+                                        data={'name': '普通技能', 'filename': 'plain.md'})
+        self.assertEqual(admin.post(f'/api/catalog/skills/resource-{other.slug}/move/', {'parent': folder_id},
+                                    content_type='application/json').status_code, 400)
+
+    def test_folder_rule_duplicate_one_click(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        created = admin.post('/api/admin/folder-rules/', {
+            **self._invoice_rule_payload('发票管理'),
+            'description': '财务发票归档规范',
+        }, content_type='application/json')
+        self.assertEqual(created.status_code, 201)
+        rule = created.json()['item']
+        admin.post('/api/learning/', {
+            'name': '原应用夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': rule['id'],
+        }, content_type='application/json')
+        self.assertEqual(
+            self.client.post(f"/api/admin/folder-rules/{rule['id']}/duplicate/", {},
+                             content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code,
+            403,
+        )
+        self.assertEqual(
+            admin.post('/api/admin/folder-rules/00000000-0000-0000-0000-000000000000/duplicate/', {},
+                       content_type='application/json').status_code,
+            404,
+        )
+        copy1 = admin.post(f"/api/admin/folder-rules/{rule['id']}/duplicate/", {}, content_type='application/json')
+        self.assertEqual(copy1.status_code, 201)
+        item1 = copy1.json()['item']
+        self.assertEqual(item1['name'], '发票管理 副本')
+        self.assertEqual(item1['description'], '财务发票归档规范')
+        self.assertEqual(item1['separator'], rule['separator'])
+        self.assertEqual(item1['allowed_extensions'], rule['allowed_extensions'])
+        self.assertEqual(len(item1['fields']), len(rule['fields']))
+        self.assertEqual(item1['folder_count'], 0)
+        copy2 = admin.post(f"/api/admin/folder-rules/{rule['id']}/duplicate/", {}, content_type='application/json')
+        self.assertEqual(copy2.status_code, 201)
+        self.assertEqual(copy2.json()['item']['name'], '发票管理 副本 2')
+        listed = {row['id']: row for row in admin.get('/api/admin/folder-rules/').json()['items']}
+        self.assertEqual(listed[rule['id']]['folder_count'], 1)
+        self.assertEqual(listed[item1['id']]['folder_count'], 0)
+        long_name = '超长规则名称' * 13
+        long_rule = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload(long_name),
+                               content_type='application/json').json()['item']
+        long_copy1 = admin.post(f"/api/admin/folder-rules/{long_rule['id']}/duplicate/", {},
+                                content_type='application/json')
+        long_copy2 = admin.post(f"/api/admin/folder-rules/{long_rule['id']}/duplicate/", {},
+                                content_type='application/json')
+        self.assertEqual((long_copy1.status_code, long_copy2.status_code), (201, 201))
+        self.assertLessEqual(len(long_copy1.json()['item']['name']), 80)
+        self.assertTrue(long_copy1.json()['item']['name'].endswith(' 副本'))
+        self.assertLessEqual(len(long_copy2.json()['item']['name']), 80)
+        self.assertTrue(long_copy2.json()['item']['name'].endswith(' 副本 2'))
+
+    def test_folder_rule_manage_folders_tree_and_batch_changes(self):
+        admin = Client()
+        admin.force_login(self.admin)
+        Category.objects.get_or_create(slug='skills', defaults={'name': 'Skill 仓库', 'visible': True})
+        Category.objects.get_or_create(slug='tools', defaults={'name': '效率工具', 'visible': True})
+        rule_a = admin.post('/api/admin/folder-rules/', self._invoice_rule_payload('发票规则'),
+                            content_type='application/json').json()['item']
+        rule_b = admin.post('/api/admin/folder-rules/', {
+            'name': '合同规则', 'separator': '-', 'allowed_extensions': ['docx'],
+            'fields': [{'label': '合同号', 'field_type': 'text', 'required': True}],
+        }, content_type='application/json').json()['item']
+
+        caiwu = admin.post('/api/learning/', {'name': '财务区', 'parent': ''},
+                           content_type='application/json').json()['item']['id']
+        baoxiao = admin.post('/api/learning/', {'name': '报销单', 'parent': caiwu},
+                             content_type='application/json').json()['item']['id']
+        chailv = admin.post('/api/learning/', {'name': '差旅费', 'parent': baoxiao},
+                            content_type='application/json').json()['item']['id']
+        self.assertEqual(self.upload('原有文件.txt', b'old', baoxiao).status_code, 201)
+        trashed = admin.post('/api/learning/', {'name': '已删除目录', 'parent': ''},
+                             content_type='application/json').json()['item']['id']
+        self.assertEqual(admin.delete(f'/api/learning/{trashed}/').status_code, 200)
+
+        fapiao_skill = admin.post('/api/catalog/skills/?manage=1', {'name': '发票技能夹', 'parent': ''},
+                                  content_type='application/json').json()['item']['id']
+        Resource.objects.create(
+            slug='skill-in-folder',
+            category=Category.objects.get(slug='skills'),
+            library_folder_id=fapiao_skill,
+            data={'name': '技能文件', 'filename': 'skill.md'},
+        )
+        hetong_skill = admin.post('/api/catalog/skills/?manage=1', {
+            'name': '合同技能夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': rule_b['id'],
+        }, content_type='application/json').json()['item']['id']
+        xiaolv = admin.post('/api/catalog/tools/?manage=1', {'name': '效率夹', 'parent': ''},
+                            content_type='application/json').json()['item']['id']
+
+        self.assertEqual(self.client.get(f"/api/admin/folder-rules/{rule_a['id']}/folders/").status_code, 403)
+        self.assertEqual(
+            self.client.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {'apply_ids': [caiwu]},
+                              content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code,
+            403,
+        )
+        self.assertEqual(
+            admin.get('/api/admin/folder-rules/00000000-0000-0000-0000-000000000000/folders/').status_code,
+            404,
+        )
+        self.assertEqual(
+            admin.patch('/api/admin/folder-rules/00000000-0000-0000-0000-000000000000/folders/', {},
+                        content_type='application/json').status_code,
+            404,
+        )
+
+        initial = admin.get(f"/api/admin/folder-rules/{rule_a['id']}/folders/")
+        self.assertEqual(initial.status_code, 200)
+        data = initial.json()
+        self.assertEqual([lib['id'] for lib in data['libraries']], ['learning', 'skills', 'tools'])
+        by_id = {row['id']: row for row in data['folders']}
+        self.assertNotIn(trashed, by_id)
+        self.assertEqual((by_id[caiwu]['depth'], by_id[caiwu]['path'], by_id[caiwu]['child_folder_count']), (1, '财务区', 1))
+        self.assertEqual((by_id[baoxiao]['depth'], by_id[baoxiao]['path'], by_id[baoxiao]['file_count']), (2, '财务区 / 报销单', 1))
+        self.assertEqual((by_id[chailv]['depth'], by_id[chailv]['parent_path']), (3, '财务区 / 报销单'))
+        self.assertEqual(by_id[fapiao_skill]['file_count'], 1)
+        self.assertEqual((by_id[hetong_skill]['effective_rule_id'], by_id[hetong_skill]['effective_status']),
+                         (rule_b['id'], 'direct'))
+
+        applied = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'apply_ids': [caiwu, fapiao_skill],
+        }, content_type='application/json')
+        self.assertEqual(applied.status_code, 200)
+        body = applied.json()
+        self.assertEqual(body['changes'], {'applied': 2, 'removed': 0, 'restored': 0, 'unchanged': 0})
+        self.assertEqual(body['summary'], {'direct_count': 2, 'inherited_count': 2, 'effective_count': 4, 'total_folders': 6})
+        self.assertEqual(self.upload('违规.txt', b'x', baoxiao).status_code, 400)
+        self.assertEqual(
+            self.upload('scan.pdf', b'%PDF-1.4', baoxiao,
+                        rule_values=json.dumps({'f1': '张三', 'f2': '20261223', 'f3': '99.5', 'f4': ''})).status_code,
+            201,
+        )
+
+        excluded = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'remove_ids': [baoxiao],
+        }, content_type='application/json')
+        self.assertEqual(excluded.status_code, 200)
+        ex_map = {row['id']: row for row in excluded.json()['folders']}
+        self.assertEqual((ex_map[baoxiao]['rule_mode'], ex_map[baoxiao]['effective_status'], ex_map[baoxiao]['effective_rule_id']),
+                         ('none', 'disabled', ''))
+        self.assertEqual(ex_map[chailv]['effective_rule_id'], '')
+        self.assertEqual(self.upload('免规则文件.txt', b'free', baoxiao).status_code, 201)
+
+        restored = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'restore_inherit_ids': [baoxiao],
+        }, content_type='application/json')
+        self.assertEqual(restored.status_code, 200)
+        res_map = {row['id']: row for row in restored.json()['folders']}
+        self.assertEqual((res_map[baoxiao]['rule_mode'], res_map[baoxiao]['effective_status'], res_map[baoxiao]['effective_rule_id']),
+                         ('inherit', 'inherited', rule_a['id']))
+
+        admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {'remove_ids': [baoxiao]},
+                    content_type='application/json')
+        mixed = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'remove_ids': [caiwu],
+            'restore_inherit_ids': [baoxiao],
+        }, content_type='application/json')
+        self.assertEqual(mixed.status_code, 200)
+        mix_map = {row['id']: row for row in mixed.json()['folders']}
+        self.assertEqual((mix_map[caiwu]['rule_mode'], mix_map[caiwu]['effective_rule_id']), ('inherit', ''))
+        self.assertEqual((mix_map[baoxiao]['rule_mode'], mix_map[baoxiao]['effective_status'], mix_map[baoxiao]['effective_rule_id']),
+                         ('custom', 'direct', rule_a['id']))
+
+        switched = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'apply_ids': [hetong_skill],
+        }, content_type='application/json')
+        self.assertEqual(switched.status_code, 200)
+        sw_map = {row['id']: row for row in switched.json()['folders']}
+        self.assertEqual((sw_map[hetong_skill]['effective_rule_id'], sw_map[hetong_skill]['effective_status']),
+                         (rule_a['id'], 'direct'))
+
+        admin.patch(f'/api/admin/folder-rule-assignment/{xiaolv}/',
+                    {'rule_mode': 'custom', 'folder_rule_id': rule_b['id']}, content_type='application/json')
+        xiaolv_sub = admin.post('/api/catalog/tools/?manage=1', {
+            'name': '效率子夹', 'parent': xiaolv, 'rule_mode': 'none',
+        }, content_type='application/json').json()['item']['id']
+        self.assertEqual(
+            admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {'remove_ids': [xiaolv]},
+                        content_type='application/json').status_code,
+            400,
+        )
+        # Removing rule_a from a folder that has rule_mode='none' blocking rule_b must keep 'none'
+        keep_none = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {'remove_ids': [xiaolv_sub]},
+                                content_type='application/json')
+        self.assertEqual(keep_none.status_code, 200)
+        kn_map = {row['id']: row for row in keep_none.json()['folders']}
+        self.assertEqual((kn_map[xiaolv_sub]['rule_mode'], kn_map[xiaolv_sub]['effective_rule_id']), ('none', ''))
+
+        for bad_body in (
+            {'apply_ids': [caiwu], 'remove_ids': [caiwu]},
+            {'apply_ids': [trashed]},
+            {'apply_ids': ['not-a-uuid']},
+            {'remove_ids': ['00000000-0000-0000-0000-000000000000']},
+        ):
+            self.assertEqual(
+                admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", bad_body,
+                            content_type='application/json').status_code,
+                400,
+            )
+
+        cleared = admin.patch(f"/api/admin/folder-rules/{rule_a['id']}/folders/", {
+            'remove_ids': [baoxiao, fapiao_skill, hetong_skill],
+        }, content_type='application/json')
+        self.assertEqual(cleared.status_code, 200)
+        self.assertEqual(cleared.json()['summary']['direct_count'], 0)
+        self.assertEqual(cleared.json()['summary']['effective_count'], 0)
+        self.assertEqual(admin.delete(f"/api/admin/folder-rules/{rule_a['id']}/").status_code, 200)
+
+    def test_single_required_rule_ordinary_batch_upload_move_and_rename(self):
+        from datetime import datetime, timezone as dt_timezone
+        from unittest.mock import patch
+        admin = Client()
+        admin.force_login(self.admin)
+        Category.objects.get_or_create(slug='skills', defaults={'name': 'Skill 仓库', 'visible': True})
+        single_rule = admin.post('/api/admin/folder-rules/', {
+            'name': '单必填姓名规则',
+            'separator': '—',
+            'allowed_extensions': ['pdf'],
+            'fields': [
+                {'label': '姓名', 'field_type': 'text', 'required': True, 'placeholder': '如 向宇'},
+                {'label': '备注', 'field_type': 'text', 'required': False, 'placeholder': '选填'},
+            ],
+        }, content_type='application/json').json()['item']
+        self.assertTrue(single_rule['single_required'])
+        folder_id = admin.post('/api/learning/', {
+            'name': '向宇单必填夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': single_rule['id'],
+        }, content_type='application/json').json()['item']['id']
+        listing = self.client.get(f'/api/learning/?parent={folder_id}').json()
+        self.assertTrue(listing['active_rule']['single_required'])
+        fixed_utc = datetime(2026, 12, 24, 15, 11, 0, tzinfo=dt_timezone.utc)
+        with patch('django.utils.timezone.now', return_value=fixed_utc):
+            uploaded = []
+            for idx in range(1, 4):
+                res = self.upload(f'raw_{idx}.pdf', b'%PDF-1.4', folder_id,
+                                  rule_values=json.dumps({'f1': '向宇', 'f2': ''}))
+                self.assertEqual(res.status_code, 201, res.content)
+                uploaded.append(res.json()['item'])
+            self.assertEqual([item['name'] for item in uploaded], [
+                '向宇—2026-12-24—23.11（1）.pdf',
+                '向宇—2026-12-24—23.11（2）.pdf',
+                '向宇—2026-12-24—23.11（3）.pdf',
+            ])
+            opt_res = self.upload('raw_opt.pdf', b'%PDF-1.4', folder_id,
+                                  rule_values=json.dumps({'f1': '向宇', 'f2': '出差'}))
+            self.assertEqual(opt_res.status_code, 201, opt_res.content)
+            self.assertEqual(opt_res.json()['item']['name'], '向宇—出差—2026-12-24—23.11（1）.pdf')
+            # Rename item 1 preserves original auto-timestamp suffix; renaming item 2 to same name allocates next index.
+            r1 = self.client.patch(f"/api/learning/{uploaded[0]['id']}/",
+                                   {'rule_values': {'f1': '李四', 'f2': ''}},
+                                   content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertEqual(r1.status_code, 200, r1.content)
+            self.assertEqual(r1.json()['item']['name'], '李四—2026-12-24—23.11（1）.pdf')
+            r2 = self.client.patch(f"/api/learning/{uploaded[1]['id']}/",
+                                   {'rule_values': {'f1': '李四', 'f2': ''}},
+                                   content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+            self.assertEqual(r2.status_code, 200, r2.content)
+            self.assertEqual(r2.json()['item']['name'], '李四—2026-12-24—23.11（2）.pdf')
+            # Move out and back into the single-required rule folder must pass rule validation.
+            self.assertEqual(self.client.post(f"/api/learning/{uploaded[0]['id']}/move/", {'parent': ''},
+                                              content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+            self.assertEqual(self.client.post(f"/api/learning/{uploaded[0]['id']}/move/", {'parent': folder_id},
+                                              content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+            # Catalog submission into single-required folder also auto-appends timestamp + counter without 409.
+            cat_folder = admin.post('/api/catalog/skills/?manage=1', {
+                'name': '技能单必填夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': single_rule['id'],
+            }, content_type='application/json').json()['item']['id']
+            sub_names = []
+            for idx in range(1, 3):
+                sub_res = self.client.post('/api/catalog/skills/', {
+                    'parent': cat_folder, 'title': f'提交{idx}', 'file_type': 'pdf',
+                    'file': SimpleUploadedFile(f'sub_{idx}.pdf', b'%PDF-1.4'),
+                    'rule_values': json.dumps({'f1': '向宇', 'f2': ''}),
+                }, HTTP_X_CSRFTOKEN=self.csrf)
+                self.assertEqual(sub_res.status_code, 201, sub_res.content)
+                sub_names.append(sub_res.json()['item']['filename'])
+            self.assertEqual(sub_names, [
+                '向宇—2026-12-24—23.11（1）.pdf',
+                '向宇—2026-12-24—23.11（2）.pdf',
+            ])

@@ -3,21 +3,36 @@ function createCabinAPI(win) {
  "use strict";
  var csrf="",online=false,current=null;
  var embedded=win.document?.getElementById("site-bootstrap");
- function upload(path,method,headers,form,progress){
+ function upload(path,method,headers,form,progress,signal,activity){
   return new Promise(function(resolve,reject){
-   var xhr=new win.XMLHttpRequest();
-   xhr.open(method,path);
-   Object.entries(headers).forEach(function(header){xhr.setRequestHeader(header[0],header[1])});
-   xhr.upload.addEventListener("progress",function(event){
-    if(event.lengthComputable)progress(event.loaded/event.total);
-   });
-   xhr.upload.addEventListener("load",function(){progress(1)});
-   xhr.addEventListener("load",function(){resolve({
-    status:xhr.status,ok:xhr.status>=200&&xhr.status<300,json:function(){return JSON.parse(xhr.responseText)}
-   })});
-   xhr.addEventListener("error",function(){reject(new Error("上传连接中断，请重试"))});
-   xhr.addEventListener("abort",function(){reject(new Error("上传已中断"))});
-   xhr.send(form);
+   var xhr=new win.XMLHttpRequest(),settled=false;
+   function interruption(){var error=new Error("上传已中断");error.name="AbortError";return error}
+   function abort(){
+    var error=interruption();
+    try{xhr.abort()}catch(e){}
+    finish(reject,error);
+   }
+   function finish(callback,value){
+    if(settled)return;settled=true;
+    if(signal)signal.removeEventListener("abort",abort);
+    callback(value);
+   }
+   try{
+    xhr.open(method,path);
+    Object.entries(headers).forEach(function(header){xhr.setRequestHeader(header[0],header[1])});
+    xhr.upload.addEventListener("progress",function(event){
+     if(event.lengthComputable)progress(event.loaded/event.total);
+     activity();
+    });
+    xhr.upload.addEventListener("load",function(){progress(1);activity()});
+    xhr.addEventListener("load",function(){finish(resolve,{
+     status:xhr.status,ok:xhr.status>=200&&xhr.status<300,json:function(){return JSON.parse(xhr.responseText)}
+    })});
+    xhr.addEventListener("error",function(){finish(reject,new Error("上传连接中断，请重试"))});
+    xhr.addEventListener("abort",function(){finish(reject,interruption())});
+    if(signal){if(signal.aborted){abort();return}signal.addEventListener("abort",abort,{once:true})}
+    xhr.send(form);
+   }catch(error){finish(reject,error)}
   });
  }
  async function request(path,options){
@@ -28,15 +43,25 @@ function createCabinAPI(win) {
   var inspectArchive=!recording&&method==="GET"&&/^\/downloads\/library\/[a-zA-Z0-9_-]+\/archive\?[^\s#\\]+$/.test(path)
     &&new win.URLSearchParams(path.slice(path.indexOf("?")+1)).get("inspect")==="1";
   if(!readVersionManifest&&!inspectArchive&&!pathPattern.test(path))throw new Error("接口路径无效");
-  var sendsEmail=['/api/auth/email-code/','/api/auth/reset-email-code/'].includes(path)||/^\/api\/admin\/users\/\d+\/registration\/$/.test(path);
+  var sendsEmail=['/api/auth/activate/','/api/auth/email-code/','/api/auth/reset-email-code/'].includes(path)||/^\/api\/admin\/users\/\d+\/registration\/$/.test(path);
   var controller=new win.AbortController(),headers={"Accept":recording?"audio/mpeg":"application/json","X-CSRFToken":csrf},
-      timeout=path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:
+      timeout=path==='/api/admin/accounts/excel/'?600000:options.form?115000:path.startsWith('/api/admin/release-downloads/')&&method==='POST'?115000:
         sendsEmail||path==="/api/admin/operations/disk/"?30000:10000,
-      timer=options.form?null:win.setTimeout(function(){controller.abort()},timeout);
+      timer=null;
+  if(path==="/api/auth/profile/email-code/")timeout=30000;
+  if(path.startsWith("/api/invoices/"))timeout=options.form?115000:60000;
+  const cancelRequest=()=>controller.abort();
+  if(options.signal?.aborted)cancelRequest();
+  else options.signal?.addEventListener("abort",cancelRequest,{once:true});
+  function activity(){
+   if(timer!==null)win.clearTimeout(timer);
+   timer=win.setTimeout(function(){controller.abort()},timeout);
+  }
+  activity();
   if(!options.form&&!recording)headers["Content-Type"]="application/json";
   try{
    var response=options.form&&options.progress?
-    await upload(path,method,headers,options.form,options.progress):
+    await upload(path,method,headers,options.form,options.progress,controller.signal,activity):
     await win.fetch(path,{method:method,credentials:"same-origin",signal:controller.signal,headers:headers,body:options.form||(options.data===undefined?undefined:JSON.stringify(options.data))});
    if(response.status===413)throw new Error("上传文件超过服务器允许的大小");
    if(recording&&response.ok)return await response.arrayBuffer();
@@ -45,7 +70,7 @@ function createCabinAPI(win) {
    if(!response.ok){if(response.status===401&&current){current=null;win.dispatchEvent(new win.Event("cabin-session"))}
     var error=new Error(data.message||"操作失败");error.errors=data.errors||{};error.status=response.status;error.retryAfter=Number(data.retry_after)||0;throw error}
    return data;
-  }catch(e){if(e.name==="AbortError")throw new Error("请求超时，请重试");throw e}finally{if(timer!==null)win.clearTimeout(timer)}
+  }catch(e){if(e.name==="AbortError")throw new Error("请求超时，请重试");throw e}finally{options.signal?.removeEventListener("abort",cancelRequest);if(timer!==null)win.clearTimeout(timer)}
  }
  async function bootstrap(){
   if(!/^https?:$/.test(win.location.protocol))return null;

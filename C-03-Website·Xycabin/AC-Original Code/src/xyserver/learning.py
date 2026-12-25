@@ -1,3 +1,4 @@
+from .authority import can
 """Shared learning folders and private file storage."""
 
 from pathlib import Path
@@ -12,6 +13,7 @@ from django.db.models.functions import Cast, Coalesce, Lower, LPad, Reverse, Str
 from django.http import Http404
 
 from .download_policy import permitted_learning, policy_chain, policy_indicators
+from .folder_rules import effective_folder_rule, folder_rule_indicators, validate_filename_against_rule
 from .models import LearningItem, UploadSubmission
 from .submissions import store_upload
 
@@ -196,7 +198,7 @@ def trail(folder):
 
 
 def can_manage(user, item):
-    return user.is_staff or (item.owner_id == user.pk and all(
+    return can(user, 'resources') or (item.owner_id == user.pk and all(
         policy.audience == 'all' and not policy.download_password for policy in policy_chain(item)))
 
 
@@ -225,12 +227,18 @@ def move_item(user, identity, destination, *, library='learning'):
         visited.add(ancestor)
         ancestor = parents.get(ancestor)
     if item.parent_id != target_id:
+        from .invoice_policy import guard_move
+        guard_move(item,target)
+        if item.kind == LearningItem.Kind.FILE and target is not None:
+            active_rule = effective_folder_rule(target)['rule']
+            if active_rule is not None:
+                validate_filename_against_rule(active_rule, item.name)
         item.parent = target
         item.save(update_fields=['parent', 'updated_at'])
     return item
 
 
-def item_data(item, user, *, parent_indicators=None):
+def item_data(item, user, *, parent_indicators=None, parent_rule=None):
     mime = preview_type(item)
     return {'id': str(item.pk), 'kind': item.kind, 'name': item.name,
             'size': getattr(item, 'display_size', item.size), 'index_number': item.index_number,
@@ -241,7 +249,8 @@ def item_data(item, user, *, parent_indicators=None):
             'can_manage': can_manage(user, item), 'preview': mime.split('/')[0] if mime else '',
             'review_status': item.review_status, 'review_label': item.get_review_status_display(),
             **policy_indicators(item, parent_indicators=parent_indicators),
-            **({'audience': item.audience} if user.is_staff else {})}
+            **folder_rule_indicators(item, parent_effective=parent_rule),
+            **({'audience': item.audience} if can(user, 'resources') else {})}
 
 
 def preview_type(item):
@@ -252,10 +261,14 @@ def learning_path(item):
     return settings.RUNTIME_ROOT / 'learning' / (item.pk.hex + '.blob')
 
 
-def insert_item(user, folder, name, upload=None, *, index_number='', library='learning', version='', description=''):
+def insert_item(user, folder, name, upload=None, *, index_number='', library='learning', version='', description='',
+                rule_mode=None, folder_rule=None):
+    is_file = upload is not None
     item = LearningItem(owner=user, parent=folder, name=name, name_key=name.casefold(), library=library,
                         index_number=index_number, version=version, description=description,
-                        kind=LearningItem.Kind.FILE if upload is not None else LearningItem.Kind.FOLDER)
+                        rule_mode=LearningItem.RuleMode.INHERIT if is_file else (rule_mode or LearningItem.RuleMode.INHERIT),
+                        folder_rule=None if is_file else folder_rule,
+                        kind=LearningItem.Kind.FILE if is_file else LearningItem.Kind.FOLDER)
     def persist():
         with transaction.atomic():
             if folder and not LearningItem.active().select_for_update().filter(pk=folder.pk, library=library).first():
@@ -264,7 +277,8 @@ def insert_item(user, folder, name, upload=None, *, index_number='', library='le
 
     if upload is not None:
         item.size = upload.size
-        if not user.is_staff:
+        from .invoice_policy import direct
+        if not direct(user,folder):
             item.review_status = UploadSubmission.Status.PENDING
         store_upload(learning_path(item), upload, persist)
     else:

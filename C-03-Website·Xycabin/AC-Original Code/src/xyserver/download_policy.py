@@ -1,3 +1,4 @@
+from .authority import can
 """Visibility and password inheritance for website downloads."""
 
 from collections import defaultdict, deque
@@ -23,7 +24,7 @@ def authenticated(user):
 
 
 def visible_rows(rows, user):
-    if authenticated(user) and user.is_staff:
+    if authenticated(user) and can(user, 'access'):
         return rows
     allowed = Q(audience=AUDIENCES.ALL)
     if authenticated(user):
@@ -33,7 +34,7 @@ def visible_rows(rows, user):
 
 
 def hidden_folders(user, library=None):
-    if authenticated(user) and user.is_staff:
+    if authenticated(user) and can(user, 'access'):
         return set()
     folders = LearningItem.active().filter(kind=LearningItem.Kind.FOLDER)
     if library:

@@ -57,12 +57,15 @@ internal static class UpdateCheckProbe
             return UpdateCheckClient.ReadManifest(content);
     }
 
-    private static string ManifestJson(string version, string downloadPage = DownloadPath, int schema = 1, string publishedOn = null)
+    private static string ManifestJson(string version, string downloadPage = DownloadPath, int schema = 1,
+        string publishedOn = null, string publishedAt = null, string releases = null)
     {
         return @"{""schema"":" + schema + @",""products"":{
             """ + OtherSlug + @""":{""version"":""9.0.0.0"",""download_page"":""" + OtherDownloadPath + @"""},
             """ + ProductSlug + @""":{""version"":""" + version + @""",""download_page"":""" + downloadPage + @""",""notes"":""" + ExpectedNotes + @""""
-            + (publishedOn == null ? "" : @",""published_on"":""" + publishedOn + @"""") + @"}},
+            + (publishedOn == null ? "" : @",""published_on"":""" + publishedOn + @"""")
+            + (publishedAt == null ? "" : @",""published_at"":""" + publishedAt + @"""")
+            + (releases == null ? "" : @",""releases"":" + releases) + @"}},
             ""files"":{""resource:" + ProductSlug + @""":{""version"":""8.0.0.0"",""available"":true}}}";
     }
 
@@ -174,6 +177,38 @@ internal static class UpdateCheckProbe
         }
     }
 
+    private static void CheckPreciseDates()
+    {
+        const string history = @"[{""version"":""1.1.8.0"",""published_on"":""2026-12-23"",""published_at"":""2026-12-23T00:56:01+08:00""},"
+            + @"{""version"":""bad"",""published_at"":""2026-12-23T00:56:01+08:00""},"
+            + @"{""version"":""1.0.0"",""published_on"":""2026-12-10""}]";
+        var precise = Read(ManifestJson("1.1.9", publishedOn: "2026-12-24",
+            publishedAt: "2026-12-24T08:09:10+08:00", releases: history));
+        var installed = precise.PublicationFor(new Version(1, 1, 8, 0));
+        Check(installed.PublishedAt == new DateTimeOffset(2026, 12, 23, 0, 56, 1, TimeSpan.FromHours(8)) &&
+            installed.PublishedAt.Value.Offset == TimeSpan.FromHours(8) &&
+            precise.PublicationFor(new Version(1, 0, 0, 0)).PublishedOn == new DateTime(2026, 12, 10),
+            "Read precise per-version timestamps and retain date-only history.");
+        Check(Read(ManifestJson("0.9.9.10", publishedAt: "2026-12-23 00:56:01")).PublishedAt == null,
+            "Reject timestamps without an explicit ISO offset without discarding the release.");
+        using (var form = new UpdateCheckForm(new Version(1, 1, 8, 0), token => Task.FromResult(precise)))
+        {
+            form.Opacity = 0;
+            form.Show();
+            Application.DoEvents();
+            form.Size = form.MinimumSize;
+            Application.DoEvents();
+            var currentDate = form.Controls.Find("installedOn", true).Single();
+            var latestDate = form.Controls.Find("publishedOn", true).Single();
+            Check(currentDate.Text.EndsWith("2026/12/23 00:56:01") && latestDate.Text.EndsWith("2026/12/24 08:09:10"),
+                "Show distinct precise timestamps for the installed and latest versions.");
+            var bounds = form.RectangleToScreen(form.ClientRectangle);
+            Check(bounds.Contains(currentDate.RectangleToScreen(currentDate.ClientRectangle)) &&
+                bounds.Contains(latestDate.RectangleToScreen(latestDate.ClientRectangle)), "Precise timestamps remain inside the minimum dialog.");
+            form.Close();
+        }
+    }
+
     private static void CheckRetry(UpdateRelease release)
     {
         int calls = 0;
@@ -238,9 +273,11 @@ internal static class UpdateCheckProbe
             var ribbon = new XmlDocument();
             ribbon.LoadXml(RibbonConfig.RibbonXml);
             var group = ribbon.SelectSingleNode("//*[@id='grpExtension']");
-            Check(group.ChildNodes.OfType<XmlElement>().Select(x => x.GetAttribute("id")).SequenceEqual(
-                new[] { "btnAgentExtension", "btnUpdateCheck" }), "Update button must be to the right of Agent extension.");
-            var button = (XmlElement)group.LastChild;
+            var commands = group.ChildNodes.OfType<XmlElement>().Select(x => x.GetAttribute("id")).ToArray();
+            var updateIndex = Array.IndexOf(commands, "btnUpdateCheck");
+            Check(updateIndex > 0 && commands[updateIndex - 1] == "btnAgentExtension",
+                "Update button must be immediately to the right of Agent extension.");
+            var button = group.ChildNodes.OfType<XmlElement>().Single(x => x.GetAttribute("id") == "btnUpdateCheck");
             Check(button.GetAttribute("label") == "检查更新" && button.GetAttribute("onAction") == "OnCheckForUpdates",
                 "Update button must invoke the check callback.");
 
@@ -289,6 +326,7 @@ internal static class UpdateCheckProbe
             Reject(@"{""schema"":1,""products"":{""" + OtherSlug + @""":{""version"":""9.0.0.0"",""download_page"":""" + OtherDownloadPath + @"""}}}",
                 "Reject a manifest that lists only another add-in.");
             Reject(ManifestJson("0.9.9.10", schema: 2), "Reject an unsupported manifest schema.");
+            CheckPreciseDates();
             CheckDialog(new Version(0, 9, 9, 8), token => Task.FromResult(release), "发现新版本", true);
             CheckRetry(release);
             CheckDialog(release.Version, token => Task.FromResult(release), "当前版本已是最新", false);

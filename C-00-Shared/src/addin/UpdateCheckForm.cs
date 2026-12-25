@@ -30,6 +30,8 @@ namespace Excel_Iterate
         private readonly Label published = Caption("publishedOn", "", 9f, false);
         private DateTime? currentDate;
         private DateTime? latestDate;
+        private DateTimeOffset? currentTime;
+        private DateTimeOffset? latestTime;
         private readonly Label heading = Caption("notesHeading", "更新说明", 11f, true);
         private readonly TextBox message = new TextBox
         {
@@ -232,10 +234,12 @@ namespace Excel_Iterate
             foreach (var label in new[] { installedDate, published })
             {
                 DateTime? date = label == installedDate ? currentDate : latestDate;
-                string value = date.HasValue ? date.Value.ToString("yyyy/M/d", CultureInfo.InvariantCulture)
+                DateTimeOffset? time = label == installedDate ? currentTime : latestTime;
+                string value = time.HasValue ? time.Value.ToString("yyyy/M/d HH:mm:ss", CultureInfo.InvariantCulture)
+                    : date.HasValue ? date.Value.ToString("yyyy/M/d", CultureInfo.InvariantCulture)
                     : label == published && latest.Text == "—" ? "—" : "未提供";
                 string title = label.AccessibleName + "：";
-                bool wrap = TextRenderer.MeasureText(title + "2026/12/28", label.Font).Width > width;
+                bool wrap = TextRenderer.MeasureText(title + "2026/12/28 00:56:01", label.Font).Width > width;
                 label.Text = title + (wrap ? Environment.NewLine : "") + value;
             }
         }
@@ -253,7 +257,16 @@ namespace Excel_Iterate
                 : fetch == null ? "检查更新" : "正在检查更新…";
             latest.Text = release != null ? UpdateCheckClient.FormatVersion(release.Version) : "—";
             latestDate = release == null ? null : release.PublishedOn;
-            if (release != null && release.Version == currentVersion && latestDate.HasValue) currentDate = latestDate;
+            latestTime = release == null ? null : release.PublishedAt;
+            if (release != null)
+            {
+                var installed = release.PublicationFor(currentVersion);
+                if (installed.PublishedOn.HasValue || installed.PublishedAt.HasValue)
+                {
+                    currentDate = installed.PublishedOn;
+                    currentTime = installed.PublishedAt;
+                }
+            }
             FormatDates((TableLayoutPanel)published.Parent);
             status.ForeColor = failed ? Color.FromArgb(255, 207, 216) : available ? Color.FromArgb(255, 225, 145)
                 : release != null ? Color.FromArgb(148, 248, 207) : Ice;

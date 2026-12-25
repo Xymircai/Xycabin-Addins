@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.Globalization;
 using System.IO;
 using System.Net.Http;
@@ -15,19 +16,47 @@ namespace WordUpdater
 namespace Excel_Iterate
 #endif
 {
+    internal sealed class UpdatePublication
+    {
+        internal readonly Version Version;
+        internal readonly DateTime? PublishedOn;
+        internal readonly DateTimeOffset? PublishedAt;
+
+        internal UpdatePublication(Version version, DateTime? publishedOn, DateTimeOffset? publishedAt)
+        {
+            Version = version;
+            PublishedOn = publishedOn;
+            PublishedAt = publishedAt;
+        }
+    }
+
     internal sealed class UpdateRelease
     {
         internal readonly Version Version;
         internal readonly Uri DownloadPage;
         internal readonly string Notes;
         internal readonly DateTime? PublishedOn;
+        internal readonly DateTimeOffset? PublishedAt;
+        internal readonly UpdatePublication[] Publications;
 
-        internal UpdateRelease(Version version, Uri downloadPage, string notes, DateTime? publishedOn)
+        internal UpdateRelease(Version version, Uri downloadPage, string notes, DateTime? publishedOn,
+            DateTimeOffset? publishedAt = null, UpdatePublication[] publications = null)
         {
             Version = version;
             DownloadPage = downloadPage;
             Notes = notes;
             PublishedOn = publishedOn;
+            PublishedAt = publishedAt;
+            Publications = publications;
+        }
+
+        internal UpdatePublication PublicationFor(Version version)
+        {
+            if (version == Version) return new UpdatePublication(Version, PublishedOn, PublishedAt);
+            if (Publications != null)
+                foreach (var publication in Publications)
+                    if (publication.Version == version) return publication;
+            return new UpdatePublication(version, UpdateCheckClient.KnownPublishedOn(version), null);
         }
     }
 
@@ -77,6 +106,16 @@ namespace Excel_Iterate
             [DataMember(Name = "download_page", IsRequired = true)] internal string DownloadPage;
             [DataMember(Name = "notes")] internal string Notes;
             [DataMember(Name = "published_on")] internal string PublishedOn;
+            [DataMember(Name = "published_at")] internal string PublishedAt;
+            [DataMember(Name = "releases")] internal Publication[] Releases;
+        }
+
+        [DataContract]
+        private sealed class Publication
+        {
+            [DataMember(Name = "version", IsRequired = true)] internal string Version;
+            [DataMember(Name = "published_on")] internal string PublishedOn;
+            [DataMember(Name = "published_at")] internal string PublishedAt;
         }
 
         internal static async Task<UpdateRelease> ReadAsync(CancellationToken cancellation, HttpClient client = null)
@@ -148,6 +187,44 @@ namespace Excel_Iterate
             return null;
         }
 
+        private static bool TryParseVersion(string value, out Version version)
+        {
+            string[] parts = (value ?? "").Trim().Split('.');
+            int major = 0, minor = 0, build = 0, revision = 0;
+            bool valid = (parts.Length == 3 || parts.Length == 4) &&
+                int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out major) &&
+                int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out minor) &&
+                int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out build) &&
+                (parts.Length == 3 || int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out revision)) &&
+                major <= 65534 && minor <= 65534 && build <= 65534 && revision <= 65534;
+            version = valid ? new Version(major, minor, build, revision) : null;
+            return valid;
+        }
+
+        private static DateTime? ParsePublishedOn(string value)
+        {
+            DateTime date;
+            return DateTime.TryParseExact(value, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date)
+                ? date : (DateTime?)null;
+        }
+
+        private static DateTimeOffset? ParsePublishedAt(string value)
+        {
+            DateTimeOffset timestamp;
+            return DateTimeOffset.TryParseExact(value, "yyyy-MM-dd'T'HH:mm:sszzz", CultureInfo.InvariantCulture,
+                DateTimeStyles.None, out timestamp) ? timestamp : (DateTimeOffset?)null;
+        }
+
+        private static UpdatePublication ReadPublication(Publication data)
+        {
+            Version version;
+            if (data == null || !TryParseVersion(data.Version, out version)) return null;
+            var publishedOn = ParsePublishedOn(data.PublishedOn);
+            var publishedAt = ParsePublishedAt(data.PublishedAt);
+            return publishedOn.HasValue || publishedAt.HasValue
+                ? new UpdatePublication(version, publishedOn, publishedAt) : null;
+        }
+
         internal static UpdateRelease ReadManifest(Stream stream, Uri source = null)
         {
             var manifest = (Manifest)new DataContractJsonSerializer(typeof(Manifest)).ReadObject(stream);
@@ -160,28 +237,25 @@ namespace Excel_Iterate
 #endif
             if (data == null)
                 throw new InvalidDataException("未读到 " + ProductName + " 的版本信息。");
-            string rawVersion = (data.Version ?? "").Trim();
-            string[] parts = rawVersion.Split('.');
-            int major, minor, build, revision = 0;
-            if ((parts.Length != 3 && parts.Length != 4) ||
-                !int.TryParse(parts[0], NumberStyles.None, CultureInfo.InvariantCulture, out major) ||
-                !int.TryParse(parts[1], NumberStyles.None, CultureInfo.InvariantCulture, out minor) ||
-                !int.TryParse(parts[2], NumberStyles.None, CultureInfo.InvariantCulture, out build) ||
-                (parts.Length == 4 && !int.TryParse(parts[3], NumberStyles.None, CultureInfo.InvariantCulture, out revision)) ||
-                major > 65534 || minor > 65534 || build > 65534 || revision > 65534)
+            Version version;
+            if (!TryParseVersion(data.Version, out version))
                 throw new InvalidDataException("未读到有效的三段版本号。");
-            Version version = new Version(major, minor, build, revision);
 
             Uri page;
             if (string.IsNullOrWhiteSpace(data.DownloadPage) || !Uri.TryCreate(source ?? ManifestAddress, data.DownloadPage, out page) ||
                 !IsWebsiteAddress(page))
                 throw new InvalidDataException("下载页须位于更新网站。");
-            DateTime date;
-            DateTime? publishedOn = null;
-            if (DateTime.TryParseExact(data.PublishedOn, "yyyy-MM-dd", CultureInfo.InvariantCulture, DateTimeStyles.None, out date))
-                publishedOn = date;
-            else publishedOn = KnownPublishedOn(version);
-            return new UpdateRelease(version, page, (data.Notes ?? "").Trim(), publishedOn);
+            DateTime? publishedOn = ParsePublishedOn(data.PublishedOn) ?? KnownPublishedOn(version);
+            DateTimeOffset? publishedAt = ParsePublishedAt(data.PublishedAt);
+            var publications = new List<UpdatePublication>();
+            if (data.Releases != null)
+                foreach (var item in data.Releases)
+                {
+                    var publication = ReadPublication(item);
+                    if (publication != null) publications.Add(publication);
+                }
+            return new UpdateRelease(version, page, (data.Notes ?? "").Trim(), publishedOn, publishedAt,
+                publications.ToArray());
         }
 
         private static bool IsWebsiteAddress(Uri uri)

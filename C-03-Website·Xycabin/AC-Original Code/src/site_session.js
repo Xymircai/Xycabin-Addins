@@ -1,0 +1,53 @@
+// One monitor per signed-in page. Cross-tab signals never contain account data.
+function createCabinSession(doc,win,api,leaveEditor,syncMusic){
+ "use strict";
+ let timer,checking=false,pending=false,lastMusic=-Infinity;
+ function schedule(){
+  win.clearTimeout(timer);
+  if(doc.hidden||!api.getUser())return;
+  timer=win.setTimeout(check,doc.documentElement.dataset.page==="admin"?10000:30000);
+ }
+ async function check(){
+  const old=api.getUser();
+  if(!old||doc.hidden)return;
+  if(checking){pending=true;return}
+  checking=true;
+  const music=syncMusic&&Date.now()-lastMusic>=30000;
+  try{
+   const data=await api.request("/api/auth/session/"+(music?"?music=1":""));
+   const current=data.user;
+   if(!current||old.id!==current.id||old.is_admin!==current.is_admin||
+      old.is_superuser!==current.is_superuser||JSON.stringify(old.permissions)!==JSON.stringify(current.permissions)){
+    leaveEditor();
+    win.location.reload();
+    return;
+   }
+   if(music&&data.music_defaults){
+    syncMusic(data.music_defaults);
+    lastMusic=Date.now();
+   }
+  }catch(error){
+   // Offline or transient failure: retry on the next tick, never infer logout.
+  }finally{
+   checking=false;
+   if(pending){pending=false;check()}else schedule();
+  }
+ }
+ function resume(){
+  win.clearTimeout(timer);
+  if(!doc.hidden){lastMusic=-Infinity;check()}
+ }
+ doc.addEventListener("visibilitychange",resume);
+ win.addEventListener("pageshow",event=>{if(event.persisted)resume()});
+ win.addEventListener("hashchange",()=>{
+  if(doc.documentElement.dataset.page==="admin")check();
+ });
+ win.addEventListener("storage",event=>{if(event.key==="xy-music-revision")resume()});
+ win.addEventListener("cabin-auth-stale",check);
+ try{
+  const channel=new win.BroadcastChannel("cabin-auth-change");
+  channel.onmessage=check;
+  win.addEventListener("pagehide",event=>{if(!event.persisted)channel.close()});
+ }catch(error){/* The timer also works without cross-tab messaging. */}
+ schedule();
+}

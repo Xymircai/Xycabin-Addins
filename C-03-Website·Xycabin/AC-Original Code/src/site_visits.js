@@ -207,7 +207,9 @@ function createCabinVisits(doc,api,T,stretchTabs){
   if(data.total&&data.points.length)result.append(...drawLine(data.points,unit,metric));
   if(!data.total)result.append(node("p","visit-empty",T.visits_empty));
  }
+ let observer;
  async function load(){
+  if(observer)observer.disconnect();
   var ticket=++sequence;
   result.replaceChildren();
   status.replaceChildren(loader,doc.createTextNode(T.visits_loading));
@@ -226,8 +228,14 @@ function createCabinVisits(doc,api,T,stretchTabs){
   }
  }
  return {show:function(){
-  if(!api.isOnline()||!api.getUser())return;
+  if(!api.isOnline())return;
   section.hidden=false;
-  if(!loaded){loaded=true;load()}
+  if(loaded)return;
+  loaded=true;
+  if(typeof IntersectionObserver==="undefined"){load();return}
+  observer=new IntersectionObserver(entries=>{
+   if(!sequence&&entries.some(entry=>entry.isIntersecting))load();
+  },{rootMargin:"400px 0px"});
+  observer.observe(section);
  }};
 }

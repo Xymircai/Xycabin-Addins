@@ -6,12 +6,12 @@ function createCabinBatchSelection(doc, actionText, submit, options) {
  toolbar.className="batch-toolbar";
  all.type="checkbox";
  label.append(all," 全选本页");
- action.type="button";action.className="button";action.textContent=actionText;
+ action.type="button";action.className="button"+(/删除/.test(actionText)?" batch-delete-btn":"");action.textContent=actionText;
  counter.setAttribute("aria-live","polite");
  var download;
  if(options.download){
   download=doc.createElement("button");
-  download.type="button";download.className="button";download.textContent="批量下载";
+  download.type="button";download.className="button batch-download-btn";download.textContent="批量下载";
   download.addEventListener("click",function(){if(!busy)options.download(checked(),download)});
  }
  toolbar.append(label,action);
@@ -38,13 +38,14 @@ function createCabinBatchSelection(doc, actionText, submit, options) {
  action.addEventListener("click",function(){if(!busy)submit(manageable())});
  sync();
  return {element:toolbar,
-  add:function(item){
+  add:function(item,defer){
    var box=doc.createElement("input");box.type="checkbox";
    box.className="batch-row-checkbox";box.setAttribute("aria-label","选择 "+item.name);
-   box.addEventListener("change",sync);entries.push({item:item,box:box});sync();
+   box.addEventListener("change",sync);entries.push({item:item,box:box});if(!defer)sync();
    return box;
   },
-  reset:function(){entries=[];sync()},
+  sync:sync,
+  reset:function(defer){entries=[];if(!defer)sync()},
   busy:function(value){busy=value;sync()}
  };
 }

@@ -69,6 +69,9 @@ async function main(){
  motion.change(stalled,()=>calls.push('stalled'),1);
  check(calls.at(-1)==='stalled'&&stalled.animations.length===1,'A stalled animation never blocks content');
  motion.cancel(stalled);
+ const tableBody=Object.assign(element(),{tagName:'TBODY'});
+ motion.enter(tableBody);
+ check(tableBody.animations.length===0,'Table body groups skip WAAPI layer animations');
  console.log('MotionProbe: '+checks+' PASS, 0 FAIL');
 }
 main().catch(e=>{console.error(e);process.exitCode=1});

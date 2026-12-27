@@ -1,19 +1,20 @@
 from .authority import can
-from collections import defaultdict
+from collections import Counter, defaultdict
 from pathlib import Path
 
 from django.conf import settings
 from django.core.paginator import Paginator
 from django.utils.dateparse import parse_datetime
+from django.utils.timezone import localdate
 
 from .download_policy import permitted_learning, policy_indicators
 from .folder_rules import active_rule_payload, effective_folder_rule
-from .learning import PREVIEW_TYPES, display_options, item_data, trail
+from .learning import GROUPS, MB, PREVIEW_TYPES, display_options, item_data, trail
 from .learning_names import learning_name_sort_key
-from .models import AuditEvent, LearningItem
+from .models import AuditEvent, LearningItem, UploadSubmission, User
 from .release_assets import registry, release_file
-from .services import (GROUPABLE_CATEGORIES, NON_CATALOG_CATEGORIES, attachment_url, download_targets,
-                       managed_resources, published_resources, resource_data, resource_group_data)
+from .services import (NON_CATALOG_CATEGORIES, attach_people, attachment_url, download_targets,
+                       managed_resources, published_resources, resource_data)
 from .submissions import storage_path
 
 
@@ -83,7 +84,7 @@ def resource_entry(row, user, synced, parent_indicators):
     mime = PREVIEW_TYPES.get(Path(filename).suffix.lower()) if submission else None
     return {
         'id': 'resource-' + row.slug, 'resource': row.slug, 'kind': 'file', 'name': resource['name'], 'filename': filename,
-        'group': row.group_id, 'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
+        'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
         'owner': submission.uploader_name if submission else '',
         'size': size, 'updated_at': row.updated_at.isoformat(), 'can_manage': can(user, 'resources'),
         'preview': mime.split('/')[0] if mime else '',
@@ -127,8 +128,84 @@ def catalog_folder_sizes(roots, folders, resources, synced):
     return sizes, partial
 
 
+def resource_people(items, slug_key, releases=None):
+    slugs = {item[slug_key] for item in items if item.get(slug_key)}
+    owners = dict(UploadSubmission.objects.filter(resource__slug__in=slugs)
+                  .values_list('resource__slug', 'uploader_id'))
+    # Never associate a GitHub handle with a local login. Local replacements
+    # have a stable actor even if the account was subsequently renamed.
+    if releases is None:
+        releases = registry()
+    local = {slug for slug in slugs if releases.get(slug, {}).get('source') == 'local-upload'}
+    events = AuditEvent.objects.filter(target__in=local, action='release.replace').order_by('-id')
+    actors = {}
+    for slug, actor in events.values_list('target', 'actor_id'):
+        actors.setdefault(slug, actor)
+    legacy = {releases[key].get('uploader') for key in local - actors.keys()} - {None, ''}
+    by_name = dict(User.objects.filter(username__in=legacy).values_list('username', 'pk'))
+    for item in items:
+        slug = item.get(slug_key)
+        if not slug:
+            continue
+        if slug in local:
+            item['owner_id'] = actors.get(slug, by_name.get(releases[slug].get('uploader')))
+        elif slug not in releases:
+            item['owner_id'] = owners.get(slug)
+    attach_people(items)
+
+
+def catalog_group_value(row, field):
+    if field == 'index':
+        return row['index_number']
+    if field == 'modified':
+        return localdate(parse_datetime(row['updated_at'])).isoformat()
+    if field == 'type':
+        return row['file_type']
+    if field == 'owner':
+        return row['owner'] or '未记录'
+    if field == 'size':
+        if row['kind'] == 'folder':
+            return '0'
+        if row['size'] is None:
+            return '5'
+        return str(1 + sum(row['size'] >= limit for limit in (MB, 100 * MB, 1024 * MB)))
+    return row['name']
+
+
+def group_catalog(items, grouping, choice, sort_keys):
+    # Stable passes leave the requested row sort intact inside the deepest group.
+    for row in items:
+        row['group_path'] = [catalog_group_value(row, field) for field, _ in grouping]
+        row['group_key'] = row['group_path'][0]
+    for depth in reversed(range(len(grouping))):
+        field, direction = grouping[depth]
+        items.sort(key=lambda row: row['group_path'][depth])
+        key = sort_keys[field] if field in ('index', 'name', 'owner') else lambda row: row['group_path'][depth]
+        items.sort(key=key, reverse=direction == 'desc')
+        if field == 'index':
+            items.sort(key=lambda row: key(row)[0])
+    totals = Counter(row['group_key'] for row in items)
+    groups = [{'group_key': value, 'count': count} for value, count in totals.items()]
+    if choice is not None:
+        items = [row for row in items if row['group_key'] == choice]
+    return items, groups
+
+
+def catalog_counts(items, page, depth):
+    # Count the visible paths over the whole selection, including other pages.
+    counts = []
+    for level in range(2, depth + 1):
+        paths = dict.fromkeys((tuple(row['group_path'][:level]) for row in page), 0)
+        for row in items:
+            key = tuple(row['group_path'][:level])
+            if key in paths:
+                paths[key] += 1
+        counts.extend({'path': key, 'count': count} for key, count in paths.items())
+    return counts
+
+
 def list_catalog(category, folder, user, params, *, manage=False):
-    sort, direction, _ = display_options(params, groups=())
+    sort, direction, grouping = display_options(params, groups=() if manage else GROUPS)
     folders = permitted_learning(LearningItem.active().filter(library=category.slug,
                                                                kind=LearningItem.Kind.FOLDER), user)
     roots = list(folders.filter(parent=folder).select_related('owner', 'folder_rule'))
@@ -139,14 +216,6 @@ def list_catalog(category, folder, user, params, *, manage=False):
     parent_rule = effective_folder_rule(folder)
     sizes, partial = catalog_folder_sizes([row.pk for row in roots], folders, resources, synced)
     files = resources.filter(library_folder=folder)
-    groups = None
-    if category.slug in GROUPABLE_CATEGORIES:
-        groups = [resource_group_data(group) for group in category.resource_groups.all()]
-        selected = params.get('resource_group', '')
-        if selected == 'ungrouped':
-            files = files.filter(group__isnull=True)
-        elif any(str(group['id']) == selected for group in groups):
-            files = files.filter(group_id=int(selected))
     items = [
         *[dict(item_data(row, user, parent_indicators=indicators, parent_rule=parent_rule), file_type='文件夹',
                size=sizes[row.pk] if sizes[row.pk] or row.pk not in partial else None, size_partial=row.pk in partial)
@@ -157,6 +226,10 @@ def list_catalog(category, folder, user, params, *, manage=False):
     if query:
         items = [entry for entry in items if query in entry['name'].casefold()
                  or query in entry.get('filename', '').casefold()]
+
+    resolve_all = sort == 'owner' or any(field == 'owner' for field, _ in grouping)
+    if resolve_all:
+        resource_people(items, 'resource', synced)
 
     def index_key(entry):
         value = entry['index_number']
@@ -173,6 +246,7 @@ def list_catalog(category, folder, user, params, *, manage=False):
         'type': lambda row: row['file_type'].casefold(),
         'modified': lambda row: parse_datetime(row['updated_at']),
         'size': lambda row: row['size'] or 0,
+        'visibility': lambda row: 0 if row.get('visibility_status') == 'inherited' else {'all': 1, 'selected': 2, 'admin': 3}.get(row.get('audience'), 1),
     }
     items.sort(key=lambda row: (row['kind'] != 'folder', sort_keys['name'](row), row['id']))
     items.sort(key=sort_keys[sort], reverse=direction == 'desc')
@@ -182,9 +256,12 @@ def list_catalog(category, folder, user, params, *, manage=False):
         items.sort(key=lambda row: row['size'] is None)
     if sort != 'index':
         items.sort(key=lambda row: row['kind'] != 'folder')
+    groups = []
+    if grouping:
+        items, groups = group_catalog(items, grouping, params.get('group_value'), sort_keys)
     page = Paginator(items, 30).get_page(params.get('page', 1))
-    result = {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
-              'active_rule': active_rule_payload(folder, effective=parent_rule)}
-    if groups is not None:
-        result['resource_groups'] = groups
-    return result
+    if not resolve_all:
+        resource_people(page, 'resource', synced)
+    return {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
+            'total': page.paginator.count, 'groups': groups, 'group_counts': catalog_counts(items, page, len(grouping)),
+            'active_rule': active_rule_payload(folder, effective=parent_rule)}

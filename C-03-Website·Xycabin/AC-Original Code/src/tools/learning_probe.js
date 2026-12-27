@@ -65,9 +65,10 @@ class Document extends Element{
  }
 }
 const doc=new Document(),windowEvents={};
+let confirmCalls=0;
 const win={AbortController,URLSearchParams,FormData:class{constructor(){this.values=[]}append(...args){this.values.push(args)}},performance:{now:()=>Date.now()},
  innerWidth:1280,innerHeight:800,scrollY:0,scrollBy(){},getSelection:()=>({removeAllRanges(){}}),
- setTimeout,clearTimeout,requestAnimationFrame:fn=>setTimeout(fn,0),cancelAnimationFrame:clearTimeout,confirm:()=>true,
+ setTimeout,clearTimeout,requestAnimationFrame:fn=>setTimeout(fn,0),cancelAnimationFrame:clearTimeout,confirm:()=>{confirmCalls++;return true},
  addEventListener(name,handler){windowEvents[name]=handler}};
 const T=new Proxy({nav_learning:"启学指南",learning_new_folder:"新建文件夹",learning_upload:"上传",learning_preview:"预览",learning_download:"下载",
  learning_rename:"重命名",learning_delete:"删除",learning_save:"保存",learning_uploaded:"已上传 {count} 个文件"},
@@ -76,13 +77,14 @@ const activeRule={name:"发票规则",status:"direct",level:1,separator:"—",al
  fields:[{key:"f1",label:"姓名",required:true,field_type:"text",placeholder:""}]};
 function file(id,name){return {id,kind:"file",name,filename:name,updated_at:"2026-12-23T00:56:01+08:00",file_type:"pdf",size:12,
  owner:"tester",can_manage:true,review_status:"approved",rule_status:"inherited",rule_name:"发票规则",parent:"folder-1"}}
-let items=[file("file-1","张三.pdf"),{...file("folder-2","子目录"),kind:"folder",file_type:""}],failList=false,serial=1;
+let items=[file("file-1","张三.pdf"),{...file("folder-2","子目录"),kind:"folder",file_type:""}],failList=false,serial=1,invoicePolicy=null,groupPage;
 const calls=[];
 const api={getUser:()=>({id:1,is_admin:true,is_superuser:true}),isOnline:()=>true,async refreshSession(){},async request(url,options={}){
  calls.push({url,options});
  if(url.startsWith("/api/learning/?")){
   if(failList)throw Object.assign(new Error("模拟刷新失败"),{status:500});
-  return {items:JSON.parse(JSON.stringify(items)),active_rule:activeRule,available_rules:[],trail:[{id:"folder-1",name:"规则目录"}],groups:[],resource_groups:[],page:1,pages:1};
+  if(groupPage)return {...groupPage,trail:[],page:1,available_rules:[]};
+  return {items:JSON.parse(JSON.stringify(items)),active_rule:activeRule,invoice_policy:invoicePolicy,available_rules:[],trail:[{id:"folder-1",name:"规则目录"}],groups:[],page:1,pages:1};
  }
  if(url==="/api/learning/"&&options.method==="POST"){
   const form=options.form,values=Object.fromEntries(form.values.map(entry=>[entry[0],entry[1]]));
@@ -90,6 +92,11 @@ const api={getUser:()=>({id:1,is_admin:true,is_superuser:true}),isOnline:()=>tru
   const ruleValues=JSON.parse(values.rule_values||"{}"),name=(ruleValues.f1||"新文件")+".pdf",item=file("file-"+(++serial),name);items.push(item);return {item};
  }
  if(url.startsWith("/downloads/library/"))return {lock:null,external:[],archive:null};
+ if(url==="/api/learning/batch-delete/"&&options.method==="POST"){
+  const ids=new Set(options.data.items||[]);
+  items=items.filter(item=>!ids.has(item.id));
+  return {items:Array.from(ids,id=>({id,ok:true,message:""}))};
+ }
  let match=url.match(/^\/api\/learning\/([^/]+)\/$/);
  if(match&&options.method==="DELETE"){items=items.filter(item=>item.id!==match[1]);return {}}
  if(match&&options.method==="PATCH"){
@@ -99,7 +106,7 @@ const api={getUser:()=>({id:1,is_admin:true,is_superuser:true}),isOnline:()=>tru
  throw new Error("Unexpected API request "+url);
 }};
 const context=vm.createContext({console,Map,Set,Promise,Math,Number,Date,JSON,Object,Array,String,RegExp,Intl,URLSearchParams});
-for(const name of ["site_learning.js","site_uploads.js","site_batch.js"]){
+for(const name of ["site_api.js","site_shared.js","site_learning.js","site_invoices.js","site_uploads.js","site_batch.js"]){
  const source=fs.readFileSync(path.resolve(__dirname,"..",name),"utf8");vm.runInContext(source,context,{filename:name});
 }
 const transfers=context.createCabinTransfers(doc,win),motion={enter(){},cancel(){}};
@@ -122,14 +129,94 @@ async function remove(){
  await button(T.learning_delete).click();check(el("learning-edit").open,"Delete opens its confirmation");
  await el("learning-edit-form").emit("submit");await flush();
 }
+async function batchRemove(){
+ const boxes=el("learning-list").querySelectorAll(".batch-row-checkbox");
+ check(boxes.length>=2,"Batch delete has selectable rows");
+ boxes[0].checked=true;await boxes[0].emit("change");
+ await button("批量删除").click();
+ check(el("learning-edit").open&&confirmCalls===0,"Batch delete uses non-blocking dialog instead of window.confirm");
+ await el("learning-edit-form").emit("submit");await flush();
+ check(!el("learning-edit").open,"Batch delete dialog closes after completion");
+}
 (async()=>{
  learning.sync({id:1,is_admin:true},true,null,"folder-1","规则目录","#learning");await flush();
  check(!el("learning-upload").disabled,"Rule directory initially accepts uploads");
+ check(!button("批量上传发票"),"Deprecated batch invoice upload button is removed");
+ check(button("批量导出").hidden&&button("发票规则").hidden&&button("我的发票").hidden,"Invoice buttons stay hidden when folder has no invoice policy");
  await upload();await renameWorks();await moveWorks();await downloadWorks();
  await remove();await renameWorks();await moveWorks();await downloadWorks();
+ await upload();await batchRemove();await renameWorks();await moveWorks();await downloadWorks();
  failList=true;await button("名称").click();await flush();
  check(!el("learning-new").disabled,"Refresh failure must leave the last good folder usable");
  const retry=button("重新加载");check(retry,"A failed rule-directory refresh exposes retry");
  failList=false;await retry.click();await flush();await renameWorks();await moveWorks();await downloadWorks();
- console.log("LearningProbe: "+checks+" PASS, 0 FAIL (rule-folder production controller; isolated DOM/API)");
+ invoicePolicy={verify:true,cloud:false,material:"only",mapping:{f1:"common"},labels:{number:"发票号码"},template:"{公共字段}",has_rule:true};
+ windowEvents["cabin-invoice-policy"]();await new Promise(resolve=>setTimeout(resolve,25));await flush();
+ check(!button("批量导出").hidden&&!button("发票规则").hidden&&!button("我的发票").hidden,"Invoice buttons appear when folder has an active invoice policy");
+ const invBtn=button("上传发票"),attBtn=button("上传附件");
+ check(el("learning-upload").hidden&&invBtn&&!invBtn.hidden&&attBtn&&!attBtn.hidden,"Upload button splits into 上传发票 and 上传附件 in invoice folder");
+ await invBtn.click();
+ const invModal=doc.all.filter(node=>node.isConnected&&node.tagName==="DIALOG"&&node.classes.has("iv-modal")).at(-1);
+ check(invModal&&invModal.open,"Clicking 上传发票 opens invoice upload modal");
+ check(invModal.querySelector('[data-upload-method="ocr"]')&&invModal.querySelector('[data-upload-method="manual"]'),"Invoice modal offers OCR and manual options");
+ invModal.close();
+ await attBtn.click();
+ const attModal=doc.all.filter(node=>node.isConnected&&node.tagName==="DIALOG"&&node.classes.has("iv-modal")).at(-1);
+ check(attModal&&attModal.open,"Clicking 上传附件 opens attachment upload modal");
+ check(attModal.querySelector('[data-att-method="ocr"]')&&attModal.querySelector('[data-att-method="manual"]'),"Attachment modal offers OCR and manual options");
+ check(attModal.querySelector('[data-att-keywords="1"]')&&attModal.querySelector('[data-att-tag="1"]'),"Attachment modal offers custom keyword and suffix tag controls");
+ attModal.close();
+ await el("learning-workspace").emit("drop",{dataTransfer:{types:["Files"],items:[],files:[{name:"note.docx",size:24}]}});
+ const dropModal=doc.all.filter(node=>node.isConnected&&node.tagName==="DIALOG"&&node.classes.has("iv-modal")).at(-1);
+ check(dropModal&&dropModal.open,"Dropping file in invoice folder opens quick upload type chooser");
+ check(dropModal.querySelector('[data-drop-choice="attachment"]').classes.has("is-active"),"Non-invoice drop highlights attachment option");
+ dropModal.close();
+ await checkGrouping();
+ console.log("LearningProbe: "+checks+" PASS, 0 FAIL (rule-folder and grouping controllers; isolated DOM/API)");
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+async function checkGrouping(){
+ const group=id=>el("learning-group-"+id),list=el("learning-list"),
+       controls=cls=>group("fields").querySelectorAll(".learning-group-"+cls),
+       field=key=>controls("choice").find(node=>node.dataset.field===key),
+       chips=()=>group("value").querySelectorAll(".learning-group-chip"),
+       params=()=>new URLSearchParams(calls.at(-1).url.split("?")[1]),
+       click=async node=>{await node.click();await flush()};
+ group("panel").hidden=true;
+ await click(group("toggle"));
+ check(!group("panel").hidden&&controls("choice").length===6,"Six inline grouping fields");
+ const pdf={...file("g1","发票.pdf"),group_path:["PDF"]},txt={...file("g2","清单.txt"),group_path:["TXT"]};
+ groupPage={items:[pdf,txt],groups:[{group_key:"PDF",count:31},{group_key:"TXT",count:1}],pages:2};
+ await click(field("type"));
+ check(group("toggle").textContent==="分组预览 · 1"&&chips()[0].textContent==="全部32","Header count and server-wide total");
+ pdf.group_path.push("tester");txt.group_path.push("tester");
+ groupPage.group_counts=[{path:pdf.group_path,count:31},{path:txt.group_path,count:1}];
+ await click(field("owner"));
+ check(params().getAll("group").join()==="type,owner"&&controls("rank")[1].textContent==="②","Ordered grouping query and numbered chips");
+ const headings=list.querySelectorAll(".learning-group-caption"),box=list.querySelector(".batch-row-checkbox");
+ check(headings.length===4&&headings[1].textContent.includes("31 条")&&headings[1].parentNode.colSpan===8,"Nested totals and column alignment");
+ box.checked=true;await box.emit("change");await list.emit("change",{target:box});
+ await click(headings[1]);await click(headings[0]);
+ check(headings[1].closest("tr").hidden&&headings[0].textContent.includes("已选 1"),"Folded rows keep the selection visible in the parent banner");
+ await click(headings[0]);
+ check(!headings[1].closest("tr").hidden&&box.closest("tr").hidden,"Child fold state survives parent toggling");
+ await click(group("collapse"));await click(group("expand"));
+ check(!box.closest("tr").hidden&&box.checked&&list.querySelector(".batch-row-checkbox")===box,"Expand all preserves original selectable and draggable rows");
+ groupPage.items=[txt];
+ await click(chips()[2]);
+ check(params().get("group_value")==="TXT"&&list.querySelectorAll(".batch-row-checkbox").length===1,"Cross-page chip uses group_value");
+ await click(group("toggle"));
+ check(group("panel").hidden&&!group("filter").hidden&&chips()[2].getAttribute("aria-pressed")==="true","Panel collapse retains active filter");
+ await click(group("toggle"));await click(chips()[0]);
+ check(!params().has("group_value"),"All groups removes the filter");
+ await click(controls("order")[0]);
+ check(params().getAll("group_order").join()==="desc,asc","Direction toggle");
+ groupPage={items:[],groups:[],pages:1};
+ await click(controls("shift")[1]);
+ check(params().getAll("group").join()==="owner,type"&&params().getAll("group_order").join()==="asc,desc","Direction follows a reordered field");
+ await click(group("clear"));
+ check(!params().has("group")&&group("filter").hidden&&group("toggle").textContent==="分组预览","Clear removes all grouping");
+ groupPage={items:[{...pdf,group_path:[""]}],groups:[{group_key:"",count:1}],pages:1};
+ await click(field("index"));await click(chips()[1]);
+ check(params().has("group_value")&&params().get("group_value")==="","Empty index key remains distinct from the all-groups filter");
+}

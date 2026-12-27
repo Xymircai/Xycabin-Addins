@@ -1,10 +1,10 @@
 <!doctype html>
-<html lang="zh-CN" class="sidebar-collapsed" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue" data-page="welcome" data-role="guest">
+<html lang="zh-CN" data-theme="__SITE_DEFAULT_THEME__" data-palette="blue" data-page="welcome" data-role="guest">
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <meta name="description" content="__SITE_DESCRIPTION__">
-<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self'; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; img-src data: 'self'; media-src 'self' blob:; connect-src 'self'; frame-src 'self'; object-src 'none'; base-uri 'none'; form-action 'none'">
 <title>__SITE_TITLE__</title>
 <link rel="icon" href="data:image/vnd.microsoft.icon;base64,__SITE_FAVICON__">
 <style>__SITE_CSS__
@@ -19,6 +19,10 @@ function cabinRouteParts(hash) {
 }
 (function () {
  const root = document.documentElement;
+ try {
+  const pref=JSON.parse(localStorage.getItem("xy-sidebar-preferences")||"{}");
+  root.classList.toggle("sidebar-collapsed",pref?.collapsed===true);
+ } catch (_) {}
  const page = cabinRouteParts(location.hash.slice(1))[0];
  const category = ["addins", "skills", "tools", "category"].includes(page);
  if (new URLSearchParams(location.search).get("preview") === "sidebar") {
@@ -29,7 +33,17 @@ function cabinRouteParts(hash) {
      (page === "admin" && root.dataset.role === "admin" && !root.dataset.preview)) {
   root.dataset.page = category ? "category" : page;
   root.dataset.initialRoute = "";
+  root.dataset.initialTab = ["addins", "skills", "tools", "learning", "upload", "team", "links", "feedback", "admin"].includes(page) ? page : (page === "guide" ? "addins" : "");
  }
+ try {
+  const softStamp = Number(sessionStorage.getItem("xy-cabin-soft-reload") || 0);
+  if (softStamp) {
+   sessionStorage.removeItem("xy-cabin-soft-reload");
+   if (Date.now() - softStamp < 15000) root.dataset.softReload = "";
+  }
+  const savedAudio = JSON.parse(localStorage.getItem("xy-home-audio") || "null");
+  if (savedAudio && savedAudio.muted === true) root.dataset.initialAudio = "muted";
+ } catch (_) {}
  // Consume the one-shot sign-in cue before first paint, even on a deep link.
  if (root.dataset.role !== "guest") {
   try {
@@ -53,23 +67,23 @@ function cabinRouteParts(hash) {
 </script>
 </head>
 <body>
-<a class="skip" href="#main"><span data-text="skip_content"></span></a>
+<a class="skip" role="link" tabindex="0" data-route="#main"><span data-text="skip_content"></span></a>
 <header class="top"><div class="wrap top-inner">
 <div class="brand-area">
 <button id="sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_open" aria-controls="resource-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button>
-<a class="brand" href="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
+<a class="brand" role="link" tabindex="0" data-route="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
 </div>
 <nav class="nav" data-label-text="main_navigation">
-  <a href="#welcome" data-page="welcome" class="active" aria-current="page"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
-  <a href="#addins" data-page="addins"><span class="nav-icon" data-site-icon="addins" data-category-icon="addins" aria-hidden="true"></span><span data-text="nav_addins"></span></a>
-  <a href="#skills" data-page="skills"><span class="nav-icon" data-site-icon="skills" data-category-icon="skills" aria-hidden="true"></span><span data-text="nav_skills"></span></a>
-  <a href="#tools" data-page="tools"><span class="nav-icon" data-site-icon="tools" data-category-icon="tools" aria-hidden="true"></span><span data-text="nav_tools"></span></a>
-  <a href="#learning" data-page="learning"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false"><path d="M12 5a8 8 0 0 0-9-1v14a8 8 0 0 1 9 1 8 8 0 0 1 9-1V4a8 8 0 0 0-9 1Zm0 0v14"/></svg></span><span data-text="nav_learning"></span></a>
-  <a href="#upload" data-page="upload"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span data-text="nav_upload"></span></a>
-  <a href="#team" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-3.9"/></svg></span><span data-text="nav_team"></span></a>
-  <a href="#links" data-page="links"><span class="nav-icon directory-nav-icon" aria-hidden="true">↗</span><span data-text="nav_links"></span></a>
-  <a href="#feedback" data-page="feedback"><span class="nav-icon" data-site-icon="feedback" aria-hidden="true">✉</span><span data-text="nav_feedback"></span></a>
-  <a id="admin-nav" href="#admin/users" data-page="admin" hidden><span class="nav-icon" data-site-icon="admin" aria-hidden="true"></span> <span data-text="admin_page"></span></a>
+  <a role="link" tabindex="0" data-route="#welcome" data-page="welcome" class="active" aria-current="page"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
+  <a role="link" tabindex="0" data-route="#addins" data-page="addins"><span class="nav-icon" data-site-icon="addins" data-category-icon="addins" aria-hidden="true"></span><span data-text="nav_addins"></span></a>
+  <a role="link" tabindex="0" data-route="#skills" data-page="skills"><span class="nav-icon" data-site-icon="skills" data-category-icon="skills" aria-hidden="true"></span><span data-text="nav_skills"></span></a>
+  <a role="link" tabindex="0" data-route="#tools" data-page="tools"><span class="nav-icon" data-site-icon="tools" data-category-icon="tools" aria-hidden="true"></span><span data-text="nav_tools"></span></a>
+  <a role="link" tabindex="0" data-route="#learning" data-page="learning"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linejoin="round" focusable="false"><path d="M12 5a8 8 0 0 0-9-1v14a8 8 0 0 1 9 1 8 8 0 0 1 9-1V4a8 8 0 0 0-9 1Zm0 0v14"/></svg></span><span data-text="nav_learning"></span></a>
+  <a role="link" tabindex="0" data-route="#upload" data-page="upload"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M12 16V3m-5 5 5-5 5 5M4 16v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg></span><span data-text="nav_upload"></span></a>
+  <a role="link" tabindex="0" data-route="#team" data-page="team"><span class="nav-icon" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" focusable="false"><circle cx="9" cy="7" r="3"/><path d="M2 20v-2a4 4 0 0 1 4-4h6a4 4 0 0 1 4 4v2m1-16a3 3 0 0 1 0 6m5 10v-2a4 4 0 0 0-3-3.9"/></svg></span><span data-text="nav_team"></span></a>
+  <a role="link" tabindex="0" data-route="#links" data-page="links"><span class="nav-icon directory-nav-icon" aria-hidden="true">↗</span><span data-text="nav_links"></span></a>
+  <a role="link" tabindex="0" data-route="#feedback" data-page="feedback"><span class="nav-icon" data-site-icon="feedback" aria-hidden="true">✉</span><span data-text="nav_feedback"></span></a>
+  <a id="admin-nav" role="link" tabindex="0" data-route="#admin/users" data-page="admin" hidden><span class="nav-icon" data-site-icon="admin" aria-hidden="true"></span> <span data-text="admin_page"></span></a>
 </nav>
 <div class="header-actions"><button id="search-open" class="search-trigger" type="button" data-label-text="search_all"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="10" cy="10" r="6.5"/><path d="m16 16 5 5"/></svg><span class="label"><span data-text="search_trigger"></span></span><kbd class="kbd">Ctrl K</kbd></button>
 <div class="theme-palette-wrap">
@@ -93,8 +107,8 @@ function cabinRouteParts(hash) {
 <div class="audio-wrap">
   <button id="sound-toggle" class="icon-btn" type="button" data-label-text="audio_title" aria-expanded="false" aria-controls="audio-panel">
     <span class="sound-levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
-    <span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true">♪</span>
-    <span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music">♪</span></span>
+    <span id="sound-waves" class="toolbar-icon" data-site-icon="music" aria-hidden="true"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span>
+    <span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true"><span data-site-icon="music"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" focusable="false"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg></span></span>
   </button>
   <section id="audio-panel" class="audio-panel" hidden aria-labelledby="audio-title">
     <div class="audio-heading">
@@ -155,8 +169,8 @@ function cabinRouteParts(hash) {
     <h1 id="welcome-title">__SITE_HEADLINE__</h1>
     <p data-site="intro"></p>
     <div class="welcome-actions">
-      <a class="button welcome-primary" href="#welcome/downloads"><span aria-hidden="true">↓</span><span data-text="hero_immediate"></span></a>
-      <a class="button welcome-secondary" href="#addins" data-text="hero_primary"></a>
+      <a class="button welcome-primary" role="link" tabindex="0" data-route="#welcome/downloads"><span aria-hidden="true">↓</span><span data-text="hero_immediate"></span></a>
+      <a class="button welcome-secondary" role="link" tabindex="0" data-route="#welcome/map" data-text="hero_primary"></a>
     </div>
     <div id="hero-stats" class="hero-meta">__SITE_HERO_STATS__</div><!--hero-stats-->
   </div>
@@ -166,12 +180,49 @@ function cabinRouteParts(hash) {
 <div id="live-demo" class="stage" data-label-text="demo_title"><div id="demo-stage" class="stage-inner"><div class="glow g1"></div><div class="glow g2"></div>
 <div class="win sheet"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_sheet"></span></b><span class="app">Excel-Iterate</span></div><div class="fxbar"><span id="demo-ref" class="ref">B4</span><span class="fx">fx</span><code id="demo-formula">=B2-B3</code></div>
 <div class="cells num"><div class="ax"></div><div class="ax">A</div><div class="ax">B</div><div class="ax">C</div><div class="ax">1</div><div class="b"><span data-text="demo_item"></span></div><div class="r b"><span data-text="demo_this_year"></span></div><div class="r b"><span data-text="demo_last_year"></span></div><div class="ax">2</div><div><span data-text="demo_sales"></span></div><div id="demo-b2" class="cell r dep" data-cell="B2"><input id="demo-revenue" type="number" min="0" max="99999" step="10" value="560" data-label-text="demo_input"></div><div class="r">500</div><div class="ax">3</div><div><span data-text="demo_cost"></span></div><button id="demo-b3" class="cell r dep" data-cell="B3" type="button">350</button><div class="r">320</div><div class="ax">4</div><div class="b total"><span data-text="demo_profit"></span></div><button id="demo-b4" class="cell r total b sel" data-cell="B4" type="button">210</button><div class="r total">180</div></div><div class="sheet-foot"><label for="rev-range"><span data-text="demo_adjust"></span></label><input id="rev-range" type="range" min="300" max="900" step="10" value="560"></div></div>
-<div class="win doc"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_doc"></span></b><span class="app">WordUpdater</span></div><div class="doc-body"><h4><span data-text="demo_doc_heading"></span></h4><p><span data-text="demo_report_sales"></span><span id="demo-doc-revenue" class="linked num">560</span><span data-text="demo_report_profit"></span><span id="demo-doc-profit" class="linked num">210</span><span data-text="demo_report_growth"></span><span id="demo-direction"><span data-text="demo_growth"></span></span> <span id="demo-doc-growth" class="linked num">16.7%</span>。</p><div class="doc-status" role="status"><i></i><span id="demo-status"><span data-text="demo_synced"></span></span></div></div></div>
+<div class="win doc"><div class="win-bar"><span class="lights"><i></i><i></i><i></i></span><b><span data-text="demo_doc"></span></b><span class="app">WordUpdater</span></div><div class="doc-body"><strong class="report-heading" data-text="demo_doc_heading"></strong><p><span data-text="demo_report_sales"></span><span id="demo-doc-revenue" class="linked num">560</span><span data-text="demo_report_profit"></span><span id="demo-doc-profit" class="linked num">210</span><span data-text="demo_report_growth"></span><span id="demo-direction"><span data-text="demo_growth"></span></span> <span id="demo-doc-growth" class="linked num">16.7%</span>。</p><div class="doc-status" role="status"><i></i><span id="demo-status"><span data-text="demo_synced"></span></span></div></div></div>
 <svg id="demo-overlay" class="overlay" aria-hidden="true"><g id="trace-lines"><path id="trace-one" class="trace"/><path id="trace-two" class="trace"/><circle id="trace-origin-one" class="tip" r="3.5"/><circle id="trace-origin-two" class="tip" r="3.5"/><path id="trace-tip" class="tip"/></g><g id="link-lines"><path id="doc-link" class="link"/><circle id="link-start" class="knob" r="4"/><circle id="link-end" class="knob" r="4"/></g></svg>
 </div><div class="stage-legend"><button id="demo-trace" class="chip" type="button" aria-pressed="true"><i class="amber-dot"></i><span data-text="demo_trace"></span></button><button id="demo-link" class="chip" type="button" aria-pressed="true"><i class="word-dot"></i><span data-text="demo_link"></span></button><span class="demo-caption"><span data-text="demo_interactive"></span></span><button id="demo-reset" class="chip" type="button"><span data-text="demo_reset"></span></button></div></div>
     </div>
   </figure>
   <div class="site-media welcome-media" data-media="welcome" hidden></div>
+</section>
+<section id="welcome-map" class="section" aria-labelledby="welcome-map-title">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="welcome-map-title">探索 <span data-site="title"></span></h2></div>
+    <nav id="cabin-map" aria-labelledby="welcome-map-title"></nav>
+    <template id="cabin-paper">
+      <svg class="map-paper" viewBox="0 0 460 170" fill="none" stroke-linejoin="round" aria-hidden="true">
+        <path d="M0 108h76m308-50h76M0 121h58m345-50h57" stroke="currentColor" opacity=".36"/>
+        <g class="map-grid">
+          <path d="M73 26h126l24 24v108H73z" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
+          <path d="M199 26v24h24M92 70h111v68H92zM92 87h111M92 104h111M92 121h111M129 70v68M167 70v68" stroke="currentColor"/>
+          <path d="M92 70h111v17H92zM167 104h36v17h-36z" fill="currentColor" opacity=".24"/>
+          <path d="M52 46h44v44H52z" fill="currentColor"/>
+          <path d="M66 58l16 20m0-20L66 78" stroke="var(--surface)" stroke-width="4"/>
+        </g>
+        <g class="map-doc">
+          <path d="M265 4h110l24 24v115H265z" fill="var(--surface)" stroke="currentColor" stroke-width="2"/>
+          <path d="M375 4v24h24M287 34h42" stroke="currentColor" stroke-width="3"/>
+          <path d="M287 55h69m-69 13h89m-89 13h89m-89 13h58m-58 13h89m-89 13h72" stroke="currentColor" opacity=".62" stroke-width="2"/>
+          <path d="M370 48h44v44h-44z" fill="currentColor"/>
+          <path d="M380 60l6 20 6-16 6 16 6-20" stroke="var(--surface)" stroke-width="3.5"/>
+        </g>
+        <path d="M185 112h45a10 10 0 0 0 10-10V78a10 10 0 0 1 10-10h47" stroke="currentColor" stroke-width="2" stroke-dasharray="5 4"/>
+        <circle cx="185" cy="112" r="5" class="map-grid" fill="currentColor"/>
+        <circle cx="297" cy="68" r="5" class="map-doc" fill="currentColor"/>
+      </svg>
+    </template>
+  </div>
+</section>
+<section id="welcome-theatre" class="section" aria-labelledby="welcome-theatre-title" hidden>
+  <div class="wrap">
+    <div class="sec-head"><h2 id="welcome-theatre-title">审计场景剧场</h2><a class="home-link" role="link" tabindex="0" data-route="#addins">全部操作指南</a></div>
+    <div class="theatre-body">
+      <div id="theatre-tabs" role="tablist" aria-label="选择审计场景"></div>
+      <div id="theatre-preview" role="tabpanel" tabindex="0"></div>
+    </div>
+  </div>
 </section>
 <section id="welcome-downloads" class="section" aria-labelledby="welcome-downloads-title">
   <div class="wrap">
@@ -179,12 +230,23 @@ function cabinRouteParts(hash) {
     <div id="welcome-download-list" class="welcome-download-list"></div>
   </div>
 </section>
-<section id="welcome-visits" class="section" aria-labelledby="welcome-visits-title" hidden>
-  <div class="wrap"><div class="visit-card">
-    <header id="welcome-visits-heading"><h2 id="welcome-visits-title" data-text="visits_title"></h2><p data-text="visits_public_note"></p></header>
-    <p id="welcome-visits-status" class="visit-status" role="status"></p>
-    <div id="welcome-visits-result"></div>
-  </div></div>
+<section id="welcome-pulse" class="section" aria-labelledby="welcome-pulse-title">
+  <div class="wrap">
+    <div class="sec-head"><h2 id="welcome-pulse-title">站点动态</h2></div>
+    <div class="pulse-body">
+      <section id="welcome-visits" aria-labelledby="welcome-visits-title" hidden>
+        <div class="visit-card">
+          <header id="welcome-visits-heading"><h3 id="welcome-visits-title" data-text="visits_title"></h3><p>统计游客与登录用户访问网站的浏览器数量。同一浏览器在所选区间内计一次，按北京时间（UTC+8）统计。</p></header>
+          <p id="welcome-visits-status" class="visit-status" role="status"></p>
+          <div id="welcome-visits-result"></div>
+        </div>
+      </section>
+      <section id="welcome-updates" aria-labelledby="welcome-updates-title">
+        <h3 id="welcome-updates-title">版本更新</h3>
+        <div id="home-releases"></div>
+      </section>
+    </div>
+  </div>
 </section>
 </div>
 <section id="versions" class="article-section" aria-labelledby="versions-title" hidden>
@@ -193,10 +255,9 @@ function cabinRouteParts(hash) {
   <div id="timeline" class="release"></div>
   <div class="download-toolbar">
     <button id="download-main" class="button btn primary" type="button" aria-haspopup="dialog" data-text="download"></button>
-    <p data-text="version_help"></p>
   </div>
 </section>
-<section id="guide" class="guide-page" data-view="guide" hidden><div class="guide-main"><nav id="guide-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav><div class="guide-page-head"><div><div class="eyebrow" data-text="guide_kicker"></div><h1 id="resource-title"></h1><p id="resource-summary"></p></div><span id="resource-version" class="resource-version num"></span></div><div class="guide-toolbar"><div class="local-search"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" autocomplete="off" data-label-text="guide_search_label"><button id="clear-search" class="icon-btn" type="button" data-label-text="clear_search" hidden>×</button></div><button id="print-guide" class="button btn" type="button" data-text="guide_print"></button></div><article id="guide-content" class="article" aria-live="polite"></article></div><aside class="article-toc" data-label-text="guide_toc_label"><div><span data-text="guide_toc_title"></span></div><nav id="article-toc"></nav><p><span data-text="guide_toc_hint"></span></p></aside></section>
+<section id="guide" class="guide-page" data-view="guide" hidden><div class="guide-main"><nav id="guide-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav><div class="guide-page-head"><div><div class="eyebrow" data-text="guide_kicker"></div><h1 id="resource-title"></h1><p id="resource-summary"></p></div><span id="resource-version" class="resource-version num"></span></div><div class="guide-toolbar"><div class="local-search"><span aria-hidden="true">⌕</span><input id="guide-search" type="search" autocomplete="off" data-label-text="guide_search_label"><button id="clear-search" class="icon-btn" type="button" data-label-text="clear_search" hidden>×</button></div><button id="print-guide" class="button btn" type="button" data-text="guide_print"></button></div><article id="guide-content" class="article" aria-live="polite"></article></div><aside class="article-toc" data-label-text="guide_toc_label"><div><span data-text="guide_toc_title"></span></div><nav id="article-toc"></nav></aside></section>
 <section id="category-page" class="category-page" data-view="category" aria-labelledby="category-heading" hidden>
   <nav id="category-breadcrumb" class="breadcrumb" data-label-text="guide_location"></nav>
   <div class="guide-page-head"><div><h1 id="category-heading"></h1><p id="category-caption"></p></div></div>
@@ -240,6 +301,7 @@ function cabinRouteParts(hash) {
           <span id="upload-history-page"></span>
           <button id="upload-history-next" class="button btn sm" type="button"><span data-text="next_page"></span></button>
         </div>
+        <div id="upload-link-history"></div>
       </section>
     </div>
   </div>
@@ -263,21 +325,18 @@ function cabinRouteParts(hash) {
       <div class="learning-filter">
         <input id="learning-search" type="search" data-label-text="learning_search" data-placeholder-text="learning_search">
         <div class="learning-group-controls">
-          <label id="learning-resource-group-filter" hidden>资源分组 <select id="learning-resource-group"></select></label>
-          <label id="learning-group-filter" hidden>定位分组 <select id="learning-group-value"></select></label>
           <div id="learning-group-menu" class="learning-group-menu">
-            <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组</button>
-            <section id="learning-group-panel" class="learning-group-panel" aria-labelledby="learning-group-title" hidden>
-              <h2 id="learning-group-title">设置分组条件</h2>
-              <ol id="learning-group-fields" class="learning-group-fields" aria-label="分组顺序"></ol>
-              <div class="learning-group-controls">
-                <select id="learning-group-add" aria-label="添加分组条件"></select>
-                <button id="learning-group-clear" class="button btn sm" type="button" hidden>清除分组</button>
-              </div>
-            </section>
+            <button id="learning-group-toggle" class="button btn" type="button" aria-controls="learning-group-panel" aria-expanded="false">分组预览</button>
           </div>
         </div>
       </div>
+      <section id="learning-group-panel" class="learning-group-panel" aria-labelledby="learning-group-title" hidden>
+        <div><div class="learning-group-bar">
+          <h2 id="learning-group-title">分组顺序</h2>
+          <ol id="learning-group-fields" class="learning-group-fields"></ol>
+          <button id="learning-group-clear" type="button" disabled>清空分组</button>
+        </div></div>
+      </section>
       <div id="learning-rule-banner" class="learning-rule-banner" hidden></div>
       <p id="learning-status" role="status" hidden></p>
       <div class="learning-file-drop-overlay" aria-hidden="true">松开鼠标，将文件上传到当前文件夹</div>
@@ -288,7 +347,15 @@ function cabinRouteParts(hash) {
         <button id="learning-transfer-cancel" type="button" class="button btn sm">取消</button>
       </div>
       <div id="learning-list-controls" class="learning-list-controls">
-        <a id="learning-up" class="button btn" href="#learning" hidden>上一级</a>
+        <a id="learning-up" class="button btn" role="link" tabindex="0" data-route="#learning" hidden>上一级</a>
+      </div>
+      <div id="learning-group-filter" class="learning-group-filter" hidden>
+        <strong id="learning-group-summary">分组速览</strong>
+        <div id="learning-group-value" role="group" aria-labelledby="learning-group-summary"></div>
+        <div class="learning-group-fold">
+          <button type="button" id="learning-group-expand" aria-controls="learning-list">全部展开</button>
+          <button type="button" id="learning-group-collapse" aria-controls="learning-list">全部收起</button>
+        </div>
       </div>
       <div id="learning-listing" class="learning-listing" tabindex="0" aria-label="启学指南文件列表">
         <table class="learning-table" aria-label="当前文件夹">
@@ -352,6 +419,11 @@ function cabinRouteParts(hash) {
       <span class="sr">搜索网址</span>
       <input id="directory-search" type="search" placeholder="搜索网站、域名或用途" autocomplete="off">
     </label>
+    <div id="directory-tools" class="directory-actions" hidden>
+      <button type="button" class="button btn" id="directory-manage" hidden>管理标签页</button>
+      <button type="button" class="button btn" id="directory-mine" hidden>我的网址投稿</button>
+      <button type="button" class="button btn primary" id="directory-add">＋ 添加网址</button>
+    </div>
   </header>
   <div class="directory-tabs" id="directory-tabs" role="group" aria-label="网址分组"></div>
   <p id="directory-status" class="sr" role="status"></p>
@@ -493,8 +565,8 @@ function cabinRouteParts(hash) {
 <section id="register-panel">
 <form id="register-form" class="auth-form" method="post" novalidate>
 <div class="auth-field"><label for="register-username" data-text="auth_username"></label><input id="register-username" name="username" autocomplete="username" required data-auth-placeholder="auth_username_placeholder" aria-describedby="register-username-hint register-username-error"><small id="register-username-hint" class="auth-field-hint" data-text="auth_username_hint"></small><small id="register-username-error" class="auth-field-error" aria-live="polite"></small></div>
-<div class="auth-field"><label for="register-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="register-password-error"><button class="auth-password-toggle" type="button" data-password-target="register-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-password-error" class="auth-field-error" aria-live="polite"></small></div>
-<div class="auth-field"><label for="register-confirm" data-text="auth_confirm"></label><div class="auth-password-wrap"><input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="register-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="register-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-password" data-text="auth_password"></label><div class="auth-password-wrap"><input id="register-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="register-password-error"><button class="auth-password-icon" type="button" data-password-target="register-password" data-password-icon aria-controls="register-password" aria-label="显示密码" aria-pressed="false"></button></div><small id="register-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="register-confirm" data-text="auth_confirm"></label><div class="auth-password-wrap"><input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="register-confirm-error"><button class="auth-password-icon" type="button" data-password-target="register-confirm" data-password-icon aria-controls="register-confirm" aria-label="显示密码" aria-pressed="false"></button></div><small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="register-email" data-text="auth_email"></label><input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="register-email-error"><small id="register-email-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="register-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="register-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="register"><img id="register-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
 <div id="register-email-code-field" class="auth-field" hidden><label for="register-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="register-email-code-error register-email-preview"><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
@@ -508,23 +580,24 @@ function cabinRouteParts(hash) {
 <div class="auth-field">
   <label for="login-password" data-text="auth_password"></label>
   <div class="auth-login-password">
-    <input id="login-password" name="password" type="password" autocomplete="current-password" required maxlength="64" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error">
-    <button class="auth-password-icon" type="button" data-password-target="login-password" data-password-icon aria-controls="login-password" aria-label="显示密码" aria-pressed="false"><span class="auth-eye" aria-hidden="true"></span></button>
+    <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="64" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error">
+    <button class="auth-password-icon" type="button" data-password-target="login-password" data-password-icon aria-controls="login-password" aria-label="显示密码" aria-pressed="false"></button>
     <button class="auth-forgot-link" id="auth-forgot" type="button" data-auth-mode="reset" data-text="auth_forgot"></button>
   </div>
   <small id="login-password-error" class="auth-field-error" aria-live="polite"></small>
 </div>
 <div class="auth-field"><label for="login-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="login-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="login-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="login"><img id="login-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="login-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
 <p id="login-status" class="auth-form-status" role="status" hidden></p><button id="login-submit" class="auth-button auth-submit" type="submit" data-text="auth_login"></button>
-</form><div class="auth-switch"><span data-text="auth_no_account"></span><button type="button" data-auth-mode="register" data-text="auth_go_register"></button></div>
+</form><button id="guest-enter" class="auth-button" type="button" hidden>以游客身份浏览</button>
+<div class="auth-switch"><span data-text="auth_no_account"></span><button type="button" data-auth-mode="register" data-text="auth_go_register"></button></div>
 </section>
 <section id="reset-panel" hidden>
 <form id="reset-form" class="auth-form" method="post" novalidate>
 <div class="auth-field"><label for="reset-email" data-text="auth_email"></label><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="reset-email-error"><small id="reset-email-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="reset-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="reset-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="reset-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="reset"><img id="reset-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="reset-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="reset-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="reset-email-code-error reset-email-preview"><button id="reset-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="reset-email-preview" class="auth-field-hint" role="status" hidden></small></div>
-<div class="auth-field"><label for="reset-password" data-text="auth_reset_password"></label><div class="auth-password-wrap"><input id="reset-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="reset-password-error"><button class="auth-password-toggle" type="button" data-password-target="reset-password" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-password-error" class="auth-field-error" aria-live="polite"></small></div>
-<div class="auth-field"><label for="reset-confirm" data-text="auth_reset_confirm"></label><div class="auth-password-wrap"><input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="reset-confirm-error"><button class="auth-password-toggle" type="button" data-password-target="reset-confirm" aria-pressed="false" data-text="auth_show_password"></button></div><small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-password" data-text="auth_reset_password"></label><div class="auth-password-wrap"><input id="reset-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="reset-password-error"><button class="auth-password-icon" type="button" data-password-target="reset-password" data-password-icon aria-controls="reset-password" aria-label="显示密码" aria-pressed="false"></button></div><small id="reset-password-error" class="auth-field-error" aria-live="polite"></small></div>
+<div class="auth-field"><label for="reset-confirm" data-text="auth_reset_confirm"></label><div class="auth-password-wrap"><input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="reset-confirm-error"><button class="auth-password-icon" type="button" data-password-target="reset-confirm" data-password-icon aria-controls="reset-confirm" aria-label="显示密码" aria-pressed="false"></button></div><small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
 <p id="reset-status" class="auth-form-status" role="status" hidden></p>
 <button id="reset-submit" class="auth-button auth-submit" type="submit" data-text="auth_reset_submit"></button>
 </form><div class="auth-switch"><button type="button" data-auth-mode="login" data-text="auth_reset_back"></button></div>

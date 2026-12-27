@@ -53,10 +53,43 @@ class WebsiteAccounts(TestCase):
                 fields['file'] = SimpleUploadedFile('preview.mp3', audio, content_type='audio/mpeg')
             return self.client.post(url, fields, HTTP_X_CSRFTOKEN=self.csrf)
 
-        self.assertEqual([track['id'] for track in playlist()], ['afternoon', 'tranquility'])
+        self.assertEqual([track['id'] for track in playlist()], ['tranquility', 'velvet_jazz', 'graceful_nocturne', 'sunny_stroll'])
         audio = (settings.SITE_ROOT / 'AB-Graphic/00-全站/背景音乐/tranquility.mp3').read_bytes()
         with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)):
             self.assertEqual(save(endpoint, b'not audio' * 20).status_code, 400)
+            # Ogg container renamed .mp3 (like common downloaded music) is accepted & served as audio/ogg
+            ogg_bytes = b'OggS\x00\x02' + (b'\x00' * 160)
+            ogg_created = save(endpoint, ogg_bytes, name='', position='3')
+            self.assertEqual(ogg_created.status_code, 201, ogg_created.content)
+            self.assertEqual(ogg_created.json()['item']['name'], 'preview')
+            ogg_id = ogg_created.json()['item']['id']
+            ogg_url = next(t['audio_url'] for t in playlist() if t['id'] == ogg_id)
+            ogg_resp = member.get(ogg_url, HTTP_RANGE='bytes=0-15')
+            self.assertEqual(ogg_resp.status_code, 206)
+            self.assertEqual(ogg_resp['Content-Type'], 'audio/ogg')
+            self.assertEqual(ogg_resp['X-Accel-Buffering'], 'no')
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.delete(endpoint + ogg_id + '/', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+            # Large ID3v2 cover art (>= 1KB) is stripped dynamically on stream while keeping audio intact
+            id3_payload = b'\x00' * 2048
+            syn = bytes(((len(id3_payload) >> shift) & 0x7f) for shift in (21, 14, 7, 0))
+            big_id3_mp3 = b'ID3\x03\x00\x00' + syn + id3_payload + audio
+            big_created = save(endpoint, big_id3_mp3, name='大封面测试', position='4')
+            self.assertEqual(big_created.status_code, 201, big_created.content)
+            big_id = big_created.json()['item']['id']
+            big_track = next(t for t in playlist() if t['id'] == big_id)
+            self.assertEqual(big_track.get('mime'), 'audio/mpeg')
+            self.assertGreater(big_track.get('duration', 0), 10)
+            big_resp = member.get(big_track['audio_url'], HTTP_RANGE='bytes=0-15')
+            self.assertEqual(big_resp.status_code, 206)
+            self.assertEqual(big_resp['X-Accel-Buffering'], 'no')
+            self.assertTrue(big_resp.get('ETag'))
+            self.assertTrue(float(big_resp.get('X-Audio-Duration', '0')) > 10)
+            first_bytes = b''.join(big_resp.streaming_content)
+            self.assertEqual(first_bytes[:2], b'\xff\xfb')
+            self.assertEqual(member.get(big_track['audio_url'], HTTP_IF_NONE_MATCH=big_resp['ETag']).status_code, 304)
+            with self.captureOnCommitCallbacks(execute=True):
+                self.assertEqual(self.client.delete(endpoint + big_id + '/', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
             created = save(endpoint, audio)
             self.assertEqual(created.status_code, 201, created.content)
             detail = endpoint + created.json()['item']['id'] + '/'
@@ -82,8 +115,84 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(member.get(new_path).status_code, 404)
             self.assertFalse(list((Path(folder) / 'music').iterdir()))
 
-        self.assertEqual(save(endpoint + 'afternoon/', enabled='false').status_code, 200)
+        self.assertEqual(save(endpoint + 'velvet_jazz/', enabled='false').status_code, 200)
+        self.assertEqual([track['id'] for track in playlist()], ['tranquility', 'graceful_nocturne', 'sunny_stroll'])
+        # Delete a built-in track directly
+        self.assertEqual(self.client.delete(endpoint + 'velvet_jazz/', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
+        self.assertEqual([track['id'] for track in self.client.get(endpoint).json()['items']], ['tranquility', 'graceful_nocturne', 'sunny_stroll'])
+        # Reorder tracks via batch reorder endpoint
+        batch_url = endpoint + 'batch/'
+        b_re = self.client.post(batch_url, json.dumps({'action': 'reorder', 'ids': ['sunny_stroll', 'graceful_nocturne', 'tranquility']}),
+                                content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(b_re.status_code, 200, b_re.content)
+        self.assertEqual([track['id'] for track in self.client.get(endpoint).json()['items']], ['sunny_stroll', 'graceful_nocturne', 'tranquility'])
+        self.assertEqual([track['position'] for track in self.client.get(endpoint).json()['items']], [10, 20, 30])
+        self.assertEqual([track['id'] for track in playlist()], ['sunny_stroll', 'graceful_nocturne', 'tranquility'])
+        # Batch disable, enable, and delete built-in tracks
+        b_dis = self.client.post(batch_url, json.dumps({'action': 'disable', 'ids': ['graceful_nocturne', 'sunny_stroll']}),
+                                 content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(b_dis.status_code, 200, b_dis.content)
         self.assertEqual([track['id'] for track in playlist()], ['tranquility'])
+        b_en = self.client.post(batch_url, json.dumps({'action': 'enable', 'ids': ['graceful_nocturne']}),
+                                content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(b_en.status_code, 200, b_en.content)
+        self.assertEqual([track['id'] for track in playlist()], ['graceful_nocturne', 'tranquility'])
+        b_del = self.client.post(batch_url, json.dumps({'action': 'delete', 'ids': ['graceful_nocturne', 'sunny_stroll']}),
+                                 content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(b_del.status_code, 200, b_del.content)
+        self.assertEqual([track['id'] for track in self.client.get(endpoint).json()['items']], ['tranquility'])
+        self.assertEqual([track['id'] for track in playlist()], ['tranquility'])
+        # Site-wide default music & SFX volume settings
+        defaults_url = endpoint + 'defaults/'
+        self.assertEqual(member.patch(defaults_url, json.dumps({'background_volume': 15, 'effects_volume': 55}),
+                                      content_type='application/json').status_code, 403)
+        bad = self.client.patch(defaults_url, json.dumps({'background_volume': 120, 'effects_volume': 20}),
+                                content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(bad.status_code, 400)
+        ok = self.client.patch(defaults_url, json.dumps({'background_volume': 15, 'effects_volume': 65}),
+                               content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(ok.status_code, 200, ok.content)
+        saved_def = ok.json()['defaults']
+        self.assertEqual((saved_def['background_volume'], saved_def['effects_volume'], saved_def['revision']), (15, 65, 1))
+        boot_def = member.get('/api/bootstrap/').json()['public']['music_defaults']
+        self.assertEqual((boot_def['background_volume'], boot_def['effects_volume'], boot_def['revision']), (15, 65, 1))
+
+        self.assertEqual(boot_def['mode'],'list')
+        for mode in ['list','single','shuffle','sequence']:
+            res=self.write(defaults_url,dict(background_volume=20,effects_volume=50,mode=mode,autoplay=False),'patch')
+            self.assertEqual(res.status_code,200,res.content)
+            live=member.get('/api/music/preferences/').json()
+            self.assertEqual((live['mode'],live['autoplay']),(mode,False))
+        for bad in [dict(mode='unknown'),dict(autoplay='true')]:
+            res=self.write(defaults_url,dict(background_volume=20,effects_volume=50,**bad),'patch')
+            self.assertEqual(res.status_code,400)
+
+    def test_admin_case_media(self):
+        url='/api/admin/resources/word/media/watermark/'
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(url).status_code,403)
+        self.client.force_login(self.admin)
+        self.csrf=self.client.get('/api/bootstrap/').json()['csrf_token']
+        def upload(name,content,replace=''):
+            return self.client.post(url,{'file':SimpleUploadedFile(name,content),'replace':replace},HTTP_X_CSRFTOKEN=self.csrf)
+        self.assertEqual(upload('a.png',b'bad').status_code,400)
+        first=upload('a.png',b'\x89PNG\r\n\x1a\nsample')
+        self.assertEqual(first.status_code,200,first.content)
+        a=first.json()['items'][0]['id']
+        b=upload('b.jpg',b'\xff\xd8\xffsample').json()['items'][1]['id']
+        self.assertEqual(self.write(url,{'order':[b,b]},'patch').status_code,400)
+        self.assertEqual(self.write(url,{'order':[b,a]},'patch').json()['items'][0]['id'],b)
+        c=upload('c.mp4',b'\x00\x00\x00\x18ftypisom',b).json()['items'][0]['id']
+        products=self.client.get('/api/bootstrap/').json()['public']['products']
+        guides=next(p for p in products if p['id']=='word')['guides']
+        tutorial=next(g for g in guides if g['id']=='watermark')['tutorials'][0]
+        self.assertEqual(tutorial['kind'],'video')
+        self.assertTrue(tutorial['src'].endswith(c))
+        self.assertEqual(Client().get(tutorial['src']).status_code,401)
+        self.assertEqual(self.client.get(tutorial['src'],HTTP_RANGE='bytes=0-4').status_code,206)
+        self.assertEqual(self.write(url,{'id':c},'delete').status_code,200)
+        self.assertEqual(self.client.get(tutorial['src']).status_code,404)
+        self.assertEqual(self.client.get('/api/admin/rail-counts/').status_code,200)
 
     def use_generated_page(self):
         from django.conf import settings
@@ -953,7 +1062,7 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.write(endpoint, {'hidden': [[]]}, method='patch').status_code, 400)
         self.assertEqual(self.write(endpoint, {'hidden': ['unknown-page']}, method='patch').status_code, 400)
         SiteSettings.objects.create(key='navigation_pane', data={'hidden': ['welcome', 'tools', 'admin']})
-        self.assertEqual(self.client.get(endpoint).json()['hidden'], ['welcome', 'tools', 'admin'])
+        self.assertEqual(self.client.get(endpoint).json()['hidden'], ['welcome', 'tools'])
         self.assertEqual(self.write(endpoint, {'hidden': hidden}, method='patch').status_code, 200)
         public = self.client.get('/api/bootstrap/').json()['public']
         self.assertEqual(set(public['navigation_hidden']), set(hidden))
@@ -1300,7 +1409,7 @@ class WebsiteAccounts(TestCase):
         folder = self.write(endpoint, {'name': '工作底稿'}).json()['item']['id']
         self.assertEqual(self.client.get(endpoint).json()['items'][0]['size'], 0)
         self.assertEqual(self.client.get('/api/catalog/skills/', {'parent': folder}).status_code, 404)
-        self.assertEqual(self.client.get(endpoint, {'group': 'type'}).status_code, 400)
+        self.assertEqual(self.client.get(endpoint, {'group': 'type'}).json()['groups'], [{'group_key': '文件夹', 'count': 1}])
         self.assertEqual(self.write(f'/api/admin/categories/{slug}/', method='delete').status_code, 400)
         with TemporaryDirectory() as runtime, override_settings(RUNTIME_ROOT=Path(runtime)):
             self.client.force_login(self.member)
@@ -1321,49 +1430,52 @@ class WebsiteAccounts(TestCase):
             self.assertEqual(self.client.get(endpoint).json()['items'][0]['size'], len(content))
             self.assertEqual(self.client.get(endpoint, {'parent': folder}).json()['items'][0]['resource'], resource)
 
-    def test_catalog_resource_groups_are_managed_within_their_category(self):
-        skills = '/api/admin/categories/skills/groups/'
-        tools = '/api/admin/categories/tools/groups/'
-        resource = '/api/admin/resources/ppt-master/group/'
-        self.client.force_login(self.member)
-        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
-        self.assertEqual(self.write(skills, {'name': '文稿', 'position': 10}).status_code, 403)
+    def test_category_tabs_are_opt_in_and_independent_of_sidebar(self):
         self.login()
-        group = self.write(skills, {'name': '文稿', 'position': 10}).json()['item']['id']
-        other = self.write(tools, {'name': '登录工具', 'position': 10}).json()['item']['id']
-        self.assertEqual(self.write('/api/admin/categories/addins/groups/', {'name': '加载项', 'position': 0})
-                         .status_code, 404)
-        self.assertEqual(self.write(resource, {'group': other}, method='patch').status_code, 400)
-        self.assertEqual(self.write(resource, {'group': group}, method='patch').status_code, 200)
-        self.assertEqual(self.write(skills + str(group) + '/', {'name': '演示文稿', 'position': 1}, method='patch')
-                         .status_code, 200)
+        endpoint = '/api/admin/categories/'
+        data = dict(id='team', name='自定义', icon='tools', position=5, visible=True)
+        self.assertFalse(self.write(endpoint, data).json()['item']['show_in_nav'])
+        url = endpoint + 'team/'
+        self.assertEqual(self.write(url, dict(data, show_in_nav=1), method='patch').status_code, 400)
+        self.assertTrue(self.write(url, dict(data, show_in_nav=True), method='patch').json()['item']['show_in_nav'])
+        self.assertTrue(self.write(url, data, method='patch').json()['item']['show_in_nav'])
+        self.write('/api/admin/navigation-pane/', {'hidden': ['category/team']}, method='patch')
         public = self.client.get('/api/bootstrap/').json()['public']
-        category = next(item for item in public['categories'] if item['id'] == 'skills')
-        self.assertEqual(category['groups'], [{'id': group, 'name': '演示文稿', 'position': 1}])
-        self.assertEqual(next(item for item in public['catalog'] if item['id'] == 'ppt-master')['group'], group)
-        self.assertEqual(self.write(skills + str(group) + '/', method='delete').status_code, 200)
-        self.assertIsNone(Resource.active().get(slug='ppt-master').group_id)
+        self.assertEqual(public['navigation_hidden'], ['category/team'])
+        self.assertEqual([c['id'] for c in public['categories'] if c['show_in_nav']],
+                         list(Category.objects.filter(visible=True).values_list('slug', flat=True)))
+        self.write(url, dict(data, visible=False), method='patch')
+        self.assertNotIn('team', [c['id'] for c in self.client.get('/api/bootstrap/').json()['public']['categories']])
+        self.assertEqual(self.write(endpoint + 'skills/groups/', {}).status_code, 404)
+        self.assertEqual(self.write('/api/admin/resources/ppt-master/group/', {}, method='patch').status_code, 404)
 
-    def test_catalog_legacy_group_can_filter_files_without_changing_folders(self):
-        from .models import ResourceGroup
-
-        row = Resource.objects.get(slug='ppt-master')
-        group = ResourceGroup.objects.create(category=row.category, name='旧分组')
-        row.group = group
-        row.save(update_fields=['group'])
+    def test_catalog_group_preview_uses_visible_names_and_counts_across_pages(self):
         self.login()
-        catalog = '/api/catalog/skills/'
-        folder = self.write(catalog, {'name': '文稿'}).json()['item']['id']
-        self.assertEqual(self.write(catalog + 'resource-ppt-master/move/', {'parent': folder}).status_code, 200)
-        filtered = self.client.get(catalog, {'resource_group': group.pk}).json()
-        self.assertEqual([item['id'] for item in filtered['items']], [folder])
-        self.assertEqual(filtered['resource_groups'], [{'id': group.pk, 'name': '旧分组', 'position': group.position}])
-        inside = self.client.get(catalog, {'parent': folder, 'resource_group': group.pk}).json()['items']
-        self.assertEqual([(item['resource'], item['group']) for item in inside], [('ppt-master', group.pk)])
-        self.assertEqual(self.client.get(catalog, {'parent': folder, 'resource_group': 'ungrouped'}).json()['items'], [])
-        self.assertEqual(self.client.get(catalog, {'group': 'name'}).status_code, 400)
-        row.refresh_from_db()
-        self.assertEqual(row.group_id, group.pk)
+        cat = Category.objects.create(slug='custom', name='自定义')
+        url = '/api/catalog/custom/'
+        folder = self.write(url, {'name': '文件夹', 'index_number': '10'}).json()['item']['id']
+        Resource.objects.bulk_create([
+            Resource(slug=f'link-{i}', category=cat, data={'name': f'链接{i}', 'filename': 'a.zip'},
+                     visible=i < 32, library_index='2' if i == 0 else '') for i in range(33)])
+        fields = ['index', 'type', 'owner', 'size', 'modified', 'name']
+        query = {'group': fields, 'group_value': '', 'page': 2}
+        result = self.client.get(url, query).json()
+        self.assertEqual(result['groups'], [{'group_key': '2', 'count': 1}, {'group_key': '10', 'count': 1},
+                                            {'group_key': '', 'count': 31}])
+        self.assertEqual((result['total'], result['pages'], len(result['items'])), (31, 2, 1))
+        path = result['items'][0]['group_path']
+        self.assertEqual(path[:4], ['', 'ZIP', '未记录', '5'])
+        self.assertEqual(len(path), 6)
+        self.assertIn({'path': path[:4], 'count': 31}, result['group_counts'])
+        desc = self.client.get(url, {'group': 'index', 'group_order': 'desc'}).json()
+        self.assertEqual([g['group_key'] for g in desc['groups']], ['10', '2', ''])
+        self.assertEqual(desc['items'][0]['id'], folder)
+        self.assertEqual(self.client.get(url, {'manage': '1', 'group': 'name'}).status_code, 400)
+        self.assertEqual(self.client.get(url, {'group': ['name', 'name']}).status_code, 400)
+        User.objects.filter(pk=self.admin.pk).update(first_name='新昵称')
+        rows = self.client.get(url, {'group': ['owner', 'size'], 'q': '文件夹'}).json()['items']
+        self.assertEqual(rows[0]['group_path'], [rows[0]['person']['name'], '0'])
+        self.assertEqual(rows[0]['owner'], '新昵称')
 
     def test_catalog_library_reuses_approved_resources_and_keeps_folders_scoped(self):
         skills = '/api/catalog/skills/'

@@ -259,7 +259,7 @@ def format_upload_stamp(dt=None):
 
 
 def extract_auto_timestamp_suffix(stem, rule):
-    if not stem or not is_single_required_rule(rule):
+    if not stem or not rule:
         return stem or '', ''
     sep = rule.separator or DEFAULT_SEPARATOR
     match = re.search(re.escape(sep) + r'(\d{4}-\d{2}-\d{2}—\d{2}\.\d{2}（\d+）)$', stem)
@@ -272,13 +272,74 @@ def strip_auto_timestamp_suffix(stem, rule):
     return extract_auto_timestamp_suffix(stem, rule)[0]
 
 
+def clean_attachment_tag(tag, rule=None):
+    sep = (rule.separator if rule else None) or DEFAULT_SEPARATOR
+    text = str(tag or '').strip()
+    while sep and text.startswith(sep):
+        text = text[len(sep):].lstrip()
+    text = text.lstrip('—-_－·• ')
+    text = re.sub(r'[\\/:*?"<>|（）()\r\n\t]+', '', text).strip()
+    while sep and text.endswith(sep):
+        text = text[:-len(sep)].rstrip()
+    return text[:20]
+
+
+def extract_attachment_suffix(stem, rule, *, allow_custom=False):
+    if not stem or not rule:
+        return stem or '', ''
+    sep = rule.separator or DEFAULT_SEPARATOR
+    match = re.search(re.escape(sep) + r'((?:附件|行程单)(?:（[^）]{1,24}）)?)$', stem)
+    if match:
+        return stem[:match.start()], match.group(0)
+    if allow_custom:
+        idx = stem.rfind(sep)
+        if idx > 0:
+            tail = stem[idx + len(sep):]
+            if 1 <= len(tail) <= 24:
+                return stem[:idx], stem[idx:]
+    return stem, ''
+
+
+def strip_attachment_suffix(stem, rule):
+    return extract_attachment_suffix(stem, rule)[0]
+
+
+def is_attachment_file(item):
+    if item is None:
+        return False
+    from .models import InvoiceRecord
+    key = f'res:{item.slug}' if isinstance(item, Resource) else f'file:{item.pk}'
+    return InvoiceRecord.objects.filter(document__published=key, kind='attachment').exists()
+
+
+def allocate_attachment_filename(rule, original_filename, values, existing_keys=(), *, tag='', dt=None, max_length=160):
+    composed = compose_filename(rule, original_filename, values, max_length=max_length)
+    stem, ext_dot, _ = split_filename_extension(composed, rule.allowed_extensions)
+    sep = rule.separator or DEFAULT_SEPARATOR
+    clean_tag = clean_attachment_tag(tag, rule)
+    att_suffix = sep + (clean_tag or '行程单')
+    base = stem[:max(1, max_length - len(att_suffix) - len(ext_dot))] + att_suffix
+    candidate = base + ext_dot
+    used = {str(key).casefold() for key in (existing_keys or ()) if key}
+    if candidate.casefold() not in used:
+        return candidate
+    prefix = f'{sep}{format_upload_stamp(dt)}'
+    for seq in range(1, 100000):
+        tail = f'{prefix}（{seq}）{ext_dot}'
+        head = base[:max(1, max_length - len(tail))]
+        cand = head + tail
+        if cand.casefold() not in used:
+            return cand
+    raise ValidationError({'name': '当前分钟内同名附件数量过多，请稍后重试'})
+
+
 def allocate_unique_rule_filename(rule, original_filename, values, existing_keys=(), *, dt=None, max_length=160,
                                   preserved_suffix=''):
     composed = compose_filename(rule, original_filename, values, max_length=max_length)
-    if not is_single_required_rule(rule):
+    used = {str(key).casefold() for key in (existing_keys or ()) if key}
+    if composed.casefold() not in used:
         return composed
     stem, ext_dot, _ = split_filename_extension(composed, rule.allowed_extensions)
-    used = {str(key).casefold() for key in (existing_keys or ()) if key}
     if preserved_suffix:
         head = stem[:max(1, max_length - len(preserved_suffix) - len(ext_dot))]
         candidate = head + preserved_suffix + ext_dot
@@ -310,19 +371,16 @@ def next_timestamp_collision_name(rule, filename, existing_keys=(), *, dt=None, 
     raise ValidationError({'name': '当前分钟内同名文件数量过多，请稍后重试'})
 
 
-def validate_filename_against_rule(rule, filename):
-    stem, _, _ = check_allowed_extension(rule, filename)
-    if is_single_required_rule(rule):
-        stem = strip_auto_timestamp_suffix(stem, rule)
+def _stem_matches_rule(rule, stem):
     if not stem or not stem.strip():
-        raise ValidationError({'name': f'文件名不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'})
+        return False, f'文件名不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'
     parts = stem.split(rule.separator)
     if any(not part or part != part.strip() for part in parts):
-        raise ValidationError({'name': f'文件名包含空白分隔段，不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'})
+        return False, f'文件名包含空白分隔段，不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'
     fields = rule.fields
     n, m = len(fields), len(parts)
     if m > n:
-        raise ValidationError({'name': f'文件名分段过多，不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'})
+        return False, f'文件名分段过多，不符合文件夹规则「{rule.name}」（格式：{rule_format_summary(rule)}）'
     dp = [[False] * (m + 1) for _ in range(n + 1)]
     dp[0][0] = True
     for i in range(1, n + 1):
@@ -333,7 +391,25 @@ def validate_filename_against_rule(rule, filename):
             if j > 0 and dp[i - 1][j - 1] and _field_value_matches(field, parts[j - 1], rule.separator):
                 dp[i][j] = True
     if not dp[n][m]:
-        raise ValidationError({'name': f'文件名不符合文件夹规则「{rule.name}」（期望格式：{rule_format_summary(rule)}）'})
+        return False, f'文件名不符合文件夹规则「{rule.name}」（期望格式：{rule_format_summary(rule)}）'
+    return True, ''
+
+
+def validate_filename_against_rule(rule, filename, *, allow_attachment_tag=False):
+    stem, _, _ = check_allowed_extension(rule, filename)
+    no_ts = strip_auto_timestamp_suffix(stem, rule)
+    # Only the legacy suffix is implicit for ordinary uploads. A new attachment
+    # must be identified as such before its extra segment can pass validation.
+    base = strip_attachment_suffix(no_ts, rule)
+    if not allow_attachment_tag and no_ts.endswith((rule.separator or DEFAULT_SEPARATOR) + '行程单'):
+        base = no_ts
+    ok, err = _stem_matches_rule(rule, base)
+    if not ok and allow_attachment_tag:
+        alt, custom_tail = extract_attachment_suffix(no_ts, rule, allow_custom=True)
+        if custom_tail and _stem_matches_rule(rule, alt)[0]:
+            ok = True
+    if not ok:
+        raise ValidationError({'name': err})
     return filename
 
 

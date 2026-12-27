@@ -37,6 +37,7 @@ function createCabinDaybook(api) {
   Object.entries(catalog).map(([k,v])=>'<button type="button" data-tool="'+k+'" aria-haspopup="dialog">'+icon(k)+'<strong>'+v[0]+'</strong><small>'+v[1]+'</small></button>').join("")+'</div></section>';
  document.body.append(dock,dialog);
  const welcomeView=document.getElementById("welcome-view");
+ let returnFocus;
  let homeBadge=null;
  if(welcomeView){
   homeBadge=document.createElement("button");
@@ -46,9 +47,23 @@ function createCabinDaybook(api) {
   homeBadge.setAttribute("aria-label","当地天气");
   homeBadge.innerHTML='<span class="cabin-wx-orb" aria-hidden="true"></span><span class="cabin-wx-text">正在定位当地天气…</span>';
   homeBadge.onclick=()=>open("weather");
-  welcomeView.prepend(homeBadge);
  }
  const menu=dock.querySelector("section"),trigger=dock.querySelector(".day-trigger");
+ // On phones the floating button would sit over the workbook controls.
+ const compact=matchMedia("(max-width:600px)");
+ const actions=document.querySelector(".top .header-actions");
+ function placeDock(){
+  const focused=(dock.contains(document.activeElement)||document.activeElement===homeBadge)&&document.activeElement;
+  if(homeBadge){
+   if(compact.matches)welcomeView.prepend(homeBadge);
+   else document.body.insertBefore(homeBadge,dock.parentElement===document.body?dock:dialog);
+  }
+  if(compact.matches&&actions)actions.prepend(dock);
+  else if(dock.parentElement!==document.body)document.body.insertBefore(dock,dialog);
+  if(focused)focused.focus({preventScroll:true});
+ }
+ placeDock();
+ compact.addEventListener("change",placeDock);
  let tick=0, revision=0, city="",weather=null, lastMode="", zone, currentTool, manualWeather=false, syncWeatherDialog=null;
  function clock(){
   const now=new Date(),hour=now.getHours();
@@ -72,7 +87,7 @@ function createCabinDaybook(api) {
  document.addEventListener("pointerdown",e=>{if(!menu.hidden&&!dock.contains(e.target))panel(false)});
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){panel(false);trigger.focus()}});
  window.addEventListener("hashchange",()=>{panel(false);if(dialog.open)dialog.close()});
- dialog.addEventListener("close",()=>{revision++;syncWeatherDialog=null;dialog.replaceChildren();dialog.oncancel=null;delete dialog.dataset.sky;delete dialog.dataset.night;delete dialog.dataset.period;delete dialog.dataset.weather;timers();if(document.documentElement.dataset.page==="welcome")trigger.focus({preventScroll:true})});
+ dialog.addEventListener("close",()=>{revision++;syncWeatherDialog=null;dialog.replaceChildren();dialog.oncancel=null;delete dialog.dataset.sky;delete dialog.dataset.night;delete dialog.dataset.period;delete dialog.dataset.weather;timers();if(document.documentElement.dataset.page==="welcome")(menu.hidden&&returnFocus||trigger).focus({preventScroll:true})});
  function dismiss(back=false){
   if(dialog.classList.contains("fortune-leave"))return;
   function done(){
@@ -89,6 +104,11 @@ function createCabinDaybook(api) {
  dialog.addEventListener("click",e=>{if(e.target===dialog)dismiss()});
  menu.querySelectorAll("[data-tool]").forEach(btn=>btn.onclick=()=>open(btn.dataset.tool));
  function open(tool){
+  if(tool==="fortune"&&!api.getUser()){
+   const source=document.activeElement;
+   panel(false);window.cabinRequireLogin(source,()=>open(tool));return;
+  }
+  returnFocus=document.activeElement?.closest(".cabin-wx");
   panel(false);currentTool=tool;revision++;
   dialog.dataset.tool=tool;
   dialog.innerHTML='<div class="day-sheet"><header><button aria-label="返回小站" type="button">'+icon("back")+'</button><h2 id="day-title">'+catalog[tool][0]+'</h2><button type="button" aria-label="关闭">'+icon("close")+'</button></header><div class="day-body"></div></div>';
@@ -709,7 +729,15 @@ function createCabinDaybook(api) {
   form.onsubmit=e=>{e.preventDefault();query("city")};
   body.querySelectorAll("[data-locate]").forEach(b=>b.onclick=()=>query(b.dataset.locate));
  }
- autoDetectWeather();
+ // Wait for the first authenticated home visit, including guest-to-login transitions.
+ const weatherStart=new MutationObserver(startHomeWeather);
+ function startHomeWeather(){
+  if(!api.getUser()||document.documentElement.dataset.page!=="welcome")return;
+  weatherStart.disconnect();
+  autoDetectWeather();
+ }
+ weatherStart.observe(document.documentElement,{attributes:true,attributeFilter:["data-page","data-role"]});
+ startHomeWeather();
 
  function fortuneView(body){
   dialog.oncancel=e=>{e.preventDefault();dismiss()};

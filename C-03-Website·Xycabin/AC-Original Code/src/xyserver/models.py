@@ -89,26 +89,16 @@ class Category(models.Model):
     icon = models.CharField(max_length=24, default='tools')
     position = models.PositiveIntegerField(default=0)
     visible = models.BooleanField(default=True)
+    show_in_nav = models.BooleanField(default=False)
     protected = models.BooleanField(default=False)
 
     class Meta:
         ordering = ['position', 'id']
 
 
-class ResourceGroup(models.Model):
-    category = models.ForeignKey(Category, on_delete=models.CASCADE, related_name='resource_groups')
-    name = models.CharField(max_length=60)
-    position = models.PositiveIntegerField(default=0)
-
-    class Meta:
-        ordering = ['position', 'id']
-        constraints = [models.UniqueConstraint(fields=['category', 'name'], name='resource_group_unique_name')]
-
-
 class Resource(DownloadPolicy):
     slug = models.SlugField(max_length=64, unique=True)
     category = models.ForeignKey(Category, on_delete=models.PROTECT, related_name='resources')
-    group = models.ForeignKey(ResourceGroup, null=True, blank=True, on_delete=models.SET_NULL)
     library_folder = models.ForeignKey('LearningItem', null=True, blank=True, on_delete=models.SET_NULL)
     library_index = models.CharField(max_length=64, blank=True, default='')
     data = models.JSONField(default=dict)
@@ -331,6 +321,9 @@ class AuditEvent(models.Model):
     action = models.CharField(max_length=64)
     target = models.CharField(max_length=100)
     created_at = models.DateTimeField(auto_now_add=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['target', 'action'], name='audit_target_action')]
 
 class FolderInvoicePolicy(models.Model):
     folder = models.OneToOneField(LearningItem, on_delete=models.CASCADE, related_name='invoice_config')

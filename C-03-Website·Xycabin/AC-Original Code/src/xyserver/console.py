@@ -7,7 +7,8 @@ from django.core import signing
 from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.db import transaction, connection
-from django.db.models import Q
+from django.db.models import Case, IntegerField, Q, Value, When
+from django.db.models.functions import Lower
 from django.http import JsonResponse
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
@@ -88,7 +89,38 @@ def filtered(actor, query):
     q = query.get('q', '').strip()[:150]
     if q:
         rows = rows.filter(Q(username__icontains=q) | Q(email__icontains=q))
-    return rows.order_by('-removed_at', '-pk') if trash else rows.order_by('-is_superuser', 'pk')
+    sort = query.get('sort', '').strip()
+    direction = query.get('direction', 'asc').strip()
+    if direction not in ('asc', 'desc'):
+        raise ValidationError('请选择有效的排序方式')
+    if not sort:
+        if trash:
+            return rows.order_by('-removed_at', '-pk')
+        sort, direction = 'role', 'desc'
+    prefix = '-' if direction == 'desc' else ''
+    if sort == 'account':
+        return rows.annotate(account_sort=Lower('username'), email_sort=Lower('email')).order_by(
+            prefix + 'account_sort', prefix + 'email_sort', 'pk')
+    if sort == 'role':
+        return rows.annotate(role_rank=Case(
+            When(is_superuser=True, then=Value(3)),
+            When(is_staff=True, then=Value(2)),
+            default=Value(1),
+            output_field=IntegerField(),
+        )).order_by(prefix + 'role_rank', 'pk')
+    if sort == 'state':
+        return rows.annotate(state_rank=Case(
+            When(registration_status=User.RegistrationStatus.REJECTED, then=Value(1)),
+            When(registration_status=User.RegistrationStatus.PENDING, then=Value(2)),
+            When(is_active=False, then=Value(3)),
+            When(activation_due__isnull=False, then=Value(4)),
+            default=Value(5),
+            output_field=IntegerField(),
+        )).order_by(prefix + 'state_rank', 'pk')
+    if sort == 'date':
+        field = 'removed_at' if trash else 'date_joined'
+        return rows.order_by(prefix + field, prefix + 'pk')
+    raise ValidationError('请选择有效的排序方式')
 
 
 def listed(request):

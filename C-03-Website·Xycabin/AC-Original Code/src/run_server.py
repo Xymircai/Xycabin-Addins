@@ -29,18 +29,16 @@ def main():
         from django.conf import settings
         from django.core.wsgi import get_wsgi_application
         from waitress import serve
-        from xyserver.recycle import start_cleanup
+        from xyserver.runtime_workers import background, web_threads
         proxy_ip = os.environ.get('XYCABIN_PROXY_IP', '127.0.0.1')
         proxy = {'trusted_proxy': proxy_ip, 'trusted_proxy_count': 1,
                  'trusted_proxy_headers': {'x-forwarded-for', 'x-forwarded-proto'}} if settings.SECURE_PROXY_SSL_HEADER else {}
         print('AuditCabin: http://%s:%s/ (persistent database; Ctrl+C stops the service)' % (args.host, args.port), flush=True)
-        stop_cleanup = start_cleanup()
-        try:
+        threads = web_threads()
+        with background():
             # Allow all request sizes representable by the storage system.
-            serve(get_wsgi_application(), host=args.host, port=args.port, threads=4,
+            serve(get_wsgi_application(), host=args.host, port=args.port, threads=threads,
                   max_request_body_size=(1 << 63) - 1, **proxy)
-        finally:
-            stop_cleanup.set()
     elif args.command == 'test':
         call_command('test', 'xyserver', verbosity=2, interactive=False)
     elif args.command == 'makemigrations':

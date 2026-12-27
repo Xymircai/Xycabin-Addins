@@ -1,4 +1,4 @@
-"""AuditCabin 网站配置。改对应章节的文字或素材路径后，在 C-03 运行 python src/site_core.py 生成网页。
+"""AuditCabin 网站配置。改对应章节的文字或素材路径后，在 C-03 运行 python "AC-Original Code/src/site_core.py" 生成网页。
 素材按 AB-Graphic 下的栏目和明细归档。视频由网站服务播放，图片、封面与背景音乐可随网页预览。
 管理端明确保存的内容优先于配置默认值，投稿和账号由数据库维护。
 保留变量名和字段名；列表可按需要增减。每个栏目的素材列表支持 file、caption、alt。视频可加 poster 封面路径。
@@ -415,7 +415,6 @@ TEXT_VERSIONS = {
     "version_current": "当前版本",
     "version_history": "历史版本",
     "version_iterations": " 次迭代",
-    "version_help": "此处下载当前版本。安装前请保存文件并退出 WPS。",
     "download": "点我下载",
     "download_methods": "选择下载方式",
     "download_default": "默认下载",
@@ -639,10 +638,15 @@ TEXT_GUIDE_UI = {
     "guide_search_label": "搜索当前资源的功能",
     "guide_toc_label": "本页目录",
     "guide_toc_title": "本页内容",
-    "guide_toc_hint": "从左侧目录切换资源，或使用顶部搜索。",
     "guide_overview": "概览",
     "resource_download_address": "下载地址",
     "guide_features": "功能介绍",
+    "guide_theater": "分步剧场",
+    "guide_steps_all": "展开全部步骤",
+    "guide_step_auto": "自动连播",
+    "guide_step_native": "查看原生演示",
+    "guide_step_media": "查看实拍素材",
+    "guide_step_badge": "{count} 步图解",
     "guide_no_resources": "暂无公开资源。",
     "guide_start": "开始使用",
     "guide_note": "使用提示",
@@ -665,12 +669,8 @@ TEXT_GUIDE_UI = {
     "guide_tools_format": "EXE · Windows 桌面程序",
     "guide_uploaded_format": "{format} · 用户投稿",
     "guide_uploaded_file": "用户投稿",
-    "guide_download_uploaded_note": "请按投稿者提供的说明使用此文件。",
     "guide_addin_format": "Windows · WPS 加载项",
     "guide_installer_suffix": " 安装包",
-    "guide_download_addin_note": "安装前保存文件并退出 WPS。本站沿用现有安装包与网盘下载渠道。",
-    "guide_download_skill_note": "下载包保留原 Skill 的文件结构与许可说明。解压后再导入支持该 Skill 的工具。",
-    "guide_download_tools_note": "下载后按程序界面操作，网站不会自动启动程序。"
 }
 
 WPS_MEDIA = []

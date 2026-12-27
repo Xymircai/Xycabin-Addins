@@ -1,15 +1,22 @@
 /* Daybook is scoped to the signed-in welcome screen. */
 :root:not([data-page="welcome"]) .day-dock,:root:not([data-page="welcome"]) .cabin-wx,.day-dock [hidden]{display:none!important}
+:root:not(:is([data-role="admin"],[data-role="user"])) .cabin-wx{display:none!important}
 .cabin-wx{
- position:absolute;top:18px;left:22px;z-index:4;
+ position:fixed;z-index:38;top:calc(var(--header-height) + 22px);left:22px;margin:0;
  display:inline-flex;align-items:center;gap:8px;max-width:calc(100% - 44px);
- min-height:40px;padding:6px 14px 6px 10px;border-radius:999px;
+ min-height:44px;padding:6px 14px 6px 10px;border-radius:999px;
  border:1px solid color-mix(in srgb,var(--word) 18%,var(--line));
  background:color-mix(in srgb,var(--surface) 84%,transparent);
  color:var(--ink);font:inherit;font-size:13.5px;line-height:1.2;cursor:pointer;
  box-shadow:0 6px 22px #071d531c,inset 0 1px #ffffff24;
  backdrop-filter:blur(14px);-webkit-backdrop-filter:blur(14px);
  transition:border-color .18s ease,background-color .18s ease,transform .18s ease,box-shadow .18s ease;
+}
+@media(max-width:1279px){
+ :root:is([data-role="admin"],[data-role="user"]) body:has(.cabin-wx) #welcome-page #welcome-view{padding-top:clamp(86px,7.8vw,112px)}
+}
+@media(max-width:600px){
+ .cabin-wx{position:absolute;z-index:1;top:16px;left:16px;max-width:calc(100% - 32px)}
 }
 .cabin-wx:hover,.cabin-wx:focus-visible{
  border-color:var(--word);
@@ -34,13 +41,10 @@
  opacity:.8;animation:cabin-wx-pulse 1.3s ease-in-out infinite;
 }
 @keyframes cabin-wx-pulse{0%,100%{transform:scale(.82);opacity:.45}50%{transform:scale(1.08);opacity:1}}
-#welcome-page #welcome-view:has(.cabin-wx){padding-top:max(78px,clamp(54px,6.2vw,100px))}
 @media(max-width:959px){
- .cabin-wx{top:14px;left:16px;padding:5px 12px 5px 9px;min-height:36px;font-size:13px;gap:6px}
- #welcome-page #welcome-view:has(.cabin-wx){padding-top:68px}
+ .cabin-wx{padding:5px 12px 5px 9px;font-size:13px;gap:6px}
 }
 @media(max-width:480px){
- .cabin-wx{left:14px;max-width:calc(100% - 28px)}
  .cabin-wx-period{display:none}
 }
 @media(prefers-reduced-motion:reduce){
@@ -128,11 +132,20 @@
 .day-chips span,.day-dish b{font-size:13px}
 .day-dish .day-pair{margin-top:13px}
 @media(max-width:600px){
- .day-dock{left:14px;bottom:max(15px,env(safe-area-inset-bottom))}
- .day-dock .day-trigger{padding:4px 12px 4px 4px;height:44px;font-size:13px;gap:6px}
+ .top .day-dock{position:static}
+ .top .day-dock .day-trigger:focus:not(:focus-visible){outline:none}
+ .top .day-dock .day-trigger{padding:0;width:32px;height:36px;min-height:36px;border:0;box-shadow:none;background:none;backdrop-filter:none}
+ .top .day-trigger svg{width:28px;height:28px;padding:5px}
+ .top #day-menu{position:fixed;inset:calc(var(--header-height) + 6px) 12px auto auto;max-height:calc(100dvh - var(--header-height) - 18px);z-index:41}
+ :root[data-page=welcome] .top:has(.day-dock) .brand {font-size:clamp(14px,calc(11vw - 21px),19px);gap:5px}
+ .day-trigger span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
  .day-body{padding:0 12px 15px;gap:11px}
  .day-banner{padding:13px;min-height:115px}
  .day-pair button,.day-pair a{padding-inline:3px;font-size:13px}
+}
+@media(max-width:355px){
+ :root[data-page=welcome] .top:has(.day-dock) .top-inner{padding-inline:8px}
+ :root[data-page=welcome] .top:has(.day-dock) .brand-mark{width:19px;height:19px;gap:1px;border-radius:5px}
 }
 @media(prefers-reduced-motion:no-preference){
  .day-trigger svg{transition:transform .4s ease}

@@ -28,14 +28,15 @@ const review = vm.runInNewContext("(" + queue + ")", {
 (async () => {
   const container = node("main");
   const initial = review(container);
-  const [toolbar, list] = container.children[0].children;
+  const [toolbar, bulkBar, list] = container.children[0].children;
   const filter = toolbar.children[1];
   const result = {items: [{kind:"learning", id:"file", location:"资料", name:"demo.pdf"}]};
   assert.equal(requests.length, 1);
   requests.shift().resolve(result);
   await initial;
   assert.equal(list.inert, false);
-  assert.equal(list.children[0].children[2].children.length, 3, "Download, approve, reject");
+  assert.equal(bulkBar.hidden, false, "Bulk bar visible when items exist");
+  assert.equal(list.children[0].children[2].children.length, 4, "Download, approve, reject, clear");
   filter.value = "approved";
   const old = filter.change();
   filter.value = "rejected";

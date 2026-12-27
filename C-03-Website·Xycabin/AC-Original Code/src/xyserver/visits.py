@@ -1,4 +1,4 @@
-"""Collect authenticated website entries and aggregate distinct visiting browsers."""
+"""Collect member and guest website entries and aggregate distinct visiting browsers."""
 import logging
 import re
 from datetime import timedelta
@@ -13,7 +13,7 @@ from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date
 
-from .models import SiteVisit, VisitMark, VisitDay
+from .models import SiteVisit, VisitMark, VisitDay, User
 
 COOKIE = 'xycabin_browser'
 COOKIE_AGE = 365 * 24 * 60 * 60
@@ -41,8 +41,28 @@ def device_label(agent):
     return f'{system} · {browser}'[:120]
 
 
-@transaction.atomic
 def record_visit(now, session_key, browser_key, **details):
+    # Repeat navigations need no write transaction. Recheck misses under the
+    # rollover lock so two tabs cannot both increment the session or day.
+    bucket = int((now or timezone.now()).timestamp()) // 1800
+    if VisitMark.objects.filter(key='s:' + session_key, expires__gt=bucket).exists():
+        return False
+    return _record_new_visit(now, session_key, browser_key, details)
+
+
+def _claim_mark(key, bucket, expires):
+    # The cleanup thread removes expired marks. Renew ours even if it hasn't run.
+    mark, created = VisitMark.objects.get_or_create(key=key, defaults={'expires': expires})
+    if created:
+        return True
+    if mark.expires > bucket:
+        return False
+    VisitMark.objects.update_or_create(key=key, defaults={'expires': expires})
+    return True
+
+
+@transaction.atomic
+def _record_new_visit(now, session_key, browser_key, details):
     # Serialize the rollover with increments, including on SQLite (no row locks).
     if connection.vendor == 'sqlite':
         VisitMark.objects.filter(pk=-1).update(expires=0)
@@ -51,11 +71,10 @@ def record_visit(now, session_key, browser_key, **details):
             cur.execute('SELECT pg_advisory_xact_lock(73510921)')
     now = now or timezone.now()
     day, bucket = timezone.localdate(now), int(now.timestamp()) // 1800
-    VisitMark.objects.filter(expires__lte=bucket).delete()
-    if not VisitMark.objects.get_or_create(key='s:' + session_key, defaults={'expires': bucket+1})[1]:
+    if not _claim_mark('s:' + session_key, bucket, bucket + 1):
         return False
     midnight = bucket + 48 - (bucket + 16) % 48  # UTC+8
-    fresh = VisitMark.objects.get_or_create(key='b:' + browser_key, defaults={'expires': midnight})[1]
+    fresh = _claim_mark('b:' + browser_key, bucket, midnight)
     SiteVisit.objects.create(day=day, interval=bucket, session_key=session_key, browser_key=browser_key,
                              entered_at=now, **details)
     counts, _ = VisitDay.objects.get_or_create(day=day)
@@ -71,7 +90,7 @@ def record_visit(now, session_key, browser_key, **details):
 
 
 def record_entry(request, response):
-    if (request.method != 'GET' or not request.user.is_authenticated
+    if (request.method != 'GET' or not (request.user.is_authenticated or request.session.get('guest'))
             or request.headers.get('Sec-Fetch-Dest') == 'iframe'
             or any('prefetch' in request.headers.get(key, '').lower() for key in ('Purpose', 'Sec-Purpose'))):
         return
@@ -88,7 +107,7 @@ def record_entry(request, response):
         address = None
     try:
         record_visit(None, salted_hmac('visit-session', session, algorithm='sha256').hexdigest(), browser_key,
-                     username=request.user.username, account_id=request.user.pk, ip=address,
+                     username=request.user.username if request.user.is_authenticated else '游客', account_id=request.user.pk, ip=address,
                      device=device_label(agent), user_agent=agent)
     except DatabaseError:
         logger.warning('Could not record a website visit', exc_info=True)
@@ -165,7 +184,78 @@ def summary(query):
             'points': [{'label': label, 'count': count} for label, count in points]}
 
 
-def entry_data(entry):
-    return {'account_id': entry.account_id, 'username': entry.username, 'ip': entry.ip, 'device': entry.device, 'user_agent': entry.user_agent,
-            'browser': entry.browser_key[:12], 'session': entry.session_key[:12],
-            'entered_at': entry.entered_at.isoformat()}
+ROLE_LABELS = {
+    'superadmin': '超级管理员',
+    'admin': '管理员',
+    'user': '普通用户',
+    'removed': '已移除', 'guest': '游客',
+}
+
+
+def _user_role(user_row):
+    if not user_row or user_row['removed_at'] is not None:
+        return 'removed'
+    if user_row['is_superuser']:
+        return 'superadmin'
+    if user_row['is_staff']:
+        return 'admin'
+    return 'user'
+
+
+def activity_maps(account_ids=None, legacy_names=None):
+    if account_ids is None:
+        id_qs = SiteVisit.objects.filter(account_id__isnull=False)
+    elif account_ids:
+        id_qs = SiteVisit.objects.filter(account_id__in=account_ids)
+    else:
+        id_qs = None
+    by_id = {
+        r['account_id']: (r['visits'], r['devices'])
+        for r in (id_qs.values('account_id').annotate(
+            visits=Count('id'), devices=Count('browser_key', distinct=True)
+        ) if id_qs is not None else ())
+    }
+    if legacy_names is None:
+        name_qs = SiteVisit.objects.filter(account_id__isnull=True)
+    elif legacy_names:
+        name_qs = SiteVisit.objects.filter(account_id__isnull=True, username__in=legacy_names)
+    else:
+        name_qs = None
+    by_name = {
+        r['username']: (r['visits'], r['devices'])
+        for r in (name_qs.values('username').annotate(
+            visits=Count('id'), devices=Count('browser_key', distinct=True)
+        ) if name_qs is not None else ())
+    }
+    return by_id, by_name
+
+
+def enrich_entries(entries, *, by_id=None, by_name=None):
+    rows = list(entries)
+    if not rows:
+        return []
+    acc_ids = {r.account_id for r in rows if r.account_id is not None}
+    leg_names = {r.username for r in rows if r.account_id is None}
+    if by_id is None or by_name is None:
+        by_id, by_name = activity_maps(acc_ids, leg_names)
+    user_map = {
+        u['id']: u
+        for u in (User.objects.filter(pk__in=acc_ids).values('id', 'is_superuser', 'is_staff', 'removed_at')
+                  if acc_ids else ())
+    }
+    items = []
+    for entry in rows:
+        role = _user_role(user_map.get(entry.account_id)) if entry.account_id is not None else 'removed'
+        v_cnt, d_cnt = (by_id.get(entry.account_id, (1, 1)) if entry.account_id is not None
+                        else by_name.get(entry.username, (1, 1)))
+        if entry.account_id is None and entry.username == '游客':
+            role, v_cnt, d_cnt = 'guest', 1, 1
+        items.append(entry_data(entry, role=role, visit_count=v_cnt, device_count=d_cnt))
+    return items
+
+
+def entry_data(entry, *, role='removed', visit_count=1, device_count=1):
+    return {'account_id': entry.account_id, 'username': entry.username, 'ip': entry.ip, 'device': entry.device,
+            'user_agent': entry.user_agent, 'browser': entry.browser_key[:12], 'session': entry.session_key[:12],
+            'entered_at': entry.entered_at.isoformat(), 'role': role, 'role_label': ROLE_LABELS.get(role, '已移除'),
+            'visit_count': visit_count, 'device_count': device_count, 'multi_device': device_count >= 2}

@@ -954,31 +954,31 @@ class LearningLibraryTests(TestCase):
                 self.assertEqual(res.status_code, 201, res.content)
                 uploaded.append(res.json()['item'])
             self.assertEqual([item['name'] for item in uploaded], [
+                '向宇.pdf',
                 '向宇—2026-12-24—23.11（1）.pdf',
                 '向宇—2026-12-24—23.11（2）.pdf',
-                '向宇—2026-12-24—23.11（3）.pdf',
             ])
             opt_res = self.upload('raw_opt.pdf', b'%PDF-1.4', folder_id,
                                   rule_values=json.dumps({'f1': '向宇', 'f2': '出差'}))
             self.assertEqual(opt_res.status_code, 201, opt_res.content)
-            self.assertEqual(opt_res.json()['item']['name'], '向宇—出差—2026-12-24—23.11（1）.pdf')
-            # Rename item 1 preserves original auto-timestamp suffix; renaming item 2 to same name allocates next index.
+            self.assertEqual(opt_res.json()['item']['name'], '向宇—出差.pdf')
+            # Rename item 0 to non-colliding name produces pure filename; colliding item 1 appends collision timestamp.
             r1 = self.client.patch(f"/api/learning/{uploaded[0]['id']}/",
                                    {'rule_values': {'f1': '李四', 'f2': ''}},
                                    content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
             self.assertEqual(r1.status_code, 200, r1.content)
-            self.assertEqual(r1.json()['item']['name'], '李四—2026-12-24—23.11（1）.pdf')
+            self.assertEqual(r1.json()['item']['name'], '李四.pdf')
             r2 = self.client.patch(f"/api/learning/{uploaded[1]['id']}/",
                                    {'rule_values': {'f1': '李四', 'f2': ''}},
                                    content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf)
             self.assertEqual(r2.status_code, 200, r2.content)
-            self.assertEqual(r2.json()['item']['name'], '李四—2026-12-24—23.11（2）.pdf')
-            # Move out and back into the single-required rule folder must pass rule validation.
-            self.assertEqual(self.client.post(f"/api/learning/{uploaded[0]['id']}/move/", {'parent': ''},
+            self.assertEqual(r2.json()['item']['name'], '李四—2026-12-24—23.11（1）.pdf')
+            # Move out and back into the rule folder must pass rule validation (both pure and timestamped).
+            self.assertEqual(self.client.post(f"/api/learning/{uploaded[1]['id']}/move/", {'parent': ''},
                                               content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
-            self.assertEqual(self.client.post(f"/api/learning/{uploaded[0]['id']}/move/", {'parent': folder_id},
+            self.assertEqual(self.client.post(f"/api/learning/{uploaded[1]['id']}/move/", {'parent': folder_id},
                                               content_type='application/json', HTTP_X_CSRFTOKEN=self.csrf).status_code, 200)
-            # Catalog submission into single-required folder also auto-appends timestamp + counter without 409.
+            # Catalog submission uses clean name first and appends timestamp only on collision.
             cat_folder = admin.post('/api/catalog/skills/?manage=1', {
                 'name': '技能单必填夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': single_rule['id'],
             }, content_type='application/json').json()['item']['id']
@@ -992,6 +992,25 @@ class LearningLibraryTests(TestCase):
                 self.assertEqual(sub_res.status_code, 201, sub_res.content)
                 sub_names.append(sub_res.json()['item']['filename'])
             self.assertEqual(sub_names, [
+                '向宇.pdf',
                 '向宇—2026-12-24—23.11（1）.pdf',
-                '向宇—2026-12-24—23.11（2）.pdf',
             ])
+            # Multi-field rule also uses clean name first and appends timestamp on collision without 409.
+            multi_rule = admin.post('/api/admin/folder-rules/', {
+                'name': '双必填规则',
+                'separator': '—',
+                'allowed_extensions': ['pdf'],
+                'fields': [
+                    {'label': '姓名', 'field_type': 'text', 'required': True, 'placeholder': ''},
+                    {'label': '日期', 'field_type': 'text', 'required': True, 'placeholder': ''},
+                ],
+            }, content_type='application/json').json()['item']
+            multi_folder = admin.post('/api/learning/', {
+                'name': '双必填夹', 'parent': '', 'rule_mode': 'custom', 'folder_rule_id': multi_rule['id'],
+            }, content_type='application/json').json()['item']['id']
+            m1 = self.upload('m1.pdf', b'%PDF-1.4', multi_folder, rule_values=json.dumps({'f1': '张三', 'f2': '20261225'}))
+            m2 = self.upload('m2.pdf', b'%PDF-1.4', multi_folder, rule_values=json.dumps({'f1': '张三', 'f2': '20261225'}))
+            self.assertEqual(m1.status_code, 201, m1.content)
+            self.assertEqual(m2.status_code, 201, m2.content)
+            self.assertEqual(m1.json()['item']['name'], '张三—20261225.pdf')
+            self.assertEqual(m2.json()['item']['name'], '张三—20261225—2026-12-24—23.11（1）.pdf')

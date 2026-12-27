@@ -9,6 +9,7 @@ from pathlib import Path
 import re
 import shutil
 import subprocess
+import sys
 import tempfile
 import threading
 import time
@@ -27,6 +28,14 @@ from .models import InvoiceApiUsage, SiteSettings
 
 TYPES={'elec_invoice_normal':'数电普通发票','elec_invoice_special':'数电专用发票',
        'normal':'增值税普通发票','special':'增值税专用发票','elec_normal':'增值税电子普通发票'}
+ATTACHMENT_FIELDS={
+    'amount':'金额（匹配发票价税合计）',
+    'date':'日期（匹配开票日期）',
+    'number':'发票号码（直接匹配票号）',
+    'seller':'销售方 / 商家名称',
+    'buyer':'购买方名称',
+    'tax_id':'税号（购/销方税号）',
+}
 OCR_ENGINES={
     'vat_invoice':'增值税发票识别（结构化字段）',
     'general_basic':'通用文字识别（标准版）',
@@ -346,7 +355,7 @@ def parse(text):
     raw='\n'.join(lines)
     nums=re.findall(r'(?<!\d)\d{20}(?!\d)',raw)
     num=first(r'发票号码[:：]?(\d{20}|\d{8})(?!\d)',raw) or (nums[0] if nums else '')
-    date=first(r'(20\d\d[年./-]\d{1,2}[月./-]\d{1,2})',raw)
+    date=first(r'开票日期[:：]?(20\d\d[年./-]\d{1,2}[月./-]\d{1,2})',raw) or first(r'(20\d\d[年./-]\d{1,2}[月./-]\d{1,2})',raw)
     if date:
         y,m,d=re.split(r'\D',date)
         date=f'{y}{int(m):02}{int(d):02}'
@@ -354,7 +363,7 @@ def parse(text):
     names=[]
     for line in lines:
         if '公司' in line or '名称' in line or '事务所' in line:
-            names.extend(re.findall(r'(?:名称|.称|购方|销方)[:：]([^|丨\n:]+?)(?=销[售|丨]|名称|统一社会|$)',line))
+            names.extend(re.findall(r'(?:名称|.称|购方|销方)[:：]([^|丨\n:]+?)(?=销[售|丨]|名称|统一社会|[|丨]|$)',line))
     names=[x.rstrip('销|丨') for x in names if len(x)>2 and '单价' not in x]
     total=first(r'(?:小写\)?|价税合计)[^\d-]{0,6}'+CURRENCY, raw)
     net=tax=''
@@ -403,25 +412,99 @@ def page_count(path):
     return 1
 
 
-def render(path,page,tmp):
-    if path.suffix=='.pdf':
-        prefix=Path(tmp)/'page'
-        proc(['pdftoppm','-f',str(page),'-l',str(page),'-singlefile','-scale-to','2400','-png',str(path),str(prefix)])
-        image=prefix.with_suffix('.png')
-        require(image.exists(),'PDF 单页渲染失败，请核对服务器 Poppler 组件')
+def _pdf_info(path,page):
+    worker=Path(__file__).with_name('invoice_pdf.py')
+    raw=proc([sys.executable,'-B',str(worker),'text',str(path),str(page)])
+    try:
+        info=json.loads(raw)
+    except ValueError:
+        info=None
+    require(isinstance(info,dict) and isinstance(info.get('regions'),list) and isinstance(info.get('text'),str),
+            'PDF 票面完整性检查失败，请检查服务器 PDFium 组件或重新导出 PDF')
+    return info
+
+
+def _visible(image,regions):
+    from PIL import Image
+    try:
+        with Image.open(image) as img:
+            w,h=img.size
+            if img.format!='PNG' or w*h>12000000 or min(w,h)<8:
+                return False
+            red=img.convert('RGB').getchannel('R')
+            if red.getextrema()[0]>=245:
+                return False
+            for region in regions:
+                hits=0
+                for x,y,r,b in region:
+                    area=(max(0,int(x*w)),max(0,int(y*h)),min(w,int(r*w)+1),min(h,int(b*h)+1))
+                    if area[2]<=area[0] or area[3]<=area[1]:
+                        continue
+                    tile=red.crop(area)
+                    if sum(tile.histogram()[:150])>=max(2,tile.width*tile.height*.012):
+                        hits+=1
+                if hits < len(region)*.60:
+                    return False
+            return True
+    except (OSError,ValueError,Image.DecompressionBombError):
+        return False
+
+
+def render(path,page,tmp,*,info=None):
+    if path.suffix.lower()!='.pdf':
+        return path
+    image=Path(tmp)/f'page-{page}.png'
+    # tmp is private to this document. Only publish a file after validation.
+    if image.is_file():
         return image
-    return path
+    if info is None:
+        info=_pdf_info(path,page)
+    prefix=image.with_name(f'candidate-{page}')
+    candidate=prefix.with_suffix('.png')
+    worker=Path(__file__).with_name('invoice_pdf.py')
+    for command in (
+        ['pdftoppm','-f',str(page),'-l',str(page),'-singlefile','-scale-to','2400','-png',str(path),str(prefix)],
+        [sys.executable,'-B',str(worker),'render',str(path),str(page),str(candidate)],
+    ):
+        candidate.unlink(missing_ok=True)
+        proc(command)
+        if _visible(candidate,info['regions']):
+            candidate.replace(image)
+            return image
+    raise ValidationError('PDF 票面空白或关键字段缺失，两种渲染方式均未通过检查。请检查中文字体和 CMap，或上传完整票面图片')
+
+
+def _merge_native(primary,secondary):
+    # Never assemble fields across conflicting documents.
+    if any(primary.get(k) and secondary.get(k) and primary[k]!=secondary[k] for k in ('number','date','total')):
+        return primary
+    return {**secondary,**{k:v for k,v in primary.items() if v}}
 
 
 def local(path,page,tmp):
     if path.suffix=='.ofd':
         return {},'unknown'
-    if path.suffix=='.pdf':
+    fields={}
+    native_kind='unknown'
+    if path.suffix.lower()=='.pdf':
         text=proc(['pdftotext','-layout','-f',str(page),'-l',str(page),str(path),'-'])
-        fields,kind=parse(text)
-        if kind=='split' or complete(fields):
-            return fields,kind
-    image=render(path,page,tmp)
+        info=_pdf_info(path,page)
+        fields,native_kind=parse(text)
+        extra,status=parse(info['text'])
+        if 'split' in (native_kind,status):
+            return {},'split'
+        if status=='invoice' and (native_kind!='invoice' or complete(extra) or not fields.get('number')):
+            fields,extra=extra,fields
+            native_kind='invoice'
+        if native_kind=='invoice':
+            fields=_merge_native(fields,extra)
+            if '专用发票' in normalize(text+info['text']):
+                fields['type']='elec_invoice_special' if len(fields.get('number',''))==20 else 'special'
+        image=render(path,page,tmp,info=info)
+        if complete(fields):
+            return fields,native_kind
+    else:
+        image=path
     def read(lang):
         return proc(['tesseract',str(image),'stdout','-l',lang,'--psm','6'])
     data,kind=parse(read('chi_sim'))
@@ -436,7 +519,186 @@ def local(path,page,tmp):
         kind=status
     if status=='split':
         kind=status
+    if kind!='split' and native_kind=='invoice':
+        data=_merge_native(fields,data)
+        kind='invoice'
+    elif kind=='unknown' and native_kind=='attachment':
+        kind='attachment'
     return data,kind
+
+
+def _clean_money(raw_val):
+    try:
+        dec=Decimal(str(raw_val).replace(',','').strip())
+        if dec.is_finite() and dec>=0 and dec<Decimal('1000000000000'):
+            return f'{dec:.2f}'
+    except Exception:
+        pass
+    return ''
+
+
+def parse_attachment(text, keywords=None):
+    raw_lines=[unicodedata.normalize('NFKC',x).replace('−','-').replace('￥','¥').strip() for x in str(text or '').splitlines()]
+    lines=[x for x in raw_lines if x]
+    joined='\n'.join(lines)
+    compact='\n'.join(re.sub(r'\s+','',x) for x in lines)
+
+    # 1. Amounts: prioritize explicit summary totals (e.g., 滴滴出行行程报销单 "合计 154.70元" / "共X笔...154.70元")
+    priority_amounts=[]
+    for pat in (
+        r'(?:合计|总计|价税合计|实付(?:金额)?|支付(?:总)?金额|应付(?:金额)?|报销(?:总)?金额|金额合计|费用合计|小写\s*\)?)[^\d\n-]{0,14}(?:¥|RMB|CNY)?\s*([\d,]{1,12}\.\d{2})\s*元?',
+        r'共\s*\d+\s*笔[^\n]{0,24}?([\d,]{1,12}\.\d{2})\s*元',
+    ):
+        for m in re.finditer(pat, joined, re.I):
+            val=_clean_money(m.group(1))
+            if val and val not in priority_amounts:
+                priority_amounts.append(val)
+    tagged_amounts=[]
+    for m in re.finditer(r'(?:(?:¥|RMB|CNY)\s*([\d,]{1,12}\.\d{2})|([\d,]{1,12}\.\d{2})\s*元)', joined, re.I):
+        val=_clean_money(m.group(1) or m.group(2))
+        if val and val not in tagged_amounts:
+            tagged_amounts.append(val)
+    other_amounts=[]
+    for m in re.finditer(r'(?<!\d)([\d,]{1,12}\.\d{2})(?!\d)', joined):
+        val=_clean_money(m.group(1))
+        if val and val not in other_amounts:
+            other_amounts.append(val)
+    if priority_amounts:
+        primary_amount=priority_amounts[-1]
+    elif tagged_amounts:
+        primary_amount=max(tagged_amounts, key=lambda x: Decimal(x))
+    elif other_amounts:
+        primary_amount=max(other_amounts, key=lambda x: Decimal(x))
+    else:
+        primary_amount=''
+    all_amounts=[]
+    for bucket in ([primary_amount] if primary_amount else [], priority_amounts, tagged_amounts, other_amounts):
+        for v in bucket:
+            if v and v not in all_amounts:
+                all_amounts.append(v)
+
+    # 2. Dates (prefer labeled dates like 申请日期 / 开票日期 / 行程日期)
+    dates=[]
+    for m in re.finditer(r'(20\d\d)[年./-](\d{1,2})[月./-](\d{1,2})', joined):
+        d_str=f'{m.group(1)}{int(m.group(2)):02}{int(m.group(3)):02}'
+        if d_str not in dates:
+            dates.append(d_str)
+    labeled_date=first(r'(?:申请日期|开票日期|报销日期|交易日期|行程起止日期|日期)[:：\s]{0,4}(20\d\d[年./-]\d{1,2}[月./-]\d{1,2})', joined)
+    if labeled_date:
+        parts=re.split(r'\D', labeled_date)
+        primary_date=f'{parts[0]}{int(parts[1]):02}{int(parts[2]):02}'
+    else:
+        primary_date=dates[0] if dates else ''
+
+    # 3. Invoice number & Tax IDs
+    nums=re.findall(r'(?<!\d)\d{20}(?!\d)', compact)
+    number=first(r'发票号码[:：]?(\d{20}|\d{8})(?!\d)', compact) or (nums[0] if nums else '')
+    tax_ids=[]
+    for tid in re.findall(r'(?<![A-Z0-9])([0-9A-Z]{18})(?![A-Z0-9])', compact):
+        if any(c.isdigit() for c in tid) and tid not in tax_ids:
+            tax_ids.append(tid)
+
+    # 4. Seller / Buyer hints (supporting travel itineraries like 滴滴出行, 高德打车, 携程, 铁路 etc.)
+    seller=first(r'(?:销售方(?:名称)?|商户(?:名称)?|服务商|开票方)[:：\s]{0,3}([^\n\r|丨]{2,40})', joined).strip()
+    buyer=first(r'(?:购买方(?:名称)?|抬头|公司名称|单位名称)[:：\s]{0,3}([^\n\r|丨]{2,40})', joined).strip()
+    if not seller:
+        for brand in ('滴滴出行','滴滴','高德打车','高德','携程','去哪儿','美团','曹操出行','T3出行','中国铁路','12306','顺丰','京东'):
+            if brand in joined:
+                seller=brand
+                break
+    if not seller:
+        for line in lines:
+            m=re.search(r'([\u4e00-\u9fa5A-Za-z0-9()（）]{2,36}(?:有限公司|分公司|事务所|集团|中心))', line)
+            if m and m.group(1)!=buyer:
+                seller=m.group(1)
+                break
+
+    # 5. Custom keywords extraction
+    custom={}
+    for raw_kw in (keywords or []):
+        kw=str(raw_kw or '').strip()[:30]
+        if not kw:
+            continue
+        val=''
+        pat=re.compile(re.escape(kw)+r'[\s:：为是]{0,4}([^\n\r]{1,64})')
+        for line in lines:
+            m=pat.search(line)
+            if m:
+                val=m.group(1).strip(' :：;；,，')
+                break
+        custom[kw]=val
+
+    return {
+        'amount':primary_amount,
+        'amounts':all_amounts[:10],
+        'date':primary_date,
+        'dates':dates[:8],
+        'number':number,
+        'seller':seller[:60],
+        'buyer':buyer[:60],
+        'tax_id':tax_ids[0] if tax_ids else '',
+        'tax_ids':tax_ids[:4],
+        'custom':custom,
+    }
+
+
+def scan_attachment(path, folder, opts, *, match_fields=None, keywords=None):
+    req_fields=set(match_fields or ['amount'])
+    chunks=[]
+    message=''
+    cloud_used=False
+    with tempfile.TemporaryDirectory() as tmp:
+        if path.suffix.lower()=='.pdf':
+            info=proc(['pdfinfo',str(path)])
+            pages=min(max(int(first(r'Pages:\s+(\d+)',info) or 1),1),3)
+            for pg in range(1,pages+1):
+                txt=proc(['pdftotext','-layout','-f',str(pg),'-l',str(pg),str(path),'-'])
+                if not txt.strip():
+                    txt=_pdf_info(path,pg)['text']
+                if txt.strip():
+                    chunks.append(txt)
+            if not ''.join(chunks).strip():
+                for pg in range(1,pages+1):
+                    img=render(path,pg,tmp)
+                    chunks.append(proc(['tesseract',str(img),'stdout','-l','chi_sim+eng','--psm','6']))
+        else:
+            chunks.append(proc(['tesseract',str(path),'stdout','-l','chi_sim+eng','--psm','6']))
+        raw_text='\n'.join(chunks)
+        extracted=parse_attachment(raw_text, keywords=keywords)
+        missing_primary=any(not extracted.get(k) for k in req_fields if k in ATTACHMENT_FIELDS)
+        missing_kw=any(not extracted['custom'].get(k) for k in (keywords or []) if str(k or '').strip())
+        if opts.get('cloud') and option(folder).get('cloud') and (missing_primary or missing_kw or not raw_text.strip()):
+            try:
+                engine=active_ocr_engine()
+                api_name=engine if engine!='vat_invoice' else 'general_basic'
+                img=render(path,1,tmp) if path.suffix.lower()=='.pdf' else path
+                body={'image':base64.b64encode(img.read_bytes()).decode()}
+                if len(urllib.parse.urlencode(body))>8*1024*1024:
+                    raise Unavailable('附件页面超出云端识别限制')
+                words=call(folder,'ocr',body,api_name=api_name)
+                cloud_text=words_to_text(words)
+                if cloud_text:
+                    cloud_used=True
+                    raw_text=(raw_text+'\n'+cloud_text).strip()
+                    cloud_parsed=parse_attachment(cloud_text, keywords=keywords)
+                    for k in ('amount','date','number','seller','buyer','tax_id'):
+                        if not extracted.get(k) and cloud_parsed.get(k):
+                            extracted[k]=cloud_parsed[k]
+                    for list_k in ('amounts','dates','tax_ids'):
+                        for v in cloud_parsed.get(list_k,[]):
+                            if v not in extracted[list_k]:
+                                extracted[list_k].append(v)
+                    for kw,val in cloud_parsed.get('custom',{}).items():
+                        if not extracted['custom'].get(kw) and val:
+                            extracted['custom'][kw]=val
+            except Unavailable as exc:
+                message=str(exc)
+    return {
+        'extracted':extracted,
+        'text_preview':raw_text.strip()[:600],
+        'cloud_used':cloud_used,
+        'message':message,
+    }
 
 
 def complete(data):

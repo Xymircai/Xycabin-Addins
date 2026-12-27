@@ -96,7 +96,7 @@ def update_doc(d):
         with File(original(d).open('rb'),name=name) as upload:
             if d.folder.library=='learning':
                 if LearningItem.active().filter(parent=d.folder,name_key=name.casefold()).exists():
-                    if is_single_required_rule(rule):
+                    if rule:
                         used=set(LearningItem.active().filter(parent=d.folder).values_list('name_key',flat=True))
                         name=next_timestamp_collision_name(rule,name,used)
                     else:
@@ -177,18 +177,33 @@ def purge_published(item):
     return len(docs)
 
 
+def linked_attachment_records(record_pks, folder_id=None):
+    targets = {f'rec:{pk}' for pk in (record_pks or ()) if pk is not None}
+    if not targets:
+        return []
+    qs = InvoiceRecord.objects.select_related('document').filter(
+        kind='attachment', document__stage__in=('released', 'partial', 'pending')
+    )
+    if folder_id is not None:
+        qs = qs.filter(document__folder_id=folder_id)
+    return [r for r in qs.order_by('pk') if isinstance(r.fields, dict) and r.fields.get('matched_invoice_id') in targets]
+
+
 @transaction.atomic
-def delete_document(user,record_pk):
+def delete_document(user,record_pk,*,cascade_attachments=True):
     from . import recycle
     row=InvoiceRecord.objects.select_related('document__folder').filter(pk=record_pk).first()
     if not row:
         return None
     doc=InvoiceDocument.objects.select_for_update().get(pk=row.document_id)
     require(doc.stage in ('released','partial','pending'),'当前状态不支持删除')
+    inv_pks=list(doc.pages.filter(kind='invoice').values_list('pk',flat=True)) if cascade_attachments else []
+    folder_id=doc.folder_id
     cancel_doc_tasks(doc)
     pages=doc.pages.count()
     name=doc.filename or doc.original
     doc_id=str(doc.pk)
+    outcome=None
     if doc.published:
         prefix,ident=doc.published.split(':',1)
         if prefix=='file':
@@ -198,8 +213,8 @@ def delete_document(user,record_pk):
                     recycle.trash(target,user)
                 doc.stage='trashed'
                 doc.save(update_fields=['stage'])
-                return dict(mode='trashed',pages=pages,name=name,doc_id=doc_id,
-                            target_kind='learning',target_id=str(target.pk))
+                outcome=dict(mode='trashed',pages=pages,name=name,doc_id=doc_id,
+                             target_kind='learning',target_id=str(target.pk))
         elif prefix=='res':
             target=Resource.objects.select_for_update().filter(slug=ident).first()
             if target:
@@ -207,13 +222,27 @@ def delete_document(user,record_pk):
                     recycle.trash(target,user)
                 doc.stage='trashed'
                 doc.save(update_fields=['stage'])
-                return dict(mode='trashed',pages=pages,name=name,doc_id=doc_id,
-                            target_kind='resource',target_id=target.slug)
-    original(doc).unlink(missing_ok=True)
-    if doc.published:
-        UploadFieldSnapshot.objects.filter(identity=doc.published).delete()
-    doc.delete()
-    return dict(mode='deleted',pages=pages,name=name,doc_id=doc_id,target_kind='',target_id='')
+                outcome=dict(mode='trashed',pages=pages,name=name,doc_id=doc_id,
+                             target_kind='resource',target_id=target.slug)
+    if outcome is None:
+        original(doc).unlink(missing_ok=True)
+        if doc.published:
+            UploadFieldSnapshot.objects.filter(identity=doc.published).delete()
+        doc.delete()
+        outcome=dict(mode='deleted',pages=pages,name=name,doc_id=doc_id,target_kind='',target_id='')
+    removed_atts=[]
+    if cascade_attachments and inv_pks:
+        seen_att_docs={doc.pk}
+        for att in linked_attachment_records(inv_pks,folder_id=folder_id):
+            if att.document_id in seen_att_docs:
+                continue
+            seen_att_docs.add(att.document_id)
+            att_info=delete_document(user,att.pk,cascade_attachments=False)
+            if att_info:
+                removed_atts.append(att_info)
+    outcome['attachments_removed']=len(removed_atts)
+    outcome['removed_attachments']=removed_atts
+    return outcome
 
 
 def clean_invoice(data):
@@ -280,7 +309,7 @@ def submit(user,pk,pages):
     total=Decimal(0)
     names=[]
     common={}
-    used_keys=_folder_used_name_keys(folder,exclude_doc_id=d.pk) if is_single_required_rule(rule) else set()
+    used_keys=_folder_used_name_keys(folder,exclude_doc_id=d.pk) if rule else set()
     for r,form in zip(rows,pages):
         require(isinstance(form,dict) and isinstance(form.get('values'),dict),'页面字段无效')
         kind=form.get('kind')
@@ -305,11 +334,8 @@ def submit(user,pk,pages):
                 r.values[k]=validate_field_value(field,val,rule.separator)
                 if maps[k]=='common':
                     common.setdefault(field['label'],set()).add(r.values[k])
-            if is_single_required_rule(rule):
-                r.name=allocate_unique_rule_filename(rule,d.original,r.values,used_keys)
-                used_keys.add(r.name.casefold())
-            else:
-                r.name=compose_filename(rule,d.original,r.values)
+            r.name=allocate_unique_rule_filename(rule,d.original,r.values,used_keys)
+            used_keys.add(r.name.casefold())
         else:
             r.name=d.original[:160]
         names.append(r.name)
@@ -559,24 +585,29 @@ _lock=threading.Lock()
 _worker=None
 
 
+def work_loop(stop):
+    next_maintenance=0
+    while not stop.is_set():
+        try:
+            close_old_connections()
+            if time.monotonic()>=next_maintenance:
+                maintenance()
+                next_maintenance=time.monotonic()+300
+            if not run_one():
+                stop.wait(2)
+        except Exception as exc:
+            log.error('invoice worker: %s',type(exc).__name__)
+            stop.wait(10)
+        finally:
+            close_old_connections()
+
+
 def wake():
     global _worker
-    def loop():
-        next_maintenance=0
-        while True:
-            try:
-                close_old_connections()
-                if time.monotonic()>=next_maintenance:
-                    maintenance()
-                    next_maintenance=time.monotonic()+300
-                if not run_one():
-                    time.sleep(2)
-            except Exception as exc:
-                log.error('invoice worker: %s',type(exc).__name__)
-                time.sleep(10)
-            finally:
-                close_old_connections()
+    from .runtime_workers import managed
+    if managed():
+        return
     with _lock:
         if not _worker or not _worker.is_alive():
-            _worker=threading.Thread(target=loop,daemon=True,name='invoice-worker')
+            _worker=threading.Thread(target=work_loop,args=(threading.Event(),),daemon=True,name='invoice-worker')
             _worker.start()

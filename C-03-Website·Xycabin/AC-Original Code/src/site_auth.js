@@ -1,4 +1,64 @@
 // Account operations are authoritative on the server; credentials are never stored in localStorage.
+// Keep the native field as the only copy of the credential. No timer may reveal it.
+function cabinPasswordEye(doc,input,button,show="显示密码",hide="隐藏密码"){
+ function part(tag,attrs){
+  const el=doc.createElementNS("http://www.w3.org/2000/svg",tag);
+  for(const key in attrs)el.setAttribute(key,attrs[key]);
+  return el;
+ }
+ const eye=part("svg",{class:"auth-eye",viewBox:"0 0 24 24",width:17,height:17,"aria-hidden":"true"});
+ eye.append(part("path",{d:"M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z"}),
+  part("circle",{cx:12,cy:12,r:3}),part("path",{class:"auth-eye-slash",d:"M4 4l16 16"}));
+ button.type="button";button.className="auth-password-icon";button.replaceChildren(eye);
+ button.setAttribute("aria-controls",input.id);
+ button.setAttribute("aria-label",show);
+ let blink,fade;
+ function change(visible,animate){
+  input.type=visible?"text":"password";
+  button.title=visible?hide:show;
+  button.setAttribute("aria-pressed",String(visible));
+  if(blink)blink.cancel();
+  if(fade)fade.cancel();
+  if(!animate||!eye.animate||!input.animate||doc.defaultView.matchMedia("(prefers-reduced-motion: reduce)").matches)return;
+  blink=eye.animate({transform:["scaleY(1)","scaleY(.1)","scaleY(1)"]},{duration:260,easing:"ease-in-out"});
+  if(input.value)fade=input.animate([
+   {opacity:0,filter:"blur(4px)",transform:"translateY("+(visible?4:-4)+"px)"},
+   {opacity:1,filter:"none",transform:"none"}
+  ],{duration:300,easing:"ease-out"});
+ }
+ button.addEventListener("click",()=>change(input.type==="password",true));
+ change(false);
+ return ()=>change(false);
+}
+// A public identity contains only the current display name, id and versioned image.
+function cabinAvatar(doc,person,cls="cabin-avatar"){
+ const circle=doc.createElement("span");
+ circle.className=cls;
+ circle.setAttribute("aria-hidden","true");
+ circle.textContent=(Array.from(person.name||"")[0]||"").toUpperCase();
+ if(/^\/(?:media|api)\/avatars\/\d+\/[a-zA-Z0-9_-]+$/.test(person.avatar||"")){
+  const image=doc.createElement("img");
+  image.alt="";image.decoding="async";image.draggable=false;
+  image.addEventListener("error",()=>image.remove(),{once:true});
+  image.src=person.avatar;circle.append(image);
+ }
+ return circle;
+}
+function cabinPerson(item,doc=document){
+ const label=doc.createElement("span");
+ let person=item.person;
+ if(!person?.id){
+  label.textContent=item.owner||item.uploader||"未记录";
+  return label;
+ }
+ // A resort or redraw may still hold a pre-edit response in memory.
+ if(person.id===cabinPerson.current?.id)person=cabinPerson.current;
+ const name=doc.createElement("bdi");
+ label.className="cabin-person";label.dataset.cabinPerson=person.id;
+ name.textContent=label.title=person.name;
+ label.append(cabinAvatar(doc,person),name);
+ return label;
+}
 function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  "use strict";
  var T=D.text,el=function(id){return doc.getElementById(id)},dialog=el("auth-dialog"),mode="register",ids={},generation=0,busy=false,opener=null,emailRequest=null,emailTimer=null,resendUntil=0,sentEmail="",requiresEmail=D.email_verification_enabled!==false;
@@ -15,8 +75,10 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   doc.body.append(popup);popup.append(form);
   function add(tag,label){var item=doc.createElement(tag);item.textContent=label;form.append(item);return item}
   function input(label,type,autocomplete){
-   var wrap=add("label",label),x=doc.createElement("input");
-   x.type=type;x.required=true;x.autocomplete=autocomplete;wrap.append(x);return x;
+   var wrap=add(type==="password"?"div":"label",label),x=doc.createElement("input");
+   x.type=type;x.required=true;x.autocomplete=autocomplete;
+   if(type==="password")passwordField(wrap,x);else wrap.append(x);
+   return x;
   }
   add("h2","首次登录");add("p","验证邮箱并设置新密码，完成后即可进入 Cabin。");
   var email=input("常用邮箱","email","email"),send=add("button","发送验证码"),
@@ -75,17 +137,13 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   emailTimer=win.setInterval(emailButton,1000);emailButton();
  }
  function isEmail(value){return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(value)}
- function setPasswordVisibility(button,visible){
-  el(button.dataset.passwordTarget).type=visible?"text":"password";
-  var action=(visible?T.auth_hide_password:T.auth_show_password);
-  if(button.dataset.passwordIcon===undefined){
-   button.textContent=action;
-   button.setAttribute("aria-label",action+T.auth_password);
-  }else{
-   button.title=action+T.auth_password;
-   button.setAttribute("aria-label",T.auth_show_password+T.auth_password);
-  }
-  button.setAttribute("aria-pressed",String(visible));
+ const concealPasswords=[];
+ let passwordId=0;
+ function passwordField(wrap,input){
+  const label=doc.createElement("label"),box=doc.createElement("div"),button=doc.createElement("button");
+  input.id="account-secret-"+(++passwordId);label.htmlFor=input.id;label.textContent=wrap.textContent;
+  wrap.className="auth-secret-field";box.className="auth-password-wrap";
+  cabinPasswordEye(doc,input,button);box.append(input,button);wrap.replaceChildren(label,box);
  }
  mailModes.forEach(function(which){
   var emailInput=el(which+"-email"),captchaInput=el(which+"-captcha"),codeInput=el(which+"-email-code");
@@ -131,6 +189,23 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   name.hidden=el("logout-button").hidden=!user;
   name.textContent=user?(user.nickname||user.username):"";
   name.title=user?user.username:"";
+  const settings=el("logout-button");
+  const person=user?{id:user.id,name:user.nickname||user.username,avatar:user.avatar}:null;
+  cabinPerson.current=person;
+  if(person&&!mustSignIn){
+   settings.setAttribute("aria-label","个人设置");
+   settings.replaceChildren(cabinAvatar(doc,person), "设置");
+   doc.querySelectorAll("[data-cabin-avatar]").forEach(old=>{
+    if(old.dataset.cabinAvatar!==String(person.id))return;
+    const next=cabinAvatar(doc,person,old.className);
+    next.dataset.cabinAvatar=person.id;next.dataset.cabinAvatarName=person.name;
+    old.replaceWith(next);
+   });
+   doc.querySelectorAll("[data-cabin-person]").forEach(label=>{
+    if(label.dataset.cabinPerson===String(person.id))label.replaceWith(cabinPerson({person},doc));
+   });
+  }
+
   el("register-open").disabled=D.registration_enabled===false;
   if(!user&&profile&&profile.open)profile.close();
  }
@@ -150,7 +225,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    fields[m].forEach(function(name){error(m+"-"+name,"")});
    el(m+"-status").hidden=true;el(m+"-status").textContent="";
   });
-  doc.querySelectorAll("[data-password-target]").forEach(function(b){setPasswordVisibility(b,false)});
+  concealPasswords.forEach(resetEye=>resetEye());
   const birthday=el("register-birthday");
   if(birthday)birthday.max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   el("register-email-code-field").hidden=!requiresEmail;el("register-email-code").required=requiresEmail;
@@ -160,7 +235,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   modes.forEach(function(m){el(m+"-panel").hidden=m!==mode});
   el("auth-title").textContent=T["auth_"+mode+"_title"];
   el("auth-intro").textContent=T["auth_"+mode+"_intro"];
-  var hint=mode==="reset"?T.auth_reset_disclaimer:mode==="login"?(mustSignIn?"登录后即可进入网站。":"登录已有账号。"):
+  var hint=mode==="reset"?T.auth_reset_disclaimer:mode==="login"?(mustSignIn?"游客可浏览公开内容，下载和投稿需登录。":"登录已有账号。"):
    D.registration_enabled===false?T.auth_registration_closed:requiresEmail?T.auth_disclaimer:"提交注册后，请等待审核通知。";
   el("auth-disclaimer").textContent=api.isOnline()?hint:T.auth_offline_hint;
   dialog.scrollTop=0;
@@ -191,8 +266,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  doc.querySelectorAll("[data-auth-placeholder]").forEach(function(n){n.placeholder=T[n.dataset.authPlaceholder]||""});
  doc.querySelectorAll("[data-captcha-mode]").forEach(function(b){b.setAttribute("aria-label",T.auth_captcha_alt);b.addEventListener("click",function(){if(!busy&&!emailRequest)refreshCaptcha(mode)})});
  doc.querySelectorAll("[data-password-target]").forEach(function(b){
-  setPasswordVisibility(b,false);
-  b.addEventListener("click",function(){setPasswordVisibility(this,el(this.dataset.passwordTarget).type==="password")});
+  concealPasswords.push(cabinPasswordEye(doc,el(b.dataset.passwordTarget),b,T.auth_show_password+T.auth_password,T.auth_hide_password+T.auth_password));
  });
  ["register","login"].forEach(function(m){el(m+"-form").addEventListener("input",function(e){if(fields[m].some(function(k){return e.target.id===m+"-"+k})){error(e.target.id,"");status("")}});el(m+"-form").addEventListener("submit",async function(e){
   e.preventDefault();if(busy)return;if(!api.isOnline()){status(T.auth_offline_hint);return}var data={},errors=[];fields[m].forEach(function(k){data[k]=el(m+"-"+k).value;error(m+"-"+k,"")});
@@ -200,7 +274,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   if(m==="register")data.username=data.username.trim();
   if(!data.username.trim())fail("username",T.auth_username_required);
   else if(m==="register"&&(Array.from(data.username).length>15||/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff]/u.test(data.username)))fail("username",T.auth_username_invalid);
-  if(!data.password.trim())fail("password",T.auth_password_required);
+  if(m==="register"&&!data.password.trim())fail("password",T.auth_password_required);
   if(m==="register"){
    if(data.password.length<8||data.password.length>64)fail("password",T.auth_password_invalid);
    if(data.confirm!==data.password)fail("confirm",T.auth_confirm_invalid);
@@ -289,9 +363,12 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
        badges=node("div","profile-badges"),menu=node("div","profile-list");
    badges.append(node("span","",owner.is_superuser?"超级管理员":owner.is_admin?"管理员":"普通用户"));
    if(owner.created_at)badges.append(node("span","",owner.created_at.slice(0,10).replace(/-/g,".")+" 加入"));
-   summary.append(node("div","profile-avatar",Array.from(name)[0].toUpperCase()),node("strong","",name),
+   const portrait=button("更换头像","profile-portrait",editAvatar);
+   portrait.append(cabinAvatar(doc,{name,avatar:owner.avatar},"profile-avatar"),node("span","","更换头像"));
+   summary.append(portrait,node("strong","",name),
                   node("div","profile-account","登录账号 · "+owner.username),badges);
    body.append(summary);
+   if(focus==="avatar")portrait.focus({preventScroll:true});
    if(message){
     var hint=node("div","profile-saved",message);hint.setAttribute("role","status");body.append(hint);
    }
@@ -320,6 +397,108 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
     }catch(e){win.alert(e.message)}finally{lock(false)}
    });
   }
+  function editAvatar(){
+   const header=node("div","profile-title"),panel=node("div","avatar-editor");
+   const back=button("返回个人设置","profile-back",()=>home("","avatar"));
+   back.append(icon("back"));header.append(back,node("strong","","更换头像"));
+   const input=node("input"),canvas=node("canvas","avatar-crop"),zoom=node("input");
+   const previous=cabinAvatar(doc,{name:owner.nickname||owner.username,avatar:owner.avatar},"profile-avatar");
+   const choose=button("选择图片","avatar-pick",()=>input.click());
+   const reset=button("恢复默认头像","avatar-reset",()=>{release();restore=true;render()});
+   const save=button("保存头像","avatar-save",persist);
+   const help=node("div","profile-hint"),status=node("div","profile-note");
+   const slider=node("label","avatar-scale","缩放");
+   input.type="file";input.accept="image/png,image/jpeg,image/webp";input.hidden=true;
+   canvas.width=canvas.height=256;canvas.tabIndex=0;
+   canvas.setAttribute("aria-label","裁切头像，拖动或按方向键调整位置");
+   zoom.type="range";zoom.min="1";zoom.max="4";zoom.step="0.01";zoom.value="1";
+   slider.append(zoom);status.setAttribute("role","status");
+   choose.textContent="选择图片";reset.textContent="恢复默认头像";save.textContent="保存头像";
+   panel.append(previous,canvas,slider,help,input,choose,reset,status,save);
+   body.replaceChildren(header,panel);box.scrollTop=0;
+   let image=null,restore=false,dx=0,dy=0,drag=null;
+   function release(){image?.close();image=null;drag=null}
+   function leave(){release();box.removeEventListener("close",leave)}
+   back.addEventListener("click",leave);
+   box.addEventListener("close",leave,{once:true});
+   function render(){
+    previous.hidden=!!image;canvas.hidden=slider.hidden=!image;
+    if(restore)previous.querySelector("img")?.remove();
+    reset.hidden=!owner.avatar||restore;save.disabled=!restore&&!image;
+    help.textContent=image?"拖动照片或按方向键调整位置，圆框内为显示范围。":
+     restore?"保存后将使用昵称或登录账号的首字。":"支持 PNG、JPEG、WebP，最大 10 MB。";
+    status.textContent="";status.classList.remove("is-error");
+    if(image)draw();
+   }
+   function draw(){
+    const ctx=canvas.getContext("2d");
+    const scale=canvas.width/Math.min(image.width,image.height)*Number(zoom.value);
+    const w=image.width*scale,h=image.height*scale;
+    const clamp=(offset,size)=>Math.max((256-size)/2,Math.min((size-256)/2,offset));
+    dx=clamp(dx,w);dy=clamp(dy,h);
+    ctx.clearRect(0,0,256,256);ctx.imageSmoothingQuality="high";
+    ctx.drawImage(image,128-w/2+dx,128-h/2+dy,w,h);
+   }
+   input.addEventListener("change",async()=>{
+    const file=input.files[0];input.value="";
+    if(!file||waiting)return;
+    lock(true);status.textContent="正在读取图片…";
+    let problem="";
+    try{
+     if(!["image/png","image/jpeg","image/webp"].includes(file.type))throw Error("请选择 PNG、JPEG 或 WebP 图片。");
+     if(file.size>10*1024*1024)throw Error("图片超过 10 MB，请选择较小的图片。");
+     const picture=await win.createImageBitmap(file);
+     if(picture.width*picture.height>24000000){
+      picture.close();throw Error("图片超过 2400 万像素，请缩小尺寸后重试。");
+     }
+     if(!box.open){picture.close();return}
+     release();image=picture;restore=false;dx=dy=0;zoom.value="1";
+    }catch(e){problem=e.name==="Error"?e.message:"图片无法读取，请换一张图片。"}
+    finally{
+     lock(false);render();
+     if(problem){status.textContent=problem;status.classList.add("is-error")}
+     else if(image)canvas.focus({preventScroll:true});
+    }
+   });
+   zoom.addEventListener("input",draw);
+   canvas.addEventListener("pointerdown",e=>{
+    if(waiting||!e.isPrimary||e.button!==0)return;
+    canvas.setPointerCapture(e.pointerId);
+    drag={id:e.pointerId,x:e.clientX,y:e.clientY};
+   });
+   canvas.addEventListener("lostpointercapture",()=>{drag=null});
+   canvas.addEventListener("pointermove",e=>{
+    if(!drag||waiting||drag.id!==e.pointerId)return;
+    const scale=canvas.width/canvas.getBoundingClientRect().width;
+    dx+=(e.clientX-drag.x)*scale;dy+=(e.clientY-drag.y)*scale;
+    drag.x=e.clientX;drag.y=e.clientY;draw();
+   });
+   canvas.addEventListener("keydown",e=>{
+    const offset={ArrowLeft:[-1,0],ArrowRight:[1,0],ArrowUp:[0,-1],ArrowDown:[0,1]}[e.key];
+    if(!offset||waiting)return;
+    e.preventDefault();const step=e.shiftKey?10:1;
+    dx+=offset[0]*step;dy+=offset[1]*step;draw();
+   });
+   async function persist(){
+    if(waiting||!restore&&!image)return;
+    lock(true);status.classList.remove("is-error");status.textContent="正在保存头像…";
+    try{
+     let options={method:"DELETE",data:{account:owner.id}};
+     if(!restore){
+      const blob=await new Promise(resolve=>canvas.toBlob(resolve,"image/png"));
+      if(!blob)throw Error("无法裁切图片，请换一张重试。");
+      const form=new win.FormData();
+      form.append("account",owner.id);form.append("avatar",blob,"avatar.png");
+      options={method:"POST",form};
+     }
+     const result=await api.request("/api/avatar/",options);
+     owner=result.user;api.setUser(owner);syncHeader();leave();
+     home(restore?"已恢复默认头像":"头像已保存","avatar");
+    }catch(e){status.textContent=e.message;status.classList.add("is-error")}
+    finally{lock(false)}
+   }
+   render();choose.focus({preventScroll:true});
+  }
   function themeName(){return doc.documentElement.dataset.theme==="dark"?"深色":"浅色"}
   function edit(action,title){
    var header=node("div","profile-title"),form=node("form","profile-form"),
@@ -329,9 +508,10 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    back.append(icon("back"));header.append(back,node("strong","",title));
    body.replaceChildren(header,form);box.scrollTop=0;
    function field(id,label,type,auto,limit){
-    var wrap=node("label","",label),input=node("input");
+    var wrap=node(type==="password"?"div":"label","",label),input=node("input");
     input.name=id;input.type=type;input.autocomplete=auto;input.required=true;input.maxLength=limit;
-    wrap.append(input);form.append(wrap);return input;
+    if(type==="password")passwordField(wrap,input);else wrap.append(input);
+    form.append(wrap);return input;
    }
    function hint(value){form.append(node("div","profile-hint",value))}
    function notice(message,error){
@@ -433,4 +613,156 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  });
  syncHeader();
  return {open:open,close:close,sync:syncHeader};
+}
+
+// One viewport, independent of the height and number of home sections.
+function cabinAtmosphere(gate){
+ const root=document.documentElement,host=document.getElementById(gate?"welcome-view":"welcome-page");
+ const canvas=document.createElement("canvas"),ctx=canvas.getContext("2d");
+ if(!ctx)return;
+ canvas.className="cabin-atmosphere";
+ canvas.setAttribute("aria-hidden","true");
+ (gate?host:document.body).prepend(canvas);
+ const reduce=matchMedia("(prefers-reduced-motion:reduce)"),contrast=matchMedia("(forced-colors:active)");
+ const {sin,cos,PI}=Math;
+ const fade=window.CSS?.supports("color","rgb(from red r g b / 0)")?
+  color=>"rgb(from "+color+" r g b / 0)":()=>"transparent";
+ let w,h,ink,glint,dark,frame=0,last=0,t=0,progress=0,paused=false;
+ let x=.5,y=.42,tx=x,ty=y;
+ const stars=Array.from({length:92},(_,i)=>({
+  u:(i*.618034)%1,v:(i*.317837)%1,phase:i*7.12,r:.75+(i%5)*.24
+ }));
+ function line(color,alpha,width=1){
+  ctx.globalAlpha=alpha;ctx.strokeStyle=color;ctx.lineWidth=width;ctx.stroke();
+ }
+ function light(cx,cy,r,color,alpha){
+  const g=ctx.createRadialGradient(cx,cy,0,cx,cy,r);
+  g.addColorStop(0,color);g.addColorStop(1,fade(color));
+  ctx.fillStyle=g;ctx.globalAlpha=alpha;ctx.fillRect(cx-r,cy-r,2*r,2*r);
+ }
+ function spark(a,b,r,color,alpha){
+  ctx.beginPath();ctx.arc(a,b,r,0,2*PI);
+  ctx.globalAlpha=alpha;ctx.fillStyle=color;ctx.fill();
+ }
+ function floorGrid(){
+  const cx=w*(.5+.08*(x-.5)),cy=h*(.53+.045*(y-.5));
+  const depth=h-cy,pitch=Math.max(82,w/15);
+  ctx.beginPath();
+  for(let i=-38;i<=38;i++){
+   ctx.moveTo(cx+i*pitch*.09,cy);ctx.lineTo(cx+i*pitch,h);
+  }
+  line(ink,.14,.8);
+  for(let i=0;i<20;i++){
+   const p=((i+t*.65)%20)/20;
+   const row=cy+depth*p*p;
+   ctx.beginPath();ctx.moveTo(0,row);ctx.lineTo(w,row);line(glint,.05+.17*p);
+  }
+  for(let i=0;i<16;i++){
+   const p=(i*.38197+t*(.09+i%3*.021))%1;
+   const dx=((i%2?-1:1)*(2+i*7%17))*pitch;
+   const z=p*p;
+   ctx.beginPath();
+   ctx.moveTo(cx+dx*(.09+.91*z),cy+depth*z);
+   ctx.lineTo(cx+dx*(.09+.91*z*.8),cy+depth*z*.8);
+   line(glint,.8*sin(PI*p),1.8);
+   light(cx+dx*(.09+.91*z),cy+depth*z,5+z*8,glint,.5*sin(PI*p));
+  }
+  const points=[],reach=Math.min(185,w*.12+52);
+  for(let i=0;i<Math.min(stars.length,20+w/19);i++){
+   const s=stars[i],a=w*s.u+18*cos(t*.29+s.phase),b=h*.58*s.v+23*sin(t*.27+s.phase);
+   const focus=1-Math.min(1,Math.hypot(a-x*w,b-y*h)/190);
+   for(const [u,v] of points){
+    const d=(a-u)**2+(b-v)**2;
+    if(d<reach**2){
+     ctx.beginPath();ctx.moveTo(a,b);ctx.lineTo(u,v);
+     line(ink,(.29+focus*.42)*(1-d/reach**2),.9);
+    }
+   }
+   points.push([a,b]);
+   spark(a,b,s.r+focus*1.5,ink,.36+.3*focus+.16*sin(t+s.phase));
+   if(i%6===0||focus>.5)light(a,b,10,glint,.36);
+  }
+ }
+ // Project a rippling surface. Highlight a short travelling segment of each crest.
+ function terrain(){
+  const phase=t*.32+progress*3.4,span=gate ? .16 : .31;
+  const count=w<640?17:27,n=Math.ceil(w/16);
+  const center=gate ? .48 : .59-.14*progress;
+  const scale=Math.min(h,980)*(gate?1:w<640 ? .55 : 1);
+  const opacity=gate ? .32 : w<640 ? .10 : .17;
+  for(let i=0;i<count;i++){
+   const z=i/(count-1),color=i%4?ink:glint;
+   const shift=phase+z*2;
+   const pulse=(t*.052+i*.193)%1;
+   ctx.beginPath();
+   for(let j=0;j<=n;j++){
+    const u=j/n;
+    const v=(z-.5)*span+span*(.47*sin(5*u+shift)+.24*cos(10*u-1.2*z-phase*.72)+
+     .1*sin(14*u+shift+.5*t)+.34*(y-.5)*cos(5*(u-x)));
+    const a=w*u,b=h*center+scale*v;
+    ctx.lineTo(a,b);
+   }
+   line(color,opacity*(.45+.55*sin(z*PI)),.94);
+   if(i%6===0){
+    const a=w*pulse,beam=ctx.createLinearGradient(a-w*.1,0,a,0);
+    beam.addColorStop(0,fade(color));beam.addColorStop(.91,color);beam.addColorStop(1,fade(color));
+    line(beam,opacity*2.4,1.95);
+   }
+  }
+ }
+ function draw(now){
+  frame=0;
+  const active=!reduce.matches&&!paused;
+  if(active)frame=requestAnimationFrame(draw);
+  if(last&&now-last<(gate?39:55))return;
+  if(active){
+   t+=Math.min(now-last,80)/1000;
+   x+=(tx-x)*.13;y+=(ty-y)*.13;
+   if(!gate)progress+=(scrollY/Math.max(1,root.scrollHeight-h)-progress)*.1;
+  }
+  last=now;
+  ctx.clearRect(0,0,w,h);
+  const r=Math.max(w*.42,h*.56),drift=.08*sin(.2*t+progress*3);
+  light(w*(.12+drift),h*(.4+drift),r,ink,gate ? .24 : .11);
+  light(w*(.86-drift),h*(.5-drift),r,glint,gate ? .26 : .12);
+  if(gate){
+   floorGrid();
+   ctx.save();ctx.scale(1,.21);
+   light(w*.5,h*.53/.21,w*.71,glint,dark ? .56 : .34);
+   ctx.restore();
+  }else{
+   ctx.beginPath();
+   for(let a=0;a<w;a+=66){ctx.moveTo(a,0);ctx.lineTo(a,h)}
+   for(let b=-(progress*250%66);b<h;b+=66){ctx.moveTo(0,b);ctx.lineTo(w,b)}
+   line(ink,.035);
+  }
+  terrain();
+ }
+ function refresh(){
+  cancelAnimationFrame(frame);frame=last=0;
+  canvas.hidden=host.hidden||contrast.matches;
+  if(document.hidden||canvas.hidden)return;
+  const style=getComputedStyle(root);
+  ink=style.getPropertyValue("--word").trim();glint=style.getPropertyValue("--horizon").trim()||ink;
+  dark=root.dataset.theme==="dark";
+  w=canvas.clientWidth;h=canvas.clientHeight;
+  if(!w||!h)return;
+  const ratio=Math.min(1.6,devicePixelRatio,Math.sqrt(2300000/(w*h)));
+  canvas.width=Math.round(w*ratio);canvas.height=Math.round(h*ratio);
+  ctx.setTransform(ratio,0,0,ratio,0,0);
+  paused=!!document.querySelector(gate?"dialog[open]:not(#auth-dialog)":"dialog[open]");
+  draw(performance.now());
+ }
+ const observer=new MutationObserver(refresh);
+ observer.observe(root,{attributes:true,attributeFilter:["data-theme","data-palette"]});
+ observer.observe(host,{attributes:true,attributeFilter:["hidden"]});
+ observer.observe(document.body,{attributes:true,attributeFilter:["open"],subtree:true});
+ document.addEventListener("pointermove",event=>{
+  if(canvas.hidden||paused||reduce.matches||event.pointerType==="touch")return;
+  tx=event.clientX/w;ty=event.clientY/h;
+ },{passive:true});
+ document.addEventListener("visibilitychange",refresh);
+ for(const query of [reduce,contrast])query.addEventListener("change",refresh);
+ window.addEventListener("resize",refresh);
+ refresh();
 }

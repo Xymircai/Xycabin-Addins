@@ -75,6 +75,9 @@ function createCabinTransfers(doc,win){
      speed.textContent="";
     }
     close.hidden=false;card.dataset.complete="";
+    if(!error&&win.setTimeout){
+     win.setTimeout(function(){if(card.isConnected){card.remove();panel.hidden=!list.children.length}},2200);
+    }
    }
   };
  }
@@ -270,11 +273,14 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T,transfers){
    var state=item.status==="approved"&&!item.published_slug?item.status_label+T.upload_unpublished:item.status_label;
    heading.append(node("h3",item.title),node("span",state,"submission-badge "+item.status));
    row.append(heading,node("p",item.category+" · "+item.filename+" · "+cabinFileSize(item.size),"upload-hint"));
-   row.append(node("p",new Date(item.created_at).toLocaleString("zh-CN"),"upload-hint"));
+   const byline=node("p","","upload-hint");
+   if(item.person)byline.append(cabinPerson(item,doc)," · ");
+   byline.append(new Date(item.created_at).toLocaleString("zh-CN"));
+   row.append(byline);
    if(item.review_note)row.append(node("p",T.upload_review_note+item.review_note,"submission-note"));
    if(item.published_slug){
     var link=node("a",T.upload_public_link,"text-link button-quiet");
-    link.href="#guide/"+item.published_slug+"/overview";
+    cabinLink(link,"#guide/"+item.published_slug+"/overview");
     link.addEventListener("click",function(event){
      if(event.ctrlKey||event.metaKey||event.shiftKey||event.altKey)return;
      event.preventDefault();win.location.hash=link.hash;win.location.reload();
@@ -331,7 +337,10 @@ function createCabinUploads(doc,win,api,openLogin,categoryName,T,transfers){
   $("upload-workspace").hidden=!identity;
   $("upload-login").hidden=!api.isOnline();
   $("upload-gate-text").textContent=api.isOnline()?T.upload_login_required:T.upload_offline;
-  if(identity&&visible)load(1,requestedCategory);
+  if(identity&&visible){
+   load(1,requestedCategory);
+   api.directory?.history($("upload-link-history"));
+  }else if(!identity)$("upload-link-history")?.replaceChildren();
  }
  $("upload-login").addEventListener("click",function(){openLogin(this)});
  var dropZone=$("upload-drop-zone");

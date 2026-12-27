@@ -2,6 +2,7 @@ import base64
 import hashlib
 import json
 import re
+from functools import lru_cache
 from html import escape
 
 from django.utils.html import json_script
@@ -51,20 +52,9 @@ def online_snapshot(snapshot):
             media, data['text'])
 
 
-def signed_in_shell(page, bootstrap, labels):
-    user = bootstrap['user']
-    role = 'admin' if user['is_admin'] else 'user'
-    page = page.replace('data-role="guest"', f'data-role="{role}"', 1)
-    visible = {'account-name', 'logout-button'}
-    if user['is_admin']:
-        visible.add('admin-nav')
-
-    def account_visibility(match):
-        tag = re.sub(r' hidden(?=[ >])', '', match[0])
-        return tag if match[1] in visible else tag[:-1] + ' hidden>'
-
-    page = ACCOUNT_CONTROL.sub(account_visibility, page)
-    page = ACCOUNT_NAME.sub(lambda match: match[1] + escape(user.get('nickname') or user['username']) + match[2], page, count=1)
+@lru_cache(maxsize=1)
+def _online_template(snapshot):
+    """Only cache the static catalog-free revision, before applying any identity."""
     # Online data arrives in the permission-filtered bootstrap, including for direct URL loads.
     def remove_offline_catalog(match):
         data = json.loads(match[1])
@@ -72,7 +62,24 @@ def signed_in_shell(page, bootstrap, labels):
             data.pop(key, None)
         return json_script(data, 'site-data')
 
-    page = SITE_DATA.sub(remove_offline_catalog, page, count=1)
+    return SITE_DATA.sub(remove_offline_catalog, snapshot, count=1)
+
+
+def signed_in_shell(page, bootstrap, labels):
+    page = _online_template(page)
+    user = bootstrap['user']
+    role = ('admin' if user['is_admin'] else 'user') if user else 'guest'
+    page = page.replace('data-role="guest"', f'data-role="{role}"', 1)
+    visible = {'account-name', 'logout-button'} if user else {'login-open', 'register-open'}
+    if user and user['is_admin']:
+        visible.add('admin-nav')
+
+    def account_visibility(match):
+        tag = re.sub(r' hidden(?=[ >])', '', match[0])
+        return tag if match[1] in visible else tag[:-1] + ' hidden>'
+
+    page = ACCOUNT_CONTROL.sub(account_visibility, page)
+    page = ACCOUNT_NAME.sub(lambda match: match[1] + escape((user.get('nickname') or user['username']) if user else '') + match[2], page, count=1)
     site = bootstrap['public']['site']
     page = SITE_COPY.sub(lambda match: match[1] + escape(site[match['key']]) + match[4], page)
     title = escape(labels['nav_welcome'] + ' · ' + site['title'])

@@ -139,23 +139,20 @@ def save_submission(user, fields, upload, *, target_folder=None, target_index=''
     name = upload_filename(upload)
     if folder_rule is not None:
         if rule_values is not None:
-            if is_single_required_rule(folder_rule):
-                used_keys = set()
-                if target_folder is not None:
-                    folder_id = getattr(target_folder, 'pk', target_folder)
-                    for row in Resource.active().filter(library_folder_id=folder_id):
-                        fname = (row.data.get('filename') or row.data.get('name') or '').strip()
-                        if fname:
-                            used_keys.add(fname.casefold())
-                    for fname in UploadSubmission.objects.filter(
-                        target_folder=folder_id,
-                        status__in=(UploadSubmission.Status.PENDING, UploadSubmission.Status.APPROVED),
-                    ).values_list('filename', flat=True):
-                        if fname:
-                            used_keys.add(fname.casefold())
-                name = allocate_unique_rule_filename(folder_rule, name, rule_values, used_keys)
-            else:
-                name = compose_filename(folder_rule, name, rule_values)
+            used_keys = set()
+            if target_folder is not None:
+                folder_id = getattr(target_folder, 'pk', target_folder)
+                for row in Resource.active().filter(library_folder_id=folder_id):
+                    fname = (row.data.get('filename') or row.data.get('name') or '').strip()
+                    if fname:
+                        used_keys.add(fname.casefold())
+                for fname in UploadSubmission.objects.filter(
+                    target_folder=folder_id,
+                    status__in=(UploadSubmission.Status.PENDING, UploadSubmission.Status.APPROVED),
+                ).values_list('filename', flat=True):
+                    if fname:
+                        used_keys.add(fname.casefold())
+            name = allocate_unique_rule_filename(folder_rule, name, rule_values, used_keys)
         else:
             validate_filename_against_rule(folder_rule, name)
     allowed = list(folder_rule.allowed_extensions) if (folder_rule and folder_rule.allowed_extensions) else submission_file_types(slug)

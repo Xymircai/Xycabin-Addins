@@ -28,5 +28,20 @@
   }
   window.location.reload();
  }, null, true);
+ const guest=document.getElementById("guest-enter");
+ guest.hidden=false;
+ guest.addEventListener?.("click",async()=>{
+  guest.disabled=true;
+  try{
+   await api.request("/api/guest/",{method:"POST",data:{}});
+   window.location.reload();
+  }catch(error){
+   guest.disabled=false;
+   const status=document.getElementById("login-status");
+   status.textContent=error.message;
+   status.hidden=false;
+  }
+ });
  auth.open("login");
+ if(typeof cabinAtmosphere==="function")cabinAtmosphere(true);
 })();

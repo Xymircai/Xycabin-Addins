@@ -1,4 +1,3 @@
-import base64
 import io
 import json
 from zipfile import ZipFile
@@ -16,7 +15,7 @@ from django.core.exceptions import PermissionDenied, ValidationError
 from django.core.paginator import Paginator
 from django.core.validators import validate_email
 from django.db import IntegrityError, transaction
-from django.db.models import Count, Q
+from django.db.models import Case, Count, IntegerField, Q, Value, When
 from django.http import FileResponse, Http404, HttpResponse, HttpResponseRedirect, JsonResponse, StreamingHttpResponse
 from django.middleware.csrf import get_token
 from django.utils import timezone
@@ -27,38 +26,41 @@ from django.views.decorators.csrf import ensure_csrf_cookie
 from django.views.decorators.cache import never_cache
 from django.views.decorators.http import require_safe
 
-from site_core import (FAVICON_FILE, FAVICON_TYPE, TUTORIAL_TYPES, ASSET_PATTERN, installer_assets,
-                       normalize_web_directory, tutorial_files)
+from site_core import (FAVICON_FILE, FAVICON_TYPE, TUTORIAL_TYPES,
+                       tutorial_files)
 
-from .catalog_library import catalog_preview_asset, list_catalog, managed_file_metadata
+from .catalog_library import catalog_preview_asset, list_catalog, managed_file_metadata, resource_people
 from . import daily, archives, disk_inventory, download_policy, folder_rules, music_library, operations
-from . import almanac, life
+from . import almanac, life, services
 from .file_manifest import version_manifest
 from .learning import (can_manage, insert_item, item_data, item_index, item_name, learning_path,
                        move_item, nested_group_counts, organize_items, parent_folder, preview_type, trail,
                        with_learning_sizes)
 from .learning_names import learning_name_sort_key
-from .models import AuditEvent, Category, FolderRule, LearningItem, Resource, ResourceGroup, SiteSettings, SiteVisit, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
+from .models import AuditEvent, Category, FolderRule, LearningItem, Resource, SiteSettings, SiteVisit, SubmissionTutorial, UploadSubmission, User, WelcomeDownload
 from .mail_settings import public_profile, save_profile
 from .mail_verification import EmailCodeFailure, checked_email, consume_code, send_code, send_reset_code
 from .registration_review import send_approval_notice
 from . import recycle, visits, console
 from .authority import can, allowed
 from .site_gate import login_page
-from .site_startup import online_snapshot, signed_in_shell
+from .site_startup import signed_in_shell
+from .site_delivery import installer_bytes, media_response, read_site_delivery
+from .site_bundles import asset_response, bundles
 from .release_assets import RELEASE_ASSETS, REPOSITORY, mirror_source, registry, release_file, replace_release, record_release_notes, sync_release
-from .services import (GROUPABLE_CATEGORIES, NAVIGATION_KEY, NON_CATALOG_CATEGORIES, WEB_DIRECTORY_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
+from .services import (catalog_settings, BUILTIN_NAVIGATION_CATEGORIES, NAVIGATION_KEY, NON_CATALOG_CATEGORIES, WEB_DIRECTORY_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
                        checked_version, flag, hidden_navigation, installer_channels, load_defaults, managed_resources,
-                       issue_captcha, navigation_key, navigation_selection, position, public_site, published_resources, read_json, resource_data, resource_group_data, safe_baidu,
+                       issue_captcha, navigation_key, navigation_selection, position, public_site, published_resources, read_json, resource_data, safe_baidu,
                        safe_download, system_settings, text, throttle, throttle_key, update_resource_downloads, user_data, valid_slug, validate_guides,
                        validate_resource, web_directory_settings, welcome_download_data, welcome_targets)
-from .submissions import (POLICY_KEY, publish_submission, save_submission, store_upload, submission_attachment,
+from .submissions import (POLICY_KEY, publish_submission, save_submission, storage_path, store_upload, submission_attachment,
                           submission_data, submission_file_types, submission_formats, upload_attachment, upload_categories, upload_details_required,
                           upload_filename, validate_submission_formats)
-from .tutorial_uploads import delete_tutorials, tutorial_upload_path, validate_tutorial_file
+from .tutorial_uploads import ordered_media, delete_tutorials, tutorial_upload_path, validate_tutorial_file
 
 
 from . import invoice_policy as bills, invoice_jobs
+from .services import avatar_key, avatar_url, attach_people, personal_data, directory_groups, directory_link, directory_url
 
 
 def download_sign_in(request):
@@ -99,18 +101,118 @@ def csrf_failure(request, reason=''):
 
 
 def auth_response(request, status=200):
-    return JsonResponse({'user': user_data(request.user) if request.user.is_authenticated else None,
+    return JsonResponse({'user': personal_data(request.user) if request.user.is_authenticated else None,
                          'csrf_token': get_token(request)}, status=status)
 
 
+@require_safe
+def avatar_image(request, identity, revision):
+    if identity > 2**63 - 1 or not re.fullmatch('[0-9a-f]{32}', revision):
+        raise Http404
+    private = request.path.startswith('/api/avatars/')
+    users = User.objects.filter(pk=identity)
+    if not (private and request.user.is_authenticated and can(request.user, 'restore')):
+        users = users.filter(removed_at__isnull=True)
+    if not (users.exists() and SiteSettings.objects.filter(key=avatar_key(identity), data__revision=revision).exists()):
+        raise Http404
+    try:
+        stream = (settings.RUNTIME_ROOT / 'avatars' / f'{identity}-{revision}.png').open('rb')
+    except FileNotFoundError:
+        raise Http404
+    response = FileResponse(stream, content_type='image/png')
+    response['Cache-Control'] = 'private, no-store' if private else 'public, max-age=31536000, immutable'
+    response['X-Content-Type-Options'] = 'nosniff'
+    return response
+
+
+@endpoint(['POST', 'DELETE'], authenticated=True)
+def change_avatar(request):
+    from PIL import Image, ImageOps
+    from django.db import connection
+    identity = request.user.pk
+    data = request.POST if request.method == 'POST' else read_json(request)
+    if str(data.get('account')) != str(identity):
+        raise PermissionDenied
+    if not throttle_key(f'avatar:{identity}', 20, 600):
+        return JsonResponse({'message': '更换头像过于频繁，请稍后重试'}, status=429)
+    folder = settings.RUNTIME_ROOT / 'avatars'
+    revision = ''
+    if request.method == 'POST':
+        sources = request.FILES.getlist('avatar')
+        if len(sources) != 1 or sources[0].size > 2 * 1024 * 1024:
+            raise ValidationError('请选择一张不超过 2 MB 的裁切图片')
+        try:
+            with Image.open(sources[0], formats=['JPEG', 'PNG', 'WEBP']) as source:
+                if source.width * source.height > 4096**2 or getattr(source, 'is_animated', False):
+                    raise ValidationError('头像尺寸过大或包含动画')
+                bitmap = ImageOps.fit(ImageOps.exif_transpose(source).convert('RGBA'), (256, 256),
+                                      method=Image.Resampling.LANCZOS)
+                bitmap.info.clear()
+        except (OSError, ValueError, SyntaxError, Image.DecompressionBombError) as error:
+            raise ValidationError('请上传完整的 PNG、JPEG 或 WebP 图片') from error
+        folder.mkdir(parents=True, exist_ok=True)
+        revision = uuid4().hex
+    # Serialize the revision swap so that a concurrent reset cannot remove a newer file.
+    key = avatar_key(identity)
+    path = folder / f'{identity}-{revision}.png'
+    try:
+        if revision:
+            bitmap.save(path, format='PNG')
+        with transaction.atomic():
+            if connection.vendor == 'sqlite':
+                SiteSettings.objects.filter(pk=-1).update(data={})
+            User.objects.select_for_update().get(pk=identity)
+            row, _ = SiteSettings.objects.select_for_update().get_or_create(key=key)
+            previous = row.data.get('revision', '')
+            if revision:
+                row.data = {'revision': revision}
+                row.save(update_fields=['data'])
+            else:
+                row.delete()
+            if re.fullmatch('[a-f0-9]{32}', previous):
+                old = folder / f'{identity}-{previous}.png'
+                transaction.on_commit(lambda: old.unlink(missing_ok=True), robust=True)
+    except Exception:
+        if revision:
+            path.unlink(missing_ok=True)
+        raise
+    return auth_response(request)
+
+
+def browsing(request):
+    return request.user.is_authenticated or request.session.get('guest') is True
+
+
+@endpoint(['POST'])
+def guest_entry(request):
+    if not request.user.is_authenticated:
+        request.session['guest'] = True
+        request.session.set_expiry(0)
+    return JsonResponse({'ok': True})
+
+
+def browse_only(fn):
+    """Allow the guest session to read this specific view, never to mutate it."""
+    @wraps(fn)
+    def wrapped(request, *args, **kwargs):
+        if not request.user.is_authenticated and (request.method not in ('GET', 'HEAD') or not browsing(request)):
+            return JsonResponse({'message': '请先登录'}, status=401)
+        return fn(request, *args, **kwargs)
+    return wrapped
+
+
 def bootstrap_data(request, packages):
-    if request.user.is_authenticated:
-        data = public_site(packages, request.user)
-        data['music_tracks'] = music_library.public_tracks()
+    if browsing(request):
+        saved = catalog_settings(music_library.KEY, avatar_key(request.user.pk))
+        music = saved.get(music_library.KEY, {})
+        data = public_site(packages, request.user, saved=saved)
+        data['music_tracks'] = music_library.public_tracks(music)
+        data['music_defaults'] = music_library.audio_defaults(music)
     else:
         config = system_settings()
         data = {key: config[key] for key in ('registration_enabled', 'email_verification_enabled')}
-    return {'public': data, 'user': user_data(request.user) if request.user.is_authenticated else None,
+    return {'public': data, 'guest': not request.user.is_authenticated and browsing(request),
+            'user': personal_data(request.user, saved) if request.user.is_authenticated else None,
             'csrf_token': get_token(request)}
 
 
@@ -118,7 +220,7 @@ def bootstrap_data(request, packages):
 @ensure_csrf_cookie
 @endpoint(['GET'])
 def bootstrap(request):
-    _, packages = site_delivery() if request.user.is_authenticated else (None, {})
+    _, packages = site_delivery() if browsing(request) else (None, {})
     return JsonResponse(bootstrap_data(request, packages))
 
 
@@ -229,6 +331,9 @@ def session(request):
     if settings.PRODUCTION and request.user.is_authenticated:
         from .invoice_jobs import wake
         wake()
+    if request.user.is_authenticated and request.GET.get('music') == '1':
+        return JsonResponse({'user': personal_data(request.user), 'csrf_token': get_token(request),
+                             'music_defaults': music_library.audio_defaults()})
     return auth_response(request)
 
 
@@ -261,9 +366,12 @@ def daily_life(request):
 
 
 @never_cache
-@endpoint(['POST'], authenticated=True)
+@endpoint(['POST'])
 def daily_weather(request):
-    if not throttle_key(f'weather:{request.user.pk}', 12, 60):
+    if not browsing(request):
+        return JsonResponse({'message': '请先进入网站'}, status=401)
+    if not (throttle_key(f'weather:{request.user.pk}', 12, 60) if request.user.is_authenticated
+            else throttle(request, 'guest-weather', 24, 60)):
         return JsonResponse({'message': '请稍等一分钟再查天气'}, status=429)
     return JsonResponse(daily.forecast(read_json(request), request.META.get('REMOTE_ADDR', '')))
 
@@ -427,7 +535,7 @@ def account_profile(request, action):
             user.save(update_fields=['email', 'email_key', 'email_verified'])
     if action == 'password':
         update_session_auth_hash(request, user)
-    return JsonResponse({'user': user_data(user), 'csrf_token': get_token(request)})
+    return JsonResponse({'user': personal_data(user), 'csrf_token': get_token(request)})
 
 
 @endpoint(['POST'])
@@ -469,8 +577,8 @@ def sign_in(request):
     consume_captcha(request, 'login', data)
     username = text(data, 'username', 64)
     password = data.get('password', '')
-    if not isinstance(password, str) or not 1 <= len(password) <= 128:
-        raise ValidationError({'password': '请输入密码'})
+    if not isinstance(password, str) or len(password) > 128:
+        raise ValidationError({'password': '请输入有效的密码'})
     user = authenticate(request, username=username, password=password)
     if user is None:
         status = getattr(request, 'registration_status', None)
@@ -486,6 +594,7 @@ def sign_in(request):
         request.session['pending_activation'] = [user.pk, user.get_session_auth_hash()]
         request.session.set_expiry(1200)
         return JsonResponse({'activation': True, 'csrf_token': get_token(request)})
+    request.session.pop('guest', None)
     login(request, user)
     request.session.set_expiry(system_settings()['session_hours'] * 3600)
     return auth_response(request)
@@ -561,7 +670,9 @@ def audit(request, action, target):
 
 def submission_page(request, rows, review=False):
     page = Paginator(rows.select_related('resource__category'), 12).get_page(request.GET.get('page', 1))
-    return {'items': [submission_data(item, review=review) for item in page],
+    items = [dict(submission_data(item, review=review), owner_id=item.uploader_id) for item in page]
+    attach_people(items)
+    return {'items': items,
             'page': page.number, 'pages': page.paginator.num_pages}
 
 
@@ -691,7 +802,9 @@ def parse_rule_values(raw):
     return parsed
 
 
-@endpoint(['GET', 'POST'], authenticated=True)
+
+@browse_only
+@endpoint(['GET', 'POST'])
 def catalog_items(request, library):
     manage = can(request.user, 'resources') and request.GET.get('manage') == '1'
     if request.method == 'GET':
@@ -701,6 +814,9 @@ def catalog_items(request, library):
         except Http404:
             return JsonResponse({'message': '文件夹不存在，可能已被删除'}, status=404)
         listing = list_catalog(category, folder, request.user, request.GET, manage=manage)
+        if not request.user.is_authenticated:
+            listing.pop('active_rule', None)
+            return JsonResponse(listing)
         active_rule = listing.get('active_rule')
         file_types = (active_rule['allowed_extensions'] if active_rule and active_rule.get('allowed_extensions')
                       else submission_file_types(category.slug))
@@ -773,7 +889,9 @@ def edit_catalog_resource(request, library, identity, *, moving=False, deleting=
             active_rule = folder_rules.effective_folder_rule(folder)['rule']
             if active_rule is not None:
                 candidate = (row.data.get('filename') or '').strip() or (row.data.get('name') or '').strip()
-                folder_rules.validate_filename_against_rule(active_rule, candidate)
+                folder_rules.validate_filename_against_rule(
+                    active_rule, candidate, allow_attachment_tag=folder_rules.is_attachment_file(row)
+                )
         row.library_folder = folder
         changes.append('library_folder')
         event = 'resource.library.move'
@@ -783,18 +901,15 @@ def edit_catalog_resource(request, library, identity, *, moving=False, deleting=
         if 'rule_values' in fields and active_rule is not None:
             current_filename = (row.data.get('filename') or '').strip() or (row.data.get('name') or '').strip()
             parsed_values = parse_rule_values(fields['rule_values'])
-            if folder_rules.is_single_required_rule(active_rule):
-                cur_stem, _, _ = folder_rules.split_filename_extension(current_filename, active_rule.allowed_extensions)
-                _, preserved = folder_rules.extract_auto_timestamp_suffix(cur_stem, active_rule)
-                siblings = {
-                    str(other.data.get('filename') or other.data.get('name') or '').casefold()
-                    for other in Resource.active().filter(library_folder=row.library_folder).exclude(pk=row.pk)
-                }
-                composed = folder_rules.allocate_unique_rule_filename(
-                    active_rule, current_filename, parsed_values, siblings, preserved_suffix=preserved
-                )
-            else:
-                composed = folder_rules.compose_filename(active_rule, current_filename, parsed_values)
+            cur_stem, _, _ = folder_rules.split_filename_extension(current_filename, active_rule.allowed_extensions)
+            _, preserved = folder_rules.extract_auto_timestamp_suffix(cur_stem, active_rule)
+            siblings = {
+                str(other.data.get('filename') or other.data.get('name') or '').casefold()
+                for other in Resource.active().filter(library_folder=row.library_folder).exclude(pk=row.pk)
+            }
+            composed = folder_rules.allocate_unique_rule_filename(
+                active_rule, current_filename, parsed_values, siblings, preserved_suffix=preserved
+            )
             stem, _, _ = folder_rules.split_filename_extension(composed, active_rule.allowed_extensions)
             row.data['name'] = stem[:100]
             if row.data.get('filename'):
@@ -813,7 +928,9 @@ def edit_catalog_resource(request, library, identity, *, moving=False, deleting=
                 current_filename = (row.data.get('filename') or '').strip()
                 _, ext_dot, _ = folder_rules.split_filename_extension(current_filename, active_rule.allowed_extensions)
                 candidate = title if (not ext_dot or title.lower().endswith(ext_dot)) else (title + ext_dot)
-                folder_rules.validate_filename_against_rule(active_rule, candidate)
+                folder_rules.validate_filename_against_rule(
+                    active_rule, candidate, allow_attachment_tag=folder_rules.is_attachment_file(row)
+                )
                 if current_filename:
                     row.data['filename'] = candidate
                     submission = getattr(row, 'submission', None)
@@ -875,7 +992,8 @@ def trash_catalog_batch(request, library):
     return JsonResponse({'items': results})
 
 
-@endpoint(['GET', 'POST'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'POST'])
 def learning_items(request):
     try:
         if request.method == 'GET':
@@ -899,7 +1017,12 @@ def learning_items(request):
             items = [dict(item_data(item, request.user, parent_indicators=indicators, parent_rule=parent_rule),
                           group_path=[getattr(item, column) for column in columns])
                      for item in page]
+            attach_people(items)
             counts = nested_group_counts(rows, [item['group_path'] for item in items], columns)
+            if not request.user.is_authenticated:
+                return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
+                                     'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
+                                     'total': page.paginator.count})
             extra = {'available_rules': folder_rules.available_rule_choices()} if can(request.user, 'rules') else {}
             return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
                                  'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
@@ -920,11 +1043,8 @@ def learning_items(request):
             if active_rule is not None:
                 rule_values = parse_rule_values(request.POST.get('rule_values'))
                 if rule_values is not None:
-                    if folder_rules.is_single_required_rule(active_rule):
-                        used_keys = set(LearningItem.active().filter(parent=folder, library='learning').values_list('name_key', flat=True))
-                        final_name = folder_rules.allocate_unique_rule_filename(active_rule, upload.name, rule_values, used_keys)
-                    else:
-                        final_name = folder_rules.compose_filename(active_rule, upload.name, rule_values)
+                    used_keys = set(LearningItem.active().filter(parent=folder, library='learning').values_list('name_key', flat=True))
+                    final_name = folder_rules.allocate_unique_rule_filename(active_rule, upload.name, rule_values, used_keys)
                 else:
                     folder_rules.validate_filename_against_rule(active_rule, final_name)
             details = upload_details_required(final_name)
@@ -932,7 +1052,7 @@ def learning_items(request):
             ver_val = checked_version(text(request.POST, 'version', 40, required=True)) if details else ''
             desc_val = text(request.POST, 'description', 400, required=True) if details else ''
             item = None
-            max_tries = 5 if (active_rule is not None and rule_values is not None and folder_rules.is_single_required_rule(active_rule)) else 1
+            max_tries = 5 if (active_rule is not None and rule_values is not None) else 1
             for attempt in range(max_tries):
                 try:
                     upload.seek(0)
@@ -982,15 +1102,21 @@ def learning_item(request, identity, library='learning'):
                    if item.kind == LearningItem.Kind.FILE and item.parent_id else None)
     if 'rule_values' in fields and active_rule is not None:
         parsed_values = parse_rule_values(fields['rule_values'])
-        if folder_rules.is_single_required_rule(active_rule):
-            cur_stem, _, _ = folder_rules.split_filename_extension(item.name, active_rule.allowed_extensions)
-            _, preserved = folder_rules.extract_auto_timestamp_suffix(cur_stem, active_rule)
-            siblings = set(items.filter(parent_id=item.parent_id).exclude(pk=item.pk).values_list('name_key', flat=True))
+        cur_stem, _, _ = folder_rules.split_filename_extension(item.name, active_rule.allowed_extensions)
+        cur_no_ts, preserved = folder_rules.extract_auto_timestamp_suffix(cur_stem, active_rule)
+        is_att = folder_rules.is_attachment_file(item)
+        _, att_tail = folder_rules.extract_attachment_suffix(cur_no_ts, active_rule, allow_custom=is_att) if is_att else ('', '')
+        siblings = set(items.filter(parent_id=item.parent_id).exclude(pk=item.pk).values_list('name_key', flat=True))
+        if is_att and att_tail:
+            sep = active_rule.separator or folder_rules.DEFAULT_SEPARATOR
+            raw_tag = att_tail[len(sep):] if att_tail.startswith(sep) else att_tail
+            if raw_tag.startswith('附件（') and raw_tag.endswith('）'):
+                raw_tag = raw_tag[3:-1]
+            name = folder_rules.allocate_attachment_filename(active_rule, item.name, parsed_values, siblings, tag=raw_tag)
+        else:
             name = folder_rules.allocate_unique_rule_filename(
                 active_rule, item.name, parsed_values, siblings, preserved_suffix=preserved
             )
-        else:
-            name = folder_rules.compose_filename(active_rule, item.name, parsed_values)
         if Path(name).suffix.lower() != Path(item.name).suffix.lower():
             raise ValidationError({'name': '重命名时请保留文件扩展名'})
         changes.update(name=name, name_key=name.casefold(), name_sort_key=learning_name_sort_key(name))
@@ -999,7 +1125,9 @@ def learning_item(request, identity, library='learning'):
         if item.kind == LearningItem.Kind.FILE and Path(name).suffix.lower() != Path(item.name).suffix.lower():
             raise ValidationError({'name': '重命名时请保留文件扩展名'})
         if active_rule is not None:
-            folder_rules.validate_filename_against_rule(active_rule, name)
+            folder_rules.validate_filename_against_rule(
+                active_rule, name, allow_attachment_tag=folder_rules.is_attachment_file(item)
+            )
         changes.update(name=name, name_key=name.casefold(), name_sort_key=learning_name_sort_key(name))
     if 'index_number' in fields:
         changes['index_number'] = item_index(fields['index_number'])
@@ -1122,7 +1250,82 @@ def learning_preview(request, identity):
 def visible_learning_files(rows, user):
     if can(user, 'access'):
         return rows
-    return download_policy.permitted_learning(rows, user).filter(Q(review_status=UploadSubmission.Status.APPROVED) | Q(owner=user))
+    approved = Q(review_status=UploadSubmission.Status.APPROVED)
+    if user.is_authenticated:
+        approved |= Q(owner=user)
+    return download_policy.permitted_learning(rows, user).filter(approved)
+
+
+CLEARED_REVIEW_KEY = 'cleared_review_records'
+
+
+def cleared_review_ids(bucket):
+    stored = SiteSettings.objects.filter(key=CLEARED_REVIEW_KEY).values_list('data', flat=True).first()
+    values = stored.get(bucket, []) if isinstance(stored, dict) else []
+    result = set()
+    for raw in values:
+        try:
+            result.add(UUID(str(raw)))
+        except (ValueError, TypeError):
+            continue
+    return result
+
+
+def mark_cleared_review_ids(bucket, identities):
+    if not identities:
+        return
+    row, _ = SiteSettings.objects.select_for_update().get_or_create(
+        key=CLEARED_REVIEW_KEY, defaults={'data': {}})
+    data = dict(row.data) if isinstance(row.data, dict) else {}
+    existing = list(data.get(bucket, []))
+    seen = set(existing)
+    for identity in identities:
+        key = str(identity)
+        if key not in seen:
+            seen.add(key)
+            existing.append(key)
+    data[bucket] = existing[-5000:]
+    row.data = data
+    row.save(update_fields=['data'])
+
+
+def remove_review_upload_item(request, item):
+    if item.status == UploadSubmission.Status.APPROVED:
+        mark_cleared_review_ids('uploads', [item.pk])
+        audit(request, 'upload.clear', item.pk)
+        return 'hidden'
+    blob = storage_path(item)
+    bills.UploadFieldSnapshot.objects.filter(identity='sub:' + str(item.pk)).delete()
+    item.delete()
+    try:
+        recycle.unlink_file(blob, settings.RUNTIME_ROOT / 'submissions', settings.RUNTIME_ROOT)
+    except OSError:
+        pass
+    audit(request, 'upload.delete', item.pk)
+    return 'deleted'
+
+
+def remove_shared_upload_item(request, kind, item):
+    if item.review_status == UploadSubmission.Status.APPROVED:
+        mark_cleared_review_ids(kind, [item.pk])
+        audit(request, f'upload.{kind}.clear', item.pk)
+        return 'hidden'
+    if kind == 'learning':
+        blob = learning_path(item)
+        item.delete()
+        try:
+            recycle.unlink_file(blob, settings.RUNTIME_ROOT / 'learning', settings.RUNTIME_ROOT)
+        except OSError:
+            pass
+    else:
+        blob = tutorial_upload_path(item.pk)
+        item.delete()
+        try:
+            recycle.unlink_file(blob, settings.RUNTIME_ROOT / 'submission-tutorials', settings.RUNTIME_ROOT)
+        except OSError:
+            pass
+    audit(request, f'upload.{kind}.delete', item.pk)
+    return 'deleted'
 
 
 @endpoint(['GET'], administrator=True)
@@ -1130,20 +1333,31 @@ def shared_upload_queue(request):
     status = request.GET.get('status', UploadSubmission.Status.PENDING)
     if status not in UploadSubmission.Status.values:
         raise ValidationError('请选择有效的审核状态')
-    learning = shared_upload_records('learning').filter(review_status=status).select_related('owner')
-    tutorials = shared_upload_records('tutorial').filter(review_status=status).select_related('resource')
+    cleared_learning = cleared_review_ids('learning')
+    cleared_tutorial = cleared_review_ids('tutorial')
+    learning = shared_upload_records('learning').filter(review_status=status).exclude(pk__in=cleared_learning).select_related('owner')
+    tutorials = shared_upload_records('tutorial').filter(review_status=status).exclude(pk__in=cleared_tutorial).select_related('resource')
     items = [{'id': str(item.pk), 'kind': 'learning', 'name': item.name, 'location': '启学指南',
+              'owner_id': item.owner_id,
               'created_at': item.created_at.isoformat()} for item in learning.order_by('-created_at')[:100]]
     items += [{'id': str(item.pk), 'kind': 'tutorial', 'name': item.filename,
                'location': item.resource.data.get('name', item.resource.slug),
                'created_at': item.created_at.isoformat()} for item in tutorials.order_by('-created_at')[:100]]
+    attach_people(items)
     items.sort(key=lambda item: item['created_at'], reverse=True)
     return JsonResponse({'items': items})
 
 
-@endpoint(['PATCH'], administrator=True)
+@endpoint(['PATCH', 'DELETE'], administrator=True)
 def review_shared_upload(request, kind, identity):
     rows = shared_upload_records(kind)
+    if request.method == 'DELETE':
+        with transaction.atomic():
+            item = rows.select_for_update().filter(pk=identity).first()
+            if item is None:
+                raise Http404()
+            mode = remove_shared_upload_item(request, kind, item)
+        return JsonResponse({'mode': mode, 'message': '已从审核列表清除记录' if mode == 'hidden' else '已彻底删除记录与送审文件'})
     status = read_json(request).get('status')
     if status not in (UploadSubmission.Status.APPROVED, UploadSubmission.Status.REJECTED):
         raise ValidationError('请选择通过或拒绝')
@@ -1156,6 +1370,34 @@ def review_shared_upload(request, kind, identity):
             return JsonResponse({'message': '文件已处理或已删除，请刷新列表'}, status=409)
         audit(request, f'upload.{kind}.{status}', identity)
     return JsonResponse({'message': '文件审核已保存'})
+
+
+@endpoint(['POST'], administrator=True)
+def clear_shared_uploads(request):
+    raw_items = read_json(request).get('items')
+    if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 200:
+        raise ValidationError('请选择 1 至 200 条记录')
+    deleted = hidden = 0
+    with transaction.atomic():
+        for entry in raw_items:
+            if not isinstance(entry, dict):
+                continue
+            kind = entry.get('kind')
+            if kind not in ('learning', 'tutorial'):
+                raise ValidationError('记录类型无效')
+            try:
+                identity = UUID(str(entry.get('id', '')))
+            except (ValueError, TypeError):
+                raise ValidationError('记录编号无效') from None
+            item = shared_upload_records(kind).select_for_update().filter(pk=identity).first()
+            if item is None:
+                continue
+            mode = remove_shared_upload_item(request, kind, item)
+            if mode == 'hidden':
+                hidden += 1
+            else:
+                deleted += 1
+    return JsonResponse({'cleared': deleted + hidden, 'deleted': deleted, 'hidden': hidden})
 
 
 def shared_upload_records(kind):
@@ -1181,17 +1423,67 @@ def download_shared_review_file(request, kind, identity):
     return upload_attachment(tutorial_upload_path(item.pk), item.filename)
 
 
+@never_cache
+@endpoint(['GET'], administrator=True)
+def rail_counts(request):
+    from .models import InvoiceRecord
+    counts = {}
+    if can(request.user, 'review'):
+        pending = UploadSubmission.Status.PENDING
+        counts['uploads'] = UploadSubmission.objects.filter(status=pending).exclude(pk__in=cleared_review_ids('uploads')).count()
+        counts['uploads'] += web_queue().filter(data__status='pending').count()
+        for kind in ('learning', 'tutorial'):
+            counts['uploads'] += shared_upload_records(kind).filter(review_status=pending).exclude(pk__in=cleared_review_ids(kind)).count()
+    if can(request.user, 'invoice_review'):
+        ids = [key for key,folder in bills.tree(request.user).items()
+               if bills.allowed(request.user,folder,'invoice_review') and
+               (request.user.is_superuser or download_policy.require_password(request,folder) is None)]
+        counts['invoices'] = InvoiceRecord.objects.filter(
+            document__folder_id__in=ids, document__stage__in=['pending','partial','released'],
+            kind='invoice', state__in=['review','duplicate','approval']).count()
+    return JsonResponse(counts)
+
+
 @endpoint(['GET'], administrator=True)
 def review_queue(request):
     status = request.GET.get('status', UploadSubmission.Status.PENDING)
     if status not in UploadSubmission.Status.values:
         raise ValidationError('请选择有效的审核状态')
-    rows = UploadSubmission.objects.filter(status=status)
+    rows = UploadSubmission.objects.filter(status=status).exclude(pk__in=cleared_review_ids('uploads'))
     return JsonResponse(submission_page(request, rows, review=True))
 
 
-@endpoint(['PATCH'], administrator=True)
+@endpoint(['POST'], administrator=True)
+def clear_review_uploads(request):
+    raw_ids = read_json(request).get('ids')
+    if not isinstance(raw_ids, list) or not 1 <= len(raw_ids) <= 200:
+        raise ValidationError('请选择 1 至 200 条投稿记录')
+    identities = []
+    for raw in raw_ids:
+        try:
+            identities.append(UUID(str(raw)))
+        except (ValueError, TypeError):
+            raise ValidationError('投稿编号无效') from None
+    deleted = hidden = 0
+    with transaction.atomic():
+        for item in UploadSubmission.objects.select_for_update().filter(pk__in=identities):
+            mode = remove_review_upload_item(request, item)
+            if mode == 'hidden':
+                hidden += 1
+            else:
+                deleted += 1
+    return JsonResponse({'cleared': deleted + hidden, 'deleted': deleted, 'hidden': hidden})
+
+
+@endpoint(['PATCH', 'DELETE'], administrator=True)
 def review_upload(request, identity):
+    if request.method == 'DELETE':
+        with transaction.atomic():
+            item = UploadSubmission.objects.select_for_update().filter(pk=identity).first()
+            if item is None:
+                raise Http404()
+            mode = remove_review_upload_item(request, item)
+        return JsonResponse({'mode': mode, 'message': '已从审核列表清除记录' if mode == 'hidden' else '已彻底删除投稿记录与送审文件'})
     item = UploadSubmission.objects.filter(pk=identity).first()
     if item is None:
         raise Http404()
@@ -1234,10 +1526,66 @@ def download_review_file(request, identity):
     return denial if denial is not None else submission_attachment(item)
 
 
+def _backup_owner(request):
+    if not request.user.is_superuser:
+        raise PermissionDenied
+
+
+@endpoint(['GET', 'POST'], administrator=True)
+def config_backups(request):
+    _backup_owner(request)
+    if request.method == 'GET':
+        return JsonResponse(services.list_config_backups())
+    note = text(read_json(request), 'note', 120, False)
+    return JsonResponse({'filename': services.manual_config_backup(request.user, note)}, status=201)
+
+
+@endpoint(['DELETE'], administrator=True)
+def delete_config_backup(request, category, filename):
+    _backup_owner(request)
+    services.delete_config_backup(request.user, category, filename)
+    return JsonResponse({'message': '已删除手动备份'})
+
+
+@endpoint(['GET'], administrator=True)
+def download_config_backup(request, category, filename):
+    _backup_owner(request)
+    mode = request.GET.get('mode', 'redacted')
+    raw = services.download_config_backup(request.user, category, filename, mode)
+    response = HttpResponse(raw, content_type='application/json; charset=utf-8')
+    response['Content-Disposition'] = content_disposition_header(True, mode + '-' + filename)
+    return response
+
+
+@endpoint(['POST'], administrator=True)
+def config_backup_changes(request, restore=False):
+    _backup_owner(request)
+    upload = None
+    if request.content_type == 'multipart/form-data':
+        upload = request.FILES.get('file')
+        if upload is None or len(request.FILES.getlist('file')) != 1:
+            raise ValidationError('请选择一个备份文件')
+        data = {'confirm': request.POST.get('confirm'), 'modules': request.POST.getlist('modules'),
+                'preview_token': request.POST.get('preview_token')}
+    else:
+        data = read_json(request)
+    return JsonResponse(services.preview_or_restore_config(request.user, data, upload, restore=restore))
+
+
 @endpoint(['GET', 'POST'], administrator=True)
 def users(request):
     if request.method == 'GET':
-        return console.listed(request)
+        response = console.listed(request)
+        result = json.loads(response.content)
+        items = result.get('items')
+        if not items:
+            return response
+        keys = [avatar_key(item['id']) for item in items]
+        saved = dict(SiteSettings.objects.filter(key__in=keys).values_list('key', 'data'))
+        for item in items:
+            url = avatar_url(item['id'], saved)
+            item['avatar'] = url.replace('/media/', '/api/', 1) if item.get('removed') else url
+        return JsonResponse(result)
     return save_user(request)
 
 
@@ -1338,12 +1686,14 @@ def save_user(request, identity=None):
     if identity and user.is_staff and user.is_active and (not staff or not active) and len(admins) <= 1:
         raise ValidationError('须保留至少一个有效管理员')
     password = data.get('password', '')
+    clear_password = bool(data.get('clear_password'))
+    can_relax_password = bool(actor.is_superuser and (not identity or user.pk != actor.pk))
     if identity:
-        for changed, cap in ((password, 'password'), (username != user.username, 'rename'),
+        for changed, cap in ((password or clear_password, 'password'), (username != user.username, 'rename'),
                              (email != user.email, 'email'), (active != user.is_active, 'state')):
             if changed:
                 console.require(actor, cap)
-    if user.activation_due and (staff or password or email != user.email):
+    if user.activation_due and (staff or password or clear_password or email != user.email):
         raise ValidationError('待激活账号请使用临时密码重置，完成激活后再修改邮箱和角色')
     if staff and not user.is_superuser and (not user.is_staff or 'permissions' in data):
         if not actor.is_superuser:
@@ -1356,13 +1706,21 @@ def save_user(request, identity=None):
         console.disable(user)
     if not isinstance(password, str) or len(password) > 64:
         raise ValidationError({'password': '密码格式无效'})
-    if not identity and not password:
-        raise ValidationError({'password': '新增账号需要设置密码'})
-    if password:
-        try:
-            validate_password(password)
-        except ValidationError as error:
-            raise ValidationError({'password': error.messages})
+    if clear_password:
+        if not can_relax_password:
+            raise PermissionDenied
+        user.set_password('')
+    elif not identity and not password:
+        if can_relax_password:
+            user.set_password('')
+        else:
+            raise ValidationError({'password': '新增账号需要设置密码'})
+    elif password:
+        if not can_relax_password:
+            try:
+                validate_password(password)
+            except ValidationError as error:
+                raise ValidationError({'password': error.messages})
         user.set_password(password)
     user.username, user.email, user.is_staff, user.is_active = username, email, staff, active
     if user.email_key != (email or None):
@@ -1377,7 +1735,7 @@ def save_user(request, identity=None):
 @endpoint(['GET', 'POST'], administrator=True)
 def categories(request):
     if request.method == 'GET':
-        return JsonResponse({'items': [category_data(c) for c in Category.objects.prefetch_related('resource_groups')]})
+        return JsonResponse({'items': [category_data(c) for c in Category.objects.all()]})
     return save_category(request)
 
 
@@ -1397,36 +1755,105 @@ def category_detail(request, slug):
     return save_category(request, slug)
 
 
-@endpoint(['POST'], administrator=True)
-def category_groups(request, slug):
-    return save_resource_group(request, slug)
+# One versioned directory and one settings record per submission. Personal history
+# never enters the public directory payload. Serialize every change on its revision.
+def web_queue():
+    return SiteSettings.objects.filter(key__startswith='websub:')
 
 
-@endpoint(['PATCH', 'DELETE'], administrator=True)
-def category_group_detail(request, slug, identity):
-    return save_resource_group(request, slug, identity)
+def locked_directory():
+    from django.db import connection
+    if connection.vendor == 'sqlite':
+        SiteSettings.objects.filter(pk=-1).update(data={})
+    row, _ = SiteSettings.objects.select_for_update().get_or_create(key=WEB_DIRECTORY_KEY)
+    return row
 
 
-@transaction.atomic
-def save_resource_group(request, slug, identity=None):
-    category = Category.objects.select_for_update().filter(slug=slug).first()
-    if category is None or slug not in GROUPABLE_CATEGORIES:
-        raise Http404()
-    groups = category.resource_groups.all()
-    group = ResourceGroup(category=category) if identity is None else groups.filter(pk=identity).first()
+def propose_link(directory, fields, *, publish, exclude=None):
+    from copy import deepcopy
+    item = directory_link(fields, submitted=True)
+    name = text(fields, 'group', 60)
+    groups = deepcopy(web_directory_settings(directory.data)['groups'])
+    if any(directory_url(link['url']) == item['url'] for group in groups for link in group['links']):
+        raise ValidationError('这个网址已收录')
+    if web_queue().filter(data__url=item['url'], data__status='pending').exclude(pk=exclude).exists():
+        raise ValidationError('这个网址正在等待审核')
+    group = next((g for g in groups if g['name'].casefold() == name.casefold()), None)
     if group is None:
-        raise Http404()
-    if request.method == 'DELETE':
-        group.delete()
-        audit(request, 'resource_group.delete', f'{slug}/{identity}')
-        return JsonResponse({'message': '分组已删除，原有资源已归入未分组'})
+        group = {'name': name, 'links': []}
+        groups.append(group)
+    group['links'].append(item)
+    if len(groups) > 24 or sum(len(g['links']) for g in groups) > 500:
+        raise ValidationError('网址导航最多支持 24 个标签页、500 个网址')
+    if publish:
+        directory.data = {'groups': groups, 'revision': directory.data.get('revision', 0) + 1}
+        directory.save(update_fields=['data'])
+    return {'badge': '', **item, 'group': group['name']}
+
+
+@never_cache
+@endpoint(['GET', 'POST'], authenticated=True)
+def link_submissions(request):
+    if request.method == 'GET':
+        rows = web_queue().order_by('-pk')
+        if request.GET.get('review') == '1':
+            if not can(request.user, 'review'):
+                raise PermissionDenied
+            status = request.GET.get('status', 'pending')
+            if status not in ('pending', 'approved', 'rejected', 'withdrawn'):
+                raise ValidationError('请选择有效的审核状态')
+            rows = rows.filter(data__status=status)
+        else:
+            rows = rows.filter(data__owner_id=request.user.pk)
+        page = Paginator(rows, 20).get_page(request.GET.get('page', 1))
+        items = [row.data for row in page]
+        attach_people(items)
+        return JsonResponse({**web_directory_settings(), 'items': items,
+                             'page': page.number, 'pages': page.paginator.num_pages})
+    direct = can(request.user, 'navigation')
+    if not direct and not throttle_key(f'links:{request.user.pk}', 30, 3600):
+        return JsonResponse({'message': '提交过于频繁，请稍后再试'}, status=429)
     fields = read_json(request)
-    group.name, group.position = text(fields, 'name', 60), position(fields)
-    if groups.exclude(pk=identity).filter(name__iexact=group.name).exists():
-        raise ValidationError({'name': '此分类已有同名分组'})
-    group.save()
-    audit(request, 'resource_group.create' if identity is None else 'resource_group.update', f'{slug}/{group.pk}')
-    return JsonResponse({'item': resource_group_data(group)}, status=201 if identity is None else 200)
+    with transaction.atomic():
+        directory = locked_directory()
+        link = propose_link(directory, fields, publish=direct)
+        identity = uuid4().hex[:24]
+        item = dict(link, id=identity, owner_id=request.user.pk, note='',
+                    status='approved' if direct else 'pending', created_at=timezone.now().isoformat())
+        SiteSettings.objects.create(key='websub:' + identity, data=item)
+        audit(request, 'link.publish' if direct else 'link.submit', identity)
+    attach_people([item])
+    return JsonResponse({**web_directory_settings(directory.data), 'item': item}, status=201)
+
+
+@endpoint(['PATCH', 'DELETE'], authenticated=True)
+def link_decision(request, identity):
+    withdraw = request.method == 'DELETE'
+    if not withdraw and not can(request.user, 'review'):
+        raise PermissionDenied
+    fields = {} if withdraw else read_json(request)
+    with transaction.atomic():
+        directory = locked_directory()
+        row = web_queue().select_for_update().filter(key='websub:' + identity).first()
+        if not row or (withdraw and row.data['owner_id'] != request.user.pk):
+            raise Http404
+        item = row.data
+        if item['status'] != 'pending':
+            return JsonResponse({'message': '投稿状态已更新，请刷新列表'}, status=409)
+        if withdraw:
+            item['status'] = 'withdrawn'
+        elif fields.get('status') == 'approved':
+            item.update(propose_link(directory, {**item, **fields}, publish=True, exclude=row.pk))
+            item['status'] = 'approved'
+        elif fields.get('status') == 'rejected':
+            item.update(status='rejected', note=text(fields, 'note', 400))
+        else:
+            raise ValidationError('请选择通过或驳回')
+        item['updated_at'] = timezone.now().isoformat()
+        row.save(update_fields=['data'])
+        audit(request, 'link.' + item['status'], identity)
+    attach_people([item])
+    return JsonResponse({**web_directory_settings(directory.data), 'item': item})
 
 
 @endpoint(['GET', 'PATCH'], administrator=True)
@@ -1434,17 +1861,17 @@ def web_directory(request):
     if request.method == 'GET':
         return JsonResponse(web_directory_settings())
     data = read_json(request)
-    try:
-        groups = normalize_web_directory(data.get('groups'))
-    except ValueError as error:
-        raise ValidationError(str(error)) from error
+    groups = directory_groups(data.get('groups'))
     revision = data.get('revision')
     if type(revision) is not int or revision < 0:
         raise ValidationError('请刷新页面后再保存网址导航')
     with transaction.atomic():
-        row, _ = SiteSettings.objects.select_for_update().get_or_create(key=WEB_DIRECTORY_KEY)
+        row = locked_directory()
         if row.data.get('revision', 0) != revision:
             return JsonResponse({'message': '网址导航已被更新，请刷新页面后再编辑'}, status=409)
+        pending = set(web_queue().filter(data__status='pending').values_list('data__url', flat=True))
+        if any(item['url'] in pending for group in groups for item in group['links']):
+            raise ValidationError('该网址正在等待审核，请在投稿审核中处理')
         row.data = {'groups': groups, 'revision': revision + 1}
         row.save(update_fields=['data'])
         audit(request, 'settings.update', WEB_DIRECTORY_KEY)
@@ -1459,22 +1886,56 @@ def save_music(request, identity=None):
     fields = {'name': request.POST.get('name', ''), 'description': request.POST.get('description', ''),
               'position': order, 'enabled': request.POST.get('enabled') == 'true'}
     entry = music_library.save_track(fields, request.FILES.get('file'), request.user, identity)
-    return JsonResponse({'item': entry}, status=201 if identity is None else 200)
+    return JsonResponse({
+        'item': entry,
+        'items': music_library.music_entries(),
+        'public_tracks': music_library.public_tracks(),
+    }, status=201 if identity is None else 200)
+
+
+@never_cache
+@endpoint(['GET'], authenticated=True)
+def music_preferences(request):
+    return JsonResponse(music_library.audio_defaults())
 
 
 @never_cache
 @endpoint(['GET', 'POST'], administrator=True)
 def admin_music(request):
     if request.method == 'GET':
-        return JsonResponse({'items': music_library.music_entries()})
+        return JsonResponse({
+            'items': music_library.music_entries(),
+            'defaults': music_library.audio_defaults(),
+            'public_tracks': music_library.public_tracks(),
+        })
     return save_music(request)
+
+
+@endpoint(['PATCH', 'POST'], administrator=True)
+def admin_music_defaults(request):
+    updated = music_library.save_audio_defaults(read_json(request), request.user)
+    return JsonResponse({'defaults': updated})
+
+
+@endpoint(['POST'], administrator=True)
+def admin_music_batch(request):
+    payload = read_json(request)
+    action = str(payload.get('action', '')).strip()
+    if action == 'delete' and not request.user.is_superuser and not can(request.user, 'music_delete'):
+        raise PermissionDenied
+    outcome = music_library.batch_tracks(payload.get('ids'), action, request.user)
+    return JsonResponse({**outcome, 'public_tracks': music_library.public_tracks()})
 
 
 @endpoint(['POST', 'DELETE'], administrator=True)
 def admin_music_detail(request, identity):
     if request.method == 'DELETE':
         music_library.delete_track(identity, request.user)
-        return JsonResponse({'message': '曲目已删除'})
+        return JsonResponse({
+            'message': '曲目已删除',
+            'items': music_library.music_entries(),
+            'public_tracks': music_library.public_tracks(),
+        })
     return save_music(request, identity)
 
 
@@ -1507,6 +1968,8 @@ def save_category(request, slug=None):
     if item.icon not in defaults()['icons']:
         raise ValidationError({'icon': '请选择现有图标'})
     item.position, item.visible = position(data), flag(data, 'visible')
+    if item.slug not in BUILTIN_NAVIGATION_CATEGORIES:
+        item.show_in_nav = flag(data, 'show_in_nav', item.show_in_nav)
     if item.protected and not item.visible:
         raise ValidationError('内置加载项分类须保留公开')
     item.save()
@@ -1520,6 +1983,7 @@ def resources(request):
         _, packages = site_delivery()
         rows = list(managed_resources().select_related('library_folder'))
         items = list(managed_file_metadata(rows, packages))
+        resource_people(items, 'id')
         learning_root_count = LearningItem.active().filter(library='learning', parent__isnull=True).count()
         return JsonResponse({'items': items, 'learning_root_count': learning_root_count})
     return save_resource(request)
@@ -1528,23 +1992,6 @@ def resources(request):
 @endpoint(['PATCH', 'DELETE'], administrator=True)
 def resource_detail(request, slug):
     return save_resource(request, slug)
-
-
-@endpoint(['PATCH'], administrator=True)
-@transaction.atomic
-def resource_group_assignment(request, slug):
-    item = Resource.active().select_for_update().filter(slug=slug).first()
-    if item is None or item.category.slug not in GROUPABLE_CATEGORIES:
-        raise Http404()
-    fields = read_json(request)
-    identity = fields.get('group')
-    if ('group' not in fields or identity is not None and
-            (type(identity) is not int or not item.category.resource_groups.filter(pk=identity).exists())):
-        raise ValidationError({'group': '请选择该分类中的分组'})
-    item.group_id = identity
-    item.save(update_fields=['group'])
-    audit(request, 'resource.group.update', slug)
-    return JsonResponse({'item': resource_data(item)})
 
 
 @endpoint(['PATCH'], administrator=True)
@@ -1563,6 +2010,63 @@ def resource_download_settings(request, slug):
     return JsonResponse({'item': resource_data(item)})
 
 
+@never_cache
+@endpoint(['GET','POST','PATCH','DELETE'], administrator=True)
+def guide_media(request, slug, guide_id):
+    @transaction.atomic
+    def change(asset=None):
+        resource = Resource.active().select_for_update().filter(slug=slug).first()
+        if not resource or not any(g['id']==guide_id for g in resource_data(resource,public=True)['guides']):
+            raise Http404()
+        rows = resource.submission_tutorials.filter(guide_id=guide_id, review_status=UploadSubmission.Status.APPROVED)
+        def listing():
+            return [{'id':str(row.pk),'name':row.filename} for row in ordered_media(rows.select_related('resource'))]
+        current = listing()
+        if request.method=='GET':
+            return current
+        order = [row['id'] for row in current]
+        if asset:
+            replace = request.POST.get('replace')
+            if replace:
+                if replace not in order:
+                    raise ValidationError('素材已变更，请重新加载')
+                order[order.index(replace)] = str(asset.pk)
+                delete_tutorials(rows.filter(pk=replace))
+            else:
+                if len(order)>=20:
+                    raise ValidationError('每个案例最多 20 个素材')
+                order.append(str(asset.pk))
+            asset.resource = resource
+            asset.save(force_insert=True)
+        elif request.method=='DELETE':
+            identity = read_json(request).get('id')
+            if identity not in order:
+                raise Http404()
+            order.remove(identity)
+            delete_tutorials(rows.filter(pk=identity))
+        else:
+            wanted = read_json(request).get('order')
+            if not isinstance(wanted,list) or not all(isinstance(i,str) for i in wanted) or sorted(wanted)!=sorted(order):
+                raise ValidationError('素材顺序与当前列表不符，请重新加载')
+            order = wanted
+        resource.data.setdefault('tutorial_order',{})[guide_id] = order
+        resource.save(update_fields=['data'])
+        audit(request,'resource.media.'+request.method.lower(),slug+'/'+guide_id)
+        return listing()
+
+    if request.method=='POST':
+        upload = request.FILES.get('file')
+        if not upload:
+            raise ValidationError('请选择一个演示文件')
+        filename = upload_filename(upload)
+        validate_tutorial_file(upload,filename)
+        asset = SubmissionTutorial(guide_id=guide_id,filename=filename)
+        result = store_upload(tutorial_upload_path(asset.pk),upload,lambda: change(asset))
+    else:
+        result = change()
+    return JsonResponse({'items':result})
+
+
 @transaction.atomic
 def save_resource(request, slug=None):
     item = Resource.active().select_for_update().filter(slug=slug).first() if slug else None
@@ -1578,11 +2082,10 @@ def save_resource(request, slug=None):
     if item is None:
         item = Resource(slug=identity)
     elif item.category_id != category.pk:
-        item.group = None
         item.library_folder = None
     item.category, item.data, item.visible, item.position = category, data, visible, order
     item.save()
-    if slug and getattr(item, 'submission', None):
+    if slug:
         delete_tutorials(item.submission_tutorials.exclude(guide_id__in=[guide['id'] for guide in data['guides']]))
     action = 'resource.create'
     if slug:
@@ -1692,7 +2195,8 @@ def update_release_download(request, slug):
     return JsonResponse({'item': sync_release(slug, request.user)})
 
 
-@endpoint(['GET'], authenticated=True)
+@browse_only
+@endpoint(['GET'])
 def visit_summary(request):
     return JsonResponse(visits.summary(request.GET))
 
@@ -1726,8 +2230,94 @@ def visit_details(request):
     if 'period' in request.GET:
         start, end = visits.date_bounds(request.GET)
         rows = rows.filter(day__range=(start, end))
+    role_filter = request.GET.get('role', '').strip()
+    super_sq = User.objects.filter(removed_at__isnull=True, is_superuser=True).values('id')
+    admin_sq = User.objects.filter(removed_at__isnull=True, is_superuser=False, is_staff=True).values('id')
+    user_sq = User.objects.filter(removed_at__isnull=True, is_superuser=False, is_staff=False).values('id')
+    if role_filter:
+        if role_filter == 'superadmin':
+            rows = rows.filter(account_id__in=super_sq)
+        elif role_filter == 'admin':
+            rows = rows.filter(account_id__in=admin_sq)
+        elif role_filter == 'user':
+            rows = rows.filter(account_id__in=user_sq)
+        elif role_filter == 'guest':
+            rows = rows.filter(account_id=None, username='游客')
+        elif role_filter == 'removed':
+            rows = rows.exclude(account_id=None, username='游客').exclude(
+                account_id__in=User.objects.filter(removed_at__isnull=True).values('id'))
+        else:
+            raise ValidationError('请选择有效的角色筛选条件')
+    multi_filter = request.GET.get('multi_device', '').strip()
+    if multi_filter not in ('', '1', '0'):
+        raise ValidationError('请选择有效的多端筛选条件')
+    sort = request.GET.get('sort', '').strip()
+    direction = request.GET.get('direction', 'desc').strip()
+    visit_sorts = {
+        'entered_at': 'entered_at',
+        'username': 'username',
+        'ip': 'ip',
+        'device': 'device',
+        'browser': 'browser_key',
+        'session': 'session_key',
+        'role': 'role_rank',
+        'activity': 'activity',
+    }
+    if direction not in ('asc', 'desc') or (sort and sort not in visit_sorts):
+        raise ValidationError('请选择有效的排序方式')
+    if sort == 'activity' or multi_filter:
+        by_id, by_name = visits.activity_maps()
+        raw = list(rows.values_list('id', 'account_id', 'username', 'entered_at'))
+        if multi_filter:
+            want_multi = multi_filter == '1'
+            raw = [
+                r for r in raw
+                if ((by_id.get(r[1], (0, 0))[1] if r[1] is not None else by_name.get(r[2], (0, 0))[1]) >= 2) == want_multi
+            ]
+        if sort == 'activity':
+            def _act(rec):
+                v, d = by_id.get(rec[1], (0, 0)) if rec[1] is not None else by_name.get(rec[2], (0, 0))
+                ts = rec[3].timestamp()
+                return (-v, -d, -ts, -rec[0]) if direction == 'desc' else (v, d, -ts, -rec[0])
+            raw.sort(key=_act)
+        elif sort == 'role':
+            role_ranks = {
+                u['id']: (3 if u['is_superuser'] else (2 if u['is_staff'] else 1))
+                for u in User.objects.filter(removed_at__isnull=True).values('id', 'is_superuser', 'is_staff')
+            }
+            raw.sort(key=lambda r: (
+                -(role_ranks.get(r[1], 0)) if direction == 'desc' else role_ranks.get(r[1], 0),
+                -r[3].timestamp(), -r[0]
+            ))
+        elif sort:
+            prefix = '-' if direction == 'desc' else ''
+            keep = {r[0] for r in raw}
+            ordered_ids = [
+                pk for pk in rows.order_by(prefix + visit_sorts[sort], '-entered_at', '-id').values_list('id', flat=True)
+                if pk in keep
+            ]
+            raw = [(pk, None, None, None) for pk in ordered_ids]
+        page = Paginator([r[0] for r in raw], 30).get_page(request.GET.get('page', 1))
+        page_ids = list(page)
+        bulk = SiteVisit.objects.in_bulk(page_ids)
+        page_rows = [bulk[pk] for pk in page_ids if pk in bulk]
+        return JsonResponse({'items': visits.enrich_entries(page_rows, by_id=by_id, by_name=by_name),
+                             'total': page.paginator.count, 'page': page.number,
+                             'page_count': page.paginator.num_pages})
+    if sort == 'role':
+        prefix = '-' if direction == 'desc' else ''
+        rows = rows.annotate(role_rank=Case(
+            When(account_id__in=super_sq, then=Value(3)),
+            When(account_id__in=admin_sq, then=Value(2)),
+            When(account_id__in=user_sq, then=Value(1)),
+            default=Value(0),
+            output_field=IntegerField(),
+        )).order_by(prefix + 'role_rank', '-entered_at', '-id')
+    elif sort:
+        prefix = '-' if direction == 'desc' else ''
+        rows = rows.order_by(prefix + visit_sorts[sort], '-entered_at', '-id')
     page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
-    return JsonResponse({'items': [visits.entry_data(row) for row in page],
+    return JsonResponse({'items': visits.enrich_entries(page),
                          'total': page.paginator.count, 'page': page.number,
                          'page_count': page.paginator.num_pages})
 
@@ -1742,7 +2332,9 @@ def resource_recycle(request):
             SiteSettings.objects.update_or_create(key=recycle.POLICY_KEY, defaults={'data': {'days': days}})
             audit(request, 'settings.update', recycle.POLICY_KEY)
         return JsonResponse({'days': days})
-    page = Paginator(recycle.listed_items(), 30).get_page(request.GET.get('page', 1))
+    sort = request.GET.get('sort', 'trashed_at').strip() or 'trashed_at'
+    direction = request.GET.get('direction', 'desc').strip() or 'desc'
+    page = Paginator(recycle.listed_items(sort=sort, direction=direction), 30).get_page(request.GET.get('page', 1))
     return JsonResponse({'items': [recycle.list_entry(row) for row in page], 'days': recycle.retention_days(),
                          'total': page.paginator.count, 'page': page.number, 'page_count': page.paginator.num_pages})
 
@@ -1885,18 +2477,6 @@ def submission_format_settings(request):
     return JsonResponse({'item': value})
 
 
-@lru_cache(maxsize=1)
-def read_site_delivery(path, modified_at, size):
-    text = path.read_text(encoding='utf-8')
-    packages = installer_assets(text)['packages']
-    # Store one online snapshot per revision. Discard the original inline media.
-    page = re.sub(ASSET_PATTERN, lambda m: m[1] + '{"packages":{}}' + m[3], text, flags=re.S)
-    if '<script id="site-data" type="application/json">' not in page:
-        return page, packages, {}, {}
-    page, media, labels = online_snapshot(page)
-    return page, packages, media, labels
-
-
 def delivery_parts():
     path = settings.SITE_ROOT / 'AA-Program/XyCabin.html'
     try:
@@ -1933,6 +2513,27 @@ def addin_update(request, product):
                          'downloadPage': item['download_page'], 'notes': item['notes']})
 
 
+@require_safe
+def site_code(request, kind, digest):
+    page = delivery_parts()[0]
+    if not request.user.is_authenticated and browsing(request) and kind in ('core', 'library', 'style', 'food', 'travel'):
+        asset = bundles(page)[1].get(kind)
+        if not asset or asset.url != request.path:
+            raise Http404
+        from .site_bundles import _accepts_gzip
+        compressed = _accepts_gzip(request.headers.get('Accept-Encoding', ''))
+        content = asset.compressed if compressed else asset.content
+        response = HttpResponse(content if request.method == 'GET' else b'', content_type=asset.mime)
+        if compressed:
+            response['Content-Encoding'] = 'gzip'
+        response['Content-Length'] = len(content)
+        response['Cache-Control'] = 'private, max-age=31536000, immutable'
+        response['Vary'] = 'Cookie, Accept-Encoding'
+        response['X-Content-Type-Options'] = 'nosniff'
+        return response
+    return asset_response(request, page, kind, digest)
+
+
 @never_cache
 def index(request):
     if settings.PRODUCTION and request.user.is_authenticated:
@@ -1942,7 +2543,9 @@ def index(request):
     if not page:
         return HttpResponse('请先执行 src/run_server.py setup 生成网页', status=503)
     bootstrap = bootstrap_data(request, packages)
-    if request.user.is_authenticated:
+    if browsing(request):
+        if request.GET.get('cabin_inline') != '1':
+            page = bundles(page)[0]
         page = signed_in_shell(page, bootstrap, labels)
         data_id = 'site-data'
     else:
@@ -1952,6 +2555,7 @@ def index(request):
     initial_data = json_script(bootstrap, 'site-bootstrap')
     response = HttpResponse(page.replace(marker, initial_data + marker, 1), content_type='text/html; charset=utf-8')
     response['X-AuditCabin-Revision'] = '20261220-skies'
+    response['X-AuditCabin-Architecture'] = 'r25'
     response['X-Frame-Options'] = 'SAMEORIGIN'
     response['Content-Security-Policy'] = "frame-ancestors 'self'"
     if request.GET.get('preview') != 'sidebar':
@@ -1970,21 +2574,24 @@ def configured_videos(path, modified_at):
     return page_media(vars(load(path)), settings.SITE_ROOT)[1]
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def daily_picture(request, name):
     if not re.fullmatch(r'(?:dish-[01][0-9]{2}|sun|cloud|rain|snow|night)\.webp', name):
         raise Http404()
     return _picture(request, 'daily-v1.zip', name)
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def weather_picture(request, name):
     if not re.fullmatch(r'(?:sun|cloud|fog|rain|storm|snow|night)-(?:mobile|hd|qhd|uhd)\.webp', name):
         raise Http404()
     return _picture(request, 'weather-v2.zip', name)
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def weather_anime_picture(request, name):
     if not re.fullmatch(r'(?:dawn|day|dusk|night)-(?:clear|cloudy|overcast|fog|rain|storm|snow)-(?:hd|mobile)\.webp', name):
         raise Http404()
@@ -2004,7 +2611,8 @@ def _picture(request, archive, name):
     return response
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def atlas_item(request, name):
     # Only one requested illustration is read. Photos never enter the HTML or session.
     if not re.fullmatch(r'(?:[0-3]\d-(?:[01]\.jpg|map\.webp)|credits\.json)', name):
@@ -2023,7 +2631,8 @@ def atlas_item(request, name):
     return response
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def site_asset(request, identity):
     page, _, media, _ = delivery_parts()
     if not page or not re.fullmatch(r'[a-f0-9]{64}', identity):
@@ -2032,21 +2641,50 @@ def site_asset(request, identity):
     if not item:
         raise Http404()
     etag = f'"{identity}"'
-    headers = {'ETag': etag, 'Cache-Control': 'private, no-cache'}
+    headers = {'ETag': etag, 'Cache-Control': 'private, no-cache', 'Accept-Ranges': 'bytes', 'X-Accel-Buffering': 'no'}
     if etag in parse_etags(request.headers.get('If-None-Match', '')):
         return HttpResponse(status=304, headers=headers)
     content, content_type = item
+    interval = re.fullmatch(r'bytes=(\d{0,20})-(\d{0,20})', request.headers.get('Range', ''))
+    if interval and any(interval.groups()):
+        size = len(content)
+        first, last = interval.groups()
+        start = int(first) if first else max(0, size - int(last))
+        end = min(int(last), size - 1) if (first and last) else size - 1
+        if start > end or start >= size:
+            return HttpResponse(status=416, headers={**headers, 'Content-Range': f'bytes */{size}'})
+        chunk = content[start:end + 1]
+        return HttpResponse(chunk, status=206, content_type=content_type,
+                            headers={**headers, 'Content-Range': f'bytes {start}-{end}/{size}',
+                                     'Content-Length': str(len(chunk))})
     return HttpResponse(content, content_type=content_type, headers=headers)
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def site_music(request, identity):
     if not re.fullmatch(r'[a-f0-9]{32}', identity):
         raise Http404()
-    return media_response(request, music_library.published_path(UUID(hex=identity)), 'audio/mpeg')
+    path = music_library.published_path(UUID(hex=identity))
+    info = music_library.audio_stream_info(path)
+    etag = f'"{identity}-o{info["offset"]}"'
+    if etag in parse_etags(request.headers.get('If-None-Match', '')) and not request.headers.get('Range'):
+        return HttpResponse(status=304, headers={
+            'ETag': etag,
+            'Cache-Control': 'private, max-age=300',
+            'Accept-Ranges': 'bytes',
+            'X-Accel-Buffering': 'no',
+        })
+    response = media_response(request, path, info['mime'], base_offset=info['offset'])
+    response['ETag'] = etag
+    response['Cache-Control'] = 'private, max-age=300'
+    if info['duration'] > 0:
+        response['X-Audio-Duration'] = f"{info['duration']:.2f}"
+    return response
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def site_video(request, identity):
     config = settings.SITE_ROOT / 'AA-Program/C3-XycabinSite_Configure.py'
     item = configured_videos(config, config.stat().st_mtime_ns).get(identity)
@@ -2055,7 +2693,8 @@ def site_video(request, identity):
     return media_response(request, *item)
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def tutorial_media(request, slug, guide_id, filename):
     row = published_resources(request.user).filter(slug=slug).first()
     if row is None:
@@ -2073,11 +2712,13 @@ def tutorial_media(request, slug, guide_id, filename):
     return media_response(request, item, TUTORIAL_TYPES[item.suffix.lower()])
 
 
-@endpoint(['GET', 'HEAD'], authenticated=True)
+@browse_only
+@endpoint(['GET', 'HEAD'])
 def uploaded_tutorial_media(request, identity):
     asset = SubmissionTutorial.objects.select_related('resource__category', 'resource__submission').filter(
+        Q(resource__submission__isnull=True) | Q(resource__submission__status=UploadSubmission.Status.APPROVED),
         pk=identity, resource__visible=True, resource__category__visible=True, resource__trashed_at__isnull=True,
-        resource__submission__status=UploadSubmission.Status.APPROVED, review_status=UploadSubmission.Status.APPROVED,
+        review_status=UploadSubmission.Status.APPROVED,
     ).first()
     if asset is None or not any(
         guide['id'] == asset.guide_id for guide in resource_data(asset.resource, public=True)['guides']
@@ -2087,43 +2728,6 @@ def uploaded_tutorial_media(request, identity):
         raise Http404()
     denial = download_policy.require_password(request, asset.resource)
     return denial if denial is not None else media_response(request, tutorial_upload_path(asset.pk), TUTORIAL_TYPES[Path(asset.filename).suffix.lower()])
-
-
-def media_response(request, path, content_type):
-    try:
-        size = path.stat().st_size
-    except FileNotFoundError:
-        raise Http404() from None
-    interval = re.fullmatch(r'bytes=(\d{0,20})-(\d{0,20})', request.headers.get('Range', ''))
-    if interval and any(interval.groups()):
-        first, last = interval.groups()
-        if first:
-            start, end = int(first), min(int(last), size - 1) if last else size - 1
-        else:
-            start, end = max(0, size - int(last)), size - 1
-        if start > end:
-            return HttpResponse(status=416, headers={'Content-Range': f'bytes */{size}', 'Accept-Ranges': 'bytes'})
-
-        def read_interval():
-            remaining = end - start + 1
-            with path.open('rb') as stream:
-                stream.seek(start)
-                while remaining:
-                    chunk = stream.read(min(65536, remaining))
-                    if not chunk:
-                        break
-                    remaining -= len(chunk)
-                    yield chunk
-
-        response = StreamingHttpResponse(
-            read_interval(), status=206, content_type=content_type,
-            headers={'Content-Range': f'bytes {start}-{end}/{size}', 'Content-Length': str(end - start + 1)},
-        )
-    else:
-        response = FileResponse(path.open('rb'), content_type=content_type)
-    response['Accept-Ranges'] = 'bytes'
-    response['Cache-Control'] = 'private, no-store'
-    return response
 
 
 def local_attachment(filename):
@@ -2190,7 +2794,7 @@ def resource_download_response(row, channel):
                             content_type='application/octet-stream')
     if target == 'embedded':
         package = packages[slug]
-        return FileResponse(io.BytesIO(base64.b64decode(package['base64'], validate=True)),
+        return FileResponse(io.BytesIO(installer_bytes(package)),
                             as_attachment=True, filename=package['filename'], content_type='application/octet-stream')
     upload = getattr(row, 'submission', None)
     if upload and target == f'/downloads/resources/{slug}':

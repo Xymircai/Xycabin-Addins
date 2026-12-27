@@ -22,6 +22,7 @@ function harness(options = {}) {
   if (options.fallbackDisabled) input.background.play_on_first_interaction = false;
   if (options.recordingDefault) input.background.default_scene = "tranquility";
   const get = id => elements[id] || (elements[id] = new Element());
+  get("music-next").parentElement=new Element();
   const doc = {getElementById: get, createElement: () => new Element(), addEventListener: () => {}};
   // Dynamic scene controls obtain IDs when added to the scene container.
   get("audio-scenes").appendChild = function (label) { this.children.push(label); label.parent = this; elements[label.children[0].id] = label.children[0]; };
@@ -51,6 +52,19 @@ function harness(options = {}) {
 }
 async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
 (async () => {
+  const seq=harness({recordingDefault:true});
+  const [mode,auto]=seq.get("music-next").parentElement.children;
+  seq.api.syncCatalog([data.background.scenes.find(s=>s.id==="tranquility")],{mode:"sequence",autoplay:false,revision:1});
+  check(mode.attrs["data-mode"]==="sequence","sequence default applied");
+  seq.get("music-play").fire("click");await flush();
+  const buffer=seq.nodes.find(n=>n.kind==="buffer"&&n.started);
+  check(buffer&&!buffer.loop,"a one-track sequential playlist must not loop");
+  buffer.onended();await flush();
+  check(seq.get("music-play").attrs["aria-pressed"]==="false","sequential last track stops");
+  mode.fire("click");auto.fire("click");
+  seq.api.syncCatalog(null,{mode:"shuffle",autoplay:false,revision:2});
+  check(mode.attrs["data-mode"]==="list"&&auto.attrs["aria-pressed"]==="true","independent overrides survive a new revision");
+  seq.api.stop();
   let h = harness(); check(h.contexts.length === 0, "no audio or autoplay at page load");
   check(h.get("effects-volume").value === defaultFx && h.get("background-volume").value === defaultBg, "raised initial effects and independent volume defaults");
   h.get("sound-toggle").fire("click"); check(h.get("audio-panel").hidden === false && h.get("sound-toggle").attrs["aria-expanded"] === "true", "volume button opens panel");

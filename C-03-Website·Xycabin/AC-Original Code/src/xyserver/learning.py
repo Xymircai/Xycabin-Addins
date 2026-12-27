@@ -13,7 +13,7 @@ from django.db.models.functions import Cast, Coalesce, Lower, LPad, Reverse, Str
 from django.http import Http404
 
 from .download_policy import permitted_learning, policy_chain, policy_indicators
-from .folder_rules import effective_folder_rule, folder_rule_indicators, validate_filename_against_rule
+from .folder_rules import effective_folder_rule, folder_rule_indicators, is_attachment_file, validate_filename_against_rule
 from .models import LearningItem, UploadSubmission
 from .submissions import store_upload
 
@@ -24,7 +24,7 @@ PREVIEW_TYPES = {
 }
 MB = 1024 * 1024
 SORTS = {'name': 'name_sort_key', 'index': 'index_order', 'modified': 'updated_at', 'size': 'size',
-         'owner': 'owner_order', 'type': 'file_type'}
+         'owner': 'owner_order', 'type': 'file_type', 'visibility': 'visibility_order'}
 GROUPS = ('index', 'name', 'modified', 'size', 'owner', 'type')
 
 
@@ -66,7 +66,8 @@ def organize_items(rows, params, *, sized=False):
     fields = [field for field, _ in grouping]
     reversed_name = Reverse('name_key')
     rows = rows.annotate(
-        owner_name=Coalesce('owner__username', Value('未记录')),
+        owner_name=Case(When(owner__first_name='', then='owner__username'),
+                        default=Coalesce('owner__first_name', Value('未记录'))),
         file_type=Case(
             When(kind=LearningItem.Kind.FOLDER, then=Value('文件夹')),
             When(name_key__endswith='.', then=Value('无扩展名')),
@@ -74,7 +75,14 @@ def organize_items(rows, params, *, sized=False):
             default=Value('无扩展名'),
         ),
     )
-    rows = rows.alias(owner_order=Lower('owner_name'))
+    rows = rows.alias(
+        owner_order=Lower('owner_name'),
+        visibility_order=Case(
+            When(audience='admin', then=Value(3)),
+            When(audience='selected', then=Value(2)),
+            default=Value(1),
+        ),
+    )
     if sort == 'index' or 'index' in fields:
         numeric = r'^[0-9]+$'
         rows = rows.alias(
@@ -198,7 +206,7 @@ def trail(folder):
 
 
 def can_manage(user, item):
-    return can(user, 'resources') or (item.owner_id == user.pk and all(
+    return can(user, 'resources') or (user.is_authenticated and item.owner_id == user.pk and all(
         policy.audience == 'all' and not policy.download_password for policy in policy_chain(item)))
 
 
@@ -232,7 +240,7 @@ def move_item(user, identity, destination, *, library='learning'):
         if item.kind == LearningItem.Kind.FILE and target is not None:
             active_rule = effective_folder_rule(target)['rule']
             if active_rule is not None:
-                validate_filename_against_rule(active_rule, item.name)
+                validate_filename_against_rule(active_rule, item.name, allow_attachment_tag=is_attachment_file(item))
         item.parent = target
         item.save(update_fields=['parent', 'updated_at'])
     return item
@@ -243,7 +251,7 @@ def item_data(item, user, *, parent_indicators=None, parent_rule=None):
     return {'id': str(item.pk), 'kind': item.kind, 'name': item.name,
             'size': getattr(item, 'display_size', item.size), 'index_number': item.index_number,
             'version': item.version, 'description': item.description,
-            'created_at': item.created_at.isoformat(), 'owner': item.owner.username if item.owner else '',
+            'created_at': item.created_at.isoformat(), 'owner': item.owner.username if item.owner else '', 'owner_id': item.owner_id,
             'updated_at': item.updated_at.isoformat(), 'file_type': getattr(item, 'file_type', ''),
             'group_key': getattr(item, 'group_key', ''),
             'can_manage': can_manage(user, item), 'preview': mime.split('/')[0] if mime else '',

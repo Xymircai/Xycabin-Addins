@@ -12,14 +12,16 @@ from .models import (FolderInvoicePolicy, InvoiceDocument, LearningItem, SiteSet
                      Resource, UploadFieldSnapshot, User)
 from .folder_rules import effective_folder_rule
 
-DEFAULT = dict(ocr=False, cloud=False, verify=False, mode='smart', material='only',
+UPLOAD_DEFAULTS = dict(invoice_method='ocr', attachment_method='ocr', attachment_fields=['amount'],
+                       attachment_keywords='', attachment_tag='')
+DEFAULT = dict(**UPLOAD_DEFAULTS, ocr=False, cloud=False, verify=False, mode='smart', material='only',
                manual=True, scope='site', duplicate='review', interval=0,
                retention=30, template='{公共字段}_{张数}张_{合计}元', mapping={},
                daily=0, budget=0, void='hold', partial='hold')
-OPTIONS = {'invoice_ocr': ('ocr','cloud','material','template','mapping'),
+OPTIONS = {'invoice_ocr': ('ocr','cloud','material','template','mapping',*UPLOAD_DEFAULTS),
            'invoice_verify': ('verify','mode','manual','scope','duplicate','interval','retention','void','partial'),
            'invoice_cost': ('daily','budget')}
-CHOICES = dict(mode=['smart','strict','loose'], material=['only','mixed','any'],
+CHOICES = dict(invoice_method=['ocr','manual'], attachment_method=['ocr','manual'], mode=['smart','strict','loose'], material=['only','mixed','any'],
                duplicate=['block','link','review'], scope=['site','folder'],
                void=['hold','reject'], partial=['hold','reject'])
 LABELS = dict(number='发票号码', date='开票日期', total='价税合计', buyer='购买方名称',
@@ -82,7 +84,9 @@ def option(folder):
 def allowed(user, folder, cap):
     if not can(user, cap):
         return False
-    if user.is_superuser:
+    # Callers resolve visible folders before checking capabilities. Only
+    # folder_export keeps the separate, inherited per-directory grants.
+    if user.is_superuser or cap.startswith('invoice_'):
         return True
     for row in chain(folder):
         policy = getattr(row,'invoice_config',None)
@@ -101,6 +105,12 @@ def tree(user):
     return items
 
 
+def auto_mapping(rule):
+    if not rule:
+        return {}
+    return {f['key']: ALIASES.get(f['label'], 'common') for f in rule.fields}
+
+
 def mapping(rule, opts):
     if not rule:
         return {}
@@ -112,8 +122,10 @@ def public(folder):
     if not (opts['ocr'] or opts['verify']):
         return None
     rule = effective_folder_rule(folder)['rule']
-    return dict(verify=opts['verify'], cloud=opts['cloud'], material=opts['material'],
-                mapping=mapping(rule,opts), labels=LABELS, template=opts['template'], has_rule=bool(rule))
+    if not rule:
+        return None
+    return dict(**{k:opts[k] for k in UPLOAD_DEFAULTS}, verify=opts['verify'], cloud=opts['cloud'], material=opts['material'],
+                mapping=mapping(rule,opts), labels=LABELS, template=opts['template'], has_rule=True)
 
 
 def update_config(user, folder, data):
@@ -149,14 +161,33 @@ def update_config(user, folder, data):
                 require(0 <= v <= (3650 if k in ('interval','retention') else 10000000),'请输入有效上限')
             if k=='retention':
                 require(v>=1,'保留期至少一天')
+            if k=='attachment_fields':
+                from .invoice_ocr import ATTACHMENT_FIELDS
+                require(1 <= len(v) <= 6 and all(isinstance(i,str) and i in ATTACHMENT_FIELDS for i in v)
+                        and len(v)==len(set(v)), '请选择有效的 OCR 匹配字段')
+            if k=='attachment_tag':
+                from .folder_rules import clean_attachment_tag
+                raw = v.strip()
+                v = clean_attachment_tag(raw, effective_folder_rule(folder)['rule'])
+                require(not raw or (v and raw.lstrip('—-_－·• ') == v), '后缀请填写不超过 20 字的合法标签')
+            if k=='attachment_keywords':
+                import re
+                words = [s.strip() for s in re.split(r'[,，、;；]',v) if s.strip()]
+                require(len(words)<=8 and all(len(s)<=30 for s in words), '最多 8 个关键词，每个不超过 30 字')
+                v = ', '.join(words)
             if k=='mapping':
                 require(all(i in [*LABELS,'common','page'] for i in v.values()),'字段映射无效')
             if k=='template':
                 require(0<len(v.strip())<=140 and not any(c in v for c in r'\/:*?"<>|'),'模板含非法字符')
             opts[k] = v
+        if opts.get('ocr') or opts.get('verify'):
+            require(effective_folder_rule(folder)['rule'] is not None,
+                    '请先在「资源与管理 → 规则文件夹」中为该目录关联规则文件夹，再启用发票规则')
         if row.options or opts != option(folder):
             row.options = opts
-    if data.get('inherit') and user.is_superuser:
+    if data.get('inherit'):
+        if not (can(user,'invoice_ocr') or can(user,'invoice_verify')):
+            raise PermissionDenied
         row.options = {}
     row.save()
 
@@ -176,8 +207,8 @@ def capture(item, rule, values, filename, sub=False):
 
 
 def guard_upload(folder):
-    if option(folder)['verify']:
-        raise ValidationError('当前目录需要逐页识别并核验，请刷新后通过发票识别填写上传')
+    """Manual invoice and attachment uploads are allowed in invoice folders via the unified upload dialog."""
+    return None
 
 
 def guard_move(item, target):

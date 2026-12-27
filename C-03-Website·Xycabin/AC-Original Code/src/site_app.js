@@ -1,11 +1,20 @@
 (async function () {
  "use strict";
  var D=JSON.parse(document.getElementById("site-data").textContent), api=createCabinAPI(window), bootstrap=await api.bootstrap();
- if(bootstrap&&!bootstrap.user){window.location.reload();return}
+ if(bootstrap&&!bootstrap.user&&!bootstrap.guest){window.location.reload();return}
+ api.isGuest=()=>!!bootstrap?.guest&&!api.getUser();
  if(bootstrap)Object.keys(bootstrap.public).forEach(function(k){D[k]=bootstrap.public[k]});
  if(Array.isArray(D.music_tracks)){
   var builtinTracks=new Map(D.background.scenes.map(function(track){return [track.id,track]}));
   D.background.scenes=D.music_tracks.map(function(track){return Object.assign({},builtinTracks.get(track.id),track)});
+  if(D.background.scenes.length)D.background.default_scene=D.background.scenes[0].id;
+ }
+ if(D.music_defaults&&typeof D.music_defaults==='object'){
+  if(typeof D.music_defaults.background_volume==='number')D.background.volume=D.music_defaults.background_volume/100;
+  if(typeof D.music_defaults.effects_volume==='number')D.sound.gain=D.sound.max_gain*D.music_defaults.effects_volume/100;
+  if(typeof D.music_defaults.autoplay==='boolean')D.background.autoplay=D.music_defaults.autoplay;
+  D.background.mode=D.music_defaults.mode;
+  D.background.defaults_revision=Number(D.music_defaults.revision||0);
  }
  var previewMode=new URLSearchParams(location.search).get('preview')==='sidebar',motion=createCabinMotion(document,window);if(previewMode){document.documentElement.dataset.preview='sidebar';D.background.autoplay=false;D.background.play_on_first_interaction=false}var T=D.text,currentUser=previewMode?null:api.getUser(),adminUI;
  var $=function(id){return document.getElementById(id)}, resources=D.products.map(function(p){return Object.assign({category:"addins",summary:p.tagline},p)}).concat(D.catalog||[]);
@@ -26,8 +35,35 @@
   var img=node("img","site-icon site-icon--"+identity);img.src=source;img.alt="";img.width=24;img.height=24;img.setAttribute("aria-hidden","true");return img;
  }
  function button(text,cls,action){var b=node("button",cls,text);b.type="button";if(action)b.addEventListener("click",action);return b}
- function link(text,href,cls){var a=node("a",cls,text);a.href=href;return a}
+ function link(text,href,cls){var a=node("a",cls,text);return cabinLink(a,href)}
  function route(id,mode,index){return "#guide/"+id+"/"+(mode||"overview")+(mode==="feature"?"/"+index:"")}
+ // Legacy guide IDs are stable even if an editor changes the display order.
+ const caseExamples={
+  word:{
+   '01':['安装包 / 已授权','WPS 文字 / WordUpdater'],
+   '02':['收入表 B3 / 128,600','报告营业收入 / 128,600'],
+   '03':['报告旧值 / 128,600','源表更新 / 136,800'],
+   '04':['正文 / 3 张分散表格','选中 / 3 张顶层表格'],
+   '05':['默认按钮顺序','常用的链接命令置前']
+  },
+  excel:{
+   '01':['安装包 / 已授权','WPS 表格 / Excel-Iterate'],
+   '02':['D5 = B5 × C5','B5、C5 → D5 → D9'],
+   '03':['金额 / 1,234.568','四舍五入 / 1,234.57'],
+   '04':['全部客户 / 8 列','华东客户 / 3 列'],
+   '05':['旧底稿 / 2025.xlsx','新底稿 / 2026.xlsx'],
+   '06':['发票.pdf / 底稿.xlsx','按类型归档 / PDF、表格'],
+   '07':['扫描件001.pdf','甲公司-询证函.pdf'],
+   '08':['12 张附表','目录 / 跳至应收账款'],
+   '09':['甲表 A 列 / 乙表 C 列','合并表 / 客户名称'],
+   '10':['应收 8,000 / 应付 8,000','内部往来余额 / 0'],
+   '11':['默认窗口尺寸','按使用习惯调整布局'],
+   '12':['回单扫描件.pdf','OCR 提取结果 / 00218']
+  },
+  'ppt-master':{'01':['季度经营简报.md','图表与演示文稿'],'02':['母版 / 品牌色','统一标题与页脚'],'03':['Skill 压缩包','演示环境 / 依赖就绪']},
+  'image-to-editable-ppt':{'01':['销售趋势.png','可编辑标题与图形'],'02':['完整 Skill 包','重建环境 / 依赖就绪']},
+  'eas-login-helper':{'01':['下载 Windows 程序','启动登录助手'],'02':['运行前检查','确认本机使用环境']}
+ };
  function categoryRoute(id){return Object.hasOwn(categoryTabs,id)?"#"+id:"#category/"+id}
  function categoryName(category){
   if((category.id==="addins"&&category.name==="WPS 加载项")||(category.id==="skills"&&category.name==="Skill 文件"))return categoryTabs[category.id];
@@ -49,78 +85,19 @@
  document.querySelectorAll("[data-feedback]").forEach(function(n){n.textContent=D.feedback[n.dataset.feedback]||""});
  document.querySelectorAll("[data-site-icon]").forEach(function(n){
   var category=categoryIndex.get(n.dataset.categoryIcon);
-  n.replaceChildren(icon((category&&category.icon)||n.dataset.siteIcon,n.textContent,n.matches(".sidebar-symbol,.nav-icon")));
+  var fallback=n.textContent.trim()||(n.dataset.siteIcon==="music"?"♪":"");
+  n.replaceChildren(icon((category&&category.icon)||n.dataset.siteIcon,fallback,n.matches(".sidebar-symbol,.nav-icon")));
  });
  var welcomeTitle=$("welcome-title"), headline=D.site.headline||[];
  if(welcomeTitle.textContent!==headline.join("")){
   welcomeTitle.replaceChildren(...headline.map(function(text,i){return node("span",i?"accent":"",text)}));
  }
- // The fixed light layer uses compositor transforms. Only the visible hero updates its curves.
- function installAtmosphere(){
-  const reduced=matchMedia("(prefers-reduced-motion: reduce)");
-  const field=node("div","cabin-aurora");
-  field.setAttribute("aria-hidden","true");
-  field.append(node("i"),node("i"),node("i"));
-  document.body.prepend(field);
-  const ns="http://www.w3.org/2000/svg",waves=document.createElementNS(ns,"svg");
-  waves.setAttribute("viewBox","0 0 1440 520");waves.setAttribute("preserveAspectRatio","none");
-  waves.setAttribute("class","welcome-contours");waves.setAttribute("aria-hidden","true");
-  const lines=Array.from({length:26},(_,i)=>{
-   const line=document.createElementNS(ns,"path");
-   line.setAttribute("opacity",String(.16+.55*(1-i/25)));waves.append(line);
-   return line;
-  });
-  $("welcome-view").prepend(waves);
-  let x=.68,y=.32,tx=x,ty=y,force=0,hero=false,frame=0,stamp=0,elapsed=0,paused=false;
-  function trace(phase,flex){
-   const px=x*1440,py=y*520;
-   const l=flex*(1-x),r=flex*x;
-   for(let i=0;i<lines.length;i++){
-    const t=i/(lines.length-1),shift=t*2.2;
-    const rise=38*Math.sin(phase+shift),drift=36*Math.cos(.83*phase+shift);
-    const center=422-79*t+rise*.66+flex*(py-350)*.12;
-    lines[i].setAttribute("d","M-40 "+(404+134*t+rise)+
-      " C"+(200+drift+l*44)+" "+(415+140*t+drift+l*(py-340)*.5)+
-      " "+(440+rise+l*px*.12)+" "+(585-90*t+rise)+
-      " "+(720+drift)+" "+center+
-      " S"+(1310-drift-r*75)+" "+(210+256*t-drift+r*(py-240)*.55)+
-      " 1480 "+(15+150*t+drift));
-   }
-  }
-  function wake(){
-   if(!frame&&!document.hidden&&!reduced.matches&&!paused)frame=requestAnimationFrame(draw);
-  }
-  function draw(now){
-   frame=0;
-   if(reduced.matches||document.hidden)return;
-   const dt=now-stamp;
-   if(dt<(force>.08?32:58)){wake();return}
-   stamp=now;elapsed+=Math.min(dt,65);
-   x+=(tx-x)*.16;y+=(ty-y)*.16;force*=.956;
-
-   if(hero)trace(elapsed/3100,force);
-   if(hero||force>.01)wake();
-  }
-  function update(){
-   if(frame)cancelAnimationFrame(frame);
-   frame=0;
-   field.hidden=reduced.matches;
-   if(reduced.matches)trace(0,0);else wake();
-  }
-  trace(0,0);
-  if(window.IntersectionObserver)new IntersectionObserver(items=>{hero=items[0].isIntersecting;wake()}).observe(waves);
-  document.addEventListener("pointermove",e=>{
-   if(!hero||paused||reduced.matches||e.pointerType==="touch")return;
-   tx=e.clientX/innerWidth;ty=e.clientY/innerHeight;force=1;wake();
-  },{passive:true});
-  document.addEventListener("visibilitychange",update);
-  new MutationObserver(()=>{
-   paused=!!document.querySelector("dialog[open]");
-   field.classList.toggle("is-paused",paused);update();
-  }).observe(document.body,{subtree:true,attributes:true,attributeFilter:["open"]});
-  reduced.addEventListener("change",update);update();
- }
- installAtmosphere();
+ // Keep the ambient layer for other routes. The home page uses its own fixed canvas.
+ const field=node("div","cabin-aurora");
+ field.setAttribute("aria-hidden","true");
+ field.append(node("i"),node("i"),node("i"));
+ document.body.prepend(field);
+ cabinAtmosphere(false);
  function renderMedia(container,items,label){
   container.replaceChildren();
   container.hidden=!items.length;
@@ -145,6 +122,108 @@
  var pageMedia=D.media||{};
  document.querySelectorAll("[data-media]").forEach(function(n){renderMedia(n,pageMedia[n.dataset.media]||[],T.media_title)});
 
+ // The same rail controls both workspaces. The flyout lives outside the scroll container.
+ function railIcon(id){
+  const paths={
+   welcome:'M3 10 12 3l9 7v11H3z M9 21v-8h6v8',addins:'M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM17.5 14v7M14 17.5h7',
+   skills:'m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z',tools:'M14 2 4 14h7l-1 8 10-12h-7z',
+   learning:'M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14',upload:'M4 15v5h16v-5M12 16V3m-5 5 5-5 5 5',
+   team:'M3 20v-2a6 6 0 0 1 12 0v2M9 4a3.5 3.5 0 1 0 .01 0M16 5q6 3 0 6m1 2q5 1 4 7',
+   links:'M10 7l2-2a5 5 0 0 1 7 7l-2 2m-3 3-2 2a5 5 0 0 1-7-7l2-2M9 15l6-6',
+   feedback:'M3 4h18v13H9l-6 4zM7 9h10m-10 4h6',admin:'M12 2 3 6v5q0 7 9 11 9-4 9-11V6zM8 12l3 3 5-6',
+   content:'M4 4h16v16H4zM4 9h16M10 9v11',resources:'M2 6a2 2 0 0 1 2-2h6l3 3h7q2 0 2 2v9q0 2-2 2H4q-2 0-2-2z',
+   uploads:'M4 3h16v18H4zM8 12l3 3 5-6',invoices:'M4 3h16v18l-4-2-4 2-4-2-4 2zM8 8h8m-8 5h6',
+   visits:'M3 20h18M6 16v-5m6 5V4m6 12V8',recycle:'M3 6h18M9 6V3h6v3M5 6l1 15h12l1-15M10 10v7m4 0v-7',
+   settings:'M3 7h4m4 0h10M3 17h10m4 0h4M7 5h4v4H7zm6 10h4v4h-4z',
+   music:'M9 18V5l12-2v13M9 18a3 3 0 1 1-6 0 3 3 0 1 1 6 0M21 16a3 3 0 1 1-6 0 3 3 0 1 1 6 0',
+   back:'M20 12H4m7-7-7 7 7 7',toggle:'m14 6-6 6 6 6'
+  };
+  const svg=document.createElementNS('http://www.w3.org/2000/svg','svg'),path=document.createElementNS(svg.namespaceURI,'path');
+  svg.setAttribute('viewBox','0 0 24 24');svg.setAttribute('aria-hidden','true');svg.setAttribute('class','rail-glyph');
+  path.setAttribute('d',paths[id==='users'?'team':id]||paths.resources);svg.append(path);return svg;
+ }
+ function mountRail(list,toggle,compact,items){
+  const pill=node('span','rail-highlight'),fly=node('nav','rail-flyout');
+  fly.hidden=true;fly.setAttribute('aria-label','快捷导航');document.body.append(fly);
+  pill.setAttribute('aria-hidden','true');list.prepend(pill);
+  toggle.replaceChildren(railIcon('toggle'));
+  let trigger=null,timer,raf;
+  function close(){
+   clearTimeout(timer);
+   if(trigger)trigger.removeAttribute('aria-expanded');
+   trigger=null;fly.hidden=true;fly.replaceChildren();
+  }
+  function delay(){clearTimeout(timer);timer=setTimeout(close,220)}
+  function open(a,focus){
+   if(!compact())return;
+   clearTimeout(timer);
+   if(trigger!==a){
+    close();trigger=a;
+    const choices=items(a);
+    if(!choices?.length)return close();
+    a.setAttribute('aria-expanded','true');
+    choices.forEach(([text,target,level])=>{
+     const item=link(text,target,'rail-choice level-'+(level||0));
+     if(target===location.hash)item.setAttribute('aria-current','page');
+     fly.append(item);
+    });
+    fly.hidden=false;
+    const r=a.getBoundingClientRect();
+    fly.style.left=Math.min(innerWidth-fly.offsetWidth-10,r.right+21)+'px';
+    fly.style.top=Math.max(8,Math.min(r.top-8,innerHeight-fly.offsetHeight-10))+'px';
+   }
+   if(focus)fly.querySelector('a')?.focus();
+  }
+  function sync(){
+   cancelAnimationFrame(raf);
+   raf=requestAnimationFrame(()=>{
+    const current=[...list.querySelectorAll('a[aria-current]')].reverse().find(a=>a.offsetWidth&&a.offsetHeight);
+    if(pill.hidden!==!current)pill.hidden=!current;
+    if(!current)return;
+    const rect=(current.closest('.category-title')||current).getBoundingClientRect(),parent=list.getBoundingClientRect();
+    pill.style.height=rect.height+'px';
+    pill.style.transform='translateY('+(rect.top-parent.top+list.scrollTop)+'px)';
+   });
+  }
+  list.querySelectorAll('.category-link,.sidebar-page,.admin-tab,.admin-back').forEach(a=>{
+   a.addEventListener('pointerenter',e=>{if(e.pointerType!=='touch')open(a,false)});
+   a.addEventListener('pointerleave',delay);
+   a.addEventListener('click',e=>{
+    if(compact()&&!e.ctrlKey&&!e.metaKey&&items(a)?.length>1){e.preventDefault();open(a,true)}
+   });
+  });
+  function keys(e){
+   if(e.key==='Escape'&&trigger){trigger.focus();close();e.preventDefault();return}
+   if(!['ArrowUp','ArrowDown','ArrowRight','ArrowLeft','Home','End'].includes(e.key))return;
+   const all=[...e.currentTarget.querySelectorAll('a[data-route],summary:not(.category-title)')].filter(a=>a.offsetHeight);
+   if(!all.length)return;
+   const i=all.indexOf(e.target);
+   e.preventDefault();
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    if(e.currentTarget===fly){if(e.key==='ArrowLeft'){trigger?.focus();close()}return}
+    if(compact()&&e.key==='ArrowRight'){open(e.target,true);return}
+    const group=e.target.closest('details');
+    if(group){group.open=e.key==='ArrowRight';group.querySelector('summary a,summary:not(.category-title)')?.focus()}
+    return;
+   }
+   const j=e.key==='Home'?0:e.key==='End'?all.length-1:(i+(e.key==='ArrowUp'?-1:1)+all.length)%all.length;
+   all[j].focus();
+  }
+  list.addEventListener('keydown',keys);fly.addEventListener('keydown',keys);
+  fly.addEventListener('pointerenter',()=>clearTimeout(timer));
+  fly.addEventListener('pointerleave',delay);
+  fly.addEventListener('focusout',e=>{if(!fly.contains(e.relatedTarget))delay()});
+  document.addEventListener('pointerdown',e=>{if(!fly.contains(e.target)&&!trigger?.contains(e.target))close()});
+  document.addEventListener('keydown',e=>{if(e.key==='Escape'&&trigger){trigger.focus();close()}});
+  window.addEventListener('hashchange',close);
+  window.addEventListener('resize',close);
+  toggle.addEventListener('click',()=>{close();sync()});
+  new ResizeObserver(sync).observe(list);
+  new MutationObserver(sync).observe(list,{attributes:true,subtree:true,attributeFilter:['aria-current','open','hidden','class']});
+  list.addEventListener('transitionend',e=>{if(e.target!==pill)sync()});
+  sync();
+  return sync;
+ }
  // One resource index drives the sidebar, article pages, search, and feedback.
  var sidebarLinks=[], sidebarCategories=new Map(), sidebarPages=new Map(), currentTab=null;
  var hiddenNavigation=new Set(D.navigation_hidden||[]), resourceTree=$("resource-tree"), visibleResourceCount=0;
@@ -158,11 +237,11 @@
  }
  function addSidebarPage(tab){
   var page=tab.dataset.page;
-  if(hiddenNavigation.has(page))return;
-  var item=link("",tab.getAttribute("href"),"sidebar-page"), symbol=node("span","category-icon");
-  symbol.append(tab.querySelector(".nav-icon").cloneNode(true));
+  if(page==="admin"||hiddenNavigation.has(page))return;
+  var item=link("",tab.dataset.route,"sidebar-page"), symbol=node("span","category-icon");
+  symbol.append(railIcon(page));
+  item.setAttribute('aria-label',tab.querySelector('[data-text]').textContent);
   item.append(symbol,node("span","sidebar-caption-text",tab.querySelector("[data-text]").textContent));
-  item.hidden=page==="admin";
   sidebarPages.set(page,item);
   resourceTree.append(item);
  }
@@ -173,7 +252,9 @@
   visibleResourceCount+=items.length;
   var summary=node("summary","category-title"), categoryIcon=node("span","category-icon"),
       categoryLink=link("",categoryRoute(category.id),"category-link"), name=categoryName(category);
-  categoryIcon.appendChild(icon(category.icon||category.id,category.icon,true));
+  categoryIcon.appendChild(railIcon(category.id));
+  categoryLink.setAttribute('aria-label',name);
+  categoryLink.dataset.category=category.id;
   categoryLink.append(categoryIcon,numberedLabel(name,categoryNumber++),node("span","category-count",String(items.length)));
   summary.appendChild(categoryLink);
   if(items.length)summary.appendChild(node("span","chevron","›"));
@@ -200,29 +281,57 @@
   if(Object.hasOwn(categoryTabs,tab.dataset.page))tab.hidden=!categoryIndex.has(tab.dataset.page);
   else addSidebarPage(tab);
  });
- document.querySelector('.welcome-secondary[href="#addins"]').hidden=!categoryIndex.has("addins");
+ // The API already returns public categories in sidebar order (position, id).
+ const afterCategories=nav.querySelector('[data-page="learning"]');
+ categories.forEach(function(category){
+  const key=navigationCategoryKey(category.id);
+  let tab;
+  if(Object.hasOwn(categoryTabs,category.id)){
+   tab=nav.querySelector('[data-page="'+key+'"]');
+  }else{
+   if(!category.show_in_nav)return;
+   tab=link("",categoryRoute(category.id));
+   tab.dataset.page=key;
+   const symbol=node("span","nav-icon");
+   symbol.setAttribute("aria-hidden","true");
+   symbol.append(icon(category.icon,"▦",true));
+   tab.append(symbol,node("span","",category.name));
+  }
+  nav.insertBefore(tab,afterCategories);
+ });
  $("sidebar-count").textContent=String(visibleResourceCount);
  var root=document.documentElement,sidebar=$("resource-sidebar"),sidebarBody=$("sidebar-body"),sidebarToggle=$("sidebar-toggle"),desktopToggle=$("desktop-sidebar-toggle"),
      sidebarScrim=$("sidebar-scrim"),sidebarResizer=$("sidebar-resizer"),desktopSidebar=window.matchMedia("(min-width: 1081px)"),
      sidebarPrefs=saved("xy-sidebar-preferences",{}),sidebarWidth=Number.isFinite(sidebarPrefs.width)?sidebarPrefs.width:null,
-     sidebarCollapsed=!previewMode,sidebarDrag=null;
+     sidebarCollapsed=!previewMode&&sidebarPrefs?.collapsed===true,sidebarDrag=null;
+ const syncRail=mountRail(resourceTree,desktopToggle,()=>desktopSidebar.matches&&sidebarCollapsed,a=>{
+  const choices=[[a.getAttribute('aria-label'),a.dataset.route]];
+  const group=a.closest('.sidebar-category');
+  if(group)group.querySelectorAll('.sidebar-resource').forEach(entry=>{
+   const p=resources.find(r=>r.id===entry.dataset.resource);
+   if(!p)return;
+   choices.push([p.name,route(p.id),1],[T.resource_download_address,route(p.id,'downloads'),2]);
+   p.guides.forEach((g,i)=>choices.push([g.title,route(p.id,'feature',i),2]));
+  });
+  return choices;
+ });
  var sidebarMin=208,sidebarMax=420;
  function sidebarLimit(){return Math.min(sidebarMax,Math.floor(window.innerWidth*.4))}
  function clampSidebarWidth(width){return Math.max(sidebarMin,Math.min(sidebarLimit(),Math.round(width)))}
  function syncSidebarWidth(){
-  var defaultWidth=parseFloat(getComputedStyle(root).getPropertyValue("--sidebar-width"))||248;
+  var defaultWidth=parseFloat(getComputedStyle(root).getPropertyValue("--sidebar-width"))||224;
   var width=clampSidebarWidth(sidebarWidth===null?defaultWidth:sidebarWidth);
   root.style.setProperty("--sidebar-resized-width",width+"px");
   sidebarResizer.setAttribute("aria-valuemax",String(Math.max(sidebarMin,sidebarLimit())));
   sidebarResizer.setAttribute("aria-valuenow",String(width));
  }
- function saveSidebar(){store("xy-sidebar-preferences",{width:sidebarWidth})}
+ function saveSidebar(){store("xy-sidebar-preferences",{width:sidebarWidth,collapsed:sidebarCollapsed})}
  function syncSidebarToggle(){
   function update(control,expanded,label){
    control.setAttribute("aria-expanded",String(expanded));control.setAttribute("aria-label",label);control.title=label;
   }
   var drawerOpen=root.classList.contains("sidebar-open");
-  sidebarBody.inert=desktopSidebar.matches?sidebarCollapsed:!drawerOpen;
+  sidebarBody.inert=!desktopSidebar.matches&&!drawerOpen;
   update(sidebarToggle,drawerOpen,drawerOpen?T.sidebar_collapse:T.sidebar_open);
   update(desktopToggle,!sidebarCollapsed,sidebarCollapsed?T.sidebar_expand:T.sidebar_collapse);
  }
@@ -238,7 +347,7 @@
  function syncSidebarLayout(){syncSidebarWidth();closeSidebar()}
  root.classList.toggle("sidebar-collapsed",sidebarCollapsed);
  syncSidebarLayout();
- desktopToggle.addEventListener("click",function(){setSidebarCollapsed(!sidebarCollapsed)});
+ desktopToggle.addEventListener("click",function(){setSidebarCollapsed(!sidebarCollapsed);saveSidebar()});
  sidebarToggle.addEventListener("click",function(){setDrawer(!root.classList.contains("sidebar-open"))});
  sidebarResizer.addEventListener("pointerdown",function(e){
   if(e.button!==0||!e.isPrimary)return;
@@ -287,6 +396,12 @@
    item.append(node("span","feature-label",f),arrow);
    features.appendChild(item);
   });
+  const showcase=link('',route(p.id,'feature',1),'product-showcase');
+  showcase.setAttribute('aria-label','演示 '+p.guides[1]?.title);
+  if(p.guides.length>1){
+   showcase.append(demoStage(p,p.guides[1],false),node('span','product-try','试一试 · '+p.guides[1].title+' ↗'));
+   card.append(showcase);
+  }
   card.appendChild(features);
   var actions=node("div","product-download-actions");
   actions.append(link(T.learn_product+" ↗",route(p.id),"product-link button-quiet"),resourceDownload(p,T.home_download_button,"button btn"));
@@ -324,6 +439,8 @@
   }
   var members=(D.team_members||[]).map(function(m,idx){
    var sig=String(m.signature||"—").replace(/^荟聚于此，但愿诸位，/,"");
+   if(m.name==="向宇")sig="履职行稳致远，栖心自在圆满";
+   if(m.name==="吴雨萌")sig="生活本身，即是馈赠";
    return Object.assign({},m,{signature:sig,index:idx,isOrigin:idx===0||m.name==="向宇"});
   });
   function openFeedback(kindIndex,preset){
@@ -625,54 +742,438 @@
   if(animate)motion.enter(box);
  }
  function allowDownload(source){
-  if(currentUser)return true;
-  notify(T.download_login_required);
-  if(authUI)authUI.open("login",source,T.download_login_required);
+  if(currentUser||location.protocol==="file:")return true;
+  if(authUI)window.cabinRequireLogin(source);
   return false;
  }
  var access=createCabinDownloadAccess(document,window,api,notify);
  var transfers=createCabinTransfers(document,window);
  downloads=createCabinDownloads(D,document,window,function(){return activeResource},notify,allowDownload,access);
- document.querySelector(".welcome-primary").addEventListener("click",function(event){
-  if(!allowDownload(event.currentTarget))event.preventDefault();
+ // The hero link only scrolls to the public download list. Individual actions require a session.
+ let resumeLogin;
+ window.cabinRequireLogin=function(source,continuation){
+  const resume=continuation||(()=>source?.click());
+  if(api.getUser()){resume();return}
+  if(!authUI||!api.isOnline())return;
+  resumeLogin={resume,hash:location.hash,y:scrollY};
+  authUI.open("login",source,"登录后将继续刚才的操作。");
+ };
+ $("auth-dialog").addEventListener("close",async()=>{
+  const pending=resumeLogin;
+  resumeLogin=null;
+  if(!pending||!api.getUser()||pending.hash!==location.hash)return;
+  if(currentPage==="learning")await api.libraryReady;
+  if(api.getUser()&&pending.hash===location.hash){
+   window.scrollTo({top:pending.y,behavior:"instant"});
+   pending.resume();
+  }
  });
  function resourceDownload(resource,label,style,overrides){
   var control=button(label,style||"button btn primary",function(event){downloads.open(resource,event.currentTarget,overrides)});
   control.setAttribute("aria-haspopup","dialog");
   return control;
  }
- function renderWelcomeDownloads(){
-  var groups=Object.entries(categoryTabs);
-  var entries=Array.isArray(D.welcome_downloads)?D.welcome_downloads:resources.map(function(p){
-   return {resource_slug:p.id,category:p.category};
+ // The homepage uses the same permission-filtered resource set and stable guide IDs as the sidebar.
+ function homePageVisible(id){
+  return !hiddenNavigation.has(id)&&(!Object.hasOwn(categoryTabs,id)||categoryIndex.has(id));
+ }
+ function homeGuide(product,id){
+  const p=D.products.find(item=>item.id===product);
+  const index=p?.guides.findIndex(item=>item.id===id&&item.steps?.length);
+  return index>=0?{p,g:p.guides[index],href:route(product,"feature",index)}:null;
+ }
+ function historyRoute(p,version=currentVersion(p)){
+  return route(p.id,"downloads")+"/versions"+(version&&p.versions[0]?.version!==version?"/"+version:"");
+ }
+ function renderHomeMap(){
+  const map=$("cabin-map"),total=D.products.reduce((sum,p)=>sum+p.guides.length,0);
+  const tiles=[
+   ["addins","WPS 加载项",D.products.map(p=>p.name).join(" / ")],
+   ["skills",T.nav_skills,"给 AI 添加可复用的工作方法。"],
+   ["tools",T.nav_tools,"查找办公工具和配置指南。"],
+   ["learning",T.nav_learning,api.isOnline()?"整理项目资料，在授权目录中识别、查验发票。":"登录在线站点，使用资料库与发票识别、查验功能。"],
+   ["links",T.nav_links,"查找审计、财税与 AI 常用网站。"],
+   ["upload",T.nav_upload,"分享你用得顺手的工具或 Skill。"]
+  ];
+  for(const [id,name,detail] of tiles){
+   if(!homePageVisible(id))continue;
+   const tile=link("","#"+id,"map-tile map-"+id);
+   const copy=node("div","map-copy");
+   copy.append(node("h3","",name),node("p","",detail));
+   if(id==="addins"){
+    copy.append(node("span","map-count",total+" 篇操作指南"));
+    tile.append(copy,$("cabin-paper").content.cloneNode(true));
+   }else tile.append(railIcon(id),copy);
+   map.append(tile);
+  }
+  $("welcome-map").hidden=!map.children.length;
+  const secondary=document.querySelector(".welcome-secondary");
+  secondary.hidden=$("welcome-map").hidden;
+ }
+ // One set of dividers per data table, independent of the sort/filter controls.
+ function installColumnResize(){
+  const widths=new Map(),known=new WeakSet(),motionOff=matchMedia('(prefers-reduced-motion: reduce)');
+  const limit=(i,value)=>Math.max(i.min,Math.min(1200,Math.round(value)));
+  function mount(table){
+   const row=table.tHead?.rows[0];
+   if(!row||!row.cells.length||known.has(table)||!table.isConnected)return;
+   known.add(table);
+   let host=table.parentElement;
+   if(!host.matches('.ac-scroll,.iv-scroll,.admin-table-wrap,.learning-listing,.mail-help-table-wrap')){
+    const box=document.createElement('div');
+    table.before(box);box.append(table);host=box;
+   }
+   host.classList.add('col-viewport');
+   const rail=document.createElement('div'),cols=document.createElement('colgroup');
+   rail.className='col-dividers';host.append(rail);
+   const items=Array.from(row.cells,(th,index)=>{
+    const bar=document.createElement('span'),col=document.createElement('col');
+    const label=(th.querySelector('.learning-sort')||th).textContent.replace(/[↑↓↕]/g,'').trim()||th.getAttribute('aria-label')||'第 '+(index+1)+' 列';
+    bar.className='col-edge';bar.tabIndex=0;
+    bar.setAttribute('role','separator');bar.setAttribute('aria-orientation','vertical');
+    bar.setAttribute('aria-label','调整列宽 · '+label);
+    bar.title='拖动调整列宽 · 双击自适应 · 左右键微调 · Home 恢复整表';
+    const min=th.querySelector('input')||th.classList.contains('learning-select-col')?36:
+     label==='操作'?114:th.querySelector('.ivf-heading')?108:th.querySelector('button')?72:52;
+    bar.setAttribute('aria-valuemin',min);bar.setAttribute('aria-valuemax','1200');
+    rail.append(bar);cols.append(col);
+    return {th,bar,col,min,index,label};
+   });
+   const key=JSON.stringify([table.className,items.map(i=>i.label)]);
+   let sizes=widths.get(key)?.slice(),grab,tap,frame;
+   function layout(){
+    if(!table.offsetWidth)return;
+    const rect=table.getBoundingClientRect();
+    rail.style.width=table.offsetWidth+'px';rail.style.height=table.offsetHeight+'px';
+    for(const {th,bar} of items){
+     const cell=th.getBoundingClientRect();
+     bar.style.left=(cell.right-rect.left)+'px';
+     bar.setAttribute('aria-valuenow',Math.round(cell.width));
+    }
+   }
+   function apply(){
+    if(!cols.parentNode){table.insertBefore(cols,table.tHead);table.classList.add('col-sized')}
+    items.forEach(({col},i)=>col.style.width=sizes[i]+'px');
+    table.style.width=sizes.reduce((a,b)=>a+b,0)+'px';
+   }
+   function change(item,value,save){
+    if(!sizes)sizes=items.map(i=>i.th.getBoundingClientRect().width);
+    sizes[item.index]=limit(item,value);
+    apply();layout();
+    if(save)widths.set(key,sizes.slice());
+   }
+   function positionTag(item,y){
+    const rect=item.bar.getBoundingClientRect(),view=host.getBoundingClientRect();
+    const x=Math.min(view.right-33,Math.max(view.left+33,rect.left+rect.width/2));
+    const top=Math.max(view.top,80),bottom=Math.min(view.bottom,innerHeight);
+    const tagY=Math.max(4,Math.min(bottom-32,Math.max(top+4,(y||top)-36))-rect.top);
+    item.bar.style.setProperty('--tag-x',x-rect.left-rect.width/2+'px');
+    item.bar.style.setProperty('--tag-top',tagY+'px');
+   }
+   function fit(item){
+    const start=item.th.getBoundingClientRect().width;
+    const fixed=table.classList.contains('col-sized'),width=table.style.width;
+    let measured=0;
+    try{
+     cols.remove();table.style.removeProperty('width');
+     table.classList.remove('col-sized');table.classList.add('col-measure');
+     for(const row of table.rows){
+      const cell=row.cells[item.index];
+      if(cell&&cell.colSpan===1&&cell.getClientRects().length)
+       measured=Math.max(measured,cell.getBoundingClientRect().width,cell.scrollWidth);
+     }
+    }finally{
+     table.classList.remove('col-measure');table.style.width=width;
+     if(fixed){table.insertBefore(cols,table.tHead);table.classList.add('col-sized')}
+    }
+    const target=limit(item,Math.ceil(measured)+6);
+    const time=performance.now();
+    function step(now){
+     if(!table.isConnected)return;
+     const t=motionOff.matches?1:Math.min(1,Math.max(0,(now-time)/310));
+     const k=t===1?1:1-Math.exp(-5*t)*Math.cos(5*t);
+     change(item,start+(target-start)*k,t===1);
+     if(t<1)frame=requestAnimationFrame(step);
+    }
+    step(time);
+   }
+   function end(e){
+    if(!grab||grab.id!==e.pointerId)return;
+    const {item,moved,old}=grab;grab=null;
+    item.bar.classList.remove('is-sizing');
+    if(e.type!=='pointerup'){
+     if(moved)restore(old);
+     tap=null;return;
+    }
+    if(moved){widths.set(key,sizes.slice());tap=null;return}
+    const now=performance.now();
+    if(tap&&tap.item===item&&now-tap.time<560){tap=null;fit(item)}
+    else tap={item,time:now};
+   }
+   function restore(old){
+    sizes=old;
+    if(sizes)apply();
+    else{cols.remove();table.classList.remove('col-sized');table.style.removeProperty('width')}
+    layout();
+   }
+   for(const item of items){
+    const {bar,th}=item;
+    bar.onfocus=()=>positionTag(item);
+    bar.onpointerenter=e=>positionTag(item,e.clientY);
+    bar.onpointerdown=e=>{
+     if(grab||e.button!==0||!e.isPrimary)return;
+     e.preventDefault();e.stopPropagation();cancelAnimationFrame(frame);
+     bar.setPointerCapture(e.pointerId);
+     grab={id:e.pointerId,item,x:e.clientX,w:th.getBoundingClientRect().width,old:sizes?.slice()};
+     bar.classList.add('is-sizing');
+     positionTag(item,e.clientY);
+    };
+    bar.onpointermove=e=>{
+     if(!grab){positionTag(item,e.clientY);return}
+     if(grab.id!==e.pointerId)return;
+     const dx=e.clientX-grab.x;
+     if(!grab.moved&&Math.abs(dx)<2)return;
+     grab.moved=true;change(item,grab.w+dx,false);positionTag(item,e.clientY);
+    };
+    bar.onpointerup=bar.onpointercancel=bar.onlostpointercapture=end;
+    bar.onclick=e=>{e.stopPropagation();e.preventDefault()};
+    bar.onkeydown=e=>{
+     if(grab||!['ArrowLeft','ArrowRight','Enter','Home'].includes(e.key))return;
+     e.preventDefault();e.stopPropagation();cancelAnimationFrame(frame);
+     if(e.key==='Home'){widths.delete(key);restore();return}
+     if(e.key==='Enter'){fit(item);return}
+     change(item,th.getBoundingClientRect().width+(e.key==='ArrowRight'?1:-1)*(e.shiftKey?16:4),true);
+    };
+   }
+   if(sizes)apply();
+   const observer=new ResizeObserver(layout);
+   observer.observe(table);items.forEach(i=>observer.observe(i.th));
+   layout();
+  }
+  // Pagination and lazy-loaded administration screens replace whole tables.
+  function scan(root){
+   if(root.nodeType!==1)return;
+   if(root.tagName==='TABLE')mount(root);
+   else if(root.tagName==='TH'||root.tagName==='THEAD'||(root.tagName==='TR'&&root.parentElement?.tagName==='THEAD')){
+    const table=root.closest('table');if(table)mount(table);
+   }else if(root.childElementCount&&root.tagName!=='TR'){
+    for(const table of Array.from(root.getElementsByTagName('table')))mount(table);
+   }
+  }
+  scan(document.body);
+  new MutationObserver(records=>{
+   for(const r of records)for(const el of r.addedNodes)scan(el);
+  }).observe(document.body,{subtree:true,childList:true});
+ }
+ function installHomeStats(openHistory){
+  const stats=$("hero-stats");
+  if(!homePageVisible("addins"))return;
+  // Keep the server-rendered counters and expose the destination to keyboard users.
+  Array.from(stats.children).forEach((cell,i)=>{
+   const p=D.products[i];
+   if(!p&&!D.products.some(item=>item.guides.length))return;
+   const label=p?"查看 "+p.name+" 版本记录":"搜索加载项操作指南";
+   const fallback=p&&!p.versions.length;
+   const target=fallback?link("",route(p.id),"stat-link"):
+    button("","stat-link",()=>p?openHistory(p):openGuideFinder());
+   if(!p)target.setAttribute("aria-haspopup","dialog");
+   else if(p.versions.length)target.setAttribute("aria-controls","welcome-updates");
+   target.dataset.product=p?.id||"guides";
+   target.title=fallback?"打开 "+p.name:label;
+   const caption=cell.querySelector("span");
+   if(p&&caption?.textContent===p.name+T.hero_current_version){
+    caption.replaceChildren(p.name,node("small","stat-qualifier",T.hero_current_version));
+   }
+   target.setAttribute("aria-label",target.title+"，"+cell.textContent.trim());
+   target.append(...cell.childNodes);cell.append(target);
   });
-  var list=$("welcome-download-list");
+ }
+ function installHomeTheatre(){
+  const tabs=$("theatre-tabs"),preview=$("theatre-preview");
+  if(!homePageVisible("addins"))return;
+  const scenes=[
+   ["10",2,"往来抵消","核对内部应收和应付，预览抵消分录。"],
+   ["02",0,"公式追踪","从金额单元格找到数量和单价。"],
+   ["09",1,"批量复制与合并","两张表列序不同，按表头匹配数据。",homeGuide("excel","copy")],
+   ["12",6,"OCR 与 PDF","提取回单编号，写入核对结果表。",homeGuide("word","pdf-export")]
+  ].map(([id,step,title,detail,related])=>({guide:homeGuide("excel",id),step,title,detail,related}))
+   .filter(item=>item.guide);
+  if(!scenes.length)return;
+  $("welcome-theatre").hidden=false;
+  const vertical=matchMedia("(min-width: 881px)");
+  function orient(){tabs.setAttribute("aria-orientation",vertical.matches?"vertical":"horizontal")}
+  orient();vertical.addEventListener("change",orient);
+  function select(index,focus){
+   const {guide,step,title,related}=scenes[index],{p,g,href}=guide;
+   const active=tabs.children[index];
+   for(const tab of tabs.children){
+    tab.tabIndex=tab===active?0:-1;
+    tab.setAttribute("aria-selected",String(tab===active));
+   }
+   if(focus)active.focus({preventScroll:true});
+   preview.setAttribute("aria-labelledby",active.id);
+   const actions=node("div","theatre-links");
+   const full=link("完整剧场 · "+g.steps.length+" 步",href,"home-link");
+   full.setAttribute("aria-label","打开"+title+"完整剧场，共 "+g.steps.length+" 步");
+   actions.append(full);
+   if(related)actions.append(link(related.g.title,related.href,"home-link"));
+   const stage=demoStage(p,g,true,Math.min(step,g.steps.length-1));
+   stage.querySelector(".demo-toggle").addEventListener("click",()=>stage.classList.add("manual"));
+   preview.replaceChildren(stage,actions);
+  }
+  scenes.forEach(({title,detail,guide},i)=>{
+   const tab=button("","theatre-tab",()=>select(i,false));
+   tab.id="cabin-scene-"+guide.g.id;
+   tab.setAttribute("role","tab");tab.setAttribute("aria-controls",preview.id);
+   tab.append(node("strong","",title),node("span","",detail));
+   tabs.append(tab);
+  });
+  tabs.addEventListener("keydown",e=>{
+   const i=Array.from(tabs.children).indexOf(e.target),size=scenes.length;
+   const moves=vertical.matches?{ArrowUp:i-1,ArrowDown:i+1}:{ArrowLeft:i-1,ArrowRight:i+1};
+   const next={...moves,Home:0,End:size-1};
+   if(i<0||!Object.hasOwn(next,e.key))return;
+   e.preventDefault();select((next[e.key]+size)%size,true);
+  });
+  select(0,false);
+  if(window.IntersectionObserver){
+   new IntersectionObserver(([entry])=>preview.classList.toggle("in-view",entry.isIntersecting)).observe(preview);
+  }else preview.classList.add("in-view");
+ }
+ function renderHomeUpdates(){
+  const section=$("welcome-updates"),feed=$("home-releases");
+  const products=homePageVisible("addins")?D.products.filter(p=>p.versions.length):[];
+  section.hidden=!products.length;
+  $("welcome-pulse").hidden=section.hidden&&!api.isOnline();
+  if(!products.length)return;
+  const controls=node("div","release-switch"),track=node("ol","release-path");
+  controls.setAttribute("role","group");controls.setAttribute("aria-label","选择加载项版本记录");
+  const more=button("","release-more",()=>{
+   const closing=more.getAttribute("aria-expanded")==="true";
+   expand(!closing);
+   if(closing)section.scrollIntoView({block:"start"});
+  });
+  track.id="release-path";more.setAttribute("aria-controls",track.id);
+  const limit=3;
+  function expand(all){
+   const rest=Math.max(0,track.children.length-limit);
+   Array.from(track.children).forEach((row,i)=>row.hidden=!all&&i>=limit);
+   more.hidden=rest<=0;
+   more.textContent=all?"收起历史版本":"展开更早的 "+rest+" 个版本";
+   more.setAttribute("aria-expanded",String(all));
+  }
+  function select(p,jump=false){
+   const current=currentVersion(p);
+   const index=products.indexOf(p);
+   section.dataset.product=p.id;
+   Array.from(controls.children).forEach((b,i)=>b.setAttribute("aria-pressed",String(i===index)));
+   track.setAttribute("aria-label",p.name+" 版本记录");
+   track.replaceChildren();
+   // Version routes resolve by number; the available download can lag the newest note.
+   const entries=p.versions.slice().sort((a,b)=>b.version.localeCompare(a.version,"en",{numeric:true}));
+   for(const item of entries){
+    const row=node("li","home-release");
+    const target=link("",historyRoute(p,item.version),"release-entry");
+    const version=node("span","release-version");
+    version.append(node("strong","num","v"+item.version));
+    if(item.version===current){
+     row.classList.add("is-current");
+     version.append(node("small","","当前版本"));
+    }
+    const text=node("span","release-copy");
+    const notes=(item.summary||"").split(/\n+|[；;、，,](?=\s*\d+[.、．])/)
+      .map(note=>note.trim().replace(/^\d+[.、．]\s*/,"")).filter(Boolean);
+    for(const note of notes.slice(0,row.classList.contains("is-current")?2:1)){
+     text.append(node("span","",note));
+    }
+    if(!notes.length)text.textContent="查看版本详情";
+    target.title="查看 "+p.name+" "+item.version+" 完整说明";
+    target.append(version,text);row.append(target);track.append(row);
+   }
+   expand(false);
+   if(jump){
+    const selected=track.querySelector(".is-current");
+    const older=selected?.hidden;
+    if(older)expand(true);
+    const focus=older?selected.querySelector("a"):controls.children[index];
+    focus.focus({preventScroll:true});
+    (older?selected:section).scrollIntoView({block:older?"center":"start",
+     behavior:matchMedia("(prefers-reduced-motion: reduce)").matches?"instant":"smooth"});
+   }
+  }
+  for(const p of products){
+   const tab=button("","release-product",()=>select(p));
+   tab.dataset.product=p.id;tab.setAttribute("aria-controls",track.id);
+   const mark=node("span","release-mark",resourceIcon(p));mark.setAttribute("aria-hidden","true");
+   tab.append(mark,node("span","",p.name),node("small","num",p.versions.length+" 版"));
+   tab.setAttribute("aria-label",p.name+"，"+p.versions.length+" 个版本");
+   controls.append(tab);
+  }
+  $("welcome-updates-title").after(controls);
+  feed.append(track,more);select(products[0]);
+  return p=>select(p,true);
+ }
+ function renderWelcomeDownloads(){
+  const list=$("welcome-download-list");
+  const entries=Array.isArray(D.welcome_downloads)?D.welcome_downloads:resources.map(p=>({resource_slug:p.id,category:p.category}));
   list.replaceChildren();
-  groups.forEach(function(group){
-   var items=entries.filter(function(entry){return entry.category===group[0]});
-   if(!items.length)return;
-   var column=node("section","welcome-download-group");
-   column.appendChild(node("h3","",group[1]));
-   items.forEach(function(entry){
-    var p=resources.find(function(resource){return resource.id===entry.resource_slug}),
-        name=entry.name||(p&&p.name),summary=entry.summary||(p&&(p.summary||p.tagline)),
-        card=node("article","welcome-download-card"),title=node("div","welcome-card-title");
-    if(p)title.appendChild(badge(p));
-    var heading=node("h4");heading.append(name," ",cabinPolicyBadges(document,entry));
-    title.appendChild(heading);
+  const highlights={
+   word:[["02","逐格链接"],["03","批量更新"],["locate","源表定位"]],
+   excel:[["10","往来抵消"],["02","公式追踪"],["12","文件 OCR"]]
+  };
+  for(const [id,label] of Object.entries(categoryTabs)){
+   const items=entries.filter(entry=>entry.category===id);
+   if(!items.length)continue;
+   const group=node("section","welcome-download-group");
+   group.dataset.category=id;
+   group.append(node("h3",id==="addins"?"sr":"",label));
+   for(const entry of items){
+    const p=resources.find(resource=>resource.id===entry.resource_slug);
+    const name=entry.name||p?.name,summary=entry.summary||p?.summary||p?.tagline;
+    const card=node("article","welcome-download-card"),title=node("div","welcome-card-title");
+    if(p){
+     card.dataset.product=p.id;
+     title.append(badge(p));
+    }
+    const heading=node("h4","",name);
+    heading.append(cabinPolicyBadges(document,entry));title.append(heading);
+    if(p&&currentVersion(p)&&currentVersion(p)!=="待补充"){
+     title.append(node("span","home-version num","v"+currentVersion(p)));
+    }
     card.append(title,node("p","",summary));
-    var actions=node("div","welcome-card-actions"), channels={};
+    if(p&&Object.hasOwn(highlights,p.id)&&homePageVisible("addins")){
+     const shortcuts=node("div","welcome-shortcuts");
+     for(const [key,text] of highlights[p.id]){
+      const guide=homeGuide(p.id,key);
+      if(guide)shortcuts.append(link(text,guide.href));
+     }
+     if(shortcuts.children.length)card.append(shortcuts);
+    }
+    const actions=node("div","welcome-card-actions"),channels={};
     if(entry.download_url)channels.default=entry.download_url;
     if(entry.baidu_download_url)channels.baidu=entry.baidu_download_url;
-    var control=resourceDownload(Object.assign({},p,{name:name}),T.home_download_button,null,channels);
+    const control=resourceDownload({...p,name},T.home_download_button,"button btn primary",channels);
     control.setAttribute("aria-label","下载 "+name);
-    actions.appendChild(control);
-    if(p)actions.appendChild(link("使用指南",route(p.id),"text-link button-quiet"));
-    card.appendChild(actions);column.appendChild(card);
-   });
-   list.appendChild(column);
-  });
-  if(!list.children.length)list.appendChild(node("p","empty-state",T.home_no_downloads));
+    if(api.isOnline()||!p||p.category==="addins"||D.downloads?.[p.id]?.default||D.downloads?.[p.id]?.baidu)actions.append(control);
+    if(p)actions.append(link("使用指南",route(p.id),"home-link"));
+    card.append(actions);group.append(card);
+   }
+   list.append(group);
+  }
+  if(!list.children.length)list.append(node("p","empty-state",T.home_no_downloads));
+  // Only the configured homepage rows are eligible for direct download.
+  const more=node("div","home-more");
+  for(const id of ["skills","tools"]){
+   if(!homePageVisible(id)||entries.some(e=>e.category===id))continue;
+   const item=link(categoryName(categoryIndex.get(id)),categoryRoute(id),"home-link");
+   item.prepend(railIcon(id));
+   const pick=resources.find(p=>p.category===id&&p.guides?.length);
+   const row=node("div");
+   row.append(item);
+   if(pick)row.append(link(pick.name,route(pick.id),"home-pick"));
+   more.append(row);
+  }
+  if(more.children.length)list.append(more);
  }
  function copy(text,message){if(navigator.clipboard&&navigator.clipboard.writeText){navigator.clipboard.writeText(text).then(function(){notify(message)},function(){fallbackCopy(text)});}else fallbackCopy(text)}
  function fallbackCopy(text){$("copy-value").value=text;$("copy-dialog").showModal();$("copy-value").focus();$("copy-value").select()}
@@ -692,38 +1193,591 @@
   card.append(badge(p),info);
   card.appendChild(resourceDownload(p,T.download_options_title+" ↓"));
   s.appendChild(card);
-  var note=p.uploaded?T.guide_download_uploaded_note:p.category==="addins"?T.guide_download_addin_note:
-   p.category==="skills"?T.guide_download_skill_note:T.guide_download_tools_note;
-  s.appendChild(node("p","article-note",note));
   return s;
  }
- function featureCard(p,g,i,open){
-  var details=node("details","guide-feature");details.open=!!open;var summary=node("summary","guide-feature-title");summary.append(node("span","guide-number num",String(i+1).padStart(2,"0")),node("span","",g.title),node("span","chevron","›"));details.appendChild(summary);
-  var body=node("div","guide-feature-body");body.appendChild(node("p","guide-summary",g.summary));var progress=node("div","check-progress"), count=node("span"), bar=node("span","check-meter"), fill=node("i");bar.appendChild(fill);progress.append(count,bar);body.appendChild(progress);
-  var key="xy-guide-ticks:"+p.id+":"+p.version+":"+i, state=saved(key,[]);if(!Array.isArray(state))state=[];
-  var list=node("ol","checklist");function update(){var done=list.querySelectorAll("input:checked").length;count.textContent=done+" / "+g.steps.length+" 步已完成";fill.style.width=(done/g.steps.length*100)+"%"}
-  g.steps.forEach(function(text,j){var li=node("li"),label=node("label"),check=node("input");check.type="checkbox";check.checked=state.indexOf(j)>=0;label.append(check,node("span","",text));li.appendChild(label);list.appendChild(li);check.addEventListener("change",function(){state=Array.from(list.querySelectorAll("input")).map(function(c,k){return c.checked?k:-1}).filter(function(k){return k>=0});store(key,state);update()})});body.appendChild(list);update();
-  if(g.note){var note=node("div","note");note.append(node("strong","",T.guide_note),node("p","",g.note));body.appendChild(note)}
-  var tutorial=node("section","guide-tutorial"), media=g.tutorials||[];
-  tutorial.append(node("h3","",T.tutorial_title));
-  if(media.length){
-   var gallery=node("div","site-media");
-   if(p.download_protected&&api.isOnline()){
-    var unlock=button("查看教程素材","button btn",function(event){
-     access.authorize("resource",p.id,p.name,event.currentTarget,function(){
-      renderMedia(gallery,media);unlock.remove();
+ function exampleFor(p,g){
+  return g.example||caseExamples[p.id]?.[g.id]||[g.steps[0],g.steps.at(-1)];
+ }
+ // Each storyboard follows the guide's stable ID. A marked cell is both the
+ // pointer target and the live before/after example used by the control bar.
+ function demoInput(p,g,step){
+  if(p.id!=='word'&&p.id!=='excel')return;
+  if(g.id==='watermark'&&step>0)return ['水印文字','仅供复核',6];
+  if(p.id==='word'){
+   if(g.id==='02'||g.id==='03')return ['源表收入','136800'];
+   return;
+  }
+  if(g.id==='03')return step===2?['原数值','20']:['输入金额','1234.568'];
+  if(g.id==='values')return ['计税金额','1200'];
+  if(g.id==='convert'||g.id==='text')return ['原始编号',exampleFor(p,g)[0],16];
+  if(g.id==='rename'&&step>0)return ['新表名','销售明细',12];
+ }
+ function guideScenes(p,g,value){
+  const word=p.id==='word',excel=p.id==='excel';
+  if(!word&&!excel)return [];
+  const mark=(before,after=before)=>({before,after});
+  const panel=(title,action,rows,result)=>({kind:'panel',title,action,rows,result});
+  const files=(title,action,rows,result)=>({kind:'files',title,action,rows,result});
+  const doc=(title,action,rows,result)=>({kind:'doc',title,action,rows,result});
+  const sheet=(title,action,formula,rows,result)=>({kind:'sheet',title,action,formula,rows,result});
+  const pdf=(title,action,pages,result,stamp)=>({kind:'pdf',title,action,pages,result,stamp});
+  const money=n=>Number(n).toLocaleString('zh-CN',{maximumFractionDigits:2});
+  const amount=money(value),app=word?'WPS 文字':'WPS 表格',file=word?'报告.docx':'底稿.xlsx';
+  const setup=word?'WordUpdater_Setup.exe':'Excel_Iterate_Setup.exe';
+  switch(g.id){
+   case '01':return [
+    panel('安装前检查','安装运行库',[['组件','Microsoft VSTO Runtime'],['使用环境',app],['组件状态',mark('待安装','安装完成')]],'运行库已就绪'),
+    files('保存并退出','退出 WPS',[[file,mark('编辑中','已保存')],[app,mark('运行中','已关闭')],['WPS 后台进程',mark('1 个','0 个')]],'可以开始安装'),
+    panel('加载项安装','确认授权',[['安装程序',setup],['安装位置','当前用户'],['发布者授权',mark('等待确认','已授权')]],'安装完成'),
+    panel('功能区','启动 '+app,[['打开文件',file],['选项卡',mark('开始',p.name)],['常用功能',word?'链接 Excel  ·  更新链接':'追踪引用  ·  一键公式']],p.name+' 已启用')
+   ];
+   case 'pdf-export':return [
+    panel('PDF 工具','转为 PDF',[['当前文件',file],['保存状态',mark('有修改','已保存')],['转换方式','当前文件  /  批量文件']],'批量转换前请关闭来源文件'),
+    files('批量文件','调整顺序',[['01',mark('附表.xlsx','报告.docx')],['02',mark('报告.docx','附表.xlsx')],['转换后合并',mark('未选中','已勾选')]],'先正文，后附表'),
+    pdf('交付稿.pdf','导出合订本',['报告封面','报告正文','横向附表'],'交付目录  /  交付稿.pdf')
+   ];
+   case 'watermark':return [
+    panel('编辑 PDF','添加送审稿',[['工具',mark('拆分','水印')],['源文件',mark('选择文件','送审稿.pdf')],['适用范围','全部页面']],'送审稿已载入'),
+    panel('水印设置','预览水印',[['水印文字',mark('请输入',value)],['指定页面',mark('全部','第 3 页')],['位置与角度','居中  ·  −30°  ·  40%']],'仅对第 3 页生效'),
+    pdf('送审稿.pdf','添加水印',['第 2 页','第 3 页','第 4 页'],'已输出带水印的副本',value)
+   ];
+   case 'pdf-pages':return [
+    panel('编辑 PDF','切到拆分',[['文件','合订本.pdf'],['总页数','7 页'],['处理方式',mark('合并','拆分')]],'按页码范围拆分'),
+    pdf('拆分范围  ·  1-3,4-6,7','拆分文件',['1–3 页','4–6 页','第 7 页'],'输出目录  /  3 份 PDF'),
+    files('合并顺序','合并 PDF',[['01  正文','1–3 页'],['02  附表','4–6 页'],['03  签字页','第 7 页'],['输出',mark('待合并','合订本.pdf  ·  7 页')]],'合并完成，顺序不变')
+   ];
+   case 'update':return [
+    panel('扩展','检查更新',[['加载项',p.name],['版本查询',mark('尚未查询','查询完成')],['当前版本','v'+p.version]],'已获取版本信息'),
+    panel('版本信息','查看发布记录',[['当前版本','v'+p.version],['最新版本',mark('读取中','v'+(p.download_version||p.version))],['发布记录','发布日期  ·  更新说明']],'核对版本后再决定是否下载'),
+    files('下载页面','打开下载页',[[app,p.name],['下载入口',mark('检查更新','版本历程')],['安装包',setup]],'下载前请保存当前文件')
+   ];
+  }
+  if(word&&g.id==='05'||excel&&g.id==='11')return [
+   panel('扩展','打开 Agent-Evo',[['当前应用',app],['菜单',mark('扩展','Agent 扩展')],['当前页面',mark('未打开','Agent-Evo  /  概览')]],'查看功能与使用说明'),
+   files('Agent-Evo  ·  全文','打开用户全文',[['用户全文',mark('无需口令',p.name+' 使用指南')],['开发全文','每次验证口令'],['文档配图','支持离线查看']],'用户指南已打开'),
+   panel('自定配置','保存顺序',[['置顶命令',mark('默认排序',word?'更新链接':'追踪引用')],['命令名称','保存后立即生效'],['格式与尺寸','下次打开弹窗生效']],'新的排序已应用'),
+   files('实验计划','保存记录',[['需求记录',word?'核对正文链接':'复核合并结果'],['保存状态',mark('草稿','可重新打开')],['OCR 识别','暂不可用']],'实验计划已保存')
+  ];
+  if(word){
+   switch(g.id){
+    case '02':return [
+     sheet('利润表.xlsx','复制 A1:B2','A1:B2',[[1,mark('项目'),mark('本期')],[2,mark('营业收入'),mark(amount)],[3,'营业成本','86,000']],'已复制 2 × 2 个单元格'),
+     doc('年度报告','框选 4 格',[[mark('项目'),mark('本期')],[mark('营业收入'),mark('______')],['源表 B2',amount]],'目标区域 2 × 2，与源表一致'),
+     doc('年度报告','链接 Excel',[['项目','本期'],['营业收入',mark('______',amount)],['数据来源',mark('未链接','利润表  /  B2')]],'已建立 4 个链接并刷新')
+    ];
+    case '03':return [
+     doc('经营情况说明','更新链接',[['本期营业收入',mark('128,600',amount)],['源表  /  B3',amount],['更新范围','当前选区']],'已刷新选中的金额'),
+     doc('更新结果','查看变化',[['更新成功','1 项'],['更新失败','0 项'],['营业收入',mark('128,600',amount)]],'关闭提示后，变化处短暂标黄'),
+     files('查看链接','核对全文',[['营业收入',amount],['来源',mark('查看来源','利润表.xlsx  /  B3')],['可用操作','全部更新  ·  跳转  ·  打开源文件']],'已定位收入的来源')
+    ];
+    case '04':return [
+     doc('年度报告','全选表格',[[mark('一  /  资产'),mark('328,000')],[mark('二  /  负债'),mark('192,000')],[mark('三  /  权益'),mark('136,000')]],'已选中 3 张正文表格'),
+     doc('表格工具','统一字体',[['资产表',mark('宋体  小四','等线  10 磅')],['负债表',mark('黑体  五号','等线  10 磅')],['权益表',mark('宋体  五号','等线  10 磅')]],'三张表格格式一致')
+    ];
+    case 'locate':return [
+     doc('经营情况说明','查看链接',[['营业收入',mark('128,600')],['营业成本','86,000'],['利润','42,600']],'找到 1 个链接'),
+     panel('链接来源','展开路径',[['工作簿',mark('财务报表.xlsx','底稿 / 财务报表.xlsx')],['工作表','利润表'],['源区域','B12']],'源工作簿、工作表和单元格已核对'),
+     sheet('财务报表.xlsx','跳转到 B12','B12',[[11,'项目','本期'],[12,'营业收入',mark('128,600')],[13,'营业成本','86,000']],'利润表  /  B12')
+    ];
+    default:return [];
+   }
+  }
+  switch(g.id){
+   case '02':return [
+    sheet('销售明细.xlsx','追踪引用','=B5*C5',[[4,'编号','数量','单价','金额'],[5,'A-01',mark('8'),mark('120'),'960'],[6,'A-02','2','40','80']],'D5 引用 B5 和 C5'),
+    sheet('引用清单','跳转到 B5','B5  ·  数量',[[4,'编号','数量','单价','金额'],[5,'A-01',mark('8'),'120','960'],[6,'A-02','2','40','80']],'双击首项可返回 D5'),
+    sheet('从属清单','追踪从属','=SUM(D5:D8)',[[5,'A-01','8','120','960'],[6,'A-02','2','40','80'],[9,'合计','','',mark('1,040')]],'D5 参与 D9 的合计')
+   ];
+   case '03':return [
+    panel('一键公式','选择 ROUND',[['原公式','=B3'],['封装类型',mark('IFERROR','ROUND')],['原始值',value]],'ROUND  ·  保留两位小数'),
+    sheet('公式预览','应用封装','=ROUND(B3,2)',[[2,'项目','原始值','计算结果'],[3,'金额',value,mark(value,amount)],[4,'范围','C3','2 位小数']],'仅处理开窗时选中的 C3'),
+    sheet('数值计算','乘以 100','='+value+'*100',[[1,'原数值','倍数','计算结果'],[2,value,'100',mark('—',money(Number(value)*100))]],'已写入乘法公式')
+   ];
+   case '04':return [
+    sheet('客户清单.xlsx','按列筛选','A1:C3',[[1,'客户','区域','金额'],[2,'甲公司',mark('华东'),'8,260'],[3,'乙公司','华南','2,850']],'已识别表头与数据范围'),
+    panel('显示列','应用选择',[['搜索列名',mark('全部','金额')],['保留字段','客户  ·  区域  ·  金额'],['显示列数',mark('8 列','3 列')]],'已隐藏其余 5 列'),
+    sheet('快捷高筛','筛选华东','条件  ·  区域 = 华东',[[1,'客户','区域','金额'],[2,'甲公司','华东','8,260'],[3,mark('乙公司','丙公司'),mark('华南','华东'),mark('2,850','3,090')]],'结果已输出到新表')
+   ];
+   case '05':return [
+    panel('链接助手','扫描链接',[['扫描范围','当前工作簿'],['工作簿','余额表.xlsx'],['外部链接',mark('未扫描','找到 1 条')]],'已生成外部链接表'),
+    sheet('外部链接','替换路径','C2  ·  新路径',[[1,'工作簿','原链接','新路径'],[2,'余额表','2025.xlsx',mark('','D:\\底稿\\2026.xlsx')],[3,'附注','无','']],'空白行已跳过'),
+    files('处理结果','复制日志',[['余额表.xlsx',mark('处理中','替换成功')],['新路径','2026.xlsx'],['日志',mark('可复制','已复制')]],'失败原因可在逐条日志中查看'),
+    panel('链接助手','扫描下一批',[['上批状态','已自动保存'],['本次扫描',mark('余额表.xlsx','往来表.xlsx')],['异常时','自动尝试回退']],'已切换到下一批文件')
+   ];
+   case '06':return [
+    panel('文件整理','选择文件夹',[['来源',mark('浏览…','项目 / 待归档')],['整理方式','按文件类型'],['范围','包含子目录']],'列出原目录与文件'),
+    files('原目录  /  2 份文件','执行整理',[['发票.pdf',mark('待归档','PDF / 发票.pdf')],['底稿.xlsx',mark('待归档','表格 / 底稿.xlsx')],['完成数量',mark('0 / 2','2 / 2')]],'处理日志已生成'),
+    files('核对整理结果','确认操作',[['分类文件夹','PDF  ·  表格'],['原目录',mark('待确认','已移至回收站')],['本批记录',mark('可取消还原','已清理')]],'已保留整理结果')
+   ];
+   case '07':return [
+    files('文件命名','生成清单',[['询证函 / 甲公司','第一层'],['扫描件001.pdf',mark('未读取','已列入清单')],['附件 / 子文件','跳过']],'仅读取文件夹第一层'),
+    sheet('文件清单','填写新名称','C2',[[1,'序号','原文件名','新文件名'],[2,'01','扫描件001.pdf',mark('','甲公司-询证函')],[3,'02','回函.pdf','']],'保留原扩展名'),
+    files('文件替换','执行替换',[['01',mark('扫描件001.pdf','甲公司-询证函.pdf')],['02','回函.pdf  ·  已跳过'],['处理状态',mark('未执行','成功 1 项')]],'核对无误后再确认操作')
+   ];
+   case '08':return [
+    sheet('工作表目录','生成目录','目录  ·  12 张附表',[[1,'序号','工作表','链接'],[2,'01','应收账款',mark('','跳转')],[3,'02','预付账款',mark('','跳转')]],'已为每张附表建立链接'),
+    sheet('应收账款','跳转工作表','应收账款!A1',[[1,mark('客户'),'期初','期末'],[2,'甲公司','6,000','8,260'],[3,'乙公司','2,100','2,850']],'已定位至应收账款')
+   ];
+   case '09':return [
+    panel('表头匹配合并','设置目标',[['目标工作簿','合并表.xlsx'],['工作表',mark('请选择','客户明细')],['表头行','1']],'目标表头已读取'),
+    sheet('列映射预检','读取表头','来源  ·  乙表.xlsx',[[1,'目标列','来源列','状态'],[2,'A 客户名称','C 客户名称',mark('待核对','已匹配')],[3,'B 金额','A 金额',mark('待核对','已匹配')]],'未发现缺失列'),
+    sheet('合并表.xlsx','执行合并','客户明细!A3:B3',[[1,'客户名称','金额'],[2,'甲公司','8,260'],[3,mark('','乙公司'),mark('','2,850')]],'已追加 1 行，可取消还原')
+   ];
+   case '10':return [
+    panel('合并抵消','选择来源',[['子功能','往来抵消'],['来源工作簿',mark('请选择','往来.xlsx')],['工作表','内部往来']],'已载入往来明细'),
+    sheet('列映射','读取表头','内部往来  ·  第 1 行',[[1,'单位','应收','应付','坏账准备'],[2,'甲公司',mark('8,000'),'0','0'],[3,'乙公司','0',mark('8,000'),'0']],'借贷双方已匹配'),
+    sheet('抵消分录','写入分录','新建工作表  ·  抵消分录',[[1,'科目','借方','贷方','余额'],[2,'应付','8,000','',mark('8,000','0')],[3,'应收','','8,000',mark('8,000','0')]],'写入 2 行，跳过 0 行')
+   ];
+   case '12':return [
+    panel('文件提取名称','浏览文件夹',[['扫描目录',mark('请选择','回单 / 十二月')],['读取深度','当前层'],['起始列','1']],'文件清单已载入'),
+    panel('文件 OCR','设置前缀',[['服务配置','服务商  /  版本  /  密钥'],['启用前缀',mark('未设置','回单编号')],['保留字符',mark('全部','数字  ·  字母')]],'前缀规则已在本机保存'),
+    panel('PDF 页码','设置范围',[['文件','回单.pdf'],['页码',mark('1','1-3')],['可用选项','0 跳过  /  ALL 全部']],'选取前 3 页'),
+    sheet('字符筛选','提取字符','X187向宇##',[[1,'数字','其他符号','数字和字母'],[2,mark('—','187'),mark('—','##'),mark('—','X187')]],'各前缀独立筛选'),
+    panel('多候选核对','补填并组合',[['编号','12345'],['规格',mark('待核对','10kg')],['批次','98765'],['组合值',mark('—','12345-10kg-98765')]],'已复用本次识别缓存'),
+    sheet('识别预览','适配列宽','预览  ·  6 列',[[1,'序号','文件','状态','前缀','候选','结果'],[2,'01','回单',mark('等待','完成'),'编号','1','00218']],'手调列宽后保留当前设置'),
+    sheet('OCR 提取结果','写入结果','输出  ·  第 4 列',[[1,'序号','文件名','类型','组合值'],[2,'01','回单','PDF',mark('','00218')],[3,'02','发票','PDF',mark('','00156')]],'已写入 2 行并适配列宽')
+   ];
+   case 'copy':return [
+    files('批量复制数据','添加工作簿',[['源工作簿',mark('请选择','甲余额表  ·  乙余额表')],['目标工作簿',mark('请选择','甲模板  ·  乙模板')],['配对依据','公司名称']],'源簿和目标簿各 2 份'),
+    sheet('公司配对','核对区域','B3 → D6',[[1,'单位','余额表','模板'],[2,'甲公司','B3',mark('','D6')],[3,'乙公司','B3',mark('','D6')]],'预检通过 2 组'),
+    sheet('复制结果','复制到模板','模板!D6',[[1,'单位','余额表 B3','模板 D6'],[2,'甲公司','8,260',mark('','8,260')],[3,'乙公司','2,850',mark('','2,850')]],'2 / 2 组写入完成')
+   ];
+   case 'process':return [
+    panel('批量生成过程表','选择单体模板',[['功能组','报表生成'],['生成方式',mark('请选择','单体模板生成')],['模板类型','工作簿']],'生成方式已确定'),
+    panel('单体模板生成','读取 Lead',[['模板','单体模板.xlsx'],['父合并表','合并表.xlsx  /  Lead'],['表头与数据行','第 1 行  /  第 2–3 行'],['命名字段',mark('请选择','公司名称')]],'已识别 2 家公司'),
+    files('空输出目录','生成过程表',[['甲公司',mark('待输出','甲公司.xlsx')],['乙公司',mark('待输出','乙公司.xlsx')],['输出进度',mark('0 / 2','2 / 2')]],'已生成 2 份工作簿')
+   ];
+   case 'notes':return [
+    sheet('报表模板','生成模板','合并层级  ·  一级',[[1,'公司','Lead 行数','模板'],[2,'甲公司','12',mark('预览','已生成')],[3,'乙公司','8',mark('预览','已生成')]],'公司与行数已核对'),
+    panel('单体汇总链接','检查变量',[['项目文件夹','底稿 / 单体'],['年度','2026'],['重复变量',mark('未核对','未发现重复')]],'单体汇总链接准备就绪'),
+    sheet('Notes 批量链接','预览位置','Notes  ·  收入',[[1,'甲公司','乙公司','丙公司'],[2,mark('待链接','8,260'),'空位',mark('待链接','3,090')]],'运行日志  /  未选乙公司，保留空位')
+   ];
+   case 'save':return [
+    files('以勾选另存','勾选工作表',[['A1',mark('未选','已选')],['A2',mark('未选','已选')],['B1','未选']],'选中 2 张工作表'),
+    files('原簿.xlsx','另存所选',[['01  /  A1',mark('原簿','新簿  /  第 1 张')],['02  /  A2',mark('原簿','新簿  /  第 2 张')],['03  /  B1','只在原簿']],'工作表顺序已保留'),
+    panel('另存为','保存新簿',[['目标目录','交付 / 附表'],['文件名称',mark('工作簿1','选定附表.xlsx')],['格式','Excel 工作簿  .xlsx']],'原工作簿保持不变')
+   ];
+   case 'rename':return [
+    files('命名簿表','扫描旧表名',[['甲.xlsx',mark('待读取','Sheet1')],['乙.xlsx',mark('待读取','Sheet1')],['出现次数',mark('—','2 次')]],'找到 2 份同名工作表'),
+    panel('批量命名','预检名称',[['原工作表名','Sheet1'],['新工作表名',mark('填写新表名',value)],['冲突检查',mark('等待','通过')]],'工作表名称可用'),
+    files('重命名结果','应用并保存',[['甲.xlsx',mark('Sheet1',value)],['乙.xlsx',mark('Sheet1',value)],['已保存',mark('0 / 2','2 / 2')]],'两份工作簿已更新')
+   ];
+   case 'convert':{
+    const digits=value.replace(/[^0-9]/g,'')||'无数字';
+    return [
+     sheet('文本提取与过滤','选中编码','A2:A3',[[1,'原始编号','客户'],[2,mark(value),'甲公司'],[3,mark('CN-0018'),'乙公司']],'已选中 2 个编号'),
+     panel('数字提取','提取数字',[['原始文本',value],['保留字符','数字'],['预览',mark('—',digits)]],'仅保留编号中的数字'),
+     sheet('提取结果','执行提取','B2:B3  ·  文本',[[1,'原始编号','提取结果'],[2,value,mark('',digits)],[3,'CN-0018',mark('','0018')]],'前导零已保留')
+    ];
+   }
+   case 'reference':return [
+    sheet('相对与绝对引用','选择公式','=B2*C1',[[1,'项目','金额','税率 6%'],[2,'收入','1,200',mark('=B2*C1')]],'目标公式位于 C2'),
+    panel('相对-绝对转换','固定税率',[['引用','C1'],['绝对引用',mark('未选择','固定行和列')],['公式预览',mark('=B2*C1','=B2*$C$1')]],'B2 保持相对引用'),
+    sheet('填充检查','向下填充','=B3*$C$1',[[1,'项目','金额','税率 6%'],[2,'甲公司','1,200',mark('=B2*C1','=B2*$C$1')],[3,'乙公司','1,800',mark('=B3*C2','=B3*$C$1')]],'税率始终引用 C1')
+   ];
+   case 'values':{
+    const tax=money(Number(value)*.06),formula='='+value+'*0.06';
+    return [
+     sheet('底稿副本.xlsx','选中计算列',formula,[[1,'计税金额','税额'],[2,value,mark(tax)],[3,'2,000',mark('120')]],'已选中 B2:B3'),
+     panel('公式转数值','预览结果',[['转换区域','B2:B3'],['B2 公式',formula],['B2 数值',mark('—',tax)]],'确认后将移除原公式'),
+     sheet('固定结果','转为数值',mark(formula,tax),[[1,'编辑栏','显示结果'],[2,mark(formula,tax),tax],[3,mark('=2000*0.06','120'),'120']],'数值已固定，显示结果不变')
+    ];
+   }
+   case 'text':return [
+    sheet('批量插入与删截','选中编号','A2:A3',[[1,'编号','部门'],[2,mark(value),'业务一部'],[3,mark('B-019'),'业务二部']],'已选中编码区域'),
+    panel('插入','加上年度',[['位置','开头'],['插入文字','2026-'],['预览',mark(value,'2026-'+value)]],'在原编号前插入年度'),
+    sheet('插入结果','批量插入','A2:A3',[[1,'新编号','部门'],[2,mark(value,'2026-'+value),'业务一部'],[3,mark('B-019','2026-B-019'),'业务二部']],'已更新 2 个编号')
+   ];
+   case 'sheets':return [
+    files('工作表批量操作','读取文件夹',[['项目 / 底稿','当前层'],['甲.xlsx',mark('未加载','已加载')],['乙.xlsx',mark('未加载','已加载')]],'工作簿列表共 2 项'),
+    panel('定位同名表','检查范围',[['工作表','明细'],['目标区域','A1:D20'],['命中数量',mark('待扫描','2 张工作表')]],'两份工作簿都含有目标区域'),
+    files('逐簿结果','执行操作',[['甲.xlsx  /  明细',mark('A1:D20','已完成')],['乙.xlsx  /  明细',mark('A1:D20','已完成')],['处理进度',mark('0 / 2','2 / 2')]],'成功 2 份，失败 0 份')
+   ];
+   default:return [];
+  }
+ }
+ function stepScene(p,g,index,value){
+  const scene=guideScenes(p,g,value)[index];
+  if(scene)return scene;
+  const example=exampleFor(p,g);
+  return {kind:'generic',title:g.title,action:'演示这一步',instruction:g.steps[index],
+   rows:[['示例',example[0]],['进度',{before:'步骤 '+(index+1),after:'已演示 '+(index+1)+' / '+g.steps.length}]],
+   result:index===g.steps.length-1?example[1]:'下一步  ·  '+g.steps[index+1]};
+ }
+ function drawScene(screen,p,scene){
+  const {kind,title,action,result}=scene;
+  const sourceSheet=kind==='sheet'&&p.id==='word';
+  const bar=node('div','demo-bar'),logo=node('i','demo-logo',kind==='pdf'?'P':sourceSheet?'X':resourceIcon(p));
+  bar.append(logo,node('b','',title),node('span','demo-chrome','─　□　×'));
+  const ribbon=node('div','demo-ribbon');
+  ribbon.append(node('span','','文件'),node('span','','开始'),node('b','',sourceSheet?'WPS 表格':p.name),node('em','',action));
+  const desk=node('div','demo-desk');
+  let target;
+  function fill(cell,data){
+   if(data&&typeof data==='object'){
+    cell.classList.add('demo-mark');
+    cell.append(node('span','demo-before',data.before),node('span','demo-after',data.after));
+    if(!target)target=cell;
+   }else cell.append(node('span','',data));
+   return cell;
+  }
+  if(kind==='sheet'){
+   const fx=node('div','demo-fx'),columns=scene.rows[0].length-1;
+   fx.append(node('i','','ƒx'),fill(node('div'),scene.formula));
+   desk.append(fx);
+   const grid=node('div','demo-sheet');
+   grid.style.setProperty('--columns',columns);
+   grid.append(node('i','','◢'));
+   for(let j=0;j<columns;j++)grid.append(node('i','',String.fromCharCode(65+j)));
+   for(const [num,...row] of scene.rows){
+    grid.append(node('i','',num));
+    row.forEach(cell=>grid.append(fill(node('div'),cell)));
+   }
+   desk.append(grid);
+  }else if(kind==='pdf'){
+   scene.pages.forEach((name,i)=>{
+    const page=node('div','demo-page');
+    page.append(node('b','',name),node('i','demo-lines'),node('i','demo-lines short'));
+    if(!scene.stamp||i===1)page.classList.add('demo-processed');
+    if(i===1){
+     target=page;
+     if(scene.stamp)page.append(node('strong','demo-stamp',scene.stamp));
+    }
+    desk.append(page);
+   });
+  }else{
+   const inset=node('div','demo-inset');
+   if(kind==='doc')inset.append(node('strong','',title),node('i','demo-lines'));
+   if(kind==='generic')inset.append(node('strong','demo-instruction',scene.instruction));
+   if(kind==='panel')inset.append(node('strong','',title));
+   for(const [label,value] of scene.rows){
+    const row=node('div','demo-row');
+    row.append(fill(node('div'),label),fill(node('div'),value));
+    inset.append(row);
+   }
+   desk.append(inset);
+  }
+  if(target)target.append(node('i','demo-pointer'));
+  const status=node('div','demo-foot');
+  const message=node('div','demo-message');
+  message.append(node('span','demo-before','就绪  ·  '+action),node('span','demo-after',result));
+  status.append(node('i','demo-ready'),message,node('small','','100%'));
+  screen.replaceChildren(bar,ribbon,desk,status);
+ }
+ function demoStage(p,g,interactive,index=0,values=[]){
+  const stage=node('div','demo-stage'),screen=node('div','demo-window');
+  const param=demoInput(p,g,index);
+  const value=values[index]??param?.[1]??'';
+  let scene=stepScene(p,g,index,value);
+  stage.dataset.kind=scene.kind;
+  stage.dataset.step=index+1;
+  stage.dataset.scene=p.id+'-'+g.id+'-'+(index+1);
+  screen.setAttribute('aria-hidden','true');
+  drawScene(screen,p,scene);
+  stage.append(screen);
+  if(!interactive){
+   stage.classList.add('mini');
+   stage.setAttribute('aria-hidden','true');
+   return stage;
+  }
+  const controls=node('div','demo-actions'),status=node('span','demo-state');
+  const caption=node('span','demo-caption-text');
+  const act=button(scene.action,'demo-toggle',()=>update(!stage.classList.contains('is-after')));
+  function update(after){
+   stage.classList.toggle('is-after',after);
+   status.textContent=after?'已生效':'操作前';
+   caption.textContent=scene.title+'，'+(after?scene.result:scene.action);
+   act.textContent=after?'还原示例':scene.action;
+   act.setAttribute('aria-pressed',String(after));
+  }
+  if(param){
+   const [name,,limit]=param,input=node('input'),label=node('label','demo-param');
+   if(limit)input.maxLength=limit;
+   else{input.type='number';input.step='any'}
+   input.value=value;input.setAttribute('aria-label',name);
+   input.addEventListener('input',()=>{
+    const next=input.value.trim();
+    const badName=g.id==='rename'&&/[\\/:?*\[\]]/.test(next);
+    act.disabled=!next||badName||!limit&&!Number.isFinite(input.valueAsNumber);
+    input.setAttribute('aria-invalid',String(act.disabled));
+    input.setCustomValidity(badName?'表名包含不可用字符':'');
+    if(!act.disabled){
+     // Continue the same example into later steps when navigating one step at a time.
+     values[index]=next;
+     if(!stage.closest('.case-all')){
+      for(let j=index+1;j<g.steps.length;j++){
+       if(demoInput(p,g,j)?.[0]===name)values[j]=next;
+      }
+     }
+     scene=stepScene(p,g,index,next);
+     drawScene(screen,p,scene);
+    }
+    update(false);
+   });
+   label.append(node('span','',name),input);controls.append(label);
+  }
+  status.setAttribute('aria-live','polite');
+  update(false);controls.append(status,act);stage.append(controls);
+  caption.setAttribute('aria-live','polite');
+  stage.append(caption);
+  return stage;
+ }
+ function caseMedia(g,index){
+  // Online media are already ordered. Offline images keep their original slot.
+  return (g.tutorials||[]).find((item,i)=>(item.step??i+1)===index+1);
+ }
+ function usableMedia(asset){
+  return asset?.src&&(asset.kind==='image'||asset.kind==='video'&&api.isOnline());
+ }
+ function caseTile(p,g,i){
+  const tile=link('',route(p.id,'feature',i),'case-tile');
+  const count=(T.guide_step_badge||'{count} 步图解').replace('{count}',g.steps.length);
+  tile.setAttribute('aria-label',g.title+' · '+count);
+  const preview=node('div','case-preview'),asset=caseMedia(g,0);
+  if(!p.download_protected&&usableMedia(asset)){
+   const visual=node(asset.kind==='video'?'video':'img','case-media');
+   if(asset.kind==='video'){
+    visual.preload='none';visual.muted=true;visual.loop=true;visual.playsInline=true;
+    if(asset.poster)visual.poster=asset.poster;
+    else preview.append(demoStage(p,g,false));
+    visual.addEventListener('playing',()=>preview.classList.add('playing'));
+    const play=()=>{if(!matchMedia('(prefers-reduced-motion: reduce)').matches)visual.play().catch(()=>{})};
+    tile.addEventListener('pointerenter',play);tile.addEventListener('focus',play);
+    tile.addEventListener('pointerleave',()=>visual.pause());tile.addEventListener('blur',()=>visual.pause());
+    preview.append(node('span','case-play','▶'));
+   }else{visual.loading='lazy';visual.alt=asset.alt||g.title}
+   visual.onerror=()=>{preview.replaceChildren(demoStage(p,g,false))};
+   visual.src=asset.src;preview.append(visual);
+  }else preview.append(demoStage(p,g,false));
+  const copy=node('div','case-copy');
+  copy.append(node('span','case-index',String(i+1).padStart(2,'0')),node('h3','',g.title),node('p','',g.summary));
+  tile.append(preview,node('span','case-zoom',count),copy);
+  return tile;
+ }
+ const viewer=node('dialog','case-viewer');
+ viewer.setAttribute('aria-label','功能案例详览');
+ document.body.append(viewer);
+ let returnTo=null,stopPlayback=null;
+ function clearCase(){
+  stopPlayback?.();stopPlayback=null;
+  viewer.onkeydown=null;
+  viewer.querySelectorAll('video').forEach(v=>v.pause());
+  viewer.replaceChildren();
+ }
+ function closeCase(){
+  clearCase();viewer.close();
+  const prev=returnTo;
+  if(currentPage!=='guide'||activeMode!=='feature')return;
+  if(prev?.home){
+   history.back();
+   return;
+  }
+  returnTo=null;
+  history.replaceState(history.state,'',route(activeResource.id));
+  activeMode='overview';
+  if(prev)$('guide-search').value=prev.query;
+  renderGuide();
+  if(prev){
+   window.scrollTo({top:prev.top,behavior:'instant'});
+   const matched=[...document.querySelectorAll('.case-tile')].find(a=>a.dataset.route===prev.route);
+   matched?.focus({preventScroll:true});
+  }
+ }
+ viewer.addEventListener('cancel',e=>{e.preventDefault();closeCase()});
+ viewer.addEventListener('click',e=>{if(e.target===viewer)closeCase()});
+ function showCase(p,i){
+  const g=p.guides[i];
+  if(!g?.steps?.length)return;
+  clearCase();
+  const shell=node('div','case-sheet'),head=node('div','case-head'),main=node('div','case-layout');
+  const size=g.steps.length,key='xy-guide-ticks:'+p.id+':'+p.version+':'+i;
+  const prior=saved(key,[]),done=new Set(Array.isArray(prior)?prior.filter(n=>Number.isInteger(n)&&n>=0&&n<size):[]);
+  const native=new Set(),values=[],invalid=new Set();
+  let current=0,expanded=false,timer=null,playing=false,authorized=!p.download_protected||!api.isOnline();
+  const exit=button('×','case-exit',closeCase);exit.setAttribute('aria-label','关闭案例');
+  const mode=button('','case-mode',()=>{
+   setPlaying(false);expanded=!expanded;renderView();viewer.scrollTop=0;
+  });
+  head.append(badge(p),node('strong','',p.name),node('span','num',(i+1)+' / '+p.guides.length),mode,exit);
+  const scene=node('div','case-scene'),mount=node('div','case-mount'),steps=node('ol','case-steps');
+  const progress=node('div','check-progress'),count=node('span'),bar=node('span','check-meter'),fill=node('i');
+  bar.append(fill);progress.append(count,bar);
+  function showProgress(){
+   count.textContent=done.size+' / '+size+' 步已完成';
+   fill.style.width=(100*done.size/size)+'%';
+  }
+  function stepRow(text,j){
+   const row=node('li','case-step'),check=node('input');
+   check.type='checkbox';check.checked=done.has(j);
+   check.setAttribute('aria-label','标记第 '+(j+1)+' 步已完成');
+   check.addEventListener('change',()=>{
+    if(check.checked)done.add(j);else done.delete(j);
+    store(key,[...done]);showProgress();
+   });
+   const select=button('','case-select',()=>{
+    if(expanded){current=j;expanded=false;renderView();viewer.scrollTop=0;mode.focus({preventScroll:true})}
+    else choose(j,true);
+   });
+   select.append(node('b','num',String(j+1).padStart(2,'0')),node('span','',text));
+   row.append(check,select);
+   return row;
+  }
+  const controls=node('nav','case-arrows');
+  controls.setAttribute('aria-label',T.guide_feature_controls||'切换相邻功能');
+  for(const delta of [-1,1]){
+   const next=button(delta<0?'← 上一项':'下一项 →','button btn',()=>{location.hash=route(p.id,'feature',i+delta)});
+   next.disabled=!p.guides[i+delta];controls.append(next);
+  }
+  const player=node('nav','case-player'),counter=node('span','case-counter num');
+  player.setAttribute('aria-label','步骤播放');
+  const prev=button('上一步','case-prev',()=>choose(current-1,true));
+  const next=button('下一步','case-next',()=>choose(current+1,true));
+  const auto=button(T.guide_step_auto||'自动连播','case-auto',()=>setPlaying(!playing));
+  player.append(prev,auto,next);
+  const marker=node('div','case-marker');
+  marker.append(node('span','',T.guide_theater||'分步剧场'),counter);
+  scene.append(marker,mount,player);
+  function schedule(){
+   clearTimeout(timer);
+   if(!playing||document.hidden)return;
+   timer=setTimeout(()=>choose((current+1)%size,false),5200);
+  }
+  function setPlaying(on){
+   playing=on&&size>1&&!expanded;
+   auto.setAttribute('aria-pressed',String(playing));
+   schedule();
+  }
+  document.addEventListener('visibilitychange',schedule);
+  stopPlayback=()=>{
+   clearTimeout(timer);
+   document.removeEventListener('visibilitychange',schedule);
+  };
+  // Editing a value, watching the recording or trying the example takes priority.
+  mount.addEventListener('focusin',e=>{if(e.target.matches('input,video'))setPlaying(false)});
+  mount.addEventListener('pointerdown',()=>setPlaying(false));
+  mount.addEventListener('click',()=>setPlaying(false));
+  function stageFor(j){
+   const slot=node('div','case-slot'),asset=caseMedia(g,j);
+   function paint(){
+    slot.querySelectorAll('video').forEach(v=>v.pause());
+    slot.replaceChildren();
+    const available=usableMedia(asset)&&!invalid.has(j);
+    const showReal=available&&authorized&&!native.has(j);
+    const tools=node('div','case-source');
+    if(showReal){
+     const video=asset.kind==='video',visual=node(video?'video':'img','case-recording');
+     if(video){
+      visual.controls=true;visual.muted=true;visual.playsInline=true;visual.loop=true;
+      visual.preload=expanded?'metadata':'auto';
+      if(asset.poster)visual.poster=asset.poster;
+      visual.autoplay=!expanded&&!matchMedia('(prefers-reduced-motion: reduce)').matches;
+      visual.setAttribute('aria-label',asset.alt||g.title);
+     }else{visual.alt=asset.alt||g.title;visual.loading=expanded?'lazy':'eager'}
+     visual.onerror=()=>{
+      if(!slot.contains(visual)||!shell.isConnected)return;
+      invalid.add(j);paint();
+     };
+     visual.src=asset.src;slot.append(visual);
+     if(asset.caption)tools.append(node('span','',asset.caption));
+    }else slot.append(demoStage(p,g,true,j,values));
+    if(available&&!authorized){
+     tools.append(button('查看教程素材','case-unlock',e=>{
+      access.authorize('resource',p.id,p.name,e.currentTarget,()=>{
+       if(!shell.isConnected)return;
+       authorized=true;renderView();
+      });
+     }));
+    }else if(available){
+     const label=showReal?(T.guide_step_native||'查看原生演示'):(T.guide_step_media||'查看实拍素材');
+     tools.append(button(label,'case-native',()=>{
+      if(showReal)native.add(j);else native.delete(j);
+      paint();slot.querySelector('.case-native')?.focus({preventScroll:true});
+     }));
+    }
+    if(tools.childElementCount)slot.append(tools);
+   }
+   paint();
+   return slot;
+  }
+  function choose(j,manual){
+   if(j<0||j>=size)return;
+   if(manual)setPlaying(false);
+   current=j;
+   if(expanded){
+    expanded=false;renderView();viewer.scrollTop=0;return;
+   }
+   for(const [n,row] of Array.from(steps.children).entries()){
+    const b=row.querySelector('button');
+    if(n===j)b.setAttribute('aria-current','step');else b.removeAttribute('aria-current');
+   }
+   counter.textContent=String(j+1).padStart(2,'0')+' / '+String(size).padStart(2,'0');
+   prev.disabled=j===0;next.disabled=j===size-1;auto.disabled=size===1;
+   mount.querySelectorAll('video').forEach(v=>v.pause());
+   mount.replaceChildren(stageFor(j));
+   const active=steps.children[j];
+   if(steps.scrollHeight>steps.clientHeight){
+    const bounds=steps.getBoundingClientRect(),item=active.getBoundingClientRect();
+    if(item.top<bounds.top||item.bottom>bounds.bottom)steps.scrollTop+=item.top-bounds.top;
+   }
+   if(manual&&matchMedia('(max-width: 840px)').matches)viewer.scrollTop=0;
+   schedule();
+  }
+  function renderView(){
+   main.querySelectorAll('video').forEach(v=>v.pause());
+   main.replaceChildren();mount.replaceChildren();
+   mode.textContent=expanded?(T.guide_theater||'分步剧场'):(T.guide_steps_all||'展开全部步骤');
+   mode.setAttribute('aria-expanded',String(expanded));
+   main.classList.toggle('expanded',expanded);
+   const intro=node('div','case-intro');
+   intro.append(node('h2','',g.title),node('p','guide-summary',g.summary),progress);
+   const note=node('div','note');
+   if(g.note)note.append(node('strong','',T.guide_note),node('p','',g.note));
+   showProgress();
+   if(expanded){
+    const all=node('ol','case-all');
+    g.steps.forEach((text,j)=>{
+     const row=stepRow(text,j);
+     row.append(stageFor(j));all.append(row);
+    });
+    main.append(intro,all);
+    if(g.note)main.append(note);
+    main.append(controls);
+   }else{
+    const side=node('div','case-instructions');
+    steps.replaceChildren(...g.steps.map(stepRow));
+    side.append(intro,steps);
+    if(g.note)side.append(note);
+    side.append(controls);main.append(scene,side);
+    choose(current,false);
+   }
+   const extra=(g.tutorials||[]).filter((asset,n)=>(asset.step??n+1)>size&&usableMedia(asset));
+   if(extra.length){
+    const more=node('details','case-extras'),summary=node('summary','',T.tutorial_title+' · '+extra.length);
+    const gallery=node('div','site-media');
+    more.append(summary,gallery);
+    more.addEventListener('toggle',()=>{
+     if(!more.open){gallery.querySelectorAll('video').forEach(v=>v.pause());return}
+     setPlaying(false);
+     if(authorized)renderMedia(gallery,extra);
+     else access.authorize('resource',p.id,p.name,summary,()=>{
+      if(more.open&&more.isConnected)renderMedia(gallery,extra);
      });
     });
-    tutorial.append(unlock,gallery);
-   }else{
-    renderMedia(gallery,media);tutorial.append(gallery);
+    main.append(more);
    }
-   details.addEventListener("toggle",function(){
-    if(!details.open)gallery.querySelectorAll("video").forEach(function(video){video.pause()});
-   });
-  }else tutorial.append(node("p","guide-tutorial-empty",T.tutorial_empty));
-  body.append(tutorial);
-  details.appendChild(body);return details;
+  }
+  shell.append(head,main);viewer.dataset.product=p.id;
+  viewer.replaceChildren(shell);
+  setPlaying(false);renderView();
+  viewer.showModal();viewer.scrollTop=0;exit.focus({preventScroll:true});
+  viewer.onkeydown=e=>{
+   if(e.defaultPrevented||e.isComposing||e.altKey||e.metaKey||e.ctrlKey||e.target.closest('input:not([type=checkbox]),video,textarea,select,[contenteditable=true]'))return;
+   if(e.key==='ArrowLeft'||e.key==='ArrowRight'){
+    e.preventDefault();controls.children[e.key==='ArrowLeft'?0:1].click();
+   }else if(/^[1-9]$/.test(e.key)&&Number(e.key)<=size){
+    e.preventDefault();choose(Number(e.key)-1,true);
+   }
+  };
  }
  function renderBreadcrumb(container,category,resource){
   function separator(){var s=node("span","breadcrumb-separator","/");s.setAttribute("aria-hidden","true");return s}
@@ -804,10 +1858,14 @@
    "chatgpt.com":">_", "antigravity.google":"A"
   };
   var filters=[button("全部","directory-tab",function(){choose(-1)})];
-  groups.forEach(function(group,index){
-   filters.push(button(group.name,"directory-tab",function(){choose(index)}));
-  });
-  tabs.append(...filters);
+  tabs.append(filters[0]);
+  function addFilters(){
+   groups.forEach(function(group,index){
+    const tab=button(group.name,"directory-tab",()=>choose(index));
+    filters.push(tab);tabs.append(tab);
+   });
+  }
+  addFilters();
   const syncDirectoryIndicator=stretchTabs(tabs,'button[aria-pressed="true"]');
   tabs.addEventListener("keydown",function(event){
    if(!["ArrowLeft","ArrowRight","Home","End"].includes(event.key))return;
@@ -855,7 +1913,7 @@
      arrow.setAttribute("aria-hidden","true");
      target.target="_blank";target.rel="noopener noreferrer";
      var host=new URL(entry.url).hostname.replace(/^www\./,"");
-     var mark=node("span","directory-symbol",symbols[host]||Array.from(entry.name)[0]);
+     var mark=node("span","directory-symbol",entry.badge||symbols[host]||Array.from(entry.name)[0]);
      mark.setAttribute("aria-hidden","true");
      var hue=Array.from(host).reduce(function(value,char){return (value*31+char.charCodeAt(0))%65},0);
      mark.style.setProperty("--link-hue",[205,155,236,15][index%4]+hue-25);
@@ -874,8 +1932,259 @@
   search.addEventListener("input",function(){motion.cancel(output);render()});
   updateFilters(selected);
   render();
+  // Reuse one directory in the public view, the user's history and the review queue.
+  const endpoint="/api/links/", settings="/api/admin/web-directory/";
+  let revision=-1;
+  function apply(data,preferred){
+   if(!Array.isArray(data.groups)||data.revision<revision)return;
+   if(data.revision===revision&&!preferred)return;
+   const name=preferred||groups[selected]?.name;
+   revision=data.revision;
+   groups=D.web_directory=data.groups;
+   selected=groups.findIndex(group=>group.name===name);
+   if(preferred)search.value="";
+   motion.cancel(output);
+   filters.slice(1).forEach(tab=>tab.remove());
+   filters.length=1;
+   addFilters();
+   updateFilters(selected);
+   render();
+  }
+  function canPublish(){
+   const user=api.getUser();
+   return !!(user?.is_admin&&(user.is_superuser||user.permissions?.includes("navigation")));
+  }
+  function editor(title,submitLabel,build,save){
+   const dialog=node("dialog","directory-dialog"),form=node("form","directory-form");
+   const error=node("p","submission-error"),actions=node("div","directory-actions");
+   const cancel=button("取消","button btn",()=>dialog.close());
+   const submit=node("button","button btn primary",submitLabel);
+   submit.type="submit";
+   error.setAttribute("role","alert");
+   dialog.setAttribute("aria-label",title);
+   function field(caption,name,value,limit,placeholder="",kind="input"){
+    const label=node("label","",caption),control=node(kind);
+    control.name=name;
+    if(limit)control.maxLength=limit;
+    if(placeholder)control.placeholder=placeholder;
+    if(kind==="textarea")control.rows=3;
+    if(value)control.value=value;
+    control.required=name!=="badge";
+    label.append(control);
+    form.append(label);
+    return control;
+   }
+   form.append(node("h2","",title));
+   build(form,field);
+   actions.append(cancel,submit);
+   form.append(error,actions);
+   dialog.append(form);
+   dialog.addEventListener("cancel",e=>{if(submit.disabled)e.preventDefault()});
+   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+   form.addEventListener("submit",async e=>{
+    e.preventDefault();
+    if(submit.disabled)return;
+    const data=Object.fromEntries(new FormData(form));
+    error.textContent="";
+    submit.disabled=cancel.disabled=form.inert=true;
+    try{
+     await save(data);
+     dialog.close();
+    }catch(err){
+     error.textContent=err.message;
+     error.scrollIntoView({block:"nearest"});
+    }finally{submit.disabled=cancel.disabled=form.inert=false}
+   });
+   document.body.append(dialog);
+   dialog.showModal();
+  }
+  function editLink(item,refresh){
+   const direct=canPublish(),initial=item?.group||groups[selected]?.name||groups[0]?.name;
+   const title=item?"审核网址":"添加网址",action=item?"通过并发布":direct?"直接发布":"提交审核";
+   editor(title,action,(form,field)=>{
+    if(!item&&!direct)form.append(node("p","upload-hint","网址和新标签页将在管理员审核通过后公开。"));
+    const url=field("网址","url",item?.url,2000,"example.com");
+    url.inputMode="url";url.spellcheck=false;url.autocapitalize="none";
+    field("网站名称","name",item?.name,80);
+    const select=field("所属标签页","target",null,null,"","select");
+    groups.forEach(group=>select.add(new Option(group.name,group.name)));
+    select.add(new Option("＋ 新增标签页",""));
+    select.required=false;
+    select.value=groups.some(g=>g.name===initial)?initial:"";
+    const extra=field("新标签页名称","newGroup",select.value?"":initial,60);
+    function toggle(){
+     extra.parentElement.hidden=extra.disabled=!!select.value;
+    }
+    select.addEventListener("change",toggle);
+    toggle();
+    field("简介","description",item?.description,160,"这个网站能帮你做什么？","textarea");
+    field("短字徽章（选填）","badge",item?.badge,4,"1–2 个字符，留空自动生成");
+   },async data=>{
+    const fields={name:data.name.trim(),url:data.url.trim(),description:data.description.trim(),
+     badge:data.badge.trim(),group:(data.target||data.newGroup||"").trim()};
+    if(!fields.group||!fields.name||!fields.description||!fields.url)throw Error("请填写网址、网站名称、所属标签页和简介。");
+    if(Array.from(fields.badge).length>2)throw Error("短字徽章最多 2 个字符。");
+    if(item)fields.status="approved";
+    const result=await api.request(item?endpoint+item.id+"/":endpoint,{method:item?"PATCH":"POST",data:fields});
+    const published=result.item.status==="approved";
+    apply(result,!item&&published?result.item.group:null);
+    notify(published?"网址已发布":"已提交审核，可在「我的网址投稿」查看进度。");
+    if(refresh)refresh();
+    window.dispatchEvent(new Event("cabin-review-changed"));
+   });
+  }
+  async function editGroups(){
+   const source=$("directory-manage"),route=location.hash;
+   source.disabled=true;
+   try{
+    const saved=await api.request(settings);
+    if(route!==location.hash||!canPublish())return;
+    apply(saved);
+    let readGroups;
+    editor("管理标签页","保存",(form)=>{
+     const list=node("div","directory-tag-list");
+     function row(group){
+      const line=node("div","directory-tag-row"),input=node("input");
+      input.name="group";input.maxLength=60;input.required=true;
+      input.value=group.name;input.placeholder="标签页名称";
+      input.setAttribute("aria-label",group.name?"修改标签页 "+group.name:"新标签页名称");
+      const remove=button("删除","button btn sm danger",()=>line.remove());
+      remove.disabled=!!group.links.length;
+      if(remove.disabled)remove.title="请先在后台移走此标签页中的网址";
+      const move=button("上移","button btn sm",()=>{
+       if(line.previousElementSibling)list.insertBefore(line,line.previousElementSibling);
+       move.focus();
+      });
+      line.append(input,node("small","",group.links.length+" 条"),move,remove);
+      list.append(line);
+      return {line,input,group};
+     }
+     const rows=saved.groups.map(row);
+     form.append(node("p","upload-hint","可重命名、调整顺序或删除空标签页。"),list,
+      button("＋ 新增标签页","button btn",()=>{
+       const entry=row({name:"",links:[]});rows.push(entry);entry.input.focus();
+      }));
+     readGroups=()=>Array.from(list.children,line=>{
+      const entry=rows.find(value=>value.line===line);
+      return {name:entry.input.value.trim(),links:entry.group.links};
+     });
+    },async()=>{
+     const result=await api.request(settings,{method:"PATCH",data:{revision:saved.revision,groups:readGroups()}});
+     apply(result);notify("标签页已保存");
+    });
+   }catch(err){notify(err.message)}
+   finally{source.disabled=false}
+  }
+  function history(container,review=false){
+   const labels={pending:"待审核",approved:"已通过",rejected:"已驳回",withdrawn:"已撤回"};
+   const heading=node("div","directory-queue-head"),filter=node("select");
+   const list=node("div","directory-requests"),pager=node("div","submission-pages");
+   const panel=node("section",(review?"admin-card ":"")+"directory-queue");
+   const account=api.getUser()?.id;
+   let ticket=0,page=1;
+   heading.append(node("h3","",review?"网址投稿":"我的网址投稿"));
+   if(review){
+    const options=node("div","directory-actions");
+    filter.setAttribute("aria-label","网址投稿审核状态");
+    for(const [value,label] of Object.entries(labels))filter.add(new Option(label,value));
+    filter.addEventListener("change",()=>load(1));
+    options.append(filter,button("刷新","button btn sm",refresh));
+    heading.append(options);
+   }
+   list.setAttribute("aria-live","polite");
+   panel.append(heading,list,pager);
+   if(review)container.append(panel);
+   else container.replaceChildren(panel);
+   function refresh(){return load(page)}
+   function decide(item,reject){
+    editor(reject?"驳回网址":"撤回投稿",reject?"确认驳回":"确认撤回",(form,field)=>{
+     form.append(node("strong","",item.name),node("p","upload-hint",item.url));
+     if(reject)field("驳回原因","note","",400,"请说明需要修改的地方。","textarea");
+     else form.append(node("p","upload-hint","撤回后将停止审核，你可以重新提交。"));
+    },async data=>{
+     if(reject&&!data.note.trim())throw Error("请填写驳回原因。");
+     const result=await api.request(endpoint+item.id+"/",reject?
+      {method:"PATCH",data:{status:"rejected",note:data.note.trim()}}:{method:"DELETE"});
+     apply(result);notify(reject?"已驳回":"已撤回投稿");refresh();
+     window.dispatchEvent(new Event("cabin-review-changed"));
+    });
+   }
+   function record(item){
+    const row=node("article","directory-request"),head=node("div","directory-queue-head");
+    const title=node("strong","",item.name),status=node("span","directory-state",labels[item.status]);
+    status.dataset.status=item.status;
+    head.append(title,status);
+    const address=link(item.url,item.url,"directory-address");
+    address.target="_blank";address.rel="noopener noreferrer";
+    const meta=node("div","directory-meta");
+    if(review&&item.person)meta.append(cabinPerson(item));
+    if(item.badge)meta.append(node("span","","徽章 · "+item.badge));
+    const isNew=item.status==="pending"&&!groups.some(g=>g.name===item.group);
+    meta.append(node("span","",(isNew?"申请新标签页 · ":"")+item.group),
+     node("time","",new Date(item.created_at).toLocaleString("zh-CN",{hour12:false})));
+    row.append(head,address,meta,node("p","",item.description));
+    if(item.note)row.append(node("p","directory-note","审核意见 · "+item.note));
+    if(item.status==="pending"){
+     const actions=node("div","directory-actions");
+     if(review)actions.append(button("驳回","button btn sm danger",()=>decide(item,true)),
+      button("编辑并审核","button btn sm primary",()=>editLink(item,refresh)));
+     else actions.append(button("撤回","button btn sm",()=>decide(item,false)));
+     row.append(actions);
+    }
+    return row;
+   }
+   async function load(number){
+    const id=++ticket;
+    list.inert=true;
+    pager.hidden=true;
+    list.setAttribute("aria-busy","true");
+    try{
+     const data=await api.request(endpoint+"?page="+number+(review?"&review=1&status="+filter.value:""));
+     if(ticket!==id||api.getUser()?.id!==account)return;
+     apply(data);
+     list.replaceChildren(...data.items.map(record));
+     if(!data.items.length)list.append(node("p","upload-hint",review?"暂无"+labels[filter.value]+"的网址。":"还没有提交过网址。"));
+     page=data.page;
+     const prev=button("上一页","button btn sm",()=>load(page-1)),next=button("下一页","button btn sm",()=>load(page+1));
+     prev.disabled=page<=1;next.disabled=page>=data.pages;
+     pager.replaceChildren(prev,node("span","",page+" / "+data.pages),next);
+     pager.hidden=data.pages<=1;
+    }catch(err){
+     if(ticket===id)list.replaceChildren(node("p","submission-error",err.message),button("重试","button btn sm",()=>load(number)));
+    }finally{
+     if(ticket===id){list.inert=false;list.setAttribute("aria-busy","false")}
+    }
+   }
+   return load(1);
+  }
+  const tools=$("directory-tools"),add=$("directory-add"),manage=$("directory-manage"),mine=$("directory-mine");
+  function sync(){
+   tools.hidden=!api.isOnline()||previewMode;
+   manage.hidden=!canPublish();
+   mine.hidden=!api.getUser();
+  }
+  add.addEventListener("click",()=>{
+   const open=()=>{sync();editLink()};
+   if(!api.getUser()){window.cabinRequireLogin(add,open);return}
+   open();
+  });
+  manage.addEventListener("click",editGroups);
+  mine.addEventListener("click",()=>{
+   const dialog=node("dialog","directory-dialog"),body=node("div","directory-history");
+   const close=button("关闭","button btn sm",()=>dialog.close());
+   dialog.setAttribute("aria-label","我的网址投稿");
+   dialog.addEventListener("close",()=>dialog.remove(),{once:true});
+   dialog.append(body,close);
+   document.body.append(dialog);
+   dialog.showModal();
+   history(body);
+  });
+  window.addEventListener("cabin-session",sync);
+  new MutationObserver(sync).observe(document.documentElement,{attributes:true,attributeFilter:["data-role"]});
+  sync();
+  return {apply,history};
  }
- setupWebDirectory();
+ api.directory=setupWebDirectory();
  function resourceCard(p){
   var card=node("article","category-resource"), heading=node("h2"), name=link(p.name,route(p.id),"text-link");
   heading.append(badge(p),name,cabinPolicyBadges(document,p));
@@ -888,6 +2197,16 @@
   var version=currentVersion(p);
   $("resource-title").replaceChildren(badge(p),node("span","",p.name));$("resource-summary").textContent=p.summary||p.tagline||p.purpose;$("resource-version").textContent=version==="待补充"?T.guide_missing_version:"v"+version;
   $("guide-search").placeholder=T.guide_search.replace("{name}",p.name);$("clear-search").hidden=!query;
+  $('guide').dataset.product=p.id;
+  let hero=$('guide').querySelector('.case-hero-buttons');
+  if(!hero){hero=node('div','case-hero-buttons');$('resource-summary').after(hero)}
+  hero.replaceChildren(resourceDownload(p,'下载 '+p.name+' ↓','button btn primary'),link('浏览 '+p.guides.length+' 个案例',route(p.id),'case-jump'));
+  hero.lastChild.addEventListener('click',e=>{
+   if(e.ctrlKey||e.metaKey||e.button!==0||activeMode==='downloads')return;
+   e.preventDefault();
+   if(query){$('guide-search').value='';renderGuide()}
+   $('resource-features')?.scrollIntoView({behavior:'smooth'});
+  });
   var article=$("guide-content");article.replaceChildren();$("article-toc").replaceChildren();
   function append(s,title){article.appendChild(s);if(s.id)$("article-toc").appendChild(link(title||s.querySelector("h2").textContent,"#"+s.id))}
   function appendDownloads(){
@@ -898,50 +2217,53 @@
     renderVersions(p);
    }
   }
-  if(query){
-   var matched=p.guides.map(function(g,i){return {g:g,i:i}}).filter(function(item){return [item.g.title,item.g.summary,item.g.note].concat(item.g.steps).join(" ").toLowerCase().indexOf(query)>=0});var result=section("找到 "+matched.length+" 个相关功能","guide-matches");matched.forEach(function(item){result.appendChild(featureCard(p,item.g,item.i,true))});if(!matched.length)result.appendChild(node("p","empty-state",T.guide_no_results));append(result,T.guide_search_results);motion.enter(result);
-  }else if(activeMode==="downloads"){
-   appendDownloads();var s=section(T.guide_start,"resource-start");s.append(node("p","",p.guides[0].summary),link("阅读："+p.guides[0].title+" →",route(p.id,"feature",0),"text-link button-quiet"));append(s);
-  }else if(activeMode==="feature"){
-   var g=p.guides[activeFeature], feature=section(g.title,"resource-feature");feature.classList.add("feature-reader");feature.appendChild(featureCard(p,g,activeFeature,true));
-   var controls=node("nav","feature-page-controls");controls.setAttribute("aria-label",T.guide_feature_controls);
-   function adjacentButton(offset,symbol){var index=activeFeature+offset,target=p.guides[index],label=offset<0?T.guide_previous_feature:T.guide_next_feature,control=button(symbol,"feature-nav-button",function(){location.hash=route(p.id,"feature",index)});control.disabled=!target;control.setAttribute("aria-label",target?label+"："+target.title:offset<0?T.guide_first_feature:T.guide_last_feature);control.title=target?label+"："+target.title:offset<0?T.guide_first_feature:T.guide_last_feature;return control}
-   controls.append(adjacentButton(-1,"<"),adjacentButton(1,">"));feature.appendChild(controls);append(feature,g.title);
-  }else{
-   var intro=section("认识 "+p.name,"resource-overview");intro.appendChild(node("p","intro-text",p.purpose));if(p.author){var meta=node("div","resource-meta");meta.append(node("span","","提供者 · "+p.author),node("span","",p.license));intro.appendChild(meta)}append(intro);
+  if(activeMode==='downloads'&&!query){
    appendDownloads();
-   var features=section(T.guide_features,"resource-features");
-   features.appendChild(node("p","article-note",T.guide_intro_hint));
-   var cards=p.guides.map(function(g,i){return featureCard(p,g,i,false)});
-   if(cards.length>1){
-    var bulk=button(T.guide_expand_all,"button guide-bulk-control",function(){
-     var open=!cards.every(function(card){return card.open});
-     cards.forEach(function(card){card.open=open});
-     syncBulkControl();
-    });
-    function syncBulkControl(){bulk.textContent=cards.every(function(card){return card.open})?T.guide_collapse_all:T.guide_expand_all}
-    cards.forEach(function(card){card.addEventListener("toggle",syncBulkControl)});
-    features.appendChild(bulk);
+   const start=section(T.guide_start,'resource-start');
+   start.append(link('浏览全部案例 →',route(p.id),'text-link'));append(start);
+  }else{
+   const matches=p.guides.map((g,i)=>({g,i})).filter(({g})=>!query||[g.title,g.summary,g.note,...g.steps,...exampleFor(p,g)].join(' ').toLowerCase().includes(query));
+   const title=query?'找到 '+matches.length+' 个案例':T.guide_features;
+   const sectionEl=section(title,query?'guide-matches':'resource-features');
+   const grid=node('div','case-grid');
+   matches.forEach(({g,i})=>grid.append(caseTile(p,g,i)));
+   if(!matches.length)grid.append(node('p','empty-state',T.guide_no_results));
+   sectionEl.append(grid);append(sectionEl);
+   if(!query){
+    const about=section('认识 '+p.name,'resource-overview');
+    about.append(node('p','intro-text',p.purpose));
+    if(p.author||p.license)about.append(node('p','article-note',[p.author,p.license].filter(Boolean).join(' · ')));
+    append(about);appendDownloads();
    }
-   features.append.apply(features,cards);
-   append(features);
+   if(activeMode==='feature'&&!query)showCase(p,activeFeature);
   }
-  sidebarLinks.forEach(function(a){var selected=a.getAttribute("href")===route(p.id,activeMode,activeFeature);a.classList.toggle("active",selected);if(selected)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
+  sidebarLinks.forEach(function(a){var selected=a.dataset.route===route(p.id,activeMode,activeFeature);a.classList.toggle("active",selected);if(selected)a.setAttribute("aria-current","page");else a.removeAttribute("aria-current")});
   var entry=document.querySelector('.sidebar-resource[data-resource="'+p.id+'"]');if(entry){entry.open=true;entry.closest(".sidebar-category").open=true;if(activeMode==="feature")entry.querySelector(".sidebar-functions").open=true}
  }
  $("guide-search").addEventListener("input",renderGuide);$("clear-search").addEventListener("click",function(){$("guide-search").value="";renderGuide();$("guide-search").focus()});
  $("print-guide").addEventListener("click",function(){window.print()});
+ window.addEventListener('beforeprint',()=>{
+  const host=$('guide-content'),copy=node('div','case-print');
+  host.querySelector('.case-print')?.remove();
+  for(const g of activeResource?.guides||[]){
+   copy.append(node('h3','',g.title),node('p','',g.summary));
+   g.steps.forEach((step,i)=>copy.append(node('p','',(i+1)+'. '+step)));
+   if(g.note)copy.append(node('p','',g.note));
+  }
+  host.append(copy);
+ });
+ window.addEventListener('afterprint',()=>$('guide-content').querySelector('.case-print')?.remove());
  var printDetails=[];
  window.addEventListener("beforeprint",function(){printDetails=Array.from($("guide-content").querySelectorAll("details")).filter(function(d){return !d.open});printDetails.forEach(function(d){d.open=true})});
  window.addEventListener("afterprint",function(){printDetails.forEach(function(d){d.open=false});printDetails=[]});
  document.querySelector(".skip").addEventListener("click",function(e){e.preventDefault();$("main").setAttribute("tabindex","-1");$("main").focus();$("main").scrollIntoView({block:"start"})});
  var sectionAnchors=["resource-overview","resource-downloads","resource-features","resource-start","resource-feature","guide-matches"];
- var welcomeAnchors={downloads:"welcome-downloads",resources:"welcome-downloads"};
+ var welcomeAnchors={map:"welcome-map",theatre:"welcome-theatre",downloads:"welcome-downloads",resources:"welcome-downloads"};
  function welcomeAnchor(hash){
   var section=hash.startsWith("welcome/")?hash.slice("welcome/".length):hash;
   return Object.hasOwn(welcomeAnchors,section)?$(welcomeAnchors[section]):null;
  }
- function navigationTab(page,category){return category?(Object.hasOwn(categoryTabs,category)?category:null):page}
+ function navigationTab(page,category){return category?navigationCategoryKey(category):page}
  function syncNavigation(page,category){
   var activeTab=navigationTab(page,category);
   nav.querySelectorAll("[data-page]").forEach(function(a){
@@ -962,7 +2284,7 @@
     entry.link.setAttribute("aria-current",page==="guide"?"location":"page");
    }else entry.link.removeAttribute("aria-current");
   });
-  syncMainIndicator();
+  syncRail();syncMainIndicator();
   revealActiveNav();
  }
  function revealActiveNav(){
@@ -1010,6 +2332,8 @@
   currentPage=next.view;
   root.dataset.page=currentPage;
   delete root.dataset.initialRoute;
+  delete root.dataset.initialTab;
+  delete root.dataset.softReload;
   var welcome=currentPage==="welcome";
   document.querySelectorAll("[data-view]").forEach(function(n){n.hidden=n.dataset.view!==currentPage});
   if(welcome&&oldPage!=="welcome"){
@@ -1024,7 +2348,10 @@
   var folder=parts[0]==="category"?parts[2]:parts[1];
   learningUI.sync(currentUser,currentPage==="learning",next.library,next.library?(folder||""):"",libraryName,libraryRoute);
   if(currentPage==="guide"){
-   activeResource=next.resource;activeMode=["overview","downloads","feature"].indexOf(parts[2])>=0?parts[2]:"overview";activeFeature=/^\d+$/.test(parts[3]||"")?Number(parts[3]):0;if(activeFeature>=activeResource.guides.length)activeFeature=0;selectedVersion=0;$("guide-search").value="";renderGuide();
+   activeResource=next.resource;activeMode=["overview","downloads","feature"].indexOf(parts[2])>=0?parts[2]:"overview";activeFeature=/^\d+$/.test(parts[3]||"")?Number(parts[3]):0;if(activeFeature>=activeResource.guides.length)activeFeature=0;
+   selectedVersion=activeMode==="downloads"&&parts[3]==="versions"&&parts[4]?
+    Math.max(0,activeResource.versions.findIndex(item=>item.version===parts[4])):0;
+   $("guide-search").value="";renderGuide();
   }else sidebarLinks.forEach(function(a){a.classList.remove("active");a.removeAttribute("aria-current")});
   if(currentPage==="category")renderCategory(category);
   syncNavigation(currentPage,category);
@@ -1042,34 +2369,83 @@
   var hash=location.hash.slice(1);
   closeSidebar();
   if(adminUI)adminUI.leaveRoute();
-  document.querySelectorAll("dialog[open]").forEach(function(dialog){dialog.close()});
+  const fromHome=returnTo?.home;
+  const restore=fromHome&&returnTo.origin===location.hash?returnTo:null;
+  if(fromHome ? location.hash!==returnTo.route : !hash.startsWith('guide/'+activeResource?.id+'/feature/'))returnTo=null;
+  document.querySelectorAll("dialog[open]").forEach(function(dialog){
+   if(dialog===viewer)clearCase();
+   dialog.close()
+  });
   if(currentPage&&sectionAnchors.includes(hash)){
    var target=$(hash);if(target)target.scrollIntoView({block:"start"});return;
   }
-  var next=resolveRoute(hash),tab=navigationTab(next.view,next.category)||next.category;
+  var next=resolveRoute(hash),tab=navigationTab(next.view,next.category);
+  var wasInitial=!currentPage&&(root.hasAttribute("data-initial-route")||root.hasAttribute("data-soft-reload"));
   // Several tabs share the learning view. Compare destinations, not DOM containers.
   var changed=!!currentPage&&tab!==currentTab, direction=1;
   if(changed){
    delete root.dataset.cabinArrival;
    var order=Array.from(nav.querySelectorAll("[data-page]"),a=>a.dataset.page);
    direction=order.indexOf(tab)<order.indexOf(currentTab)?-1:1;
-   if(!previewMode){
-    // Render the new content at its final width. Keep the resize animation for manual toggles.
-    setSidebarCollapsed(true,false);
-   }
+
   }
   currentTab=tab;
+  // A long scroll reset plus an animation on the whole main layer can leave
+  // Chromium hit-testing the shell instead of the visible cards or file rows.
+  const deepScroll=window.scrollY>window.innerHeight;
   motion.cancel($("main"));
+  motion.cancel($("resource-title"));
   motion.cancel(document.querySelector(".admin-main"));
   renderRoute(hash,next);
-  if(changed)motion.enter(next.view==="admin"?document.querySelector(".admin-main"):$("main"),direction);
+  if(restore&&currentPage==="welcome"){
+   window.scrollTo({top:restore.top,behavior:"instant"});
+   const focus=restore.trigger.isConnected?restore.trigger:
+    Array.from($("welcome-download-list").querySelectorAll("a")).find(a=>a.dataset.route===restore.route);
+   focus?.focus({preventScroll:true});
+   return;
+  }
+  if(changed||wasInitial){
+   const target=next.view==="guide"?$("resource-title"):next.view==="admin"?document.querySelector(".admin-main"):
+    next.view==="learning"||deepScroll?null:$("main");
+   if(target)motion.enter(target,changed?direction:0);
+  }
  }
  window.addEventListener("hashchange",showRoute);
- document.addEventListener("click",function(e){var a=e.target.closest("a[href]"),page=location.hash.slice(1).split("/")[0];if(a&&a.getAttribute("href")===location.hash&&(Object.hasOwn(categoryTabs,page)||["home","guide","category","feedback","admin","welcome","upload","learning","team"].includes(page))){e.preventDefault();showRoute()}});
- // Article anchors do not replace the resource route, so copying a URL retains its context.
- $("article-toc").addEventListener("click",function(e){var a=e.target.closest("a");if(a){e.preventDefault();var s=$(a.hash.slice(1));if(s)s.scrollIntoView({block:"start"})}});
+ function navigateLink(e){
+  const a=e.target.closest('a[data-route]');
+  if(!a||e.defaultPrevented||e.button>1||e.type==='auxclick'&&e.button!==1)return;
+  const href=a.dataset.route;
+  if(!href.startsWith('#'))return;
+  e.preventDefault();
+  const section=a.closest('#article-toc')?href.slice(1):'';
+  if(e.ctrlKey||e.metaKey||e.button===1||a.target==='_blank'){
+   const target=new URL(location.href);
+   if(section)target.searchParams.set('section',section);
+   else target.hash=href;
+   window.open(target.href,'_blank','noopener,noreferrer');
+  }else if(section||href==='#main'){
+   const dest=$(section||'main');
+   if(dest){dest.scrollIntoView({block:'start'});if(!section){dest.tabIndex=-1;dest.focus({preventScroll:true})}}
+  }else if(a.closest('#welcome-page')&&href.includes('/feature/')){
+   returnTo={route:href,home:true,origin:location.hash,top:window.scrollY,trigger:a};
+   location.hash=href;
+  }else if(a.matches('.case-tile')){
+   returnTo={route:href,top:window.scrollY,query:$('guide-search').value};
+   location.hash=href;
+  }else if(location.hash===href)showRoute();
+  else location.hash=href;
+ }
+ document.addEventListener('click',navigateLink);
+ document.addEventListener('auxclick',navigateLink);
+ document.addEventListener('mousedown',e=>{if(e.button===1&&e.target.closest('a[data-route]'))e.preventDefault()});
+ document.addEventListener('keydown',e=>{
+  if(!e.repeat&&['Enter',' '].includes(e.key)&&e.target.matches('a[data-route]')){
+   if(e.ctrlKey||e.metaKey)navigateLink(e);
+   else{e.preventDefault();e.target.click()}
+  }
+ });
 
- var searchItems=[];
+ var searchItems=[],openGuideFinder;
  resources.forEach(function(p){
   const category=categoryIndex.get(p.category);
   searchItems.push({kind:"资源",title:p.name,detail:p.summary||p.tagline,scope:category?categoryName(category):"",href:route(p.id),p});
@@ -1079,10 +2455,10 @@
  {
  const searchBox=$("search-dialog"),finder=$("site-search"),results=$("search-results"),launch=$("search-open");
  const tabs=node("div","finder-tabs"),count=node("span","finder-count");
- let searchSelection=0,scope="全部";
+ let searchSelection=0,scope="全部",addinsOnly=false;
  tabs.setAttribute("role","group");tabs.setAttribute("aria-label","筛选搜索范围");count.setAttribute("role","status");
  const filters=["全部","资源","指南","下载"].map(text=>{
-  const tab=button(text,"finder-filter",()=>{scope=text;search();finder.focus({preventScroll:true})});
+  const tab=button(text,"finder-filter",()=>{addinsOnly=false;scope=text;search();finder.focus({preventScroll:true})});
   tabs.append(tab);return tab;
  });
  tabs.append(count);results.before(tabs);
@@ -1123,6 +2499,7 @@
   const query=finder.value.trim().toLowerCase(),words=[...new Set(query.split(/\s+/).filter(Boolean))];
   const matches=[];
   for(const item of searchItems){
+   if(addinsOnly&&!D.products.some(p=>p.id===item.p.id))continue;
    if(scope!=="全部"&&item.kind!==scope)continue;
    const title=item.title.toLowerCase(),body=[item.title,item.scope,item.detail,item.keywords].join(" ").toLowerCase();
    if(!words.every(word=>body.includes(word)))continue;
@@ -1146,15 +2523,16 @@
   if(!matches.length){
    const empty=node("div","finder-empty");
    empty.append(node("strong","","没有匹配项"),node("span","","试试其他关键词或搜索范围"),
-    button("重置搜索","finder-filter",()=>{scope="全部";finder.value="";search();finder.focus()}));
+    button("重置搜索","finder-filter",()=>{addinsOnly=false;scope="全部";finder.value="";search();finder.focus()}));
    results.append(empty);
   }else selectSearch(0,false);
  }
- function openSearch(){
+ function openSearch(guides=false){
   if(searchBox.open||document.querySelector("dialog[open]"))return;
-  scope="全部";finder.value="";search();searchBox.showModal();finder.focus({preventScroll:true});
+  addinsOnly=guides;scope=guides?"指南":"全部";finder.value="";search();searchBox.showModal();finder.focus({preventScroll:true});
  }
- launch.addEventListener("click",openSearch);
+ openGuideFinder=()=>openSearch(true);
+ launch.addEventListener("click",()=>openSearch());
  $("search-close").addEventListener("click",()=>searchBox.close());
  finder.addEventListener("input",search);
  searchBox.addEventListener("click",function(e){if(e.target===this)this.close()});
@@ -1339,9 +2717,22 @@
  document.addEventListener("keydown",function(e){
   if(e.key==="Escape"&&!palettePanel.hidden){e.preventDefault();closePalette(true)}
  });
- function syncAccount(user){currentUser=user;var isAdmin=!!(user&&user.is_admin);$("admin-nav").hidden=!isAdmin;if(sidebarPages.has("admin"))sidebarPages.get("admin").hidden=!isAdmin;document.documentElement.dataset.role=user?(isAdmin?"admin":"user"):"guest";uploadsUI.sync(user,currentPage==="upload",cabinRouteParts(location.hash.slice(1))[1]);learningUI.sync(user,currentPage==="learning");if(currentPage==="admin"&&!isAdmin)location.hash="#welcome"}
- adminUI=createCabinAdmin(D,document,window,api,notify,motion,icon,transfers);
- if(currentUser&&api.isOnline())createCabinDaybook(api);
+ function syncAccount(user){
+  if(bootstrap?.guest&&!user)$("login-open").textContent="游客浏览 · 登录";
+  currentUser=user;var isAdmin=!!(user&&user.is_admin);$("admin-nav").hidden=!isAdmin;document.documentElement.dataset.role=user?(isAdmin?"admin":"user"):"guest";uploadsUI.sync(user,currentPage==="upload",cabinRouteParts(location.hash.slice(1))[1]);learningUI.sync(user,currentPage==="learning");if(currentPage==="admin"&&!isAdmin)location.hash="#welcome"}
+ adminUI=createCabinAdmin(D,document,window,api,notify,motion,icon,transfers,function(nextTracks,nextDefaults){
+  if(Array.isArray(nextTracks))D.music_tracks=nextTracks;
+  if(nextDefaults&&typeof nextDefaults==="object"){
+   D.music_defaults=nextDefaults;
+   try{localStorage.setItem('xy-music-revision',String(nextDefaults.revision))}catch{}
+  }
+  if(cabinAudio&&cabinAudio.syncCatalog)cabinAudio.syncCatalog(nextTracks,nextDefaults);
+ },mountRail,railIcon);
+ installHomeTheatre();
+ renderHomeMap();
+ installHomeStats(renderHomeUpdates());
+ installColumnResize();
+ if(!previewMode&&api.isOnline())createCabinDaybook(api);
  var visitUI=createCabinVisits(document,api,T,stretchTabs);
  var uploadsUI=createCabinUploads(document,window,api,function(source){if(authUI)authUI.open("login",source)},categoryName,T,transfers);
  function downloadCatalogResource(id,name){
@@ -1375,13 +2766,37 @@
  syncAccount(currentUser);
  var authUI=previewMode?null:createCabinAuth(D,document,window,function(){closeSidebar();downloads.close()},api,function(user){
   if(!user&&api.isOnline()){window.location.reload();return}
+  if(bootstrap?.guest&&user){
+   bootstrap.user=user;
+   bootstrap.guest=false;
+   if(!resumeLogin){
+    try{sessionStorage.setItem("cabin-login-scroll",JSON.stringify([location.hash,scrollY]))}catch{}
+    window.location.reload();return;
+   }
+   api.request("/api/bootstrap/").then(data=>{
+    if(api.getUser()?.id!==data.user?.id)return;
+    Object.assign(D.downloads,data.public.downloads);
+    for(const item of [...data.public.products,...data.public.catalog]){
+     if(!resources.some(r=>r.id===item.id))resources.push(item);
+    }
+   }).catch(()=>notify("资源目录暂未更新，请刷新后重试"));
+   window.dispatchEvent(new Event("cabin-auth-stale"));
+  }
   syncAccount(user);notify(user?"已登录："+user.username:"已退出登录");
  },motion);
  window.addEventListener("cabin-session",function(){
   if(bootstrap&&bootstrap.user&&!api.getUser()){window.location.reload();return}
   syncAccount(previewMode?null:api.getUser());if(authUI)authUI.sync();
  });
- var cabinAudio=createCabinAudio(D,document,window,api.readRecording);
+ var cabinAudio=createCabinAudio(D,document,window,api.readRecording,api.streamRecording);
+ document.addEventListener('keydown',function(e){
+  if(!e.repeat&&!e.ctrlKey&&!e.metaKey&&!e.altKey&&!e.target.closest('#audio-panel,#sound-toggle'))cabinAudio.interaction(e);
+ },true);
+ if(bootstrap){
+  createCabinSession(document,window,api,()=>adminUI.leaveRoute(),previewMode?null:defaults=>{
+   cabinAudio.syncCatalog(null,defaults);
+  });
+ }
  document.addEventListener("click",function(event){var target=event.target;if(!target.closest("#audio-panel")&&!target.closest("#sound-toggle")){cabinAudio.interaction(event);if(target.closest("button,a,summary"))cabinAudio.click()}},true);
  function scrollProgress(){var max=document.documentElement.scrollHeight-innerHeight;$("reading-progress").style.width=(max>0?scrollY/max*100:0)+"%";$("back-top").hidden=scrollY<500}
  window.addEventListener("scroll",scrollProgress,{passive:true});$("back-top").addEventListener("click",function(){window.scrollTo({top:0})});
@@ -1395,7 +2810,19 @@
   });
  }
  showRoute();scrollProgress();
+ try{
+  const saved=JSON.parse(sessionStorage.getItem("cabin-login-scroll")||"null");
+  sessionStorage.removeItem("cabin-login-scroll");
+  if(saved&&saved[0]===location.hash&&currentUser){
+   requestAnimationFrame(async()=>{await api.libraryReady;window.scrollTo({top:saved[1],behavior:"instant"})});
+  }
+ }catch{}
  var entryURL=new URL(location.href);
+ if(entryURL.searchParams.has('section')){
+  const section=entryURL.searchParams.get('section');
+  entryURL.searchParams.delete('section');history.replaceState(history.state,'',entryURL.href);
+  if(sectionAnchors.includes(section)||section==='versions')$(section)?.scrollIntoView({block:'start'});
+ }
  if(entryURL.searchParams.get("login")==="download"){
   entryURL.searchParams.delete("login");
   history.replaceState(history.state,"",entryURL.href);

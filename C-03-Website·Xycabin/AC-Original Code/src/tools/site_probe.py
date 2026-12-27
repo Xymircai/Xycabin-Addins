@@ -14,8 +14,8 @@ ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT.parent / "C-00-Shared"))
 from process_support import run_process
 sys.path.insert(0, str(ROOT / "AC-Original Code/src"))
-from site_core import (addin_update_manifest, attach_installers, display_version, embedded_snapshot,
-                       installer_assets, load, payload, render)
+from site_core import (addin_update_manifest, attach_installers, attach_tutorials, display_version,
+                       embedded_snapshot, installer_assets, load, payload, render, tutorial_directory)
 
 
 class Structure(HTMLParser):
@@ -100,7 +100,25 @@ def main():
     assert {'admin-nav', 'admin-content', 'admin-editor', 'logout-button', 'account-name'} <= structure.ids
     assert {'mail-help-dialog', 'mail-help-title', 'mail-help-content', 'mail-help-close', 'mail-help-done'} <= structure.ids
     assert 'navigation-inline-preview' in source and 'navigation-preview-tree' in source
-    assert '<iframe' not in source and {'learning-group-toggle', 'learning-group-add', 'learning-group-fields'} <= structure.ids
+    assert '<iframe' not in source
+    assert {'learning-group-' + name for name in ('toggle', 'clear', 'fields', 'value', 'collapse', 'expand')} <= structure.ids
+    assert 'learning-group-add' not in structure.ids
+    assert not {'guide_toc_hint', 'version_help', 'guide_download_addin_note', 'guide_download_skill_note',
+                'guide_download_tools_note', 'guide_download_uploaded_note'}.intersection(embedded['text'])
+    # A video and a large image are omitted offline, not renumbered onto the next step.
+    build = ROOT / 'AD-Temporary Space/build'
+    build.mkdir(parents=True, exist_ok=True)
+    with tempfile.TemporaryDirectory(dir=build, prefix='guide-slots-') as temp:
+        resource = {'id': 'word', 'guides': [{'id': '01', 'title': '演示'}]}
+        directory = Path(temp) / tutorial_directory(resource, '01')
+        directory.mkdir(parents=True)
+        (directory / '01.mp4').touch()
+        (directory / '02.png').write_bytes(bytes(256 * 1024 + 1))
+        (directory / '03.png').write_bytes((ROOT / config['ICONS']['home']).read_bytes())
+        attach_tutorials(Path(temp), resource, offline=True)
+        assert [item['step'] for item in resource['guides'][0]['tutorials']] == [3]
+        attach_tutorials(Path(temp), resource)
+        assert [item['kind'] for item in resource['guides'][0]['tutorials']] == ['video', 'image', 'image']
     assert "frame-src 'self'" in source and 'createCabinMotion' in source
     assert all(p["guides"] and p["versions"] for p in embedded["products"])
     assert len(embedded['catalog']) == 3
@@ -250,18 +268,28 @@ def main():
         try:render(invalid,ROOT);raise AssertionError('invalid download accepted')
         except ValueError:pass
     assert 'data-text="hero_immediate"' in source and 'id="download-main"' in source
-    assert 'href="#welcome/downloads"' in source and 'data-page="home"' not in source
+    assert 'data-route="#welcome/downloads"' in source and 'href="#' not in source.split('<script id="site-data"')[0] and 'data-page="home"' not in source
     assert not {'resources', 'strip', 'hero-switch'} & structure.ids
+    home = source.split('<div id="welcome-page"', 1)[1].split('<section id="versions"', 1)[0]
+    assert re.findall(r'^<section id="welcome-([a-z]+)"', home, re.M) == [
+        'view', 'map', 'theatre', 'downloads', 'pulse']
+    assert {'cabin-map', 'theatre-tabs', 'theatre-preview', 'welcome-visits',
+            'home-releases', 'welcome-updates', 'hero-stats'} <= structure.ids
+    assert not {'welcome-life','home-daybook','home-community'} & structure.ids
+    assert 'data-route="#welcome/map"' in home and '<h4>' not in home
+    assert 'role="tablist"' in home and 'role="tabpanel"' in home
     node = shutil.which("node")
     if node:
         for script in re.findall(r'<script(?:\s[^>]*)?>(.*?)</script>', source, re.S):
             if script.lstrip().startswith('{'):
                 continue
             run_process([node, '--check'], input=script, text=True, encoding='utf-8', check=True)
+        run_process([node, str(ROOT / "AC-Original Code/src/tools/guide_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/download_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/auth_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/review_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/learning_probe.js")], check=True)
+        run_process([node, str(ROOT / "AC-Original Code/src/tools/session_probe.js"), str(output)], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/motion_probe.js")], check=True)
         run_process([node, str(ROOT / "AC-Original Code/src/tools/audio_probe.js"), str(output)], check=True)
         # Test customized gain/volume/scene with the same production controller.
@@ -273,7 +301,7 @@ def main():
         finally:
             custom_path.unlink()
     else:
-        print("SKIP: 缺少 Node.js；脚本语法及 auth/learning/motion/audio/download 探针未执行，相关交互另行验收（记入门禁摘要）")
+        print("SKIP: 缺少 Node.js；脚本语法及 guide/auth/learning/motion/audio/download 探针未执行，相关交互另行验收（记入门禁摘要）")
     print("SiteProbe: central source, project histories, sound/feedback/HTTPS customization, default theme, escaping, version sources and current preview PASS")
 
 

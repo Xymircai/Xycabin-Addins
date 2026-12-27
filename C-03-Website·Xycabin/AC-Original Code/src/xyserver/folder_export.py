@@ -9,6 +9,7 @@ from .models import LearningItem, Resource, InvoiceRecord, InvoiceDocument, Uplo
 from .folder_rules import (validate_field_value, split_filename_extension, effective_folder_rule,
                            strip_auto_timestamp_suffix)
 from .invoice_policy import allowed, tree, stamp, require, key, STATES, RELEASED, LABELS
+from .invoice_ocr import TYPES
 
 BASE = ['文件名称','原始文件名','页码','上传人']
 DETAIL = ['核验状态','说明','票面金额','初次入库金额','当前有效金额','最近查验时间']
@@ -69,6 +70,8 @@ def mapped(schema,values):
     for f in schema:
         v = values.get(f['key'],values.get(f['label'],''))
         kind=f.get('field_type','text')
+        if f['label']=='票种' and str(v) in TYPES:
+            v=TYPES[str(v)]
         if kind=='number' and not re.search('号码|税号|编号|代码|账号|证件|电话|工号',f['label']):
             value=amounts(v)
             if value is not None and len(str(v).replace('.',''))<=15 and not re.match('^0[0-9]',str(v)):
@@ -138,7 +141,13 @@ def collect(user, params, request=None):
         for k,label in LABELS.items():
             v=r.fields.get(k,'')
             if v and not any(i[0]==label for i in row):
-                row[(label,'invoice')]=amounts(v) if k in ('total','net','tax') else v
+                if k in ('total','net','tax'):
+                    val=amounts(v)
+                elif k=='type':
+                    val=TYPES.get(v,v)
+                else:
+                    val=v
+                row[(label,'invoice')]=val
         state=STATES[r.state] if r.kind=='invoice' else '关联附件'
         row.update(zip(BASE,[d.filename,d.original,r.page,d.owner.username if d.owner else '']))
         row.update(zip(DETAIL,[state,r.reason,r.amount,r.booked,r.effective,r.checked.isoformat() if r.checked else '']))
@@ -228,6 +237,8 @@ def generate(user,params,path,task=None):
                     cell.font=Font(bold=True,color='FFFFFF' if color in ('173054','255D93') else '203D60')
                 if merge:
                     cell.alignment=Alignment(indent=min(35,level),vertical='center')
+                else:
+                    cell.alignment=Alignment(horizontal='center',vertical='center')
             if merge:
                 ws.merge_cells(start_row=line,end_row=line,start_column=1,end_column=width)
         def header(keys):

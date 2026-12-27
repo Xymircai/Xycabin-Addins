@@ -51,7 +51,19 @@ def item_data(item):
             'can_restore': item.purge_at > timezone.now()}
 
 
-def listed_items():
+RECYCLE_SORTS = {
+    'name': 'label',
+    'type': 'entry_type',
+    'location': 'location',
+    'deleted_by': 'deleted_by',
+    'trashed_at': 'trashed_at',
+    'purge_at': 'purge_at',
+}
+
+
+def listed_items(sort='trashed_at', direction='desc'):
+    if sort not in RECYCLE_SORTS or direction not in ('asc', 'desc'):
+        raise ValidationError('请选择有效的排序方式')
     columns = ('identity', 'entry_type', 'label', 'location', 'deleted_by', 'trashed_at', 'purge_at')
     resources = Resource.objects.filter(trashed_at__isnull=False).order_by().annotate(
         identity=F('slug'), entry_type=Value('resource'),
@@ -67,7 +79,8 @@ def listed_items():
                       default=Concat(library_name, Value(' / '), 'parent__name')),
         deleted_by=F('trashed_by__username'),
     ).values(*columns)
-    return resources.union(learning, all=True).order_by('-trashed_at', 'entry_type', 'identity')
+    prefix = '-' if direction == 'desc' else ''
+    return resources.union(learning, all=True).order_by(prefix + RECYCLE_SORTS[sort], '-trashed_at', 'entry_type', 'identity')
 
 
 def list_entry(row):
@@ -197,22 +210,26 @@ def purge_expired(cutoff=None):
     return removed, failed
 
 
+def cleanup_once():
+    try:
+        close_old_connections()
+        purge_expired()
+        from .console import expire_accounts
+        from .models import VisitMark
+        expire_accounts()
+        VisitMark.objects.filter(expires__lte=int(timezone.now().timestamp()) // 1800).delete()
+    except DatabaseError:
+        logger.warning('Could not scan expired resources', exc_info=True)
+    finally:
+        close_old_connections()
+
+
 def start_cleanup(interval=300):
     stop = Event()
 
     def run():
         while not stop.is_set():
-            try:
-                close_old_connections()
-                purge_expired()
-                from .console import expire_accounts
-                from .models import VisitMark
-                expire_accounts()
-                VisitMark.objects.filter(expires__lte=int(timezone.now().timestamp()) // 1800).delete()
-            except DatabaseError:
-                logger.warning('Could not scan expired resources', exc_info=True)
-            finally:
-                close_old_connections()
+            cleanup_once()
             stop.wait(interval)
 
     Thread(target=run, name='auditcabin-resource-cleanup', daemon=True).start()

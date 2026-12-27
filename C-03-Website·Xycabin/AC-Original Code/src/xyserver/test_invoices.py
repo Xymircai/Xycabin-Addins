@@ -51,6 +51,31 @@ class FileCenter(TestCase):
             index_number='A-01',description='测试资料',version='1.0.0',parent=str(parent.pk) if parent else '',
             file=SimpleUploadedFile(name,b'# Test')))
 
+    def test_upload_defaults_follow_folder_policy(self):
+        rule=FolderRule.objects.create(name='预设',separator='—',allowed_extensions=[],
+            fields=[{'key':'id','label':'姓名','field_type':'text','required':True,'placeholder':''}])
+        self.parent.rule_mode='custom'
+        self.parent.folder_rule=rule
+        self.parent.save()
+        self.client.force_login(self.admin)
+        opts=dict(ocr=True,attachment_method='manual',invoice_method='manual',attachment_fields=['amount','seller'],
+                  attachment_tag='—车票',attachment_keywords='实付，行程人')
+        def save(options):
+            return self.client.post('/api/invoices/policy/',dict(folder=str(self.parent.pk),options=options),content_type='application/json')
+        self.assertEqual(save(opts).status_code,200)
+        inherited=policy.public(LearningItem.objects.get(pk=self.leaf.pk))
+        self.assertEqual(inherited['attachment_tag'],'车票')
+        self.assertEqual(inherited['attachment_keywords'],'实付, 行程人')
+        self.assertEqual(inherited['invoice_method'],'manual')
+        self.assertEqual(inherited['attachment_fields'],['amount','seller'])
+        for bad in [dict(attachment_method='html'),dict(attachment_fields=[]),dict(attachment_fields=['unknown']),dict(attachment_tag='a/b')]:
+            self.assertEqual(save(bad).status_code,400)
+        opts.update(attachment_tag='凭证',invoice_method='ocr')
+        result=self.client.post('/api/invoices/apply_rules/',dict(apply_ids=[str(self.child.pk),str(self.leaf.pk)],options=opts),content_type='application/json')
+        self.assertEqual(result.status_code,200,result.content)
+        for f in [self.child,self.leaf]:
+            self.assertEqual(policy.public(LearningItem.objects.get(pk=f.pk))['attachment_tag'],'凭证')
+
     def test_publication_is_inherited_and_can_be_revoked(self):
         self.assertEqual(self.config(self.parent,'direct').status_code,403)
         self.client.force_login(self.admin)
@@ -374,19 +399,29 @@ class FileCenter(TestCase):
 
     def test_scope_linked_removed_and_subfolder_without_naming_rule_uploadable(self):
         self.client.force_login(self.admin)
+        rule=FolderRule.objects.create(
+            name='基础规则',separator='—',allowed_extensions=[],
+            fields=[{'key':'f1','label':'发票号','field_type':'text','required':True,'placeholder':''}],
+        )
+        self.parent.rule_mode='custom'
+        self.parent.folder_rule=rule
+        self.parent.save()
         FolderInvoicePolicy.objects.create(folder=self.parent,options=dict(policy.DEFAULT,verify=True,scope='linked',related=[str(self.child.pk)]))
         self.assertEqual(policy.option(self.parent)['scope'],'folder')
         self.assertNotIn('related',policy.option(self.parent))
-        # Subfolder disables naming rule but inherits verify=True -> must still expose invoice_policy & allow scan/submit.
+        # Subfolder that disables naming rule loses effective invoice_policy (strong linkage).
         self.leaf.rule_mode='none'
         self.leaf.save()
-        listing=self.client.get('/api/learning/',{'parent':str(self.leaf.pk)}).json()
-        self.assertIsNotNone(listing['invoice_policy'])
-        self.assertTrue(listing['invoice_policy']['verify'])
+        listing_none=self.client.get('/api/learning/',{'parent':str(self.leaf.pk)}).json()
+        self.assertIsNone(listing_none['invoice_policy'])
+        # Child that inherits naming rule & verify=True exposes invoice_policy and accepts invoice submit.
+        listing_on=self.client.get('/api/learning/',{'parent':str(self.child.pk)}).json()
+        self.assertIsNotNone(listing_on['invoice_policy'])
+        self.assertTrue(listing_on['invoice_policy']['verify'])
         raw=b'%PDF-1.4'
-        opts=policy.option(self.leaf)
-        d=InvoiceDocument.objects.create(folder=self.leaf,owner=self.user,stage='draft',original='滴滴电子发票.pdf',
-            digest=hashlib.sha256(raw).hexdigest(),schema=[],options=dict(opts,rule=jobs.rule_token(None)))
+        opts=policy.option(self.child)
+        d=InvoiceDocument.objects.create(folder=self.child,owner=self.user,stage='draft',original='滴滴电子发票.pdf',
+            digest=hashlib.sha256(raw).hexdigest(),schema=rule.fields,options=dict(opts,rule=jobs.rule_token(rule)))
         policy.original(d).write_bytes(raw)
         page=dict(kind='invoice',data=dict(number='26347000000309816988',total='88.00',buyer='购方',seller='销方',
             type='elec_invoice_normal',date='20261224'),values={})
@@ -471,9 +506,9 @@ class FileCenter(TestCase):
                 d.refresh_from_db()
                 self.assertEqual(d.stage,'released')
                 published_names.append(d.filename)
-            expected=[f'向宇—2026-12-24—23.11（{idx}）.pdf' for idx in range(1,11)]
+            expected=['向宇.pdf']+[f'向宇—2026-12-24—23.11（{idx}）.pdf' for idx in range(1,10)]
             self.assertEqual(published_names,expected)
-            # Trigger update_doc race-collision fallback -> must allocate timestamp（11）, never _hex.
+            # Trigger update_doc race-collision fallback -> must allocate timestamp（10）, never _hex.
             raw11=b'%PDF-1.4\n%%invoice-11\n'
             d11=InvoiceDocument.objects.create(
                 folder=self.leaf,owner=self.user,stage='pending',original='race.pdf',
@@ -484,15 +519,15 @@ class FileCenter(TestCase):
             policy.original(d11).write_bytes(raw11)
             InvoiceRecord.objects.create(
                 document=d11,page=1,kind='invoice',state='accepted',
-                fields={'number':'26347000000309810011','total':'111.00'},
+                fields={'number':'26347000000309810011','total':'111.00','type':'elec_invoice_normal'},
                 values={'f1':'向宇'},name=d11.filename,
             )
             jobs.update_doc(d11)
             d11.refresh_from_db()
             self.assertEqual(d11.stage,'released')
-            self.assertEqual(d11.filename,'向宇—2026-12-24—23.11（11）.pdf')
+            self.assertEqual(d11.filename,'向宇—2026-12-24—23.11（10）.pdf')
             self.assertNotRegex(d11.filename,r'_[0-9a-f]{8}\.pdf$')
-        # Export folder workbook and verify historical/parsed rule field strips auto-timestamp suffix cleanly.
+        # Export folder workbook and verify Chinese 票种, center alignment, and parsed rule fields.
         summary,_=export.collect(self.staff,{'ids':[str(self.leaf.pk)],'flat':True})
         self.assertEqual(summary['rows'],11)
         dest=self.root/'single_req_export.xlsx'
@@ -502,10 +537,327 @@ class FileCenter(TestCase):
         rows=list(ws.iter_rows(values_only=True))
         header=list(rows[1])
         name_col=header.index('姓名')
+        type_col=header.index('票种')
         parsed_names=[r[name_col] for r in rows[2:-1] if any(r)]
+        parsed_types=[r[type_col] for r in rows[2:-1] if any(r)]
         self.assertEqual(parsed_names,['向宇']*11)
+        self.assertEqual(parsed_types,['数电普通发票']*11)
+        for row_idx in range(2,ws.max_row+1):
+            for col_idx in range(1,ws.max_column+1):
+                c=ws.cell(row_idx,col_idx)
+                if c.value is not None:
+                    self.assertEqual(c.alignment.horizontal,'center',f'Cell ({row_idx},{col_idx}) not centered')
+                    self.assertEqual(c.alignment.vertical,'center',f'Cell ({row_idx},{col_idx}) not vertically centered')
         book.close()
         # Direct parse_old verification for legacy/snapshot-free single-required timestamped filename.
         _,parsed_vals,parsed_note=export.parse_old(rule,'向宇—2026-12-24—23.11（99）.pdf')
         self.assertEqual(parsed_vals,{'f1':'向宇'})
         self.assertEqual(parsed_note,'历史文件名解析')
+
+    def test_folders_tree_metadata_and_manual_upload_in_verify_folder(self):
+        extra=self.folder('独立目录')
+        cat_folder=self.folder('分类目录',library='skills')
+        rule=FolderRule.objects.create(
+            name='通用命名规则',separator='—',allowed_extensions=[],
+            fields=[{'key':'f1','label':'姓名','field_type':'text','required':True,'placeholder':''}],
+        )
+        self.parent.rule_mode='custom'
+        self.parent.folder_rule=rule
+        self.parent.save()
+        with self.assertRaises(ValidationError):
+            policy.update_config(self.admin,extra,dict(options={'ocr':True}))
+        policy.update_config(self.admin,self.parent,dict(options={'ocr':True,'verify':True}))
+        policy.update_config(self.admin,self.leaf,dict(options={'ocr':False,'verify':False}))
+        self.client.force_login(self.admin)
+        self.assertEqual(self.client.post('/api/learning/',dict(parent=str(self.parent.pk),
+            file=SimpleUploadedFile('manual-invoice.pdf',b'%PDF-1.4'),rule_values='{"f1":"张三"}')).status_code,201)
+        self.assertEqual(self.client.post('/api/learning/',dict(parent=str(self.parent.pk),
+            file=SimpleUploadedFile('attachment-note.docx',b'PK\x03\x04'),rule_values='{"f1":"李四"}')).status_code,201)
+        res=self.client.post('/api/invoices/folders/',{},content_type='application/json')
+        self.assertEqual(res.status_code,200,res.content)
+        payload=res.json()
+        by_id={row['id']:row for row in payload['folders']}
+        self.assertTrue(by_id[str(self.parent.pk)]['has_folder_rule'])
+        self.assertEqual(by_id[str(self.parent.pk)]['folder_rule_name'],'通用命名规则')
+        self.assertEqual(by_id[str(self.parent.pk)]['policy_status'],'direct')
+        self.assertTrue(by_id[str(self.parent.pk)]['effective_verify'])
+        self.assertEqual(by_id[str(self.parent.pk)]['child_folder_count'],1)
+        self.assertEqual(by_id[str(self.parent.pk)]['file_count'],2)
+        self.assertEqual(by_id[str(self.child.pk)]['parent_id'],str(self.parent.pk))
+        self.assertEqual(by_id[str(self.child.pk)]['depth'],2)
+        self.assertEqual(by_id[str(self.child.pk)]['policy_status'],'inherited')
+        self.assertEqual(by_id[str(self.child.pk)]['policy_source_name'],'A')
+        self.assertEqual(by_id[str(self.leaf.pk)]['policy_status'],'disabled')
+        self.assertFalse(by_id[str(self.leaf.pk)]['effective_active'])
+        self.assertFalse(by_id[str(extra.pk)]['has_folder_rule'])
+        self.assertEqual(by_id[str(extra.pk)]['policy_status'],'none')
+        self.assertEqual(by_id[str(cat_folder.pk)]['library'],'skills')
+        self.assertEqual(payload['summary']['direct_count'],1)
+        self.assertEqual(payload['summary']['inherited_count'],1)
+        self.assertEqual(payload['summary']['effective_count'],2)
+        lib_ids=[item['id'] for item in payload['libraries']]
+        self.assertIn('learning',lib_ids)
+        self.assertIn('skills',lib_ids)
+        # Ensure ordinary non-invoice folder listing omits invoice_policy while enabled folder exposes it.
+        listing_none=self.client.get('/api/learning/',{'parent':str(extra.pk)}).json()
+        self.assertIsNone(listing_none['invoice_policy'])
+        listing_on=self.client.get('/api/learning/',{'parent':str(self.child.pk)}).json()
+        self.assertIsNotNone(listing_on['invoice_policy'])
+        self.assertTrue(listing_on['invoice_policy']['verify'])
+
+    def test_r9_apply_rules_batch_unique_invoice_naming_and_export_types(self):
+        rule_a=FolderRule.objects.create(
+            name='发票号命名',separator='—',allowed_extensions=['pdf'],
+            fields=[{'key':'f1','label':'发票号','field_type':'text','required':True,'placeholder':''}],
+        )
+        rule_b=FolderRule.objects.create(
+            name='四字段命名',separator='—',allowed_extensions=['pdf'],
+            fields=[
+                {'key':'f1','label':'姓名','field_type':'text','required':True,'placeholder':''},
+                {'key':'f2','label':'发票号','field_type':'text','required':True,'placeholder':''},
+                {'key':'f3','label':'开票日期','field_type':'text','required':True,'placeholder':''},
+                {'key':'f4','label':'价税合计','field_type':'text','required':True,'placeholder':''},
+            ],
+        )
+        other=self.folder('B')
+        unruled=self.folder('无规则夹')
+        self.parent.rule_mode='custom';self.parent.folder_rule=rule_a;self.parent.save()
+        other.rule_mode='custom';other.folder_rule=rule_b;other.save()
+        self.client.force_login(self.admin)
+        # Verify policy returns auto_mapping accurately for 4-field rule
+        pol_b=self.client.post('/api/invoices/policy/',{'folder':str(other.pk)},content_type='application/json').json()
+        self.assertEqual(pol_b['auto_mapping'],{'f1':'common','f2':'number','f3':'date','f4':'total'})
+        # Batch apply to parent + other while excluding leaf -> auto-enables ocr even if ocr/verify omitted
+        res=self.client.post('/api/invoices/apply_rules/',{
+            'apply_ids':[str(self.parent.pk),str(other.pk)],
+            'disable_ids':[str(self.leaf.pk)],
+            'clear_ids':[],
+            'options':{'ocr':False,'verify':False,'cloud':True,'manual':False,'mode':'strict'},
+            'mapping':{'f1':'buyer'},
+            'source_rule_id':str(rule_b.pk),
+            'publication':'direct',
+        },content_type='application/json')
+        self.assertEqual(res.status_code,200,res.content)
+        by_id={r['id']:r for r in res.json()['folders']}
+        self.assertEqual(by_id[str(self.parent.pk)]['policy_status'],'direct')
+        self.assertEqual(by_id[str(self.child.pk)]['policy_status'],'inherited')
+        self.assertEqual(by_id[str(self.leaf.pk)]['policy_status'],'disabled')
+        self.assertEqual(by_id[str(other.pk)]['policy_status'],'direct')
+        # Same-rule folder (other) received mapping override; different-rule folder (parent) kept clean default
+        self.assertEqual(policy.option(other)['mapping'],{'f1':'buyer'})
+        self.assertEqual(policy.option(self.parent)['mapping'],{})
+        # Unchecking unruled folder rejected if tried in apply_ids
+        bad=self.client.post('/api/invoices/apply_rules/',{
+            'apply_ids':[str(unruled.pk)],'disable_ids':[],'clear_ids':[],'options':{'ocr':True}
+        },content_type='application/json')
+        self.assertEqual(bad.status_code,400)
+        # Uncheck other via clear_ids -> removes invoice rule cleanly while keeping parent active
+        res2=self.client.post('/api/invoices/apply_rules/',{
+            'apply_ids':[str(self.parent.pk)],'disable_ids':[],'clear_ids':[str(other.pk)],
+            'options':{'ocr':True,'cloud':False,'verify':False,'manual':True},
+        },content_type='application/json')
+        self.assertEqual(res2.status_code,200,res2.content)
+        by_id2={r['id']:r for r in res2.json()['folders']}
+        self.assertEqual(by_id2[str(other.pk)]['policy_status'],'none')
+        self.assertIsNone(self.client.get('/api/learning/',{'parent':str(other.pk)}).json()['invoice_policy'])
+        # Unique single-field 发票号 invoices -> pure clean filenames with NO timestamp suffix, and Chinese 票种 export
+        self.parent=LearningItem.objects.select_related('invoice_config','folder_rule').get(pk=self.parent.pk)
+        opts=policy.option(self.parent)
+        type_cases=[
+            ('26347000000310457501','elec_invoice_normal','数电普通发票'),
+            ('26347000000310457502','elec_invoice_special','数电专用发票'),
+            ('12345678','elec_normal','增值税电子普通发票'),
+        ]
+        for num_str,code_type,_ in type_cases:
+            raw=f'%PDF-1.4\n%%{num_str}\n'.encode()
+            d=InvoiceDocument.objects.create(folder=self.parent,owner=self.user,stage='draft',original='raw.pdf',
+                digest=hashlib.sha256(raw).hexdigest(),schema=rule_a.fields,
+                options=dict(opts,rule=jobs.rule_token(rule_a)))
+            policy.original(d).write_bytes(raw)
+            fields=dict(number=num_str,total='70.20',buyer='购方',seller='销方',type=code_type,date='20261224',
+                        code='034002300111' if len(num_str)==8 else '',check='123456' if len(num_str)==8 else '')
+            page=dict(kind='invoice',data=fields,values={})
+            InvoiceRecord.objects.create(document=d,page=1,initial=page)
+            jobs.submit(self.user,d.pk,[page])
+            d.refresh_from_db()
+            self.assertEqual(d.filename,f'{num_str}.pdf')
+        # Export in tree mode (flat=False) -> verify Chinese 票种 & centered headers/data
+        summary,_=export.collect(self.admin,{'ids':[str(self.parent.pk)],'flat':False})
+        dest=self.root/'tree_types.xlsx'
+        export.generate(self.admin,{'ids':[str(self.parent.pk)],'flat':False,'stamp':summary['stamp']},dest)
+        book=load_workbook(dest)
+        ws=book[book.sheetnames[0]]
+        all_vals=[v for row in ws.iter_rows(values_only=True) for v in row if v is not None]
+        for _,raw_code,zh_label in type_cases:
+            self.assertIn(zh_label,all_vals)
+            self.assertNotIn(raw_code,all_vals)
+        # Removing FolderRule from parent hides frontend invoice_policy while keeping historical records queryable
+        self.parent.rule_mode='none';self.parent.folder_rule=None;self.parent.save()
+        self.assertIsNone(self.client.get('/api/learning/',{'parent':str(self.parent.pk)}).json()['invoice_policy'])
+        listed=self.client.post('/api/invoices/list/',{'folder':str(self.parent.pk)},content_type='application/json').json()
+        self.assertEqual(listed['stats']['total'],3)
+        book.close()
+
+    def test_r10_attachment_ocr_custom_field_match_ambiguity_and_ledger(self):
+        from . import folder_rules
+        # 1. Verify parse_attachment extracts totals & keywords from Didi itinerary style text
+        didi_txt='滴滴出行 行程报销单\n申请日期：2026-12-24\n行程人：向宇\n1 专车 42.20元\n2 快车 112.50元\n共 2 笔行程，合计 154.70 元\n'
+        parsed=ocr.parse_attachment(didi_txt,keywords=['行程人'])
+        self.assertEqual(parsed['amount'],'154.70')
+        self.assertEqual(parsed['date'],'20261224')
+        self.assertEqual(parsed['seller'],'滴滴出行')
+        self.assertEqual(parsed['custom'].get('行程人'),'向宇')
+
+        rule=FolderRule.objects.create(
+            name='报销命名规则',separator='—',allowed_extensions=[],
+            fields=[
+                {'key':'f1','label':'姓名','field_type':'text','required':True,'placeholder':''},
+                {'key':'f2','label':'发票号','field_type':'text','required':True,'placeholder':''},
+                {'key':'f3','label':'开票日期','field_type':'text','required':True,'placeholder':''},
+                {'key':'f4','label':'价税合计','field_type':'text','required':True,'placeholder':''},
+            ],
+        )
+        self.parent.rule_mode='custom';self.parent.folder_rule=rule;self.parent.save()
+        policy.update_config(self.admin,self.parent,{'options':{'ocr':True,'verify':False},'publication':'direct'})
+        self.parent=LearningItem.objects.select_related('invoice_config','folder_rule').get(pk=self.parent.pk)
+        opts=policy.option(self.parent)
+
+        def seed_invoice(num_str,total_str,seller='合肥滴滴科技有限公司'):
+            raw=f'%PDF-1.4\n%%{num_str}\n'.encode()
+            d=InvoiceDocument.objects.create(
+                folder=self.parent,owner=self.admin,stage='draft',original=f'{num_str}.pdf',
+                digest=hashlib.sha256(raw).hexdigest(),schema=rule.fields,
+                options=dict(opts,rule=jobs.rule_token(rule)),
+            )
+            policy.original(d).write_bytes(raw)
+            page=dict(
+                kind='invoice',
+                data=dict(number=num_str,total=total_str,buyer='容诚会计师事务所',seller=seller,
+                          type='elec_invoice_normal',date='20261224'),
+                values={'f1':'向宇'},
+            )
+            InvoiceRecord.objects.create(document=d,page=1,initial=page)
+            jobs.submit(self.admin,d.pk,[page])
+            return d.pages.get()
+
+        inv1=seed_invoice('26347000000309816944','154.70','合肥滴滴科技有限公司')
+        inv2=seed_invoice('26347000000310457506','70.20','合肥滴滴科技有限公司')
+
+        self.client.force_login(self.admin)
+        # 2. Unique match by amount -> 154.70 matches inv1 -> submit with tag '行程单' -> zero double-count
+        fake_scan={'extracted':{'amount':'154.70','amounts':['154.70'],'date':'20261224','dates':['20261224'],'number':'','seller':'滴滴出行','buyer':'','tax_id':'','tax_ids':[],'custom':{}},'text_preview':didi_txt,'cloud_used':False,'message':''}
+        with patch.object(ocr,'scan_attachment',return_value=fake_scan):
+            s_res=self.client.post('/api/invoices/attachment_scan/',{
+                'folder':str(self.parent.pk),
+                'file':SimpleUploadedFile('1、滴滴出行行程报销单.pdf',b'%PDF-1.4\n%%att1\n'),
+                'match_fields':'["amount"]',
+                'keywords':'[]',
+            })
+        self.assertEqual(s_res.status_code,200,s_res.content)
+        sp=s_res.json()
+        self.assertEqual(sp['match_status'],'unique')
+        self.assertEqual(sp['matched_ids'],[f'rec:{inv1.pk}'])
+        sub_res=self.client.post('/api/invoices/attachment_submit/',{
+            'doc':sp['doc'],
+            'matched_invoice_id':sp['matched_ids'][0],
+            'values':{'f1':'向宇','f2':'26347000000309816944','f3':'20261224','f4':'154.70'},
+            'tag':'行程单',
+            'extracted':sp['extracted'],
+        },content_type='application/json')
+        self.assertEqual(sub_res.status_code,200,sub_res.content)
+        final_name=sub_res.json()['filename']
+        self.assertEqual(final_name,'向宇—26347000000309816944—20261224—154.70—行程单.pdf')
+        # Attachment filename passes rule validation when allow_attachment_tag=True (and rejects non-attachment arbitrary extra segments)
+        folder_rules.validate_filename_against_rule(rule,final_name,allow_attachment_tag=True)
+        with self.assertRaises(folder_rules.ValidationError):
+            folder_rules.validate_filename_against_rule(rule,final_name,allow_attachment_tag=False)
+        # Historical —附件（行程单） format still passes rule validation cleanly
+        folder_rules.validate_filename_against_rule(rule,'向宇—26347000000309816944—20261224—154.70—附件（行程单）.pdf')
+        # Leading separator in custom tag is stripped automatically
+        dedup_name=folder_rules.allocate_attachment_filename(
+            rule,'test.pdf',{'f1':'向宇','f2':'26347000000309816944','f3':'20261224','f4':'154.70'},tag='—行程单'
+        )
+        self.assertEqual(dedup_name,'向宇—26347000000309816944—20261224—154.70—行程单.pdf')
+        # Renaming a recorded attachment via learning_item preserves / validates custom tag
+        att_item=LearningItem.objects.get(name=final_name)
+        rn=self.client.patch(f'/api/learning/{att_item.pk}/',{'name':'向宇—26347000000309816944—20261224—154.70—滴滴行程单.pdf'},content_type='application/json')
+        self.assertEqual(rn.status_code,200,rn.content)
+        rn2=self.client.patch(f'/api/learning/{att_item.pk}/',{'name':final_name},content_type='application/json')
+        self.assertEqual(rn2.status_code,200,rn2.content)
+        # Ledger stats count invoices only (total=2) + attachments card (attachments=1); linked attachment nests under inv1
+        listed=self.client.post('/api/invoices/list/',{'folder':str(self.parent.pk)},content_type='application/json').json()
+        self.assertEqual(listed['stats']['total'],2)
+        self.assertEqual(listed['stats']['attachments'],1)
+        self.assertEqual(float(listed['stats']['amount']),224.90)
+        self.assertEqual(len(listed['items']),2)
+        inv1_row=next(x for x in listed['items'] if x['id']==inv1.pk)
+        self.assertEqual(inv1_row['attachment_count'],1)
+        self.assertEqual(len(inv1_row['attachments']),1)
+        self.assertEqual(inv1_row['attachments'][0]['kind'],'attachment')
+        self.assertIn('26347000000309816944',inv1_row['attachments'][0]['reason'])
+        self.assertIsNone(inv1_row['attachments'][0]['effective'])
+        # Searching an attachment tag/filename pulls in its parent invoice with auto_expand=True
+        searched=self.client.post('/api/invoices/list/',{'folder':str(self.parent.pk),'q':'行程单'},content_type='application/json').json()
+        self.assertEqual([x['id'] for x in searched['items']],[inv1.pk])
+        self.assertTrue(searched['items'][0]['auto_expand'])
+        self.assertEqual(searched['stats']['attachments'],1)
+        # Export Excel does not double-count attachment amount either
+        summary,_=export.collect(self.admin,{'ids':[str(self.parent.pk)],'flat':True})
+        dest=self.root/'att_export.xlsx'
+        export.generate(self.admin,{'ids':[str(self.parent.pk)],'flat':True,'stamp':summary['stamp']},dest)
+        wb=load_workbook(dest)
+        ws=wb.active
+        self.assertEqual(float(ws.cell(ws.max_row,2).value),224.90)
+        wb.close()
+
+        # 3. Ambiguous match: add another 154.70 invoice -> amount-only returns ambiguous (2 candidates); amount+seller narrows to unique
+        inv3=seed_invoice('26347000000309819999','154.70','高德出行有限公司')
+        with patch.object(ocr,'scan_attachment',return_value=fake_scan):
+            a_res=self.client.post('/api/invoices/attachment_scan/',{
+                'folder':str(self.parent.pk),
+                'file':SimpleUploadedFile('冲突行程单.pdf',b'%PDF-1.4\n%%att2\n'),
+                'match_fields':'["amount"]',
+            })
+        ap=a_res.json()
+        self.assertEqual(ap['match_status'],'ambiguous')
+        self.assertEqual(set(ap['matched_ids']),{f'rec:{inv1.pk}',f'rec:{inv3.pk}'})
+        with patch.object(ocr,'scan_attachment',return_value=fake_scan):
+            narrow=self.client.post('/api/invoices/attachment_scan/',{
+                'folder':str(self.parent.pk),
+                'file':SimpleUploadedFile('精准行程单.pdf',b'%PDF-1.4\n%%att3\n'),
+                'match_fields':'["amount","seller"]',
+            }).json()
+        self.assertEqual(narrow['match_status'],'unique')
+        self.assertEqual(narrow['matched_ids'],[f'rec:{inv1.pk}'])
+
+        # 4. Zero match -> match_status='none', still submittable as standalone attachment
+        zero_scan={'extracted':{'amount':'999.00','amounts':['999.00'],'date':'','dates':[],'number':'','seller':'','buyer':'','tax_id':'','tax_ids':[],'custom':{}},'text_preview':'','cloud_used':False,'message':''}
+        with patch.object(ocr,'scan_attachment',return_value=zero_scan):
+            z_res=self.client.post('/api/invoices/attachment_scan/',{
+                'folder':str(self.parent.pk),
+                'file':SimpleUploadedFile('未匹配水单.pdf',b'%PDF-1.4\n%%att4\n'),
+                'match_fields':'["amount"]',
+            }).json()
+        self.assertEqual(z_res['match_status'],'none')
+        self.assertEqual(z_res['matched_ids'],[])
+        z_sub=self.client.post('/api/invoices/attachment_submit/',{
+            'doc':z_res['doc'],'matched_invoice_id':'',
+            'values':{'f1':'向宇','f2':'无','f3':'20261224','f4':'999.00'},
+            'tag':'','extracted':z_res['extracted'],
+        },content_type='application/json')
+        self.assertEqual(z_sub.status_code,200,z_sub.content)
+        self.assertEqual(z_sub.json()['filename'],'向宇—无—20261224—999.00—行程单.pdf')
+        # Standalone attachment appears as top-level row; stats total stays 3 invoices, attachments=2
+        after_standalone=self.client.post('/api/invoices/list/',{'folder':str(self.parent.pk)},content_type='application/json').json()
+        self.assertEqual(after_standalone['stats']['total'],3)
+        self.assertEqual(after_standalone['stats']['attachments'],2)
+        self.assertEqual(len([x for x in after_standalone['items'] if x['kind']=='attachment']),1)
+        # 5. Cascade delete: deleting inv1 trashes BOTH inv1 and its linked attachment (while keeping inv2, inv3 & standalone attachment)
+        del_res=self.client.post('/api/invoices/delete/',{'id':inv1.pk},content_type='application/json')
+        self.assertEqual(del_res.status_code,200,del_res.content)
+        self.assertEqual(del_res.json()['attachments_removed'],1)
+        self.assertIsNotNone(LearningItem.objects.get(pk=att_item.pk).trashed_at)
+        after_del=self.client.post('/api/invoices/list/',{'folder':str(self.parent.pk)},content_type='application/json').json()
+        self.assertEqual(after_del['stats']['total'],2)
+        self.assertEqual(after_del['stats']['attachments'],1)
+        self.assertNotIn(inv1.pk,[x['id'] for x in after_del['items']])

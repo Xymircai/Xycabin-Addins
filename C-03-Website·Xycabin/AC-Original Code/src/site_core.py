@@ -56,8 +56,58 @@ MEDIA_FOLDERS = {
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
                '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml'}
 VIDEO_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm'}
-TUTORIAL_TYPES = {**VIDEO_TYPES, '.gif': IMAGE_TYPES['.gif'], '.webp': IMAGE_TYPES['.webp']}
+TUTORIAL_TYPES = {**VIDEO_TYPES, **{k:v for k,v in IMAGE_TYPES.items() if k != '.svg'}}
 GUIDE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
+
+
+# Stable IDs keep existing bookmarks, uploaded media and customized guides intact.
+COMMON_CASES = [
+    ('pdf-export','转为 PDF','把报告和附表按指定顺序交付。','报告.docx / 附表.xlsx','交付稿.pdf',
+     ['在 PDF 工具中选择转为 PDF。当前文档导出前会先保存，批量处理请先关闭来源文件。','选择批量文件，添加报告和附表，右键调整顺序，勾选转换后合并。','选择新输出目录，逐页核对分页和宽表内容。']),
+    ('watermark','PDF 水印','给送审稿的指定页标注用途。','第 3 页 / 原稿','第 3 页 / 仅供复核',
+     ['打开编辑 PDF 的水印页，添加送审稿。','输入“仅供复核”，选择指定页 3，调整角度、位置和不透明度。','在示意页预览排版，再输出并核对新文件。']),
+    ('pdf-pages','PDF 拆分与合并','将正文与两份附件分开归档。','7 页 / 一份文件','1–3 / 4–6 / 7',
+     ['打开编辑 PDF，切换至拆分。','在范围栏填写 1-3,4-6,7，选择输出目录。','需要恢复合订本时，在合并页添加三个文件，核对顺序再开始。']),
+    ('update','检查更新','核对正在使用的版本与网站发布记录。','当前安装版本','最新版本 / 发布日期',
+     ['打开扩展中的检查更新，等待自动查询。','核对当前版本、最新版本和发布日期，阅读更新说明。','需要升级时打开对应下载页。'])
+]
+EXTRA_CASES = {
+    'word': [
+        ('locate','查看链接与定位源表','从报告中的数字回查底稿。','报告 / 营业收入','利润表 / B12',
+         ['选中报告中已链接的收入金额，打开查看链接。','核对文件路径、工作表和源区域。','使用跳转定位单元格，核对数据来源。'])],
+    'excel': [
+        ('copy','批量复制数据','将两家公司的余额移到各自模板。','甲、乙 / 余额表 B3','甲、乙 / 模板 D6',
+         ['在审计工具箱打开批量复制数据，分别添加源簿与目标簿。','设置源区域 B3 和目标区域 D6，逐项核对公司配对。','完成预检后执行，核对写入进度和最终统计。']),
+        ('process','批量生成过程表','按 Lead 公司清单生成单体底稿。','Lead / 甲公司、乙公司','甲公司.xlsx / 乙公司.xlsx',
+         ['打开批量生成过程表，选择报表生成子功能中的单体模板生成。','选择模板和父合并表，指定表头、数据行范围与命名字段。','预览两家公司对应的文件名，指定空输出目录并开始生成。']),
+        ('notes','报表生成与批量链接','从单体模板继续制作合并报告。','单体底稿 / Notes','单体汇总 / 报表链接',
+         ['按合并层级预览报表模板的公司与 Lead 行数并生成模板。','在单体汇总链接中指定项目文件夹，核对年度与重复变量。','用 Notes 批量链接预览公司位置，检查未选公司保留的空位及运行日志。']),
+        ('save','簿表工具 · 另存簿表','抽出两张附表，保留原簿。','A1 / A2 / B1','新簿 / A1、A2',
+         ['选择原工作簿，在以勾选另存中选择 A1 和 A2。','点击另存所选，按原顺序核对新簿。','在 WPS 中另选路径保存。']),
+        ('rename','簿表工具 · 命名簿表','统一多份工作簿的明细表名称。','甲、乙 / Sheet1','甲、乙 / 销售明细',
+         ['选择多个文件，扫描旧表名的出现范围。','在 Sheet1 对应的新工作表名中填写“销售明细”。','确认没有冲突后应用并保存，查看逐簿结果。']),
+        ('convert','一键转换 · 文本提取与过滤','从混合编码中提取数字。','INV-2026-018','2026018',
+         ['选中编码所在区域，打开文本提取与过滤。','选择数字提取，检查预览中的结果。','确认处理区域并执行，核对前导零。']),
+        ('reference','一键转换 · 相对与绝对引用','让税率引用在填充时保持不变。','=B2*C1','=B2*$C$1',
+         ['打开相对-绝对转换，选择目标公式。','指定需要固定的引用，检查绝对行和列。','执行并核对向下填充后的引用。']),
+        ('values','一键转换 · 公式与数值','将一列计算结果固化为交付数值。','=1200*0.06','72',
+         ['在副本中选中计算列，打开公式-数值转换。','确认公式转数值的范围与预览。','执行后查看编辑栏，确认结果已固定。']),
+        ('text','批量插入与删截','给文件编号统一加上年度。','A-018','2026-A-018',
+         ['在一键转换下打开批量插入与删截，选中编码区域。','在插入页选择开头并输入 2026-，也可切到截取或删除页。','预览内容后执行并核对。']),
+        ('sheets','工作表批量操作','一次定位多份工作簿中的同名表。','甲.xlsx / 乙.xlsx','2 张「明细」',
+         ['在工作表批量操作中选择文件或文件夹。','核对工作簿列表，选择同名工作表和目标区域。','检查命中范围后执行，核对逐簿结果。'])]
+}
+
+
+def extend_guides(resource):
+    cases = EXTRA_CASES.get(resource['id'])
+    if not cases:
+        return
+    existing = {g['id'] for g in resource['guides']}
+    titles = {g['title'] for g in resource['guides']}
+    for key,title,summary,source,result,steps in cases + COMMON_CASES:
+        if key not in existing and title not in titles:
+            resource['guides'].append(dict(id=key,title=title,summary=summary,steps=steps,note='',example=[source,result]))
 
 
 def identify_guides(resource):
@@ -90,11 +140,15 @@ def tutorial_files(root, resource, identity):
 def attach_tutorials(root, resource, *, offline=False):
     for guide in resource['guides']:
         items = []
-        for path in tutorial_files(root, resource, guide['id']):
+        for step, path in enumerate(tutorial_files(root, resource, guide['id']), 1):
             image = path.suffix.lower() not in VIDEO_TYPES
+            if offline and (not image or path.stat().st_size > 256 * 1024):
+                continue
             url = f"/media/tutorials/{resource['id']}/{guide['id']}/{quote(path.name, safe='')}"
             items.append({
                 'kind': 'image' if image else 'video',
+                # Keep positional bindings even when the offline size/type filter skipped an earlier asset.
+                **({'step': step} if offline else {}),
                 'src': inline_image(path) if offline and image else url,
                 'alt': guide['title'],
             })
@@ -350,6 +404,7 @@ def payload(config, root):
         for item in resource.get('versions', []):
             item['version'] = display_version(item['version'])
         identify_guides(resource)
+        extend_guides(resource)
     return data
 
 
@@ -400,7 +455,8 @@ def render(config, root):
         "__SITE_DAILY__": (root / "AC-Original Code/src/site_fortune.js").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_daily.js").read_text(encoding="utf-8"),
         "__SITE_VISITS__": (root / "AC-Original Code/src/site_visits.js").read_text(encoding="utf-8"),
         "__SITE_UPLOADS__": (root / "AC-Original Code/src/site_uploads.js").read_text(encoding="utf-8"),
-        "__SITE_LEARNING__": (root / "AC-Original Code/src/site_learning.js").read_text(encoding="utf-8"),
+        "__SITE_LEARNING__": "\n".join((root / "AC-Original Code/src" / name).read_text(encoding="utf-8")
+                                      for name in ("site_shared.js", "site_session.js", "site_learning.js", "site_invoices.js")),
         "__SITE_BATCH__": (root / "AC-Original Code/src/site_batch.js").read_text(encoding="utf-8"),
         "__SITE_API__": (root / "AC-Original Code/src/site_api.js").read_text(encoding="utf-8"),
         "__SITE_MOTION__": (root / "AC-Original Code/src/site_motion.js").read_text(encoding="utf-8"),

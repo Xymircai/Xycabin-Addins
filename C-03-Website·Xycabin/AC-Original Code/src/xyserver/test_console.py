@@ -202,3 +202,197 @@ class ConsoleTests(TestCase):
         tomorrow=VisitDay.objects.get(day=today+timedelta(days=1))
         self.assertEqual((tomorrow.visits,tomorrow.browsers),(1,1))
         self.assertEqual(SiteVisit.objects.count(),15000)
+
+    def test_superuser_short_and_empty_password_policy_and_login(self):
+        # Regular admin with password/create caps still cannot set <8 chars or empty password
+        self.admin.grants = ['users', 'create', 'password']
+        self.admin.save(update_fields=['grants'])
+        res_short = self.client.patch(f'{USERS}{self.member.pk}/',
+                                      {'username': self.member.username, 'email': '', 'active': True, 'role': 'user', 'password': '123'},
+                                      content_type='application/json')
+        self.assertEqual(res_short.status_code, 400)
+        res_clear = self.client.patch(f'{USERS}{self.member.pk}/',
+                                      {'username': self.member.username, 'email': '', 'active': True, 'role': 'user', 'password': '', 'clear_password': True},
+                                      content_type='application/json')
+        self.assertEqual(res_clear.status_code, 403)
+        res_new_empty = self.client.post(USERS, {'username': 'nopwd_admin', 'email': '', 'active': True, 'role': 'user', 'password': ''},
+                                         content_type='application/json')
+        self.assertEqual(res_new_empty.status_code, 400)
+
+        # Superuser can set <8 chars and empty password for both regular users and admins, but NOT for self
+        owner_client = Client()
+        owner_client.force_login(self.owner)
+        self_short = owner_client.patch(f'{USERS}{self.owner.pk}/',
+                                        {'username': self.owner.username, 'email': '', 'active': True, 'role': 'superadmin', 'password': '123'},
+                                        content_type='application/json')
+        self.assertEqual(self_short.status_code, 400)
+        self_clear = owner_client.patch(f'{USERS}{self.owner.pk}/',
+                                        {'username': self.owner.username, 'email': '', 'active': True, 'role': 'superadmin', 'password': '', 'clear_password': True},
+                                        content_type='application/json')
+        self.assertEqual(self_clear.status_code, 403)
+
+        # Superuser sets short password on admin peer
+        ok_peer = owner_client.patch(f'{USERS}{self.peer.pk}/',
+                                     {'username': self.peer.username, 'email': '', 'active': True, 'role': 'admin', 'password': '123'},
+                                     content_type='application/json')
+        self.assertEqual(ok_peer.status_code, 200, ok_peer.content)
+        self.peer.refresh_from_db()
+        self.assertTrue(self.peer.check_password('123'))
+
+        # Superuser sets empty password on member via clear_password=True, and creates new user with empty password
+        ok_clear = owner_client.patch(f'{USERS}{self.member.pk}/',
+                                      {'username': self.member.username, 'email': '', 'active': True, 'role': 'user', 'password': '', 'clear_password': True},
+                                      content_type='application/json')
+        self.assertEqual(ok_clear.status_code, 200, ok_clear.content)
+        self.member.refresh_from_db()
+        self.assertTrue(self.member.check_password(''))
+
+        ok_new_empty = owner_client.post(USERS, {'username': 'empty_user', 'email': '', 'active': True, 'role': 'user', 'password': ''},
+                                         content_type='application/json')
+        self.assertEqual(ok_new_empty.status_code, 201, ok_new_empty.content)
+
+        # Passwordless login works ONLY for empty-password user; normal user still fails with empty password
+        anon = Client()
+        with patch('xyserver.views.consume_captcha', return_value=None):
+            good = anon.post('/api/auth/login/', {'username': 'empty_user', 'password': '', 'captcha': 'TEST'},
+                             content_type='application/json')
+            self.assertEqual(good.status_code, 200, good.content)
+            anon2 = Client()
+            bad = anon2.post('/api/auth/login/', {'username': self.peer.username, 'password': '', 'captcha': 'TEST'},
+                             content_type='application/json')
+            self.assertEqual(bad.status_code, 401)
+            ok_short_login = anon2.post('/api/auth/login/', {'username': self.peer.username, 'password': '123', 'captcha': 'TEST'},
+                                        content_type='application/json')
+            self.assertEqual(ok_short_login.status_code, 200, ok_short_login.content)
+
+    def test_admin_submission_and_shared_upload_clear_single_and_batch(self):
+        import tempfile
+        from pathlib import Path
+        from .models import Category, LearningItem, UploadSubmission
+        from .learning import learning_path
+        from .submissions import storage_path
+
+        owner_client = Client()
+        owner_client.force_login(self.owner)
+        with tempfile.TemporaryDirectory() as tmpdir, override_settings(RUNTIME_ROOT=Path(tmpdir)):
+            cat = Category.objects.create(slug='tools', name='效率工具', visible=True)
+            # Create 1 rejected, 1 pending, 1 approved submission
+            rej = UploadSubmission.objects.create(uploader=self.member, uploader_name='member', category=cat,
+                                                  category_name='效率工具', title='坏工具', description='d', version='1.0.0',
+                                                  filename='bad.py', size=5, status='rejected', review_note='X')
+            pend = UploadSubmission.objects.create(uploader=self.member, uploader_name='member', category=cat,
+                                                   category_name='效率工具', title='待审工具', description='d', version='1.0.0',
+                                                   filename='pend.py', size=5, status='pending')
+            appr = UploadSubmission.objects.create(uploader=self.member, uploader_name='member', category=cat,
+                                                   category_name='效率工具', title='好工具', description='d', version='1.0.0',
+                                                   filename='good.py', size=11, status='pending')
+            for sub, content in ((rej, b'bad01'), (pend, b'pnd01'), (appr, b'print("ok")')):
+                p = storage_path(sub)
+                p.parent.mkdir(parents=True, exist_ok=True)
+                p.write_bytes(content)
+            # Approve appr so it creates a published Resource
+            ap_res = owner_client.patch(f'/api/admin/uploads/{appr.pk}/', {'status': 'approved', 'review_note': ''},
+                                        content_type='application/json')
+            self.assertEqual(ap_res.status_code, 200, ap_res.content)
+            appr.refresh_from_db()
+            pub_slug = appr.resource.slug
+
+            # Single DELETE on rejected deletes DB row and disk blob
+            del_rej = owner_client.delete(f'/api/admin/uploads/{rej.pk}/')
+            self.assertEqual(del_rej.status_code, 200)
+            self.assertEqual(del_rej.json()['mode'], 'deleted')
+            self.assertFalse(UploadSubmission.objects.filter(pk=rej.pk).exists())
+            self.assertFalse(storage_path(rej).exists())
+
+            # Batch clear pending + approved: pending physically deleted, approved hidden while published download still 200!
+            batch = owner_client.post('/api/admin/uploads/clear/', {'ids': [str(pend.pk), str(appr.pk)]},
+                                      content_type='application/json')
+            self.assertEqual(batch.status_code, 200, batch.content)
+            self.assertEqual(batch.json(), {'cleared': 2, 'deleted': 1, 'hidden': 1})
+            self.assertFalse(UploadSubmission.objects.filter(pk=pend.pk).exists())
+            self.assertFalse(storage_path(pend).exists())
+            self.assertTrue(UploadSubmission.objects.filter(pk=appr.pk).exists())
+            self.assertTrue(storage_path(appr).exists())
+            self.assertEqual(owner_client.get('/api/admin/uploads/?status=approved').json()['items'], [])
+            dl = owner_client.get(f'/downloads/resources/{pub_slug}')
+            self.assertEqual(dl.status_code, 200)
+            self.assertEqual(b''.join(dl.streaming_content), b'print("ok")')
+
+            # Shared uploads (LearningItem): rejected deleted, approved hidden while learning item stays active
+            rej_l = LearningItem.objects.create(name='rej.txt', name_key='rej.txt', kind='file', owner=self.member,
+                                                review_status='rejected', size=3)
+            ok_l = LearningItem.objects.create(name='ok.txt', name_key='ok.txt', kind='file', owner=self.member,
+                                               review_status='approved', size=3)
+            for li in (rej_l, ok_l):
+                lp = learning_path(li)
+                lp.parent.mkdir(parents=True, exist_ok=True)
+                lp.write_bytes(b'abc')
+            s_batch = owner_client.post('/api/admin/shared-uploads/clear/',
+                                        {'items': [{'kind': 'learning', 'id': str(rej_l.pk)}, {'kind': 'learning', 'id': str(ok_l.pk)}]},
+                                        content_type='application/json')
+            self.assertEqual(s_batch.status_code, 200, s_batch.content)
+            self.assertEqual(s_batch.json(), {'cleared': 2, 'deleted': 1, 'hidden': 1})
+            self.assertFalse(LearningItem.objects.filter(pk=rej_l.pk).exists())
+            self.assertFalse(learning_path(rej_l).exists())
+            self.assertTrue(LearningItem.objects.filter(pk=ok_l.pk).exists())
+            self.assertEqual(owner_client.get('/api/admin/shared-uploads/?status=approved').json()['items'], [])
+
+    def test_all_admin_table_sorting_endpoints(self):
+        from .models import LearningItem
+        owner_client = Client()
+        owner_client.force_login(self.owner)
+        # Users default order (no sort param) MUST be role desc: 超级管理员 -> 管理员 -> 普通用户
+        default_roles = [u['role'] for u in owner_client.get(USERS).json()['items']]
+        self.assertEqual(default_roles[0], 'superadmin')
+        self.assertEqual(default_roles[-1], 'user')
+        self.assertLess(default_roles.index('admin'), default_roles.index('user'))
+        # Users role desc: 超级管理员 -> 管理员 -> 普通用户
+        desc_roles = [u['role'] for u in owner_client.get(USERS, {'sort': 'role', 'direction': 'desc'}).json()['items']]
+        self.assertEqual(desc_roles[0], 'superadmin')
+        self.assertEqual(desc_roles[-1], 'user')
+        self.assertLess(desc_roles.index('admin'), desc_roles.index('user'))
+        asc_roles = [u['role'] for u in owner_client.get(USERS, {'sort': 'role', 'direction': 'asc'}).json()['items']]
+        self.assertEqual(asc_roles[0], 'user')
+        self.assertEqual(asc_roles[-1], 'superadmin')
+        # Account & state & date sort all return 200
+        for col in ('account', 'state', 'date'):
+            for d in ('asc', 'desc'):
+                self.assertEqual(owner_client.get(USERS, {'sort': col, 'direction': d}).status_code, 200)
+        # Visits sort & r11 role/activity enrichment and filters
+        now = timezone.now()
+        SiteVisit.objects.create(day=timezone.localdate(now), interval=1, entered_at=now, account_id=self.owner.pk, username='zeta', ip='1.1.1.1', browser_key='aaa', session_key='111')
+        SiteVisit.objects.create(day=timezone.localdate(now), interval=2, entered_at=now, account_id=self.member.pk, username='alpha', ip='2.2.2.2', browser_key='bbb', session_key='222')
+        SiteVisit.objects.create(day=timezone.localdate(now), interval=3, entered_at=now, account_id=self.member.pk, username='alpha', ip='2.2.2.3', browser_key='ccc', session_key='333')
+        SiteVisit.objects.create(day=timezone.localdate(now), interval=4, entered_at=now, account_id=None, username='ghost', ip='3.3.3.3', browser_key='ddd', session_key='444')
+        v_asc = [r['username'] for r in owner_client.get('/api/admin/visits/', {'sort': 'username', 'direction': 'asc'}).json()['items']]
+        v_desc = [r['username'] for r in owner_client.get('/api/admin/visits/', {'sort': 'username', 'direction': 'desc'}).json()['items']]
+        self.assertEqual(v_asc, ['alpha', 'alpha', 'ghost', 'zeta'])
+        self.assertEqual(v_desc, ['zeta', 'ghost', 'alpha', 'alpha'])
+        v_role_desc = [r['role'] for r in owner_client.get('/api/admin/visits/', {'sort': 'role', 'direction': 'desc'}).json()['items']]
+        self.assertEqual(v_role_desc, ['superadmin', 'user', 'user', 'removed'])
+        v_role_asc = [r['role'] for r in owner_client.get('/api/admin/visits/', {'sort': 'role', 'direction': 'asc'}).json()['items']]
+        self.assertEqual(v_role_asc, ['removed', 'user', 'user', 'superadmin'])
+        v_act_desc = owner_client.get('/api/admin/visits/', {'sort': 'activity', 'direction': 'desc'}).json()['items']
+        self.assertEqual((v_act_desc[0]['username'], v_act_desc[0]['visit_count'], v_act_desc[0]['device_count'], v_act_desc[0]['multi_device']), ('alpha', 2, 2, True))
+        v_multi = owner_client.get('/api/admin/visits/', {'multi_device': '1'}).json()['items']
+        self.assertTrue(v_multi and all(r['multi_device'] for r in v_multi))
+        v_single = owner_client.get('/api/admin/visits/', {'multi_device': '0'}).json()['items']
+        self.assertTrue(v_single and all(not r['multi_device'] for r in v_single))
+        v_only_super = owner_client.get('/api/admin/visits/', {'role': 'superadmin'}).json()['items']
+        self.assertEqual([r['username'] for r in v_only_super], ['zeta'])
+        v_only_removed = owner_client.get('/api/admin/visits/', {'role': 'removed'}).json()['items']
+        self.assertEqual([r['username'] for r in v_only_removed], ['ghost'])
+        # Recycle sort
+        LearningItem.objects.create(name='Z_doc.pdf', name_key='z_doc.pdf', kind='file', owner=self.owner,
+                                    trashed_at=now, purge_at=now + timedelta(days=7))
+        LearningItem.objects.create(name='A_doc.pdf', name_key='a_doc.pdf', kind='file', owner=self.owner,
+                                    trashed_at=now, purge_at=now + timedelta(days=7))
+        r_asc = [r['name'] for r in owner_client.get('/api/admin/recycle/', {'sort': 'name', 'direction': 'asc'}).json()['items']]
+        r_desc = [r['name'] for r in owner_client.get('/api/admin/recycle/', {'sort': 'name', 'direction': 'desc'}).json()['items']]
+        self.assertEqual(r_asc, ['A_doc.pdf', 'Z_doc.pdf'])
+        self.assertEqual(r_desc, ['Z_doc.pdf', 'A_doc.pdf'])
+        # Learning visibility sort
+        LearningItem.objects.create(name='pub.pdf', name_key='pub.pdf', kind='file', owner=self.owner, audience='all')
+        LearningItem.objects.create(name='adm.pdf', name_key='adm.pdf', kind='file', owner=self.owner, audience='admin')
+        l_desc = [r['name'] for r in owner_client.get('/api/learning/', {'sort': 'visibility', 'direction': 'desc'}).json()['items']]
+        self.assertEqual(l_desc[0], 'adm.pdf')

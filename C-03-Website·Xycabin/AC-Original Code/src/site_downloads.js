@@ -80,6 +80,9 @@ function createCabinDownloadAccess(doc,win,api,notify){
      pending=null, sequence=0;
  function authorize(kind,identity,name,source,continueAction){
   if(!api.isOnline()){continueAction();return}
+  if(win.cabinRequireLogin&&!api.getUser()){
+   win.cabinRequireLogin(source,()=>authorize(kind,identity,name,source,continueAction));return;
+  }
   var ticket=++sequence, route="/api/download-access/"+kind+"/"+identity+"/";
   api.request(route).then(function(result){
    if(ticket!==sequence)return;

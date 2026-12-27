@@ -7,4 +7,6 @@ class NoStoreAPI:
         if request.path.startswith('/api/'):
             response['Cache-Control'] = 'no-store'
             response['X-Content-Type-Options'] = 'nosniff'
+        from .file_offload import offload
+        offload(request, response)
         return response

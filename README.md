@@ -4,6 +4,14 @@
 
 三者共享文档与交付门禁。`main` 当前源码版本为 **Excel-Iterate 1.1.9.0** 和 **WordUpdater 1.0.5.0**。从当前源码联合打包的 XyCabin 离线站点内嵌这两个版本的安装包。交付与接手步骤见 [项目档案](C-04-Devlog/B1-Project-Files.md) 和 [开发经验](C-04-Devlog/B2-DevExperience.md)。
 
+| 产品 | GitHub Release | 下载 |
+| --- | --- | --- |
+| Excel-Iterate | [v1.1.9](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v1.1.9) | [Excel_Iterate_Setup.exe](https://github.com/Xymircai/Xycabin-Addins/releases/download/v1.1.9/Excel_Iterate_Setup.exe) |
+| WordUpdater | [v1.0.5](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v1.0.5) | [WordUpdater_Setup.exe](https://github.com/Xymircai/Xycabin-Addins/releases/download/v1.0.5/WordUpdater_Setup.exe) |
+| XyCabin | [在线站点](https://www.gyrsmsj.com/) | [离线 HTML](https://github.com/Xymircai/Xycabin-Addins/releases/download/v1.1.9/XyCabin.html) · [另一下载入口](https://github.com/Xymircai/Xycabin-Addins/releases/download/v1.0.5/XyCabin.html) |
+
+两个 Release 提供相同的 `XyCabin.html`。下载后用浏览器打开即可离线获取两个安装包。账号登录、发票核验和服务器管理需要访问在线站点。
+
 ## 项目组成
 
 | 目录 | 类型 | 宿主 | 功能概述 |
@@ -49,13 +57,14 @@ Excel-Iterate 和 WordUpdater 采用蓝白界面，主操作按钮为蓝色。�
 
 - 登录成功后首页导航与标题依次显现，顶部标签使用弹性指示器切换；新增海盐、琥珀、玫瑰三套主题色，配色与深浅模式由浏览器记忆。顶部放大镜或 Ctrl/Cmd+K 打开快捷搜索，音乐盒支持曲目切换、暂停与进度拖动。
 - 登录后「今日小站」提供按设备定位或公网 IP 获取的当地天气胶囊（4 个时段 × 7 类天气的动漫壁纸）、「模拟人生」今日/本周/本月/人生四页、旅程足迹与平行人生档案馆，以及「酌味随心」菜谱和「云赴一城」地图。生日与八字加密保存，个性化解读需显式开启，运势仅供娱乐。
-- 管理页资源操作按「更新与下载」「内容与权限」分组；「额度」增加整机内存与分区硬盘统计、主机盘点与清理确认，整站备份、过期更新包和空 `sudoers` 目录须分别勾选。资源列表显示附件大小与来源/上传者，缺失记录显示「未记录」。
+- 「用户信息管理」在账号旁同步显示个人头像。超级管理员可在「系统设置」查看配置备份，并通过「服务器文件」浏览目录、刷新盘点、批量上传、移入隔离区或还原文件。高危区写入需要解锁，凭据路径禁止访问。
+- 管理员按账号发票权限查看「总览与明细」「异常与复核」「文件夹规则」「调用API」，数据范围受目录权限约束。API 费用管理权限同时控制凭证、补验、用量与限额。
 - 注册用户名支持中文、符号和表情（去首尾空白后 1～15 个字符），密码框可切换显隐；EXE、ZIP 和 MD 投稿必须填写版本号、索引号与资源简介。启学指南支持文件与文件夹混合批量下载为 ZIP，并显示传输进度。
 - 右上角「设置」打开个人面板，可修改昵称（最多 24 字符）、验证或更换邮箱、修改密码、查看投稿、切换深浅主题与退出登录；改密保留当前会话，其他设备需重新登录。
 - 管理后台支持按账号、邮箱、角色、启停和审核状态筛选用户、跨页选择与 Excel 样表导入，普通管理员可在授权范围内查看同级账号，超级管理员可保存权限模板批量同步；删除账号进入独立回收站（默认 30 天）。访问明细按时间倒序保留最近 15,000 条并支持高级查询与个人轨迹，长期统计使用匿名每日汇总。
 - 「资源与管理 → 规则文件夹」可创建多套命名规则模板（连接符、后缀白名单与 1～12 个有序字段），按「子文件夹优先、未设置继承最近上级」生效，内置全站文件夹树批量应用/移除与一键复制；规则目录上传弹窗按字段填写、自动预填并校验，单必填项规则自动追加北京时间时间戳与递增序号。支持文件夹批量导出 Excel、管理页直接发布与按目录免审发布。
 - 「发票管理」按目录开启发票识别与核验，提供文件夹批量导出与「批量发票识别与核对工作台」，区分「待填必填项」与「需核对」，支持全局公共信息、红蓝必填徽章与一键批量上传可提交项；上传弹窗关闭后自动恢复行内下载、移动、重命名与删除按钮。
-- 网站在 `/update/manifest.json` 提供版本清单，保存 UTC+8 秒级 `published_at` 与逐版本 `releases` 并兼容旧 `published_on`；在线增量包通过只读预检、双目录定位、最小片段更新与隔离演练交付，详见 [B2 第 5 节](<C-04-Devlog/B2-DevExperience.md#5-在线站点增量发布与服务器终端指令>)。
+- 网站在 `/update/manifest.json` 提供版本清单，保存 UTC+8 秒级 `published_at` 与逐版本 `releases` 并兼容旧 `published_on`；网站换机授权、只读预检与 SSH 发布详见 [B2 第四章第 5 节自动化发布规范](<C-04-Devlog/B2-DevExperience.md#5-自动化发布规范>)。
 
 ## 技术栈
 
@@ -188,16 +197,17 @@ B1 三个项目档案的「(2). 最近十轮交付证据」采用滚动窗口：
 
 ### 当前发布
 
-[Release `v0.9.9.8`](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) 本轮包含以下更新。
+- **Excel-Iterate v1.1.9** 支持往来抵消层级合并、批量复制数据和簿表工具，改进链接助手对文件夹及特殊名称的处理。
+- **WordUpdater v1.0.5** 更新 PDF 水印预览和输出设置，检查更新时可查看各版本的发布时间。
+- **XyCabin** 的离线页内嵌两个安装包，已与独立下载文件逐字节核对。两个安装包中的 VSTO 清单均通过签名校验，外层 EXE 未签署 Authenticode。可在 PowerShell 中用 `Get-FileHash -Algorithm SHA256 文件路径` 核对下载内容。
 
-- **链接助手**逐条报告断链结果，按完整来源区分同名外链。普通断链保存后保留工作簿，失效的外部下拉引用需要重新载入时，处理后在同一 WPS 会话重新打开已保存的工作簿。
-- **报表生成并链接**从模板自动匹配公司外链，支持 Note 和 Notes 表名别名，按处理区域更新进度并提供详细日志。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
-- **检查更新**从 Excel-Iterate 功能区读取官网的 Excel 产品清单，支持官网 HTTPS 跳转并显示连接和接口错误。见 [PR #28](https://github.com/Xymircai/Xycabin-Addins/pull/28)。
-- **批量复制数据**继续在独立 WPS 会话中预检和复制，显示写入进度与预计剩余时间。路径清单支持再次读取、跳过异常和返回映射。
+| 文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| `Excel_Iterate_Setup.exe` | 8,178,176 | `c9f5749ae4331a1a69e0749d87f4fe1a3ab5a34b4c846d7c168a37cdcebe49f2` |
+| `WordUpdater_Setup.exe` | 5,706,240 | `ab9aecd4829d588308fde2fecb9e097c3f4c6b435a096fc6b8be7de10fade7dc` |
+| `XyCabin.html` | 21,581,557 | `e462ad676502ebae566cc81ef79cfb2f13575bf5d6b16d3e396a67bd999b74f7` |
 
-`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe` 与 `XyCabin.html` 由同一轮联合完整重建生成。构建提交、验证范围和 SHA-256 见发布说明。此前的 `v0.9.9.3` 发布与标签已退役，旧附件和发布元数据保留在对应轮次的本机发布备份。
-
-`main` 在该版附件之后另有尚未随 Release 分发的改动：文件批量整理新增按文件类型与工作表单元格名称的仅保留/仅删除筛选，链接助手补强文件夹整表区域断链与含空格、转义名称的来源归一化，新增工作表文件超链接的扫描、换链、断开与 `#'工作表名'!A1` 本簿跳转，并将清单 B 列改为「链接总览」一并列出原有本簿跳转、在处理状态给出填写示例，另支持把断链来源合并到本簿已有来源或多来源合并到同一路径（含映射盘与 UNC 等价识别）、加固深目录与多簿混合批次边界并优化扫描解析效率，报表子功能中的「合并批量链接」更名为「单体汇总链接」，五个过程表窗口统一为同一套动态前端；Excel-Iterate 已递增至 1.1.7：往来抵消层级按最近共同父分组归属、新增集团往来差异汇总表与各作用域七表输出、合并抵消金额按作用域逐行回写，输出表非金额列居中并调整默认表头行/写入空行；批量复制数据新增方式批量下拉、OOXML 免开 WPS 预检与分块执行、停止操作按钮、逐映射进度与执行后备份去向选择。XyCabin 新增今日小站天气与模拟人生/运势、平行人生档案馆、主题与动效、后台额度硬盘统计与清理确认、账号与投稿校验以及批量归档下载。Excel-Iterate 递增至 1.1.9、WordUpdater 递增至 1.0.5：共享「检查更新」按版本显示网站秒级上传时间并保留旧日期回退，往来抵消将「层级结构」拆为「核算主体层级」与「客商主体层级」以支持单边余额补全层级；XyCabin 补齐个人设置、管理后台权限模板与账号目录、规则文件夹批量管理、文件夹导出、发票识别核验工作台、按目录免审发布与秒级发布时间清单。上述改动的安装包与在线更新待下一次重建/发布，当前附件仍是该版内容。
+旧版 [v0.9.9.8](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v0.9.9.8) 仍可下载。GitHub 的 Latest 指向 Excel 版本。网站现有 GitHub 同步和镜像准备工具只读取 Latest，不能用于获取本轮独立发布的 Word 包。通过站点管理页更新 Word 时，请选用上表中的 Word 文件并填写对应版本。
 
 ### 历史发布记录（v0.9.9.3 · 2026-11-23）
 
@@ -224,7 +234,7 @@ if ($LASTEXITCODE -ne 0) { throw "请先进入本 Git 仓库" }
 Set-Location -LiteralPath $TaskRoot
 $TaskPython = "python" # 可替换为可用 Python 解释器的绝对路径
 $RepoName = "Xymircai/Xycabin-Addins"
-$ReleaseTag = "v0.9.9.8"
+$ReleaseTag = "v1.1.9" # 处理 WordUpdater 时改为 v1.0.5
 $env:PYTHONUTF8 = "1"
 $env:PYTHONIOENCODING = "utf-8"
 $env:PYTHONDONTWRITEBYTECODE = "1"
@@ -351,58 +361,38 @@ gh api "repos/$RepoName/commits/main" --jq '.sha[0:7] + " " + .commit.message'
 | `git push` 长时间无响应，`api.github.com` TLS 超时 | 本机代理不可用 | 换用可用网络或修复代理后再推送；未推送前不要更换 Release 附件，避免源码与附件错位 |
 | 保存窗口尺寸提示「其他窗口已修改设置」之外报「未保存」，日志含 `0x80070020`、`0x80070021`、`0x80070497` 或 `0x800700B7` | 杀毒实时扫描、索引服务或另一进程在替换瞬间持有 `DialogSizes.xml` | 加载项已按 50、100、200、400 毫秒重试五次；仍失败才保留原文件并提示未保存。关闭占用进程后重新保存即可，不要手工删除该 XML |
 
-### 备份和更新现有 Release
+### 分产品发布
 
-先确认 GitHub main 已显示 $SourceCommit，再备份旧说明和三个附件。每轮使用新目录，不以新附件覆盖旧备份。同一标签内更新附件用 `--clobber` 覆盖；需要升版时新建标签与发布，并按 [B3](<C-04-Devlog/B3-Spec Coding.md>) 的版本规则同步源码与文档版本号。
+先确认 GitHub main 已显示 `$SourceCommit`，再按产品选择标签与安装包。两个版本共用同一份离线页，先核对内嵌的两个 EXE 与本地安装包逐字节一致。每个标签单独保存说明、备份和回下载结果。
 
 ```powershell
-$ReleaseFiles = @(
-    "C-01-ExcelIterate/AA-Program/Excel_Iterate_Setup.exe",
-    "C-02-WordUpdater/AA-Program/WordUpdater_Setup.exe",
-    "C-03-Website·Xycabin/AA-Program/XyCabin.html"
-)
-$ReleaseAudit = Join-Path "C-03-Website·Xycabin/build/release-audit" ("release-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
-$ReleaseBackup = Join-Path $ReleaseAudit "backup"
+$Installer = switch ($ReleaseTag) {
+    "v1.1.9" { "C-01-ExcelIterate/AA-Program/Excel_Iterate_Setup.exe" }
+    "v1.0.5" { "C-02-WordUpdater/AA-Program/WordUpdater_Setup.exe" }
+    default { throw "请先核对产品版本和附件映射" }
+}
+$ReleaseFiles = @($Installer, "C-03-Website·Xycabin/AA-Program/XyCabin.html")
+$ReleaseAudit = Join-Path "C-03-Website·Xycabin/AD-Temporary Space/build/release-audit" ($ReleaseTag + "-" + (Get-Date -Format "yyyyMMdd-HHmmss"))
 $ReleaseVerify = Join-Path $ReleaseAudit "downloaded"
-New-Item -ItemType Directory -Path $ReleaseBackup, $ReleaseVerify -Force | Out-Null
-$BeforeJson = & gh release view $ReleaseTag --repo $RepoName --json name,body,tagName,url,assets
-if ($LASTEXITCODE -ne 0) { throw "无法读取 Release，停止发布" }
-$BeforeJson | Set-Content -LiteralPath (Join-Path $ReleaseAudit "release-before.json") -Encoding utf8
-Invoke-Checked -Program "gh" -Arguments @("release", "download", $ReleaseTag, "--repo", $RepoName, "--dir", $ReleaseBackup, "--pattern", "Excel_Iterate_Setup.exe", "--pattern", "WordUpdater_Setup.exe", "--pattern", "XyCabin.html")
+New-Item -ItemType Directory -Path $ReleaseVerify -Force | Out-Null
 $ReleaseFiles | ForEach-Object { Get-FileHash -LiteralPath $_ -Algorithm SHA256 }
 ```
 
-将本轮变化、真实验证、三附件 SHA-256 与以下源码链接写入 $ReleaseAudit/release-notes.md，然后同批更新：
+新版本在各自审计目录的 `release-notes.md` 写明产品名、改动、源码提交链接、实际验证及两个附件的 SHA-256。用 `gh release create` 指定 `--target $SourceCommit`、`--draft` 与 `--notes-file`，上传对应的 `$ReleaseFiles`。发布前核对两份草稿的目标、文件名、大小和摘要。先发布 Word 并指定 `--latest=false`，再发布 Excel 并指定 `--latest`。保留旧版本。
+
+若需替换已有附件，先用 `gh release view` 保存原始标题、正文和附件元数据，再用 `gh release download` 备份该标签全部文件并核对摘要。仅替换已确认的文件。部分上传失败时，按该标签的备份还原附件和原说明并重新核对。替换离线页时须同步复核两个版本。
+
+每个版本发布后分别执行以下校验。
 
 ```powershell
-"https://github.com/$RepoName/tree/$SourceCommit"
-("https://github.com/" + $RepoName + "/archive/" + $SourceCommit + ".zip")
-Invoke-Checked -Program "gh" -Arguments (@("release", "upload", $ReleaseTag, "--repo", $RepoName, "--clobber") + $ReleaseFiles)
-Invoke-Checked -Program "gh" -Arguments @("release", "edit", $ReleaseTag, "--repo", $RepoName, "--notes-file", (Join-Path $ReleaseAudit "release-notes.md"))
-Invoke-Checked -Program "gh" -Arguments @("release", "download", $ReleaseTag, "--repo", $RepoName, "--dir", $ReleaseVerify, "--pattern", "Excel_Iterate_Setup.exe", "--pattern", "WordUpdater_Setup.exe", "--pattern", "XyCabin.html")
+Invoke-Checked -Program "gh" -Arguments @("release", "download", $ReleaseTag, "--repo", $RepoName, "--dir", $ReleaseVerify)
 foreach ($ReleaseFile in $ReleaseFiles) {
     $DownloadedFile = Join-Path $ReleaseVerify (Split-Path -Leaf $ReleaseFile)
     $LocalDigest = (Get-FileHash -LiteralPath $ReleaseFile -Algorithm SHA256).Hash
     $RemoteDigest = (Get-FileHash -LiteralPath $DownloadedFile -Algorithm SHA256).Hash
-    if ($LocalDigest -ne $RemoteDigest) { throw "Release 附件不一致：$ReleaseFile" }
+    if ($LocalDigest -ne $RemoteDigest) { throw "附件校验失败 $ReleaseFile" }
 }
 ```
-
-三文件必须同批重建和验证，HTML 内嵌的两个 EXE 与独立附件须逐字节一致。GitHub 的附件上传不具有三文件原子性；部分失败时使用 backup 原文件以同名 --clobber 恢复三个附件，并使用 release-before.json 的原 name/body 恢复说明，再核对原摘要。保留失败记录，修复后重跑，不能将部分成功标为发布成功。
-
-恢复旧说明时应保留 JSON 中原 body 的换行，避免自动转换造成额外的回车。以下仅用于三附件已恢复后的失败回滚，正常发布不执行：
-
-```powershell
-$ReleaseBefore = Get-Content -LiteralPath (Join-Path $ReleaseAudit "release-before.json") -Raw -Encoding utf8 | ConvertFrom-Json
-$RestoreNotes = Join-Path $ReleaseAudit "release-old-notes.md"
-$Utf8NoBom = [System.Text.UTF8Encoding]::new($false)
-[System.IO.File]::WriteAllText([System.IO.Path]::GetFullPath($RestoreNotes), [string]$ReleaseBefore.body, $Utf8NoBom)
-Invoke-Checked -Program "gh" -Arguments @("release", "edit", $ReleaseTag, "--repo", $RepoName, "--title", ([string]$ReleaseBefore.name), "--notes-file", $RestoreNotes)
-```
-
-核对说明时，将 API 返回的 body 与上传文件实际 UTF-8 字节解码后的文本比较；不要混用自动归一化后的换行。附件仍必须独立校验大小和 SHA-256，不能以说明文本通过代替附件校验。
-
-标签 `v0.9.9.8` 与 GitHub 自动生成的“Source code”附件均指向本轮构建提交，源码可用发布说明中的提交链接、标签页或 ZIP 取得。同一标签内字节更新时，已有用户需手动下载并重装；仅在明确指定新四段版本号时升版、新建标签与 Release，并同步源码、文档与站点版本表。
 
 ### 回填发布证据
 
@@ -421,7 +411,7 @@ git ls-remote origin refs/heads/main
 gh release view $ReleaseTag --repo $RepoName
 ```
 
-最终工作区应干净，本地 HEAD 与远端 main 一致，GitHub 网页可见 B3/B4/README，三附件摘要与本地正式产物相同。审计提交可晚于构建源码提交；发布说明保留实际构建对应的实现提交号。
+最终工作区应干净，本地 HEAD 与远端 main 一致，GitHub 网页可见开发文档和 README，三附件摘要与本地正式产物相同。审计提交可晚于构建源码提交；发布说明保留实际构建对应的实现提交号。
 
 ## 免责声明
 

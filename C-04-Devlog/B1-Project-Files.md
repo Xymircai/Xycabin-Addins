@@ -1,6 +1,6 @@
 **三项目档案与版本**
 
-最后更新：2026-12-25 ｜ Excel-Iterate **1.1.9** ｜ WordUpdater **1.0.5** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
+最后更新：2026-12-27 ｜ Excel-Iterate **1.1.9** ｜ WordUpdater **1.0.5** ｜ 交付物：`Excel_Iterate_Setup.exe`、`WordUpdater_Setup.exe`、`XyCabin.html`
 
 # 一. Agent及开发者接手概览
 
@@ -392,19 +392,35 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 | 当前源码                                         | 职责                            |
 | -------------------------------------------- | ----------------------------- |
-| AA-Program/C3-XycabinSite_Configure.py       | 唯一品牌、文案、指南、版本、颜色、声音和下载配置      |
-| AC-Original Code/src/site_core.py、site_template.html | 校验/转义/序列化、单页布局及通用交互           |
-| AC-Original Code/src/site_gate.js、site_auth.js | 登录成功后淡出表单，登录页只加载公开配置 |
-| AC-Original Code/src/site_app.js、site_motion.js、site_style.css | 顶部标签切换时同步导航和正文，收起工作台，保留同一标签内手动展开的目录 |
+| AA-Program/C3-XycabinSite_Configure.py       | 品牌、基础文案与指南、版本、颜色、声音和下载配置      |
+| AC-Original Code/src/site_core.py、site_template.html | 校验、序列化、内置案例补充、轻量离线媒体与单页布局           |
+| AC-Original Code/src/site_gate.js、site_auth.js、xyserver/site_gate.py | 登录与游客入口、个人头像、登录页与首页的连续 Canvas 背景 |
+| AC-Original Code/src/site_session.js、site_shared.js | 会话及音乐同步、跨标签变更通知、资料库与后台共用的授权标记及规则控件 |
+| AC-Original Code/src/xyserver/services.py、site_startup.py、migrations/0025_audit_target_action.py | 首页批量读取设置和编辑记录，缓存静态教程清单与无用户模板，按请求计算可见范围 |
+| AC-Original Code/src/xyserver/site_bundles.py、site_lazy.js、views.py、urls.py | 进入主站后按快照生成可缓存主脚本和样式，管理、资料库与发票、菜谱、地图按需载入。保留内联回退 |
+| AC-Original Code/src/tools/home_perf_probe.py、online_assets.py、session_probe.js、xyserver/test_performance.py、test_bundles.py | 隔离性能采样、分包清单、会话、查询及缓存边界回归 |
+| AC-Original Code/src/xyserver/services.py、views.py、urls.py、test_config_backups.py | 超管配置快照、半月留存、下载、差异预览、恢复及账号头像权限回归 |
+| AC-Original Code/src/xyserver/server_files.py、test_server_files.py、site_admin.js、site_api.js | 超管文件入口、会话校验、隔离区及受控预览下载 |
+| AC-Original Code/src/tools/desk_release.py、deploy/desk_probe.py、desk_enroll.py、deploy/server_files_service.py、deploy/server_files_setup.sh.in | 网站 ops 包、只读复验、独立文件服务与初始化模板 |
+| AC-Original Code/src/xyserver/test_community.py | 游客与下载权限、访问去重、头像、网址投稿与审核测试 |
+| AC-Original Code/src/site_app.js、site_motion.js、site_style.css | 站内路由、首页动效与版本时间线、表格列宽、案例演示和侧栏联动 |
+| AC-Original Code/src/site_invoices.js、xyserver/invoice_columns.py | 发票上传、规则、管理、表头筛选及授权工作簿 |
+| AC-Original Code/src/xyserver/site_delivery.py、file_offload.py、middleware.py | 安装包按偏移读取、音视频分段及可选的 Nginx 内部分发 |
+| AC-Original Code/src/run_server.py、xyserver/runtime_workers.py、invoice_jobs.py、recycle.py | Web 线程、发票和清理进程的启动、退出与恢复 |
+| AC-Original Code/src/tools/site_release.py、tools/deploy | 离线预览核验、六份在线资源、归档与分版本发布清单 |
+| AC-Original Code/src/tools/lighthouse_release.py、lighthouse_ssh.py、deploy/ssh_receiver.py | 本机校验发布包、独立 SSH 传输与服务器受限入口 |
+| AC-Original Code/src/tools/ops_ssh.py、ops_enroll.py、deploy/ops_controller.py、catalog_release.py、deploy/catalog_0026.py | 运维身份校验、数据库备份、迁移发布及独立复验 |
+| AC-Original Code/src/xyserver/migrations/0026_category_navigation_remove_resource_groups.py、catalog_library.py、learning.py | 增加分类顶栏开关，移除旧分组表与外键，资料库按字段预览分组 |
 | AC-Original Code/src/site_learning.js、site_admin.js、xyserver/folder_rules.py | 资料库与管理后台交互、规则文件夹命名校验与嵌套层级优先级 |
 | AC-Original Code/src/site_admin.js、site_admin.css、xyserver/authority.py、console.py、account_excel.py | 后台授权、账号回收、模板、批量预览及 Excel |
+| AC-Original Code/src/xyserver/invoice_columns.py、test_invoice_columns.py | 总览表头字段白名单、条件组合、跨页计数、明细与统计 Excel 导出及权限测试 |
 | AC-Original Code/src/xyserver/invoice_policy.py、invoice_api.py、invoice_ocr.py、invoice_jobs.py、folder_export.py | 目录授权、直接发布、识别验真、复验和 Excel 导出。数据表由 0024_invoice_center 建立 |
 | AC-Original Code/src/site_visits.js、xyserver/visits.py、xyserver/migrations/0023_admin_console.py | 访问汇总、短时去重、容量限制与数据迁移 |
 | AC-Original Code/src/site_daily.js、site_daily.css、xyserver/daily.py | 今日小站、天气预报与运势资料 |
 | AC-Original Code/src/site_fortune.js、site_fortune.css、xyserver/almanac.py、life.py、life_scenes.py | 运势弹窗、周期解读、人生旅程与账号档案 |
-| AB-Graphic/daily-v1.zip | 200 张菜谱成品示意图和 5 张备用天气壁纸，登录后由 /media/daily-v1/ 按需提供 WebP。菜谱首列编号对应 dish-000.webp 至 dish-199.webp |
-| AB-Graphic/weather-v2.zip | 旧版当地天气七种风景包，保留兼容回退。登录后由 /media/weather-v2/ 按需加载 |
-| AB-Graphic/weather-v3.zip | 当地天气 4 时段（清晨/白天/傍晚/夜晚）× 7 天气（晴/多云/阴/雾/雨/雷暴/雪）共 28 组动漫壁纸包，含 1920×1080 与 900×1600 竖屏共 56 张 WebP。登录后由 /media/weather-v3/ 按需预解码加载 |
+| AB-Graphic/daily-v1.zip | 200 张菜谱成品示意图和 5 张备用天气壁纸，进入主站后由 /media/daily-v1/ 按需提供 WebP。菜谱首列编号对应 dish-000.webp 至 dish-199.webp |
+| AB-Graphic/weather-v2.zip | 旧版当地天气七种风景包，保留兼容回退。进入主站后由 /media/weather-v2/ 按需加载 |
+| AB-Graphic/weather-v3.zip | 当地天气 4 时段（清晨/白天/傍晚/夜晚）× 7 天气（晴/多云/阴/雾/雨/雷暴/雪）共 28 组动漫壁纸包，含 1920×1080 与 900×1600 竖屏共 56 张 WebP。进入主站后由 /media/weather-v3/ 按需预解码加载 |
 | AB-Graphic/atlas-v1.zip | 云赴一城按需加载的照片、城区路网与来源标注。署名与授权链接见包内 credits.json、sources.txt |
 | AC-Original Code/src/site_audio.js、site_downloads.js | 音频状态机、下载解码/菜单/弹窗              |
 | AC-Original Code/src/assets/tranquility.mp3、unblock-guide.png | 必需项目内音乐片段与下载提示图，普通重建不依赖开发机原文件 |
@@ -417,7 +433,7 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 完整交付带三个同级项目、根目录 verify_shared.py、两加载项 lib、公开 signing.json 和项目内资产。正式签名使用本机已配置的固定证书及私钥，证书缺失时从本机 PFX 导入。仅重建单加载项也带完整 Website。环境：Windows、可执行Python≥3.10、Node.js、.NET Framework4.8/C#5。先实际--version核解释器，子进程参数列表/UTF-8；普通构建不需网络或FFmpeg。
 
-预览运行 `python AA-Program/C3-XycabinSite_Configure.py`，只改HTML；仅使用成功交付记录中版本/大小/摘要匹配的包，无记录或变更时默认下载不可用。不要手改生成HTML或把配置器移出固定目录。
+预览运行 `python "AC-Original Code/src/site_core.py"`，只改HTML；仅使用成功交付记录中版本/大小/摘要匹配的包，无记录或变更时默认下载不可用。不要手改生成HTML或把配置器移出固定目录。
 
 联合交付直接运行本项目AA-Program批处理：1增量、2完整（均--background），或 `python "AC-Original Code/rebuild.py" --background --mode full`，不必先跑两单项目批处理。随后 `python "AC-Original Code/validate.py" --background` 只核对正式产物，默认共 19 个 G，两个产品业务回归各执行一次；机制自检另用 `python "AC-Original Code/validate.py" --background --developer-checks`，独立摘要保存到 development-run-summary.json。后台子进程统一无控制台、关闭默认输入，焦点切换只读记录于本轮日志；回填审计后 `python "AC-Original Code/src/tools/layout_probe.py" --strict-evidence`核引用。安装、真实file下载/播放、WPS点击单列验收。
 
@@ -427,130 +443,114 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 #### a. 【现场基线】
 
-在仓库根的 `C-03-Website·Xycabin` 工作。[站点配置](../C-03-Website·Xycabin/AA-Program/C3-XycabinSite_Configure.py) 对应 Excel-Iterate 1.1.9、WordUpdater 1.0.5，正式联合构建产物 `AA-Program/XyCabin.html` 保持上轮摘要不变。线上已应用 `20261222-folder-rules-r2`、`20261223-publication` 与 `20261223-rule-manage`。管理后台增量包首版 `20261223-admin` 在线上路径预检时停止，未写入。后续使用双目录修订版 `20261223-admin-r2`，生产安装待确认。上一网站包 `20261223-profile` 修复投稿审核并加入个人设置，已完成本地演练，未收到生产回执。沿用既有网站版本和内嵌安装包。后台增加账号目录、权限模板、独立账号回收站、Excel 预览与首次激活。访问明细保留最近 15,000 条，长期统计使用匿名每日汇总。音乐盒移入资源与管理。
+在仓库根的 C-03-Website·Xycabin 工作。[站点配置](../C-03-Website·Xycabin/AA-Program/C3-XycabinSite_Configure.py) 对应 Excel-Iterate 1.1.9 与 WordUpdater 1.0.5。线上短目录 src，数据库为 SQLite，服务使用自定义 WSGI 入口。上海实例保留 site-v2 日常发布通道，已为独立运维账号 cabinops 启用 ops-v1。当前版本用 ops-v1 复验。独立文件入口 cabinfiles 已完成[只读复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/inventory-20261227/scope-check.json>)，仅允许在 /data/auditcabin-files 内整理文件。权限及盘点口径见 B2 第四章第 10 节。当前生产基线取自[最近一次部署回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/ssh-deploy.log>)及[上线检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/production.json>)。
+
+| 生产基线字段 | 已核验值 |
+| --- | --- |
+| 当前网站版本 | 20261227-ops-cabin-r31b |
+| 线上原包 SHA-256 | ddd218371304be78b547de0f5bdbe21e8fb0bbf3666e66dded182262c96018ff |
+| 生产网页 SHA-256 | 3a38732de5a6ae8da91837f2bd7f12538747737ea2e4e81ac823b8518a4bb3fd |
+
+[B2 第四章第 5 节](B2-DevExperience.md#5-自动化发布规范)按这三项字段名读取数据。每次确认上线后保留表格结构，同时更新三项值、回执和检查链接。
 
 #### b. 【目标与验收】
 
-验收离线打开、版本和本地下载。在独立目录用浏览器以 `file://` 打开本轮 HTML，核对两个产品的版本、指南与下载入口。各下载一个安装包，逐个比对文件名、字节数和 SHA-256，目标为两份下载内容均与本地独立包一致。可直接复核本地产物、运行前端门禁并在测试目录下载。遇到浏览器阻止下载时保存提示、版本和页面入口，待两包均能保存且摘要匹配后登记通过。GitHub Release 的处理另按发布任务安排。
-
-线上单独验收 `/update/manifest.json` 的旧/新日期字段和真实上传时间，并在规则目录上传、删除后立即执行下载、移动、重命名；补测上传停滞超时、刷新失败重试和快速切页。本地探针不能替代真实账号与线上验收。
+线上 r31b 保持 0026。发票管理按账号授权与可见目录生效。网站超级管理员的“系统设置 → 服务器文件”页面与接口已发布，16:12 已完成[第 11 节初始化](B2-DevExperience.md#11-上海实例服务器文件整理方案与目录规范)，原包复验确认网站运行账号已连接独立文件服务。上海实例已于 2026 年 12 月 27 日启用每日配置备份，定于北京时间 00:05 执行，无需重复初始化。留存与恢复见 B2 第四章第 9 节。首页保留表格与报告联动、全站入口、审计场景剧场、资源下载和站点动态。线上支持登录或会话内游客浏览。核对直达链接、访客去重、权限过滤、登录后继续操作、个人头像与历史上传人、网址查重撤回及审核上架。按账号区分导航管理与投稿审核权限。覆盖桌面、窄屏、内联、分包、减少动态效果、表格列宽、发票筛选和导出。离线保留两个安装包和版本记录。插件指南共 36 项、115 步。今日小站的四份原始素材包本机缺失，隔离测试使用归档测试素材，正式站单独抽查。
 
 #### c. 【执行规范】
 
-Windows 上使用 Python 3.10 以上和 Node.js。收到用户明确的联合打包要求后，用 `AA-Program/一键重建并打包.bat` 选项 2，冻结正文和签名配置，按退出码、18 个构建关口和 G-23 核对结果。回填三处交付证据后运行 `python "AC-Original Code/src/tools/layout_probe.py" --strict-evidence`，复核剔除审计节后的正文摘要。记录浏览器版本、本地 HTML 摘要、各下载文件大小与 SHA-256。常规工程边界默认静默执行，遇阻或需决策时再说明。
+按 B2 第四章接线，运行 site_probe.py 与双浏览器验收。本机 C1 配置和独立安装包是 1.0.0.0，与网页记录不一致。单独构建网站时用隔离目录运行 site_core.py，核准当前版网页、嵌入安装包与站点版本并逐字节比较下载结果。联合打包前须核实 C1 的交付版本。仅按用户明确要求运行网站联合打包批处理选项 2，按退出码、18 个构建关口和 G-23 核验。
 
 #### d. 【起手动作】
 
-先读 [批量上传防卡死与单必填项时间编号指令（r5b）](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261225-invoices-r5b.txt>)（适用 `20261225-invoices-r4` 基线，兼容无 `ResourceGroup` 线上环境；若尚未升级至 0024 迁移基线，请先读 [批量导出、发票与免审发布指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261224-invoices.txt>)）。确认生产预检识别的源码目录和数据库，记录实际安装与验证回执。按 [操作与验收说明](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/操作与验收说明-20261224-invoices.txt>) 核对服务器识别组件、云端授权与跨账号可见性。
+按 [B2 第四章第 5 节自动化发布规范](B2-DevExperience.md#5-自动化发布规范)执行。按现场版本类型选用对应的设备密钥和当前原包完成只读预检，已授权设备按本轮更新需求冻结基线、开发、验收，在收到部署指令后使用 SSH 发布。普通入口与兼容入口均验收后登记生产状态。
 
 ### (2). 最近十轮交付证据
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 12 月 25 日 · XyCabin 批量上传防卡死、移除目录名回填与单必填项自动时间编号（r5）**
+**第 1 轮 · 12 月 27 日 · 发票管理授权、服务器文件与目录规范（r31b 网站已上线）**
 
-服务器更新批次 `20261225-invoices-r5`（更新 `site_learning.js`、`site_motion.js`、`xyserver/folder_rules.py`、`xyserver/invoice_jobs.py`、`xyserver/views.py`、`xyserver/submissions.py`、`xyserver/folder_export.py` 与 `AA-Program/XyCabin.html` 内联片段，不新增数据库迁移，不改动站点配置、产品版本号及内嵌安装包）。根治批量上传发票后文件列表行操作按钮（下载、移动、重命名、删除）点击无响应、切标签页再切回才恢复的卡死问题：弹窗开启期间通过 `requestReload` / `hasOpenModal` / `cabin-modal-closed` 暂停后台 `#learning-list` 表格重建并延后至全部模态框关闭后的下一帧统一刷新；`site_motion.js` 对 `TBODY`/`THEAD`/`TFOOT` 改用纯透明度入场动画，消除 `container-type: inline-size` 容器下 `transform` 引发的 Blink 命中测试层失效；`beginDrag` 排除 `a` 与 `.learning-row-actions` 防止点击下载/行按钮误触发拖拽拦截。移除工作台顶部的「填入当前目录名」快捷按钮改为手动输入。针对仅含 1 个必填项的文件夹命名规则，新增 `is_single_required_rule`、`allocate_unique_rule_filename`、`next_timestamp_collision_name` 与 `strip_auto_timestamp_suffix`，在发票批量提交、普通文件上传及目录投稿时自动追加北京时间时间戳与递增序号（格式 `{字段值}{连接符}YYYY-MM-DD—HH.MM（序号）{后缀}`），消除随机十六进制后缀与 409 重名冲突，同时兼容重命名保留/顺延后缀、移入规则校验及 `folder_export` 历史文件名解析。
+北京时间 16:07:05 至 16:07:20，从 r29b 经 ops-v1 发布 [20261227-ops-cabin-r31b 原包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/20261227-ops-cabin-r31b.json>)（87,510 字节）。原包 SHA-256 为 ddd218371304be78b547de0f5bdbe21e8fb0bbf3666e66dded182262c96018ff，目标与生产网页 SHA-256 均为 3a38732de5a6ae8da91837f2bd7f12538747737ea2e4e81ac823b8518a4bb3fd。[发布前检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/check.log>)、[发布回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/ssh-deploy.log>)和[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/verify.log>)通过。服务 active，停服备份 /var/backups/auditcabin-20261227-ops-cabin-r31b/，SQLite 备份 1,789,952 字节。保留 0026、数据库连接指纹、网页配置与安装包区。线上发票脚本依旧位于 site_learning.js 合并入口。
 
-本地使用 Django 5.2.19 执行 `xyserver.test_invoices`、`xyserver.test_learning`、`xyserver.test_fortune` 共 49 项测试全部通过（含新增单必填项 10 份批量提交、竞争释放顺延（11）、普通上传/重命名/移动/投稿及导出历史解析用例，退出码 0）；同步更新后对 `AA-Program/XyCabin.html` 执行 `site_probe.py` 通过（本机缺 Node.js 按既定条件跳过音频/下载探针）；本机无头 Chrome 端到端实测确认移除「填入当前目录名」、弹窗开启期零后台刷新、3 份同字段上传自动生成 `（1）` 至 `（3）` 顺序时间命名，且经「完成关闭」「查看我的发票 → 关闭」「右上角关闭」三条关闭路径后行内下载、移动、重命名、删除按钮均立即响应、重命名正常落盘（`ALL R5 CHROME E2E CHECKS PASS`，0 条页面异常）。增量包 `auditcabin-site-update-20261225-invoices-r5.tar.gz` 为 14,310 字节，SHA-256 为 `f8d832066b57de026952e28b8addc1da73e9031ef1c14e017f4a3a97cdd97189`，备份 `/var/backups/auditcabin-invoices-r5-20261225-037a5f57cf`；基于 `r4` 基线 × `AC-Original Code/src`（CRLF）与 `src`（LF，含空长目录防遮蔽）两组本地 SQLite 隔离副本全部通过篡改拦截、check、apply、verify、幂等复跑、模拟重启失败自动恢复、后续修改回滚保护、安全回滚与再安装演练（`ALL R5 REHEARSAL CHECKS PASS`，退出码 0），内嵌 `site-data` 与两份安装包摘要保持不变。生产服务安装与真实浏览器操作待现场验收。
+[回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/suite.log>)通过 221 项。[Chrome 与 Edge](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/browser.log>)在本地隔离环境检查两类管理员的发票标签与 API 页、服务器文件入口范围、上传、预览、核查、隔离、还原、树形浏览、两种主题与窄屏。[部署演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/rehearse.log>)验证中断恢复、重复发布拒绝及后续写入保留。[归档清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/releases/20261227-ops-cabin-r31b/manifest.json>)包含六份分包和带两份安装包的独立页。
 
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261225-invoices-r5.tar.gz>) · [终端与回滚指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261225-invoices-r5.txt>) · [文件清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261225-invoices-r5.txt>) · [隔离演练日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r5-release/rehearse.log>) · [浏览器实测日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r5-release/browser.log>)
+[公网验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/production.json>)记录两个入口 200、五份公开分包摘要、管理包对游客 404、文件接口与发票目录及用量接口对游客 401。受保护管理包由 SSH 回执核验。未使用线上真实管理员会话，未调用付费验真。上海实例管理员于 16:12:22 完成文件服务初始化，隔离自检通过，服务 active。[初始化后复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/connected.log>)返回 PASS desk socket connected 25，原包回执通过。已完成四组十份历史安装包的[只读核验](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)，未整理线上文件或调整保留周期。
 
-首版 `r5` 在生产只读预检时因 `site_learning.js` 第 6 处补丁的前置上下文包含本地分支的 `||resourceGroup.value` 而安全停止，未修改站点；业务源码未变，收紧补丁锚点避开全部 `ResourceGroup` 上下文后生成修订包 **`20261225-invoices-r5b`**（`12,897` 字节，SHA-256 为 `35807781b9d0de3e4f4f22c0d04e80bd1a518a500566bc0d5c508abc339cb90b`，备份 `/var/backups/auditcabin-invoices-r5b-20261225-13eba3d8d7`）。基于 `AC-Original Code/src`（CRLF）、`src`（LF）与剔除 `||resourceGroup.value` 的模拟线上环境 `prod-norg`（LF）三组隔离副本全部通过全流程演练（`ALL R5B REHEARSAL CHECKS PASS`，退出码 0），生产部署请使用 `r5b` 包。
+**第 2 轮 · 12 月 27 日 · 独立运维通道、分类导航与分组预览（r29b 已上线）**
 
-[修订包 r5b](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261225-invoices-r5b.tar.gz>) · [终端与回滚指令 r5b](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261225-invoices-r5b.txt>) · [文件清单 r5b](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261225-invoices-r5b.txt>) · [三布局演练日志 r5b](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r5-release/rehearse-r5b.log>)
+北京时间 13:10:27 至 13:10:44，用已登记的独立设备密钥从 r28b 发布 [20261227-ops-cabin-r29b 原包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/20261227-ops-cabin-r29b.json>)（50,521 字节）。归档 SHA-256 为 a4df62db5733416d46dbc04c503663995e865b6c0c530850d0db83f42499df97，生产网页 SHA-256 为 c8ff8190ec2dd699d271de3e46fd4de5cc8731170af66ac524232de1a6ec8d26。[发布回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/ssh-deploy.log>)记录停服前文件快照与停服后的 SQLite 备份。目录为 /var/backups/auditcabin-20261227-ops-cabin-r29b/，数据库共 1,708,032 字节。旧分组和关联均为 0，0025 升至 0026 后核对目录、资源、权限与引用，站点配置和安装包区摘要未变。已通过[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/verify.log>)和[原通道握手](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/channel-repeat.log>)。[交接预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/handoff.log>)前后进程号均为 1577092。
 
-**第 2 轮 · 12 月 25 日 · XyCabin 批量发票识别与核对工作台体验升级（r4）**
+管理员于 13:22 在上海实例启用每日配置备份。[控制台回执节选](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/config-enabled-console.log>)显示首份 auto-20261227-132240.json 共 30,743 字节，目录权限 0700、文件权限 0600，属主 auditcabin。同日重跑校验通过，仍只有一份。定时器已启用，首次按计划触发时间为北京时间 2026 年 12 月 28 日 00:05。13:23 [SSH 只读复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/config-enabled-check.log>)确认网站已识别配置备份目录，版本、网页摘要与服务进程号保持不变。
 
-服务器更新批次 `20261225-invoices-r4`（仅更新前端 `site_learning.js`、`site_admin.css` 与 `AA-Program/XyCabin.html` 内联片段，不新增数据库迁移，不改动站点配置、产品版本号及内嵌安装包）。拆分独立状态「待填必填项」与票面 OCR 异常「需核对」，顶部全局公共信息区（紧凑单行）与工作台每页识别表单统一在字段标题右侧显示红色「必填」/ 蓝色「选填」徽章（替代旧版纯白星号，按票种与目录规则动态切换），未填全局必填项实时红框高亮并在筛选与统计栏同步区分。工作台升级为宽屏定高三区独立滚屏布局，行内页类型选择器 + 右侧强制 2 列紧凑双栏（购买方与销售方名称自动跨整行），并修复输入或并发扫描触发右栏重建导致的失焦与预览闪烁问题。根治 `site_admin.css` 中 `.iv-row:has(> .iv-btn[hidden]:first-child + .iv-btn[hidden]){display:none}` 误隐藏右下角按钮容器及 `btn()` 解除禁用态的 Bug，底栏常驻吸底并统一更名为「一键批量上传（N 份）」，支持未填全局必填项时自动聚焦提示及混合队列优先上传「可提交」项并自动定位剩余待处理项。
+[公网无缓存验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/production.json>)覆盖两入口、访客权限、五个目录的六字段分组、卡片和档案签名、五份公开分包摘要及受限管理包。AI工具和 3123 公开且顶栏默认关闭。管理账号仅用[本地 Chrome 与 Edge](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/browser.log>)和[短目录演练页](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/browser-short.log>)测试，覆盖分类开关、排序、分组、导航及 320 至 1920 像素的天气布局。另核对[离线页](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/offline.log>)、[215 项 Django 测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/suite.log>)、[故障恢复与写入保护](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/rehearsal.log>)、[构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/build.log>)与[交付汇总](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/acceptance.log>)。本机独立页 21,558,115 字节，两个安装包保持原样。按实际短目录网页和公开文案、图标离线复算了[线上六份分包摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/bundle-audit.log>)，与生产回执一致。
 
-本地使用 Django 5.2.19 执行 `xyserver.test_invoices`、`xyserver.test_learning`、`xyserver.test_fortune` 共 47 项测试全部通过（退出码 0）；同步更新后对 `AA-Program/XyCabin.html` 与预览页执行 `site_probe.py` 均通过（本机缺 Node.js 按既定条件跳过音频/下载探针）；本机无头 Chrome 端到端实测 3 份混合发票队列（1366×768 深/浅色模式与 960×720 窄屏，0 条页面 JS 异常与发票接口错误），覆盖底栏即时吸底可见、待填必填项与需核对分离、红蓝动态切标、双栏几何排版、键入不失焦、未填姓名聚焦拦截、一键填入目录名、优先上传可提交项与全部完成后保持禁用，并对深/浅色三张截图完成高分辨率视觉复检。增量包 `auditcabin-site-update-20261225-invoices-r4.tar.gz` 为 18,011 字节，SHA-256 为 `59aced474d6eaebedca479e6fd92849199e15451c1172597f4fe9ada7ab83ff8`，备份 `/var/backups/auditcabin-invoices-r4-20261225-ee81a2c027`；基于 `r3` 与 `r2` 两版基线 × `AC-Original Code/src`（CRLF）与 `src`（LF，含空长目录防遮蔽）共 4 组本地 SQLite 隔离副本全部通过篡改拦截、check、apply、verify、幂等复跑、模拟重启失败自动恢复、后续修改回滚保护、安全回滚与再安装演练（`ALL R4 REHEARSAL CHECKS PASS`，退出码 0），内嵌 `site-data` 与两份安装包摘要保持不变。生产服务安装与真实浏览器操作待现场验收。
+**第 3 轮 · 12 月 27 日 · 首页天气对齐与后台综合更新（r28b 已上线）**
 
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261225-invoices-r4.tar.gz>) · [终端与回滚指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261225-invoices-r4.txt>) · [文件清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261225-invoices-r4.txt>) · [隔离演练日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r4-release/rehearse.log>) · [浏览器实测日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r4-release/browser.log>)
+11:29:55 通过受限 SSH 从 r27a 一次发布 20261227-site-cabin-r28b，合并 r28a 六项改动和首页天气按钮定位。[原版只读预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/preflight.log>)、[新包预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/check.log>)、[正式发布和独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/ssh-deploy.log>)通过。上海实例短目录 src，WSGI 服务 active，进程号 1426675 → 1551305。备份 /var/backups/auditcabin-20261227-site-cabin-r28b/。SQLite 连接指纹、site-data 和 installer-assets 摘要不变，无迁移。生产父页 24b893db596df93b12456ab93769573a489d01d4a53916bdaba6f3c70c0ee50e，生产新页 114440f83cbd18bee85dc5efb9196443922cb69da082c904129258ee9e28fbc6。
 
-**第 3 轮 · 12 月 24 日 · XyCabin 文件夹批量导出、发票与直接发布**
+11:26:59 至 11:27:12 运行 tools/site_release.py 退出 0。[构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/build.log>)、[归档及本机核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/verified.log>)、[长短目录演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/rehearsal.log>)通过。[auditcabin-site-update-20261227-site-cabin-r28b.tar.gz](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261227-site-cabin-r28b.tar.gz>) 为 34979 字节，SHA-256 9e4eda3b7e80e84bd55e3ccef399e988ee04df0d3299bcbf84b39120e42a9d31。本机独立网页 21560069 字节，SHA-256 d3e2871905300f1a7fdc0ab01daf68477bd786bac11d45ad6dd2b18e38859546。
 
-管理员投稿、资料和演示直接发布。普通用户按目录继承或覆盖免审规则，访问权限和核验独立。新增跨页清单、两种 Excel 版式、字段快照、历史解析、逐页识别、验真、暂存重试、查重、复核和历史复验。列表刷新失败保留同目录可用结果，新请求取消旧读取，写操作独立解锁。未改 WPS 产物。
+[214 项 Django 测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/suite.log>)、[双浏览器后台验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/admin.log>)和[天气定位](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/weather.log>)通过。Chrome 和 Edge 各测 22 档宽度，按钮与站名文字左边缘对齐，位于顶栏下方 16 px。[公网验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/weather-28b/production.json>)核对普通及兼容入口 HTTP 200、游客首页天气按钮与弹窗、资料库、权限和六份资源路径。未操作生产管理员账号。受限通道只发布网站，配置备份的目录和 systemd 定时器未安装，见 [B2 第四章第 9 节](B2-DevExperience.md#9-网站配置备份与恢复)。
 
-本地 SiteProbe 与 148 项相关 Django 测试通过。Chrome、Edge 验证样例识别、Excel 下载、免审设置与待审入口，另测重复上传、批量压缩下载、目录切换、快速排序、弹窗、503 后恢复。样图 10 项字段一致，重编码 PDF 的购买方名称及销售方税号有误识别。外部查验使用模拟结果。未验证生产服务、真实计费和线上卡死。全量测试仍受 daily-v1.zip、weather-v2.zip、atlas-v1.zip 缺失影响。
+**第 4 轮 · 12 月 27 日 · 配置备份、音乐自动保存与账号表格（r28a 本机验证，已并入 r28b）**
 
-[增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261224-invoices.tar.gz>) 共 403,499 字节，SHA-256 「12d120cc9955d3454e3026e6c4d0f08f82ea353b2f5d30b341498951d4387c4f」，备份「/var/backups/auditcabin-invoices-20261224-ad226b9f22」。规则管理 r1/r2、0022/0023、有无个人设置和两种目录共 16 组本地 SQLite 升级、重复执行与回滚通过。系统服务与 Ubuntu 工具模拟，生产安装待回执。[演练日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-release/matrix.log>) 同目录保留 rehearsal.log、shell.log、paths.log、relevant.log、probe.log、ocr.log 和浏览器记录。
+11:17:46 至 11:17:58 在网站源码目录运行 Python 3.13.17 的 tools/site_release.py，版本 20261227-site-cabin-r28a，退出码 0。[修改前基线](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/baseline.json>)为 r27a 本机源码，生产父页 SHA-256 为 24b893db596df93b12456ab93769573a489d01d4a53916bdaba6f3c70c0ee50e。[构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/build.log>)、[对照记录](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/verified.log>)、[增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261227-site-cabin-r28a.tar.gz>)。共 34056 字节，SHA-256 43d96cbb56c86ce65fdb705d249d9654e8426e218ec792d8c9edbaed8512cfa2。九个白名单文件、六份分包、无迁移。AA-Program/XyCabin.html 共 21559533 字节，SHA-256 f1e92761b78b7937626c8fe52f9fe5bd3bc885e774509e51578563c70ff11a34。保留 site-data 与 installer-assets。未重建加载项。
 
-**第 4 轮 · 12 月 23 日 · XyCabin 投稿审核修复与个人设置**
+[Django 5.2.19 与 SQLite](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/suite.log>)共 214 项通过，含 13 项新增用例，连续 93 天留存及还原失败回滚。四组生活素材使用上一轮隔离测试包。[Chrome 和 Edge](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/admin-final.log>)分别核对分包、内联、深浅主题、100% 至 150% 缩放、390 px 窄屏、头像同步、单行邮箱、自动保存排队及断网回退、超管备份恢复和普通管理员入口隔离。[访问明细、资料库与发票表](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/tables.log>)核对调宽、双击、还原及筛选导出。[离线下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/offline.log>)核对两款安装包摘要及在线登录后继续下载。
 
-修复 `reviewSharedFiles` 加载时误用账号目录变量 `actions`、`bulk`。仅在当前请求结束后恢复审核列表，增加前端回归检查。右上角“设置”打开个人面板，可修改昵称、验证或更换邮箱、修改密码、查看投稿、切换主题与退出登录。昵称使用原有 `first_name` 字段，登录账号和审核记录保持原标识。改密保留当前会话，邮箱验证码与注册、激活、找回密码分开。
+[长短目录演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/rehearsal.log>)退出 0，覆盖完整及精简网页、重复应用、失败中止、回滚保留后续写入，使用模拟 systemd。[独立 Ubuntu 初始化包](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/auditcabin-config-backup-ubuntu-r28a.tar.gz>) SHA-256 b6bd61c248e6db722bf84a4e42338362993b5923aef17d61170d1b4004c93aa7，执行顺序见 [B2 第四章第 9 节](B2-DevExperience.md#9-网站配置备份与恢复)。只做本地语法及摘要检查，未连接生产、未安装 Linux 定时任务。当时生产版本为 r27a。
 
-本地 Chrome 已复现原报错，修复后验证样本通过、拒绝、状态切换、加载失败恢复、手机端设置、登录保持与退出。邮件使用内存后端。SiteProbe 与 106 项相关 Django 测试通过。全套 151 项中有 3 项因本机缺少 daily-v1.zip、weather-v2.zip、atlas-v1.zip 未通过。[审核截图](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/review.png>) · [个人面板](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/mobile.png>) · [浏览器记录](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/browser.log>) · [前端检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/probe.log>) · [相关测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/relevant.log>)
+**第 5 轮 · 12 月 27 日 · 游客浏览、头像、网址投稿、连续背景与表格（r27a 已上线）**
 
-服务器批次 `20261223-profile`，16,152 字节，SHA-256 `1116039df4a35c1df9aca951e95eff9de94ecb9700b0942d1e97a36e5c0aff21`，备份 `/var/backups/auditcabin-profile-20261223-2bfc777d6c`。本地 SQLite、模拟 systemd，规则管理 r1/r2、0022/0023、两种目录共 8 组 check、apply、verify 和 rollback 通过。已验证重启失败恢复、后续文件修改保护和回滚保留新增账号资料，网站数据与内嵌安装包指纹不变。未更新真实服务器、未实际发信，未重建正式联合交付物。
+02:31 完成腾讯云上海实例 20261227-site-cabin-r27a 发布。[生产预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/check-20261227-site-cabin-r27a.log>)与[发布及独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/ssh-deploy.log>)退出 0，PASS check、apply、verify、receipt publish、receipt verify、deployment 齐全。短目录 src 的 WSGI 服务 active，进程号从 1405568 变为 1426675。备份 /var/backups/auditcabin-20261227-site-cabin-r27a/。数据库连接指纹、site-data 和 installer-assets 摘要不变。头像版本和网址投稿记录复用 SiteSettings，图片存放于运行目录 avatars，无数据库迁移。
 
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-profile.tar.gz>) · [终端与回滚指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-profile.txt>) · [文件清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261223-profile.txt>) · [隔离演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/rehearse.log>) · [命令验证](<../C-03-Website·Xycabin/AD-Temporary Space/build/profile-release/shell.log>)
+[auditcabin-site-update-20261227-site-cabin-r27a.tar.gz](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261227-site-cabin-r27a.tar.gz>) 共 67017 字节，SHA-256 3dd870ecb327b1dcb7a8a4d0daffb0d03aee55b14799bc172e8a7c1e462b55bf。生产父页 872cb1de22a30b5e3bf76a7dc565c2ce75b692b2824420e3a5a8d7f4848ca095，上线网页 24b893db596df93b12456ab93769573a489d01d4a53916bdaba6f3c70c0ee50e。[构建及归档比对](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/build-20261227-site-cabin-r27a.log>)通过。本机独立网页 21546661 字节，SHA-256 ac65fa3e76e57e4cd116c23b08ed13b840e540487c7261ea384deeecfd9b6e85。发布输入按线上资料库与发票脚本的拼接方式生成。[长短目录演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/rehearsal-r27a.log>)覆盖重复应用、异常恢复和保留业务数据的代码回滚。
 
-**第 5 轮 · 12 月 23 日 · XyCabin 管理后台、访问统计与账号激活**
+[正式站验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/production.json>)覆盖普通入口和兼容入口，均为 HTTP 200。新游客会话验证登录页动效与游客入口、首页五区共用画布、网址投稿登录提示、三个资料库、访问统计、受限动作和四组生活素材样本。六份分包路径与服务器清单一致，library、core、admin、style 更新。五份公开资源按内容校验摘要，后台分包对游客返回 404。未登录线上账号或投递测试内容。
 
-修订版 `20261223-admin-r2` 仅修订安装器与数据库任务目录核对。首版生产 check 在定位 site_admin.js 时停止。新包自动识别 `src` 和 `AC-Original Code/src`，文件更新、迁移、验证和恢复使用同一目录。业务载荷 changes.json 摘要保持一致。压缩包 333,944 字节，SHA-256 `5bf76a5d631e5991c50980f25ed78ab8e93a3f7ef2da11d6aa9b8004553080f2`。
+[Django 201 项](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/suite2.log>)通过，四份生活素材包在隔离环境使用归档测试素材，未随包发布。[Chrome 与 Edge](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/final-browser.log>)用本地账号验证头像裁切和恢复、历史上传人、游客登录续办、网址审核及键盘调列宽。[发票回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/invoice.log>)覆盖 320 至 1440 像素的筛选和导出。[离线下载及登录续办](<../C-03-Website·Xycabin/AD-Temporary Space/build/community-27/accept.log>)确认两个安装包与原始文件逐字节一致。
 
-[修订包 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-admin-r2.tar.gz>) · [终端指令 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-admin-r2.txt>) · [路径演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/admin-r2-release/rehearse.log>)
+**第 6 轮 · 12 月 27 日 · 首页、密码可见与表格列宽（r26a 已上线）**
 
-以下为首版交付记录，部署请使用上方修订包。
+管理员回传 PASS receiver install，接收程序摘要 3bf91334aadf5e7a82391af9f8686965537dd26fdbc32aa90f35325954ae8b76。01:05 在本机通过原 SSH 密钥完成[生产预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/active-check.log>)、[自动发布及独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/ssh-deploy.log>)，退出 0，PASS check、apply、verify、receipt publish、receipt verify、deployment 齐全。生产版本 20261227-site-cabin-r26a，备份 /var/backups/auditcabin-20261227-site-cabin-r26a，服务 active。部署后进程号 1405568，数据库连接指纹、site-data、installer-assets 摘要均保持不变。未修改 Nginx、服务配置或 SSH 密钥。自定义 WSGI 的探针返回 4 线程与 thread 任务配置，未独立清点实际进程树。
 
-批次 `20261223-admin`。更新包 333,086 字节，SHA-256 `0f3ef1f2553f141e190c9b4c64b0f2b145491e164c78bc5ed900410c11a3f83e`。增量更新 18 个源文件，新增 4 个模块或迁移及 3 份离线依赖，并修改网页内联片段。保留两类嵌入数据原摘要，未重打 WPS 包。
+[上线检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/production.json>) 核对六份分包，core、admin、style 的 URL 已变化，library、food、travel 不变。普通与兼容入口均返回 HTTP 200，登录脚本与新版源码一致，五个密码按钮标记及脚本语法验证通过。未操作线上登录账号，登录后交互使用本地测试数据验证。
 
-Django 5.2.19 新增 9 个测试通过。全量 145 个测试方法中 142 个通过，3 个旧媒体测试因缺少 daily-v1、weather-v2、atlas-v1 三份 ZIP 未通过。站点前端与规则树探针通过。Chrome 隔离测试覆盖跨页选择、500 页明细、设置草稿、音乐管理入口与模拟邮件首次激活。两套临时 SQLite 站点完成升级和回滚，模拟服务停启。未操作生产服务器。
+[构建记录](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/build.log>)、[两种布局演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/rehearse.log>)与[离线兼容测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/channel/verify.log>)最终退出 0。归档 33,131 字节，SHA-256 为 32a83162df014369036eae94248958bdf12a4851ac7fe8b1e4db451c416ee150。网页正文和 r26 一致，切换为固定安装程序与受限差量协议，未开放通用 SSH 终端。两种布局使用本地替代页摘要、测试 SQLite、模拟 systemd。接收程序安装与恢复使用临时文件模拟，非 Linux 实机验收。
 
-[更新包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-admin.tar.gz>) · [终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-admin.txt>) · [测试报告](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/开发与验收报告-20261223-admin.md>)
+20261227-cabin-r26 在 00:27 至 00:44 使用隔离配置、原安装包与站点源码运行 [prepare.py probe](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/build.log>)、[登录后交互](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/live.log>)、[发票筛选和导出](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/invoice.log>)、[两种目录更新与回滚](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r26-release/rehearse.log>)，最终各退出 0。Chrome 1440 和 1024、Edge 390 测试含分包、内联回退、减少动画、点击显隐、双击及双触适配、排序重绘和导出。触屏为模拟，验证码、天气、数据与 systemd 使用本地测试环境。外部设计工具未启用构建，未计入验收。独立网页沿用两款安装包，21,512,772 字节，SHA-256 为 afbe9b11e5dcd85b424751ca6ec282bfecbe382574ade22d5caed838a343ffc8。未联合重建加载项。
 
-**第 6 轮 · 12 月 23 日 · XyCabin 规则文件夹「管理」批量应用与一键复制更新**
+**第 7 轮 · 12 月 27 日 · 生产补装 r21b 首页与部署 r25a**
 
-服务器更新批次 `20261223-rule-manage`。针对管理员只能新建文件夹或逐夹进入才能套用/移除规则的痛点，在 `xyserver/folder_rules.py`、`xyserver/urls.py` 与 `xyserver/views.py` 新增全站现有文件夹树查询及原子批量调整接口 `GET/PATCH /api/admin/folder-rules/<id>/folders/` 与一键复制接口 `POST /api/admin/folder-rules/<id>/duplicate/`；两阶段自顶向下按深度规划继承与排除（上级仍用本规则时移除子夹设为 `none`，且拒绝误移或误解禁其他规则），锁表查询避开 PostgreSQL 可空外键 `LEFT OUTER JOIN FOR UPDATE` 限制。前端 `site_admin.js` 与 `site_admin.css` 将「管理页面 → 资源与管理 → 规则文件夹」操作列调整为「编辑」「管理」「删除」，复用 `#admin-editor` 构建带栏目/状态/关键词筛选与实时继承预览的「管理」弹窗，并将「复制规则」集成至弹窗顶部实现一键直接生成递增副本（如「规则名 副本」「副本 2」）。不新增数据库迁移，不改动站点配置、产品版本号及正式 `AA-Program/XyCabin.html` 内嵌安装包。
+[本地组合演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/combo.log>)用两个原始归档对两种布局顺序重放，在 r24 三模块快照上恢复六模块并核对逆序还原。旧版安装器含 HTML 模板，不在受限 SSH 入口的许可范围内，通过腾讯云命令面板校验 r21b 原包及部署前 HTML，执行预检、应用和验证。[控制台结果摘录](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/r21b-console-summary.txt>)记录备份 /var/backups/auditcabin-cabin-r21b-20261226 和页面摘要。未扩大密钥权限。
 
-本地使用 Django 5.2.19 执行 `xyserver.test_learning`、`xyserver.tests`、`xyserver.test_fortune` 共 124 项测试全部通过（含新增一键复制及多栏目树批量应用/移除/排除继承/恢复/切换/防误删用例），退出码 0；`node --check site_admin.js`、新鲜渲染 `preview.html` 的 `site_probe.py --html`（`DownloadProbe`、`AuthProbe` 51 项、`LearningProbe` 23 项、`MotionProbe` 15 项、`AudioProbe` 65 项×2）、自定义 `ui_probe.js`（27 项「管理」弹窗交互断言）与 `layout_probe.py` 全部通过。服务器增量包 `auditcabin-site-update-20261223-rule-manage.tar.gz` 为 14,201 字节，SHA-256 为 `dd2bb7f722a6a707259f142d2161afb98409fc6423f8ed7ab05e52dc6c6a990c`，备份后缀 `23d2b5e4d4`；针对真实 `AA-Program/XyCabin.html`、`AC-Original Code/src` 及模拟线上无 `ResourceGroup` 差异的 `src` 两套隔离副本均通过 check、apply、verify、幂等复跑、外部变更回滚保护、安全回滚、基线冲突、重启失败恢复及补丁后 Django 路由自检（`ALL_REHEARSAL_PASS`，退出码 0），内嵌 `site-data` 与两份安装包摘要保持不变。实际服务器上线与真实管理员浏览器操作待现场验收。
+通过独立 SSH [再次预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/r25a-before.log>)，核准新首页后[部署 r25a](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/r25a-publish.log>)并[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/r25a-verify.log>)。均退出 0，PASS check、PASS apply、PASS verify 齐全，服务 active。备份 /var/backups/auditcabin-20261226-arch-r25a。安装 r25a 前后网页摘要一致，site-data、installer-assets 和数据库指纹保持不变。确认六份分包及发票筛选入口。探针读取到默认 4 线程和线程任务模式，未核实自定义 WSGI 进程的实际线程数。未迁移数据库，Nginx 仅备份样例。
 
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-rule-manage.tar.gz>) · [终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-rule-manage.txt>) · [本地验证日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/rule-manage-release/verification.log>)
+[公网检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/r25a-public.log>)及[访客入口](<../C-03-Website·Xycabin/AD-Temporary Space/build/cabin-r21b-arch-r25a/guest.log>)返回 200，架构标识 r25。Edge 已登录正式站实际显示首页六个模块、四个审计场景、下载项和访问人数。为避免干扰用户操作，未完成线上场景切换测试。
 
-线上已确认部署 `20261223-rule-manage`。针对多层子夹默认全部展开导致弹窗冗长的反馈，推出前端增量修订包 `20261223-rule-manage-r2`（仅更新 `site_admin.js`、`site_admin.css` 与 HTML 内联对应片段，不改后端与数据库）：弹窗默认折叠含子夹的多层目录仅展示顶层根目录，左侧新增独立 ▸/▾ 折叠切换按钮（与复选框分离且保留深层展开记忆），折叠状态在副标题汇总直接子夹数、下级总数及隐藏下级中的生效/排除/待保存计数，筛选栏新增「全部展开」「全部收起」，搜索或状态筛选时自动平铺展示深层匹配目录并在清空筛选后恢复折叠树。`node --check`、最新渲染 `preview.html` 的 `site_probe.py --html` 与 33 项三级目录折叠探针 `ui_probe.js` 全部通过；增量包 `auditcabin-site-update-20261223-rule-manage-r2.tar.gz` 为 8,722 字节，SHA-256 为 `3effd8f8a84f613577595a2416bf30478a066ef6db333d10bfe7bff55db3f668`，备份后缀 `524ebebc2d`，基于部署 `r1` 后的真实 `AA-Program/XyCabin.html` 与 `AC-Original Code/src`、`src`（无 `ResourceGroup`）两套基线均通过全流程演练（`ALL_REHEARSAL_PASS`，退出码 0），内嵌安装包摘要保持不变。
+**第 8 轮 · 12 月 26 日 · 受限 SSH 发布入口与 r25a 生产预检**
 
-[修订包 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-rule-manage-r2.tar.gz>) · [修订版终端指令 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-rule-manage-r2.txt>) · [r2 本地验证日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/rule-manage-tree-release/verification.log>)
+上海实例 Ubuntu-7V8u 已添加本机专用公钥，私钥仅留本机。本机固定服务器与客户端公钥指纹，独立 SSH 探测成功，仅开放受限发布动作。r25a 完整匹配待迁移的媒体函数与下一函数声明，保留服务器自有下载目录。应用代码、安装与探测脚本均与原包一致。[本地归档与限制测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/lighthouse-ssh/verify-release.log>)、[构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/build-r25a.log>)与[32 组本地演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/matrix-r25a.log>)通过，覆盖两种目录、分组有无、两种首页、r23 和 r24 的安装组合，使用本地 SQLite 与模拟 systemd，含回滚和失败拦截。
 
-**第 7 轮 · 12 月 23 日 · XyCabin 发布时间清单与规则目录操作恢复**
+[预检包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261226-arch-r25a.tar.gz>) 31623 字节，[SHA-256](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261226-arch-r25a.tar.gz.sha256>) 为 8b46c52418c5f3578d1cc29f08df6f8069e3981cb27b21cb1c748b48ca3c8d63。[生产预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/lighthouse-ssh/r25a-check.log>)与[复查](<../C-03-Website·Xycabin/AD-Temporary Space/build/lighthouse-ssh/r25a-confirm.log>)均返回 PASS check，退出码 0。短目录 src，Django 5.2.19，SQLite，分包与发票片段均为 after，r25a 为 before。两次检查前后服务主进程均为 1355292。未执行生产安装、迁移、回滚或重启，未改 Nginx、密码和防火墙。预检无法证明自定义 WSGI 入口已按 r25 启用线程和后台进程配置。
 
-网站新增兼容性的 `published_on + published_at + releases` 清单：上传、Release 同步及后续发布保存 UTC+8 秒级时间，存量当前版本可从 `updated_at` 兼容回填，PATCH 版本说明不伪造新上传时间。规则目录链路为表单 XHR 增加按上传进度续期的无进展看门狗，并让请求代次、目录重置、失败刷新和 `finally` 共同保证 `busy/uploading/ready` 可恢复；旧请求不得复位居中的新操作。
+**第 9 轮 · 12 月 26 日 · 第三、四轮架构优化（r25）**
 
-联合完整构建运行标识为 `a424e37dfb0f4a34b423292ac9bb35fd`，18 个构建关口全部通过；独立 G-23 运行标识为 `99f847d34d7c4617849512e456b5b7f5`，退出码 0。G-10/G-18 使用实际 Node.js 完整执行脚本语法和行为探针：`AuthProbe` 51 项（含上传开始、进度续期、停滞超时与计时器清理）、`LearningProbe` 23 项（规则目录上传/删除后继续下载、移动、重命名及刷新失败重试）、`MotionProbe` 15 项、两轮 `AudioProbe` 各 65 项均通过；两款 `UpdateCheckProbe` 各 182 项通过。
+[源码对照](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/review.diff>)拆分资料库与发票前端、服务端媒体分发及任务生命周期。图标、静态文案进入缓存主脚本，资料库或发票首次打开才请求 library。[本地交叉采样](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/measure.log>)与[逐轮记录](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/timing.json>)使用相同三模块 r24 页面、临时 SQLite 与 Django Client，旧、新、新、旧各 40 次。登录首页与代码合计模拟 gzip 首次约 354766→295925 字节，缓存命中后 105835→62350 字节，不含图片等额外请求。每轮耗时中位数均值 13.57→13.72 毫秒，热查询均 11 次，服务端提速未获证实。[浏览器缓存](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/cache.log>)确认两浏览器再次访问主脚本和样式 transferSize 均为 0。
 
-`AA-Program/XyCabin.html` 为 20979909 字节，SHA-256 为 `16D629A8C9CF5DE3FB1D6EEDC8C881894282C811F5C6027EE12BF9A3162B9BAC`；内嵌两包与独立正式 EXE 字节一致。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [G-10 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-10.log>) · [G-18 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-18.log>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/99f847d34d7c4617849512e456b5b7f5/closing/G-23.log>)
+[Django 196 项](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/test.log>)通过。Chrome 与 Edge 覆盖[发票筛选和导出](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/browser.log>)、[资料库重试、切页与复用](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/switch.log>)、[内联](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/inline.log>)、[主脚本失败回退](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/fallback.log>)。[文件和工作簿核验](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/inspect.log>)复读 12 份 Excel，确认两安装包按需读取后摘要一致，完整快照不再常驻 18512556 字节的 Base64 字段。若线上未嵌入 EXE 则无此项节约。测试专用临时站点使用四份今日小站模拟资源、模拟天气和验证码，未写入交付物。
 
-随后在项目内隔离环境使用 Python 3.12.15 与 Django 5.2.19 实际执行 `run_server.py test`：共 134 项，退出码 1；234 条失败记录只来自 `test_daily.py` 的 3 个既有图包方法，因工作区缺少 `daily-v1`、`weather-v2`、`weather-v3` 和 `atlas-v1`，完整套件仍不能记为通过。另运行 `xyserver.tests`、`xyserver.test_learning` 与 `xyserver.test_fortune` 共 122 项，退出码 0，覆盖本地上传、Release 同步、UTC+8 跨日、PATCH 时间继承、逐版本历史和规则目录 CRUD/上传/重命名/移动。[完整后端日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/backend-test-runtime/django-tests.log>) · [非图包回归日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/backend-test-runtime/django-tests-non-daily.log>)
+[任务进程演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/workers.log>)验证退出、发票进程异常重启和清理进程独立运行。[Waitress 本地 HTTP](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/http.log>)由 8 个客户端在 6 个线程和 2 个子进程下完成 40 个请求，存在短时排队。Windows 临时 SQLite 下显式启用进程模式。本轮验证 Nginx 内部分发条件与配置生成，未实测 Linux 文件锁、真实 Nginx、systemd 或生产 PostgreSQL。
 
-只读核查公开 `/update/manifest.json`，线上仍为 Excel 1.1.8.0、Word 1.0.4.0，尚无 `published_on`、`published_at` 或 `releases`，可确认本轮更新清单尚未在线上生效。随后收到服务器应用回执：`20261222-folder-rules-r2` 的 before/after 摘要与备份目录 `/var/backups/auditcabin-folder-rules-r2-20261222-ecde07aaf6/receipt.json` 已确认，`auditcabin.service` 处于 active。基于该回执、实际 r2 归档和线上真实文件，本轮生成 `auditcabin-site-update-20261223-publication.tar.gz`，仅含 `release_assets.py`、`file_manifest.py`、`views.py`、`site_api.js`、`site_learning.js` 的片段补丁，并同步更新线上 HTML 内联的 `site_api` 与 `site_learning`，保留站点数据区与内嵌安装包摘要；没有整文件覆盖存在生产差异的 `views.py` 或 HTML，不新增迁移、不改版本号与安装包。演练首次在无 `ResourceGroup` 线上形态拦截到一处分组上下文依赖，收缩上下文后两套基线全部通过（`REHEARSAL_EXIT_CODE=0`）。首次服务器只读 `check` 在写入前拒绝：其余补丁匹配，但 `release_assets.py` 与 `file_manifest.py` 的线上旧版比 Git 旧版更早；按服务器只读原文核对 `release_assets.py` 为 LF、SHA-256 `b6c5d8fdc1c82b743ad5d365aaedf31c02b9e15b857ee6e349005025046a38fe`，`file_manifest.py` 为 CRLF、SHA-256 `7860cc059102f46656e7a8a5ecc68d27f76b2dd14f9c00022da21c0a4ab470d0`，以两份真实文件为新基线重建并重新演练两套基线全部通过。最终归档 13,741 字节，SHA-256 为 `ae25f0a57ed224d518bd13d4420967222c0e00df6117af508f0a248b6d35453a`，备份批次后缀 `4a1607487c`。[终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261223-publication.txt>) · [服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261223-publication.tar.gz>) · [隔离演练日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/site-publication-release/rehearsal.log>)
+[构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/release.log>)及[同版本复建](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/reproduce.log>)生成相同的[版本清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/releases/20261226-arch-r25/manifest.json>)和[增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261226-arch-r25.tar.gz>)，31659 字节，SHA-256 为 c956da62abedf37a27e60f6334a9c706af7523bc9c2087bf8fd3a52b50c26d40。预览 SHA-256 仍为 a8789672d6292a6cd9c3e0e0b952aa402aa1e55648397ed6562d3cc29308d9a5，未重建加载项。[最终安装日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/arch-r25-release/matrix.log>)含 32 组模拟服务演练，两种目录、两种首页、可选分组、是否已装 r23 与 r24。检查原包、故障退出、重复应用、后续写入保护及回滚。[更新、分发与回滚指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261226-arch-r25.txt>)及[文件清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261226-arch-r25.txt>)配套。本轮无需数据库迁移，备份目录 /var/backups/auditcabin-20261226-arch-r25/。未部署生产。
 
-随后服务器按新包执行：`PASS check`、`PASS apply auditcabin.service`、`PASS verify 文件与迁移已核对` 均成功，备份位于 `/var/backups/auditcabin-site-publication-20261223-4a1607487c`，站点数据与内嵌安装包指纹及 SQLite `880640` 字节均保持不变。直连公网禁缓存查询 `/update/manifest.json` 返回 HTTP 200：Excel `published_on=2026-12-23`、`published_at=2026-12-23T00:56:01+08:00`、`releases=[1.1.8]`，Word `published_on=2026-12-19`、`published_at=2026-12-19T20:33:46+08:00`、`releases=[1.0.4]`；公网未登录首页响应包含新的上传 XHR 签名。[公网清单原始响应](<../C-03-Website·Xycabin/AD-Temporary Space/build/site-publication-release/public-manifest-20261223.json>) · [公网验证摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/site-publication-release/live-manifest-verification.json>)
+**第 10 轮 · 12 月 26 日 · 发票表头筛选与 Excel 导出（r24）**
 
-真实账号下的规则目录上传/删除后下载、移动、重命名、上传停滞、刷新失败重试、快速切页及真实 WPS 弹窗仍待现场验收；本包不刷新公开页面产品文案、文档或内嵌安装包，线上最新版本仍为 Excel 1.1.8、Word 1.0.4，真实上传 Excel-Iterate 1.1.9、WordUpdater 1.0.5 后再验清单最新版本与下载并安装实机验收。
+[源码差异](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/review.diff>)含站点 API、资料库脚本、管理样式、发票接口、列查询与导出模块、测试共六份文件。仅「总览与明细」六列表头提供十二个筛选字段，可跨列、跨页结合原查询筛选，按当前结果导出明细或单列统计。导出要求全部命中目录具有发票统计或复核权限，关联附件只计数。没有数据库迁移。
 
-**第 8 轮 · 12 月 22 日 · XyCabin 规则文件夹（文件命名规范与类型约束）**
+隔离构建运行 python -B build.py probe publish，[构建和网页探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/publish.log>)通过，含认证 55 项、资料库 60 项。已更新本地 AA-Program/XyCabin.html，21495654 字节，SHA-256 为 a8789672d6292a6cd9c3e0e0b952aa402aa1e55648397ed6562d3cc29308d9a5。site-data、installer-assets 及两安装包不变，未重建两加载项 DLL。
 
-服务器更新批次 `20261222-folder-rules`。新增 `FolderRule` 模型、`xyserver/folder_rules.py` 与增量迁移 `0022_folder_naming_rules`（为 `LearningItem` 增加 `rule_mode` 与 `folder_rule`），在「管理页面 → 资源与管理」新增「规则文件夹」模板管理（自定义规则名、说明、连接符默认“—”、允许后缀白名单及 1–12 个有序字段的必填/选填、普通文本/日期/数字金额类型与填写提示，并实时预览），全站带文件夹资料区（启学指南、Skill 仓库、效率工具及自定义分类）均支持新建与后续编辑文件夹应用/更换/禁用规则；按“层级越深（子文件夹）优先级越高”解析生效规则并默认继承最近上级；文件夹旁与「已加密」并排显示规则徽章，目录顶部展示生效规则横幅；上传弹窗按字段填写并支持原文件名自动拆分预填、选填留空跳过连接符及自动规范命名，同时对规则文件夹内的重命名和移入文件执行前后端一致校验。不改动站点配置、产品版本号及两份内嵌安装包。
+[Django 189 项](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/final-django.log>)通过。使用本地 SQLite 和 65 条模拟记录，Chrome 与 Edge 在[分包](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/final-classic.log>)、[内联](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/final-inline.log>)和[浅色主题](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/final-light.log>)下覆盖 320、390、768、1024、1440 像素宽度。[桌面预览](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/shots/lightchrome1440owners.png>)和[手机预览](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/shots/edge390amount.png>)使用测试数据。上传人陈安命中 32 条，与已入库组合为 21 条。复读两浏览器下载的 12 份工作簿，单页 30 条时明细和统计仍为 32 条，保留票号前导零。[补充交互](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/special.log>)覆盖日期组合、单列清除、空结果重置与 Esc。
 
-本地 `WebsiteAccounts` 与 `LearningLibraryTests` 共 114 项通过（含新增 4 组 CRUD、四层嵌套优先级、上传/重命名/移动与目录分类全链路用例），`site_probe --html` 通过（缺 Node.js 跳过音频与下载探针）；本机无头 Chrome 端到端实测管理页新建/预览规则、嵌套目录 1→2 继承与覆盖、前后台徽章与横幅、真实上传自动预填与落盘、结构化重命名及非法后缀拦截（输入框自动禁用），全程 0 条 JS 异常。隔离副本覆盖 `AC-Original Code/src` 与 `src` 两种线上布局，实测 SQLite 备份与 0021→0022 迁移，均通过 HTML 逐字节一致、内嵌安装包摘要保留、check、apply、verify、重复应用幂等、更新后外部变更保护、安全回滚（保留 0022 迁移与模型定义且旧界面复检通过）、基线冲突拦截与模拟重启失败自动恢复演练。增量包 35,778 字节，SHA-256 为 `1763388b6f3505e1cb556d2c8ffef99c45442b499d0e8b4fb2b04cbda4984a27`。实际服务器上线与浏览器现场验收待确认。
-
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261222-folder-rules.tar.gz>) · [终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261222-folder-rules.txt>) · [本地验证日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/folder-rules-release/verification.log>)
-
-修订包 `20261222-folder-rules-r2` 针对线上 `src` 目录未启用 `ResourceGroup`（资源分组）相邻上下文导致的 4 处预检锚点差异，精简了 `catalog_library.py`、`views.py`、`site_learning.js` 与 `site_admin.js` 的补丁锚点并新增线上无分组返回行兼容分支。34,799 字节，SHA-256 为 `753e4cf675c509816a7ff742df1eaadce64e2c8ed641f6aea2b1e4f35052ec9b`。`local-ac-src`、`local-src` 及按线上实态构造的 `prod-no-resource-group-src` 三套隔离副本均通过 check、apply、verify、幂等复跑、外部变更保护、安全回滚、基线冲突与重启失败恢复演练。生产部署与浏览器验收待确认。
-
-[修订包 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261222-folder-rules-r2.tar.gz>) · [修订版终端指令 r2](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261222-folder-rules-r2.txt>)
-
-**第 9 轮 · 12 月 22 日 · XyCabin 今日运势界面细化与交互增强**
-
-服务器更新批次 `20261222-ui-upload-r2`。在上一轮基础上增大今日建议、推算依据和说明文字，加入换行保护；将推算依据与“起、承、合”节点改为可点击按钮并显示对应说明；右侧增加色彩说明、任务完成开关和今日小记卡片，今日色彩文字与色块同步着色；修复“补充或修改资料”“删除记录”初次显示时底部边框被裁切的问题。兼容旧文案、已应用文案、独立样式和合并样式，不改数据库、站点配置、版本号与安装包。
-
-本地四种基线均通过重渲染、check、apply、verify、重复应用、回滚、基线冲突、后续文件变更保护和模拟重启失败恢复演练；`WebsiteAccounts` 与 `LearningLibraryTests` 共 110 项通过，`site_probe --html` 通过，浏览器预览确认字体放大后无溢出或覆盖、按钮边框完整、右侧卡片与颜色同步生效。增量包 13,358 字节，SHA-256 为 `ae541c7c036aff83a90c0881d50fbdf1e87ae1e72e5e9851d31facef0d264f3e`。完整资源回归仍受当前工作区缺少图包影响，实际服务器上线与浏览器验收待确认。
-
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261222-ui-upload-r2.tar.gz>) · [终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261222-ui-upload-r2.txt>) · [本地验证日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/ui-upload-r2-release/verification.log>)
-
-**第 10 轮 · 12 月 22 日 · XyCabin 今日运势界面与上传体验调整**
-
-服务器更新批次 `20261221-ui-upload`。累计包含上一轮“模拟人生／我命由我不由天”文案更新；今日标签建议区新增推算依据标签和节奏装饰；上传仅对 EXE、ZIP、MD 显示并要求版本号、索引号和资源简介，其他格式隐藏且后端忽略；启学指南工作区与拖拽提示铺满页面可用高度。兼容旧文案、已应用文案、独立运势样式和合并样式，不改数据库、站点配置、版本号与安装包。
-
-本地以旧文案、已应用文案、独立样式和合并样式四种基线重渲染并与当前源码比对通过，隔离副本均通过 check、apply、verify、重复应用、回滚、基线冲突、后续文件变更保护与模拟重启失败恢复演练。`WebsiteAccounts` 与 `LearningLibraryTests` 共 110 项通过；`site_probe --html` 通过，Node.js 缺失时按既定条件跳过音频与下载探针。增量包 10,825 字节，SHA-256 为 `6ab18343b25806025001d9bc175c116102272e0afae4ad4a0c17ba7a889cb497`。浏览器预览确认今日区域新增内容可见，拖拽提示覆盖可用工作区。完整 `xyserver` 回归中的资源测试因当前工作区缺少 `daily-v1`、`weather-v2`、`weather-v3` 与 `atlas-v1` 图包而失败，与本次修改无关。实际服务器上线与浏览器验收待确认。
-
-[服务器增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261221-ui-upload.tar.gz>) · [终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261221-ui-upload.txt>) · [本地验证日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/ui-upload-release/verification.log>)
+[增量包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/auditcabin-site-update-20261226-invoice-r24.tar.gz>)共 18229 字节，SHA-256 为 4aa62b78944a0beb8410be6720092de538c7dfad26cb038102de9c8b51766ef0。[终端指令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/服务器更新与回滚指令-20261226-invoice-r24.txt>) · [清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/文件清单-20261226-invoice-r24.txt>)。运行 python -B rehearse.py，[安装演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/invoice-r24-release/rehearse.log>)通过 16 组本地组合，覆盖 r22d 内联、r23 分包、两种源码目录、三或六模块首页及可选资源分组。已验证预检、安装、复验、失败恢复及回滚保留后续业务写入。预期备份目录 /var/backups/auditcabin-invoice-r24-20261226/。尚未上线，使用临时 SQLite 和模拟服务管理器，未在生产 PostgreSQL 与真实 systemd 环境实测。

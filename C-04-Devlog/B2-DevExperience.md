@@ -251,7 +251,7 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 
 # 四. XyCabin 专属开发经验
 
-本章规定站点的配置、交互、下载和声音验收。离线联合发布时将页面、嵌入式快照和两个安装包作为同一批次核对。**修改在线站点前先读本章第 5 节，交付前按该节验证更新包与终端指令。**
+本章规定站点的配置、交互、下载和声音验收。离线联合发布时将页面、嵌入式快照和两个安装包作为同一批次核对。**设备接入、在线站点开发和部署先读本章[第 5 节自动化发布规范](#5-自动化发布规范)。**
 
 ## 1. 站点配置与接线
 
@@ -266,8 +266,8 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 2. 下载主按钮先开指引，继续执行下载，取消关闭对话框。缺指引或浏览器缺对话框能力时走直接下载路径。下拉用 Esc、外部点击和切换项目关闭，初次焦点用 `preventScroll`。
 3. 菜单常规宽 245 px，限制到可见视口。显示后清旧位移，用 `getBoundingClientRect`、`visualViewport.width` 和 `offsetLeft` 测边界，回退 `clientWidth`。左右各留 8 px，用 `translateX` 修正溢出，在 resize、scroll 重新测量。验收两种主题、两个产品、宽窄屏、打开后改宽、键盘及外部关闭。
 4. 登录成功后仍由服务器重新校验会话。当前标签页只用 `sessionStorage` 传递一次性入场时间，不存登录数据。首页首屏与滚动显现分别处理，普通刷新、返回首页和直达其他页面不重播登录动画。
-5. 判断跨标签切换时比较顶部标签标识。Skill 仓库、效率工具和启学指南可能共用同一视图。先收起工作台并按目标宽度渲染，再做短距离滑入。保留管理页的独立导航与预览，复测连续点击、前进后退、窄屏抽屉和系统减少动态效果。
-6. Cabin 首页左上角自动天气（`.cabin-wx`）只在已登录在线首页挂载，优先复用 15 分钟同小时 `sessionStorage` 缓存，未命中时按定位权限自动选择设备定位（逆地理编码）或公网 IP 定位并回退多源接口，命中后低优先级预加载并解码对应 `weather-v3` 动漫壁纸。全屏天气按“4 时段（日出日落判定）× 7 天气”加载轻量 1080p/900p WebP，新图默认 `opacity:0` 待 `decode()` 完成后淡入，移除 SVG `feTurbulence` 滤镜并延迟 140 ms 启动粒子画布，消除首次进窗逐行加载与卡顿。
+5. 判断跨标签切换时比较顶部标签标识。Skill 仓库、效率工具和启学指南可能共用同一视图。先读取桌面侧栏保存的折叠偏好，按目标宽度渲染并同步选中项。切换标签只关闭移动端抽屉。站内片段跳转统一使用 cabinLink 与 data-route，复测回车、Ctrl/Cmd 点击、中键打开和正文目录定位。外部地址保留原生链接。保留管理页的独立导航与预览，复测连续点击、前进后退、窄屏抽屉和系统减少动态效果。
+6. Cabin 首页左上角的自动天气（`.cabin-wx`）仅在已登录的在线首页显示。宽度大于 600 px 时挂在 body，距左侧和顶栏下沿各 22 px，随页面切换隐藏。601 至 1279 px 为标题预留位置。600 px 及以下回到首屏随滚动移出。天气数据优先复用 15 分钟同小时 `sessionStorage` 缓存，未命中时按定位权限自动选择设备定位（逆地理编码）或公网 IP 定位并回退多源接口，命中后低优先级预加载并解码对应 `weather-v3` 动漫壁纸。全屏天气按“4 时段（日出日落判定）× 7 天气”加载轻量 1080p/900p WebP，新图默认 `opacity:0` 待 `decode()` 完成后淡入，移除 SVG `feTurbulence` 滤镜并延迟 140 ms 启动粒子画布，消除首次进窗逐行加载与卡顿。
 
 7. 运势弹窗由 `site_fortune.js` 管理标签与请求顺序，关闭或换页后忽略迟到的响应。周运与月运按浏览器当地日期划分，只有用户明确开启个性化才读取生日或八字。人生存档按账号加密，每次选择复用同一重试标识，回看改选另存分支。回归时模拟响应丢失、跨设备续玩、重选与账号隔离。回滚网站时保留 0021 表和模型注册，确保旧界面删除账号仍会清理关联记录。
 8. “今日小站”卡片与运势入口文案在 `site_daily.js` 的 `catalog`、`todayView` 和 `site_template.html` 注册生日提示同步维护。线上合并版已将 `site_fortune.js` 并入 `site_daily.js`，纯文案增量需同时更新 `AA-Program/XyCabin.html` 内外脚本与两份源文件，保留 `site-data`、`installer-assets` 和其余字节，不重建离线 HTML 或改动展示逻辑。
@@ -278,6 +278,19 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 13. 服务器增量包的基线核对、最小片段更新和交付验证统一见本章第 5 节。
 14. 后台权限由 `authority.py` 与各业务端点复核。账号批量变更按预览时确定的编号执行，重新读取操作者和目标状态，再决定跳过或阻断。模板授权以账号上的快照与增减项为准。待激活用户登录仅建立临时验证会话。访问明细在同一事务内完成固定半小时及北京时间当日去重、每日汇总和超额清理。不得从裁剪后的明细推算跨期独立访客。0023 迁移之前须备份原库，回滚时先复核升级后写入。
 15. 安装器与数据库任务必须共用经服务进程核实的源码目录。两种服务器目录布局及预检失败处理见本章第 5 节。
+
+16. 分步剧场用资源标识、功能标识和步骤位置查找场景。修改内置步骤时同步维护 `site_app.js` 的 `guideScenes` 与 `demoInput`，再跑 `site_probe.py` 中的 GuideProbe。上传素材使用服务端批准后的排序，受保护资源在授权前不请求文件。离线构建跳过视频和超过 256 KiB 的图片，但保留其余图片原始步号。浏览器验证要含断图、密码授权、切换原生演示、关闭弹窗与路由切换后停止连播。
+17. 从长列表底部跨分类切换时，Chromium 可能仍把点击交给外层容器。复现路径为分别打开并关闭 Word 和 Excel 最后一张功能卡片，再从侧栏进入 Skill 仓库并实点首卡。仅移除位移动画仍能复现。指南只对标题做入场动画，资料表不对整页做入场动画。判断点击是否可达时，同时核对 `elementFromPoint`、实际点击结果和浏览器报错。
+18. 启学指南分组从现有 `group`、`group_order`、`group_value` 读取全量计数与跨页结果。折叠通过分组路径隐藏原有表格行，保留勾选、拖拽和行内按钮。用真实浏览器复测含空索引、多级分组、筛选后最后一条记录移除、批量上传和删除后的行内操作。
+19. r26 的 Cabin 首页按联动演示、全站入口、审计场景剧场、资源下载、站点动态排列，五区共享背景动效。访问和版本上下全宽排列，按产品展开独立时间线。账号表单使用同一个 cabinPasswordEye，密码仅主动切换可见。新数据表保留原生表头和列结构，验证拖动分隔线、双击自适应、方向键、Home 还原、重绘后列宽与筛选导出。全站入口沿用可见性配置，首屏数字与版本更新读取当前产品和指南。精选场景按产品、指南标识和步骤复用分步剧场，缺失时隐藏相应入口。验证键盘切换、对照操作、打开完整指南后返回原场景与焦点。首页下载仅按已有授权与配置展示直接下载，无推荐下载的分类可链接到资源目录。天气、食谱、城市和访客统计在在线登录和游客会话中显示。600 px 及以下将今日小站入口移入顶栏，跨断点时保留菜单和焦点。复测含登录数据的精简网页与离线文件，覆盖长昵称、窄屏、深浅色和减少动画，确认首屏外内容滚入前可见。
+20. 会话检查由 site_session.js 统一调度。可见普通页面间隔 30 秒，管理页间隔 10 秒，恢复显示或收到跨标签提示后重查。音乐设置用会话接口可选的 music=1 合并读取，保留原接口。权限仍由每个端点判断。无 BroadcastChannel 时使用定时复核，不把用户资料或票据写入跨标签消息。测试包含权限变更、重复请求、网络异常、切页和跨标签退出。
+21. 首页只跨请求复用无用户信息的模板和静态教程清单，清单按根目录、栏目、资源和指南隔离，30 秒内重新检查。上传素材、访问权限和下载入口按请求核验。目录读取批量获取编辑动作和站点设置，内容编辑与下载覆盖仍分开判定。访问去重命中不再申请写锁，未命中在原事务内复核并更新过期标记。全局过期清理由原清理线程负责，保留半小时边界、UTC+8 日期和 15000 条明细上限。
+22. 从网站源码目录运行 `python -B tools/home_perf_probe.py`，在临时 SQLite 里测访客页、登录首页、会话和五万条审计记录，输出 JSON。先备好 requirements-server.txt 对应依赖。计时不含代理及网络，压缩体积为模拟值。用 `python -B tools/online_assets.py` 在 AD-Temporary Space/build/online-assets/bundles 复核分包和清单。r23 对照 /?cabin_inline=1 和 /，首页冷访问加上主脚本及样式，重复访问流量需另用浏览器确认实际命中。site_core.py 把公共脚本、会话与资料库按顺序写入同一个入口。r22d 更新包在服务器上沿用 site_learning.js 合并入口，增量更新时同时核对网页、入口和实际渲染器。
+23. r23 起对进入主站后的静态快照分包，须在写入账号、权限及引导数据前完成。保留 HTML 的 no-store。静态脚本和样式按内容摘要生成 URL，响应带 private 和 immutable，管理代码另查 is_staff。保持脚本摘要、内容安全策略、样式顺序和分包依赖一致。修改今日小站、后台或入口时运行 test_bundles，并在两种首页上实测菜单、返回、直达、失败重试和缓存。装载器依赖今日小站的 dialog 与 icon。遇到未知脚本结构，安装器先停止，已运行站点自动回到内联。
+
+
+24. r27 登录页与首页共用 site_auth.js 的 cabinAtmosphere。登录页不加载个人编辑器。游客通过 POST /api/guest/ 建立浏览器会话，公开目录按匿名可见范围过滤，下载、资料预览、管理及个人接口仍要求登录。公开分包使用摘要核验，admin 仍限管理员。访问去重沿用签名浏览器 Cookie，打开登录页不计数。测试覆盖直达链接、刷新、登录后继续操作及游客转登录去重。
+25. 头像用 SiteSettings 的 avatar:账号编号 保存版本，文件存入运行目录 avatars，上传只接受当前账号。按账号编号批量解析昵称和头像，历史来源无账号时保留纯文字。/api/ 下统一 no-store，页面显示用 /media/avatars/ 的版本地址。网址投稿分别写入 websub:标识，审核与后台编辑在同一 web_directory 修订锁下检查重复和容量。导航与审核权限分开检查。回归入口为 xyserver/test_community.py。发布前确认本地分离的资料库及发票脚本与生产合并入口按换行拼接后逐字节相同。
 
 ## 3. 下载字节与离线验收
 
@@ -293,54 +306,326 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 3. `xy-home-audio` v2 对旧音量百分比除以 2，一次迁移后保存 v2 和原音效开关。以用户选择的静音、零音量和曲目为准，失效曲目回到默认。
 4. 自动播放和首次交互补播均开启时，在首次可信导航、指南或主题点击里先 resume，再异步解码。跳过搜索输入、音频控件及合成事件。用代次令牌处理暂停、静音、零音量、换曲和 pagehide，释放旧源和待调度任务。手动播放可重试。运行音频状态机探针，再在目标浏览器验证首次交互、暂停和换曲。
 
-## 5. 在线站点增量发布与服务器终端指令
+## 5. 自动化发布规范
 
-**固定交付方式**　每次修改 `C-03-Website·Xycabin` 在线功能后，除非用户另有要求，Agent 随本轮改动生成并验证增量包和配套终端指令。用户用服务器文件管理器把**一个原名的 .tar.gz 文件**上传到 Ubuntu 的 `/tmp/`，再粘贴整段命令。无需用户解压、切换目录、改名、填写摘要或另传脚本。单纯修改开发文档不触发网站发布。
+本节适用于 [AuditCabin](https://www.gyrsmsj.com/) 的两条 SSH 通道。上海实例已完成一次性接入。常规白名单更新用 `site-v2`，含数据库迁移的网站更新用独立账号 `cabinops` 和 `ops-v1`。复验按当前版本类型分流，开发下一版时再按实际变更范围选通道。AI 在当前 Windows 设备的项目工作区执行命令，用户用下面两句话分别启动两个任务。
 
-### (1). 从报错定位失败阶段
+| 用户在对话中输入 | AI 应完成的工作 | 完成标志 |
+| --- | --- | --- |
+| 请阅读 AGENTS.md 和项目开发文档，按照 B2 第四章第 5 节的自动化发布规范，为当前设备配置独立的网站发布权限并完成预检。 | 完成第 (1) 至 (3) 步。使用当前线上版本原包验证设备，不改动网站 | site-v2 返回 `PASS receipt check` 或 ops-v1 返回 `PASS receipt verify`，生产页摘要与服务进程号符合预期 |
+| 请将本轮网站更新部署到腾讯云服务器 | 根据本轮需求和已冻结的源码完成第 (4) 至 (6) 步，已有合格新包可直接校验发布 | 对应通道的发布与独立复验回执、公网验收和 B1 交付记录齐全 |
 
-| 终端现象 | 原因与处置 |
+用户提出功能需求时，AI 在修改前执行第 (4) 步的基线冻结。只有明确要求上线时才执行 `deploy` 或 `publish`。同一台已授权电脑切换 AI 可复用本机权限，日常发布全程使用命令行，无需 Computer Use、腾讯云网页登录、手工上传或让用户输入发布命令。
+
+### (1). 核对生产基线和项目材料
+
+[打开 B1 第四章](B1-Project-Files.md#四-xycabin-项目档案)，读取第 3 节的生产基线表和最近成功回执。以下三个值各有用途。
+
+| 变量 | 取值及用途 |
 | --- | --- |
-| 找不到压缩包或外层 SHA-256 失败 | 核对 `/tmp/` 下的完整文件名、大小和摘要，检查是否上传了旧修订版、自动改名或上传未完成。禁止按时间或通配符猜包 |
-| 压缩包和包内文件均为 `OK`，随后提示 `文件路径异常 …/AC-Original Code/src/site_admin.js` | `20261223-admin` 把源码和数据库任务路径写死。在只有 `src` 的副本可复现。按下节识别目录，同时排查缺文件和链接。单凭该报错不能断定线上目录 |
-| `site_core.py` 基线不匹配或无法识别今日小站脚本入口 | `20261221-fortune` 及 r2 的补丁假定了本地渲染器结构。线上存在定制入口及合并脚本。核对实际入口、源码与网页内联片段，参考 r3 保留定制渲染器的做法 |
-| `check` 失败 | 只读预检应在停服、写文件和迁移前退出。这种情况下无需回滚。输出具体阶段、候选路径、缺失项或冲突片段编号，保留非零退出码 |
-| `apply` 或 `verify` 失败 | 先检查服务、备份、操作回执及迁移状态，区分未写入、已自动恢复和部分更新。发现后续写入时先保护新数据，禁止直接覆盖旧库或盲目重跑 |
+| `$LiveVersion` | 当前已上线的完整版本名，用于取回对应归档 |
+| `$LiveDigest` | 这份服务器增量包的 SHA-256，用于换机预检和复验 |
+| `$ParentHtml` | 生产网页文件的 SHA-256，用于下一包的 `--parent-html`。由服务器回执提供，区别于本地离线网页、压缩包和公网登录页的摘要 |
 
-### (2). 打包前核对生产基线与目录
+换机时保留项目相对目录及原文件字节。AI 先用 `git status --short -uall` 核对工作区，连同未提交的发布工具和 Git 忽略的构建材料一起交接。
 
-1. **先确定线上实际版本。** 查 B1 第四章的交付记录、用户最近一次成功的 `apply` 和 `verify` 回执、备份中的文件变更前后摘要及数据库迁移状态。分别记录已生成、已上传、预检通过和已部署。缺少成功回执的修订包列为候选基线。用实际发布归档、Git 原始文件和本轮修改前快照重建差量，不能把本机最新代码直接当作线上版本。
-2. **分清三个目录。** `/tmp/` 仅收包。解压到 `mktemp -d` 创建的私有暂存目录。部署根目录沿用 `/opt/auditcabin/repo/C-03-Website·Xycabin`，服务沿用 `auditcabin.service`。核对中点 `·`、大小写、`AA-Program/XyCabin.html` 和 systemd 实际工作目录、进程入口。若有更新的生产回执，按回执统一更新命令与演练配置。
-3. **源码目录只定位一次。** 安装器在部署锁内同时检查根目录下的 `src` 与 `AC-Original Code/src`。检查 `site_admin.js`、`xyserver/settings.py`、`views.py`、`models.py` 等标志文件和本包实际目标。空目录不能遮蔽完整目录。两处都完整时用运行中服务的工作目录和入口唯一匹配。无法唯一定位、路径越界、经过符号链接或必需文件缺失时停止，禁止创建空文件凑齐路径。
-4. **所有阶段共用同一目录。** 打印并写入回执，传给预检、文件补丁、备份、迁移、验证和回滚。数据库子进程复用服务解释器、账号与运行环境，以选定源码目录为工作目录，核对 Django 的 `SITE_ROOT`、实际导入的 `xyserver`、数据库和迁移。禁止在另一处再拼接本机路径。复用安装器前可对照 `AD-Temporary Space/build/admin-r2-release/` 下的 `package/update.py`、`package/db_task.py`、`paths_test.py` 和 `rehearse.py`。
-5. **按最小片段更新。** 对照实际线上文件摘要、LF/CRLF、无 `ResourceGroup`、合并脚本及定制渲染器等差异。分别核对源文件与 HTML 内联内容，每个片段须唯一匹配变更前或变更后的已知内容。普通站点更新前后核对 `site-data`、`installer-assets` 及内嵌安装包摘要不变。遇到未知差异先取得只读证据，再修订补丁，禁止放宽检查或整文件覆盖。
+- **代码**包含 `AGENTS.md`、`C-04-Devlog`、`C-00-Shared/process_support.py` 和网站项目。核对 `AC-Original Code/src/tools` 中的 `lighthouse_ssh.py`、`lighthouse_release.py`、`site_release.py`、`online_assets.py` 及完整 `deploy/`。构建保留对应的配置器、素材、测试和两个加载项的已核准输入。
+- **发布材料**位于网站 `AD-Temporary Space/build`。保留 `releases/<当前版本>/` 整个目录（含 manifest.json、原包、动作脚本、offline.snapshot.html、online 和 package）、`server-update/` 下的同版原包、.sha256、清单和回滚指令，以及 B1 关联的生产回执和隔离构建输入。换机预检使用这份原包。ops-v1 使用同名 JSON 和 .json.sha256，交接 releases 下的清单、原包、在线资源和独立页，以及 tools/ops_ssh.py、ops_enroll.py、catalog_release.py、deploy 目录和本轮隔离构建材料。r29b 的生产基线按实测短目录校准，相关材料在 build/catalog-29/normalized。交接范围不含私钥、生产数据库或凭据。
+- **命令环境**为 Windows PowerShell、Python 3 和 Windows OpenSSH。完整构建还需要 Node.js、站点 Python 依赖、项目测试工具及演练使用的 sh。AI 在仓库根打开 PowerShell。优先用本机已验证的 Python，可在本次会话将其完整路径赋给 `$env:WPS_TASK_PYTHON`。以下代码块沿用同一工作目录与变量。
 
-### (3). 从最终压缩包生成命令
-
-1. 统一输出到项目内 `AD-Temporary Space/build/server-update/`。生成 `auditcabin-site-update-日期-主题[-rN].tar.gz`、同名 `.sha256`、配套中文终端指令和文件清单。每次修订使用新文件名，保留旧包与回执。包内附 `apply-update.sh`、`SHA256SUMS` 及本批次所需的脚本、补丁、迁移和依赖。
-2. **先封包，后生成指令。** 从最终文件读取原名、实际字节数和 SHA-256，使用同一份发布信息生成校验文件、说明和聊天中的指令。重打包后全部重算，禁止套用上轮文件名、摘要或备份位置。交付时先给唯一推荐包的链接，再给可直接粘贴的完整命令。单独列出只读预检、验证、备份位置及回滚指令，回滚不得混入正常升级流程。
-3. 以下为**生成模板**。Agent 必须替换 `__PACKAGE__` 和 `__SHA256__`，并检查交付文本中没有未替换标记。使用 UTF-8、LF、半角引号和绝对路径。不要粘入终端提示符、HTML 实体或 Markdown 转义。开头与结束标记各独占一行，末尾标记顶格。命令在私有目录中校验同一份副本后再解压，安装器先验证包内清单。
-
-```sh
-sudo sh -s <<'AUDITCABIN'
-set -eu
-umask 077
-pkg='/tmp/__PACKAGE__'
-test -f "$pkg" && test ! -L "$pkg" || { echo "请核对上传文件 $pkg" >&2; exit 1; }
-stage=$(mktemp -d /var/tmp/auditcabin-update.XXXXXX)
-install -m 600 -- "$pkg" "$stage/update.tgz"
-printf '%s  %s\n' '__SHA256__' "$stage/update.tgz" | sha256sum -c -
-tar --no-same-owner -xzf "$stage/update.tgz" -C "$stage"
-set -- --root '/opt/auditcabin/repo/C-03-Website·Xycabin' --service auditcabin.service
-sh "$stage/apply-update.sh" check "$@"
-sh "$stage/apply-update.sh" apply "$@"
-sh "$stage/apply-update.sh" verify "$@"
-AUDITCABIN
+```powershell
+$ErrorActionPreference = 'Stop'
+$Repo = (Get-Location).Path
+$Site = Join-Path $Repo 'C-03-Website·Xycabin'
+$Src = Join-Path $Site 'AC-Original Code/src'
+$Build = Join-Path $Site 'AD-Temporary Space/build'
+$KeyDir = Join-Path $env:LOCALAPPDATA 'AuditCabin\Publish'
+$env:PYTHONUTF8 = '1'
+$Runtimes = @(
+    $env:WPS_TASK_PYTHON
+    (Join-Path $Repo '.venv\Scripts\python.exe')
+    "$env:USERPROFILE\.cache\codex-runtimes\codex-primary-runtime\dependencies\python\python.exe"
+    "$env:USERPROFILE\.workbuddy\binaries\python\versions\3.13.12\python.exe"
+    (Get-Command python.exe -CommandType Application -All -ErrorAction SilentlyContinue | Select-Object -ExpandProperty Source)
+)
+$Python = $Runtimes | Where-Object { $_ -and $_ -notlike '*\Microsoft\WindowsApps\*' -and (Test-Path -LiteralPath $_ -PathType Leaf) } | Select-Object -First 1
+if (-not $Python) { throw '请将本机 Python 3 的完整路径赋给 WPS_TASK_PYTHON' }
+$B1 = Get-Content -LiteralPath (Join-Path $Repo 'C-04-Devlog/B1-Project-Files.md') -Raw -Encoding UTF8
+function Get-CabinBaselineValue([string]$Label) {
+    $Rows = [regex]::Matches($B1, '(?m)^\| ' + [regex]::Escape($Label) + ' \| ([a-z0-9-]+) \|\r?$')
+    if ($Rows.Count -ne 1) { throw "请核对 B1 生产基线表中的 $Label" }
+    $Rows[0].Groups[1].Value
+}
+$LiveVersion = Get-CabinBaselineValue '当前网站版本'
+$LiveDigest = Get-CabinBaselineValue '线上原包 SHA-256'
+$ParentHtml = Get-CabinBaselineValue '生产网页 SHA-256'
+Set-Location -LiteralPath $Src
+Get-Item -LiteralPath "$env:SystemRoot\System32\OpenSSH\ssh.exe"
+$LiveOps = $LiveVersion -like '*-ops-*'
+if ($LiveOps) {
+    $LivePackage = Join-Path $Build "server-update/$LiveVersion.json"
+    $Archive = Join-Path $Build "releases/$LiveVersion/$LiveVersion.json"
+    foreach ($Artifact in @($LivePackage,$Archive)) {
+        if ((Get-FileHash -LiteralPath $Artifact -Algorithm SHA256).Hash -ne $LiveDigest) { throw '原包摘要不匹配' }
+    }
+    if ((Get-Content -Raw -Encoding UTF8 -LiteralPath $LivePackage | ConvertFrom-Json).name -cne $LiveVersion) { throw '版本不匹配' }
+} else {
+    & $Python -B tools/lighthouse_release.py $LiveVersion $LiveDigest --action check | Select-String '^PASS local '
+    if ($LASTEXITCODE -ne 0) { throw '请先核对当前版本与发布材料' }
+}
 ```
 
-### (4). 交付前逐项验证
+### (2). 为当前电脑配置独立权限
 
-- [ ] 从最终归档重新解压，校验外层摘要、包内清单、依赖、入口及补丁。核对上传文件名与每段命令完全一致。对最终命令的 here-document 正文和安装脚本分别运行 `sh -n`，再按用户从任意目录粘贴的方式在隔离站点演练。仅检查外层 here-document 不能验证正文语法。
-- [ ] 每个声明支持的版本都要覆盖两种源码布局。另测仅有短目录、另一目录为空、两处都完整、真正缺文件、Django 根目录不一致及已安装本版。通过实际入口验证数据库工作目录，不能只给测试函数手工指定正确路径。
-- [ ] 核对 `check → apply → verify` 的退出码与 `PASS check`、`PASS apply`、`PASS verify`。每阶段失败必须非零退出并阻断后续阶段。验证备份可恢复、重复执行不重复写入、回滚后原站可用。覆盖错误摘要、基线冲突、空间不足、迁移或重启失败以及更新后文件和数据库新增写入的回滚保护。
-- [ ] 记录包名、摘要、适用基线、实际演练组合、退出码和日志路径。仅在收到生产验证回执后登记上线。模拟的 systemd、本地 SQLite、真实服务器、浏览器及 WPS 验收分别说明。未通过的检查先修复再重新封包验证，无法验证的范围明确列出。
+**已配置的设备**核对 `$KeyDir` 中的 `website_ed25519`、`website_ed25519.pub`、`known_hosts` 及两端指纹，直接执行第 (3) 步。每台新设备使用独立密钥，原设备文件和服务器原有授权保持不变。
+
+**新设备的 AI** 在用户明确提出配置本机发布权限后，先检查专用目录。仅在全新目录执行下面的命令。当前客户端使用 `BatchMode=yes`，单独指定密钥并关闭代理。主机连接超时 15 秒，`ConnectionAttempts=3` 仅用于建立 SSH 连接。命令已发送后若中断，先核对现场与回执。密钥文件仅保存在当前用户的本地受限目录，只有公钥和指纹用于管理员登记。
+
+```powershell
+if (Test-Path -LiteralPath $KeyDir) { throw '请先核对已有设备材料，保留原文件' }
+New-Item -ItemType Directory -Path $KeyDir | Out-Null
+$Sid = [System.Security.Principal.WindowsIdentity]::GetCurrent().User.Value
+& icacls.exe $KeyDir /inheritance:r /grant:r ('*' + $Sid + ':(OI)(CI)F')
+if ($LASTEXITCODE -ne 0) { throw '请核对专用目录权限' }
+$Key = Join-Path $KeyDir 'website_ed25519'
+$Keygen = "$env:SystemRoot\System32\OpenSSH\ssh-keygen.exe"
+$Device = 'auditcabin-release-' + [guid]::NewGuid().ToString('N').Substring(0,12)
+& $Python -B -c "import subprocess,sys; subprocess.run([sys.argv[1],'-t','ed25519','-N','','-C',sys.argv[2],'-f',sys.argv[3]],check=True)" $Keygen $Device $Key
+if ($LASTEXITCODE -ne 0) { throw '请核对设备密钥生成结果' }
+& $Keygen -E sha256 -lf "$Key.pub"
+if ($LASTEXITCODE -ne 0) { throw '请核对设备公钥' }
+Get-Content -LiteralPath "$Key.pub"
+```
+
+**服务器管理员仅需为每台新设备登记一次公钥。** AI 优先使用已有且获授权的管理通道。只有受限发布密钥时，AI 整理好该设备的公钥、指纹和受限授权行交给管理员完成登记。原发布密钥仅执行网站发布动作，不能授权另一台设备。无需在腾讯云实例页面额外绑定密钥。
+
+1. 核对上海实例 `lhins-hkddpcz0`、`43.143.45.146`、SSH 账号 `ubuntu`、运行账号 `auditcabin` 与服务 `auditcabin.service`。确认接收程序 `/usr/local/sbin/auditcabin-release` 对应项目 `tools/deploy/ssh_receiver.py`。使用 `ssh-keygen -E sha256 -lf /etc/ssh/ssh_host_ed25519_key.pub` 核对主机指纹，与客户端 `HOST_FP` 相符。
+2. 在 `/home/ubuntu/.ssh/authorized_keys` 核对已有受限发布行。逐字沿用下列限制前缀，将其后示意的公钥和注释整体替换为新设备 `.pub` 的完整单行内容。核准指纹、确认该公钥尚未登记后，仅追加这一行，保留原记录、属主与文件权限。发布入口只接受专用命令，不开放交互终端、SFTP 或转发。
+
+```text
+restrict,command="/usr/bin/sudo -n /usr/bin/python3 -I -B /usr/local/sbin/auditcabin-release \"$SSH_ORIGINAL_COMMAND\"" ssh-ed25519 <设备公钥正文> auditcabin-release-<设备代号>
+```
+
+3. 管理员回传已登记的设备公钥指纹和经核验的主机公钥。AI 在本机 `$KeyDir\known_hosts` 以 ASCII 写入一行 `43.143.45.146 ssh-ed25519 <主机公钥正文>`，仅三项。将管理员核准的设备指纹与本地 `.pub` 指纹比对。当前 `tools/lighthouse_ssh.py` 的 `CLIENT_FP` 是单设备常量。仅在新设备独立工作副本内将该值设为核准指纹去掉 `SHA256:` 前缀后的部分，保留 `HOST_FP` 与严格校验。单机指纹改动留在该设备，项目同步后复核。退役设备由管理员按对应公钥指纹单独撤销。
+
+**独立运维账号**。本机另用 `%LOCALAPPDATA%\AuditCabin\Operations` 中的 `ops_ed25519`、`ops_ed25519.pub` 和 `device.fp`，沿用 Publish 中严格校验的 known_hosts。首次安装已完成。新设备确需运维权限时，参照上面的独立目录、ACL 和公钥生成步骤使用新的 Operations 目录及密钥名。经管理员确认后将核准的设备指纹去掉 `SHA256:` 前缀以 ASCII 存入 device.fp。管理员核对主机、控制器与公钥后，向 root 管理的 `/home/cabinops/.ssh/authorized_keys` 单独追加下列受限授权行，保留其他记录及文件权限。替换示意公钥和注释，退役时按公钥逐台撤销。已有账号严禁重复初始化或用 `install` 覆盖。
+
+```text
+restrict,command="/usr/bin/sudo -n /usr/bin/python3 -I -B /usr/local/sbin/auditcabin-ops" ssh-ed25519 <设备公钥正文> <设备标识>
+```
+
+运维通道只允许通过受控程序处理网站。可查询状态和网站日志、重启网站及执行受校验的备份与发布。应用代码、探针和迁移以 auditcabin 身份执行，拥有网站的真实数据读写权限。核对来源及探针源码后再使用原包，日志须脱敏。该权限不提供通用 root 命令、SSH 终端、转发、系统服务安装或云账号管理。`tools/ops_ssh.py status` 核对主机、设备和控制器，并返回当前页摘要供比对。当前控制器摘要为 `0603988ed2fda150b9d5a8066a84f74108de87620764c1ce691db8eafe6a9f0c`，site-v2 接收器允许支持 0026 的新版探针并保留旧兼容校验。控制器使用的源码和依赖须与服务器登记版本相符。
+
+### (3). 完成只读预检，向用户报告结果
+
+依次核对设备、服务、接收程序、归档和部署现场。AI 先运行 `ping` 与 `capabilities`，再通过 SSH 标准输入送入已核验的当前原包。site-v2 执行 `check`，ops-v1 对已上线版本执行 `verify`。最后重复 `ping` 核对进程号。
+
+```powershell
+& $Python -B -c "import sys; sys.path.insert(0,'tools'); import lighthouse_ssh as s; s.configure_background(True); s.invoke('ping'); s.invoke('capabilities')"
+if ($LASTEXITCODE -ne 0) { throw '请核对设备与接收程序' }
+if ($LiveOps) {
+    & $Python -B tools/ops_ssh.py verify $LivePackage $LiveDigest
+} else {
+    & $Python -B tools/lighthouse_ssh.py $LiveVersion $LiveDigest --action check
+}
+if ($LASTEXITCODE -ne 0) { throw '设备预检未完成' }
+& $Python -B -c "import sys; sys.path.insert(0,'tools'); import lighthouse_ssh as s; s.configure_background(True); s.invoke('ping')"
+if ($LASTEXITCODE -ne 0) { throw '请复核网站服务' }
+```
+
+验收时须同时满足以下三项。
+
+- `PASS ping auditcabin.service active` 前后进程号一致，`PASS capabilities site-v2` 携带的安装器摘要与 `SITE_TRUSTED['update.py']` 匹配。
+- site-v2 核对 `PASS local`、`PASS package`、`PASS check`、`PASS receipt check`。ops-v1 核对 `PASS local`、`PASS ops-v1 active`、`PASS phase after`、`PASS verify`、`PASS receipt verify`。退出码须为 0。当前已安装的原包应为 `after`，生产网页摘要与 `$ParentHtml` 一致。
+- 生产工作目录为 `/opt/auditcabin/repo/C-03-Website·Xycabin/src`，Django、数据库连接指纹、六份分包与 B1 回执一致。向用户报告设备标识、核对的版本、服务状态、预检结论及未写入生产的事实。**新设备接入任务到此结束。**
+
+### (4). 接到更新需求，冻结基线并构建新包
+
+1. **修改前**核对第 (3) 步结果与 B1，使用新的隔离目录。`$Baseline` 是本轮修改前的源码副本，保留 `src` 下相对路径。`$BasePage` 是与该源码配套的旧本地独立页，可取自 `releases/$LiveVersion/offline.snapshot.html`。`$ParentHtml` 取生产回执中的实际网页摘要。独立页留有两份安装包，线上网页保留自己的配置和安装包区，两种摘要分别使用。
+2. **开发和验证**按本章前四节完成本轮修改与站点测试。`$SiteInput` 是隔离站点根目录，含配套配置、素材、更新后源码、工具及已核对的 `AA-Program/XyCabin.html`。依照同级项目结构准备共享依赖和开发文档。用 `site_core.build` 生成无安装包快照，用 `site_core.embedded_snapshot` 核对独立页正文，并保留原有 `site-data` 与 `installer-assets`。核对用户实际要求的页面、接口、权限、移动布局和内联兼容模式。
+3. **选择更新范围**以 `tools/deploy/site_update.py` 的 `ALLOWED` 为准。`$Files` 是实际变更的已存在文件相对路径数组，路径使用正斜线。日常发布只修改白名单网站源码和网页相应片段。有迁移时按下文 ops-v1 路径独立打包。新增系统服务、变更受保护数据或扩展接收权限须另行安排。`$Version` 使用新名称 `YYYYMMDD-site-修订号`，修订号由 1 至 42 个小写字母、数字或连字符组成。
+4. **构建一次**。AI 按本轮实际路径和变化为上述变量赋值，使用下方命令。已有经核验的同一轮发布包时复用原包。外层归档和解压后的 tar 各限 8 MiB。
+
+```powershell
+& $Python -B tools/site_release.py $Version --site $SiteInput --baseline $Baseline --base-page $BasePage --parent-html $ParentHtml --files $Files
+if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
+```
+
+核对 `PASS release`、测试报告、离线网页、六份在线资源、`release.json` 中的生产父页摘要以及补丁清单。确认 `releases/$Version/` 和 `server-update/` 两处同名归档字节一致，实际 SHA-256 与本轮构建回执、清单、.sha256 一致。`$Digest` 取自本轮已核准的新包回执。记录版本、字节数、摘要和适用基线。用隔离环境验证两种目录、完整与精简网页、重复应用、备份恢复、保留后续业务数据。受限发布工具与网站补丁分开维护。
+
+**含迁移的独立构建**。使用新名称 `YYYYMMDD-ops-修订号`，单包上限 8 MiB。以 r29b 的 `tools/catalog_release.py` 为实例，用实际基线和本轮探针校验允许修改的文件、增量补丁、受保护区以及唯一预期的迁移计划。先生成候选包并做只读预检，在隔离数据库演练成功、迁移中断恢复、重复发布和后续写入保护，再用 `--release` 固化候选包。核对两处原包、摘要、独立页与在线资源。`deploy/catalog_0026.py` 只适用于 0025 升至 0026 及复验 0026，新迁移需匹配自己的起止版本。普通网站更新仍按 site-v2 流程构建。
+
+### (5). 用户明确要求上线，由 AI 通过 SSH 发布
+
+确认本轮版本、摘要和变更范围，告知网站服务会短暂重启。同一时刻由一台设备发布。先验证新包，核对服务、数据库、受保护数据和生产父页摘要。新包首次发布的预检应显示 `before` 和预期 `target`。已显示 `after` 的版本只需复验。AI 读取并核对预检结果后，再执行发布命令。以下两段命令仅用于 site-v2 包。
+
+```powershell
+& $Python -B tools/lighthouse_release.py $Version $Digest --action check | Select-String '^PASS local '
+if ($LASTEXITCODE -ne 0) { throw '本地校验未完成' }
+& $Python -B tools/lighthouse_ssh.py $Version $Digest --action check
+if ($LASTEXITCODE -ne 0) { throw '远端预检未完成' }
+```
+
+```powershell
+& $Python -B tools/lighthouse_ssh.py $Version $Digest --action deploy
+if ($LASTEXITCODE -ne 0) { throw '请先复核生产回执与当前状态' }
+```
+
+`deploy` 使用同一版本与摘要，依次完成预检、传包、校验、加锁、备份、应用、服务启动、健康检查、独立 SSH 复验和公网检查。服务器备份保存在 `/var/backups/auditcabin-<版本名>/`，包含更新前文件、清单和 `receipt.json`。记录实际备份目录，按回执判断完成状态。
+
+**ops-v1 包**。`$Version`、`$Digest` 必须来自本轮发布回执或构建回执。先单独运行预检，核对 `PASS phase before`、`PASS plan` 的生产父页和预期目标页、受保护数据及 `PASS receipt check`。
+
+```powershell
+$Package = Join-Path $Build "server-update/$Version.json"
+& $Python -B tools/ops_ssh.py check $Package $Digest
+if ($LASTEXITCODE -ne 0) { throw '请复核预检结果和线上基线' }
+```
+
+确认后执行一次发布和独立复验。
+
+```powershell
+& $Python -B tools/ops_ssh.py publish $Package $Digest
+if ($LASTEXITCODE -ne 0) { throw '请先查验服务状态与备份回执' }
+& $Python -B tools/ops_ssh.py verify $Package $Digest
+if ($LASTEXITCODE -ne 0) { throw '请复核已部署的文件和服务状态' }
+```
+
+发布和 site-v2 共用互斥锁。控制器核对文件并备份，停服后检查 SQLite 完整性、复制数据库并校验摘要，在 `/var/backups/auditcabin-<版本名>/` 保存原文件、数据库及 receipt.json。`publish` 已内置备份。单独的 `backup` 也会停服并占用版本名。迁移或启动前检查失败时，只有在服务仍停止且文件校验通过时自动恢复该次变更。重启后保留新增写入。如连接中断，先查 `status` 和回执，按目标页结果选择 `verify`，避免重复发布。ops-v1 复验后另做公网验收。
+
+### (6). 验收上线并交接下一轮
+
+1. **发布回执**须有退出码 0。ops-v1 核对 `PASS backup`、`PASS phase migrate`、`PASS phase after`、`PASS publish`、`PASS receipt publish` 和独立的 `PASS receipt verify`。site-v2 核对`PASS check`、`PASS apply`、`PASS verify`、`PASS receipt publish`、独立的 `PASS receipt verify` 和 `PASS deployment`。核对服务 `active`、实际网页摘要等于预检目标值、数据库连接指纹及受保护数据符合预期。
+2. **公网验收**使用无缓存 HTTPS GET 检查 [正式入口](https://www.gyrsmsj.com/) 与 [兼容入口](https://www.gyrsmsj.com/?cabin_inline=1)。确认 HTTP 200、登录页及本轮可观测功能标记，按实际变更核对服务器回执中六份分包的内容摘要。架构响应头沿用 `r25`，具体网站版本以回执和网页内容为准。登录后页面只在已有授权会话中验收，单列本地测试、生产实测和未验范围。用户打开网站或刷新已有页面，按原权限登录后即可使用新版。
+3. **交付记录**将脱敏日志和生产回执保存在本轮 `build` 目录。按 B1 第四章的格式更新现场基线表和最近十轮交付证据，记录时间、包名、字节、归档摘要、生产网页摘要、备份位置、检查结果和链接。告知用户已上线的功能和网址。下次换机按第 (1) 步交接本次原包与材料。
+4. **独立复验与恢复**。ops-v1 按第 (5) 步用同版原包执行 `verify`。已恢复流量后的数据库恢复需要独立授权、保全后续写入并核实恢复范围。以下命令仅适用于 site-v2，可用同版原包运行 `tools/lighthouse_ssh.py $Version $Digest --action verify`。仅在另获恢复授权时按版本逆序使用 `--action rollback`，核对备份回执、后续写入和 `PASS receipt rollback`，复验恢复后网站。恢复限于该版代码，保留业务数据库。
+
+## 6. 发票总览表头筛选与导出
+
+发票管理按账号授予的 invoice_* 权限显示标签，即使没有目录也保留已授权入口。服务端先按 permitted_learning 和会话下载密码限制可访问目录，再按功能授权。invoice_review、invoice_stats、invoice_original 控制两个列表页，待投稿审批还需 review。invoice_ocr、invoice_verify、invoice_cost 或 rules 与 review 的组合可见文件夹规则，只有前两项中的任一项可恢复继承。invoice_cost 开放百度凭证、连通性、费用及未验真补验。补验计数、清单和执行共用目录边界，单次最多列出 500 项。原件下载仍检查关联资源与目录。历史 grants 中的 publication 以及 folder_export 的单目录授权继续生效。
+
+筛选、条件计数和工作簿从 invoice_api.report 的目录授权范围出发，先应用原查询并合并附件，再按 invoice_columns.COLUMNS 的白名单处理列条件。读取候选值时排除当前字段的旧条件，其余条件继续生效。导出按全部匹配的顶层记录取数，按目录复查 invoice_stats 或 invoice_review，保留票号和文件名的文本类型。用 test_invoice_columns 覆盖多页、空白、组合筛选、权限撤销和公式样式文件名。交付时同步核对 site_api.js、site_learning.js、site_invoices.js、site_admin.css 与页面内联片段。r22d 兼容路径与 r23 分包路径分别验证，按相反安装顺序回滚。
+
+## 7. 电子发票 PDF 缺字排查
+
+当预览只有红色底版、二维码和税号时，先检查 PDF 文字层和实际渲染结果。未嵌入的 STSong-Light 可能使用 UniGB-UCS2-H。Ubuntu 需安装 fonts-noto-cjk、fontconfig、poppler-data 和 poppler-utils。核对 fc-list 中文字体、Adobe-GB1 的 CMap 和 cidToUnicode 文件。新环境按 requirements-server.txt 安装 pypdfium2。r20 增量安装将对应架构的库解压到 xyserver/_pdfium20，回滚保留系统包。
+
+invoice_pdf.py 由独立子进程读取字符坐标并重建行。invoice_ocr.py 先读原生文字，用 PDFium 补充字段，按字符区域查验 Poppler 的实际输出，缺字时换 PDFium 重绘。两次均失败时阻止残图进入 OCR。没有文字位置的扫描件只检查基本图像有效性。启用核验时保留独立的图像识别比对。测试覆盖两种渲染器都丢字、同页多票、分页缓存与核验冲突。真实票据只在本机回归，发布时用合成的非嵌入中文字体 PDF 验证服务环境。
+
+## 8. r25 分包、任务与版本化构建
+
+1. 开发端将资料库与发票分别维护在 site_learning.js、site_invoices.js。site_core.py 的离线入口先后拼接共享、会话、资料库、发票。线上旧定制渲染器保留已有合并入口。site_bundles.py 只提取已识别边界，静态文案和图标放入带摘要的主脚本，用户与授权目录仍按请求返回。library 首次打开资料库或后台发票时按需载入。管理页先构建分离的容器，不能用 isConnected 判断切页。验证失败重试、加载时切走、直达和内联回退。
+2. site_delivery.py 只对可按字节定位的长安装包字段缓存偏移、长度和摘要，下载时复核原段及安装包。部署环境没有内嵌安装包时不计算相应收益。file_offload.py 只将获授权的完整文件交给已配对代理。范围响应、音频偏移、内存与动态 ZIP 继续走 Django。只允许五类内部分发路径，绝不能对外暴露运行目录。生产配置样例保存在备份的 nginx 子目录，按发布指令逐步联调。
+3. run_server.py serve 在 Linux 生产 PostgreSQL 模式默认六个线程，分别托管发票与清理子进程。服务中断后子进程收到管道结束信号，Linux 文件锁约束同一运行目录的重复执行。仅进程模式抑制 Web 内的发票线程。切勿与独立的定时 invoice_worker 重复调度。核对系统进程、任务队列延迟、数据库连接和服务内存后再调整 XYCABIN_WEB_THREADS。旧模式为 XYCABIN_JOB_MODE=thread。其他 WSGI 入口需单独核对。
+4. 仅复现历史架构版本 r25a 时，从网站源码目录使用装有服务依赖的 Python 运行 `python -B tools/site_release.py 20261226-arch-r25a --site "../../AD-Temporary Space/build/arch-r25-release/inputs/w" --baseline "../../AD-Temporary Space/build/arch-r25-release/before"`。本轮以已批准的两安装包和隔离配置为准，脚本会先确认新源码渲染与去掉安装包的预览一致。r23、r24 的实际归档作为已锁定的兼容输入。新版本按[第 5 节自动化发布规范](#5-自动化发布规范)构建。
+5. build/releases/版本名 下保存单文件、六份在线资源、清单、补丁、临时安装脚本和终端指令。目录内容不同则拒绝同名重建。线上继续在原目录按已知片段写入，部署锁内按版本保存变更前文件、清单和数据库指纹。回滚核对文件并保留后续业务数据。当前没有改动生产软链接或服务目录。
+
+## 9. 网站配置备份与恢复
+
+1. r29b 起，分类配置包含 show_in_nav。旧备份先验签，再忽略 resource_groups 和 group_id，缺少的 show_in_nav 默认为关闭。发布时的数据库备份与每日配置快照用途不同。生产服务器的定时任务与目录单独初始化。备份只含 13 个配置模块，账号密码、个人资料、用户权限、发票记录、上传内容、插件发布指针与二进制文件不在范围内。文件夹的策略和管理员权限模板属于配置。按现有常量读取 resource_recycle 和 invoice_baidu。自动、手动与应急快照由同一文件锁串行处理。数据库恢复使用事务，SQLite 写入前先取写锁。回归入口为 xyserver/test_config_backups.py。
+2. [Ubuntu 初始化材料](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/ubuntu/>)按 r27a 回执中的短目录、解释器与服务用户准备。网站补丁上线后，由有权限的服务器管理员从可信副本执行下方命令。也可在已核准的上海实例管理员控制台一次执行[完整初始化命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/enable-config-backup.txt>)，脚本核对主机指纹、原材料摘要、定时器与同日幂等性。两种方式任选其一。安装脚本核对服务及已有同名文件，在 /var/backups/auditcabin-config 建立 0700 目录，写入服务 drop-in，先手动生成首份快照，再启用北京时间 00:05 的持久定时器。脚本不重启网站，默认目录立即适用，drop-in 在服务下次启动时生效。若服务另有写入限制，检查 ReadWritePaths 并在维护窗口重启后复核。任务需要运行中的 auditcabin.service，按同一用户从 /proc 读取其 XYCABIN_ 环境，密钥不写入单元文件。若出现权限、路径、数据库或密钥不匹配，先核对现场环境，禁止回落到测试库。
+
+```sh
+sha256sum -c SHA256SUMS
+sudo sh install.sh
+sudo systemctl start auditcabin-config-backup.service
+sudo systemctl list-timers --all auditcabin-config-backup.timer
+sudo journalctl -u auditcabin-config-backup.service -n 10 --no-pager
+sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
+```
+
+3. 核对 PASS daily backup、属主 auditcabin、权限 0600、同日重跑文件名不变，及“系统设置 → 配置备份”中最近时间。只有手动备份可删。留存日为北京时间今天至前 6 日及更早的 1 日、15 日中最近两次，历史不足不补造。若回滚到无此能力的网站版本，先执行 `sudo systemctl disable --now auditcabin-config-backup.timer` 并确认一次性任务结束，保留目录及密钥。完整、脱敏 JSON 均用站点密钥签名，轮换密钥前先安排迁移。凭据保留规则见使用说明。该目录与网站部署回滚目录、历史整站备份分开管理。
+
+## 10. 服务器文件盘点和专用整理区
+
+本节仅适用于 cabinfiles 强制命令。网站文件服务、控制台初始化和归档计划见[第 11 节](#11-上海实例服务器文件整理方案与目录规范)。
+
+1. **范围**。上海实例的网站发布仍使用 site-v2 与 ops-v1。独立入口 `cabinfiles` 复用本机已登记的运维公钥，单独使用 SSH 强制命令。`tools/files_ssh.py` 是本机客户端，服务端代码和一次性安装模板位于 `tools/deploy/files_controller.py` 与 `tools/deploy/files_setup.sh.in`。服务端仅允许固定操作，禁止通用终端或任意文件下载。盘点读取本地磁盘目录元数据，跳过受保护的凭据目录和虚拟文件系统。跨挂载点需按卷分别核对，硬链接可能重复计入空间估算。`usage` 最多处理 30 万项或 35 秒，核对 partial 与 skipped。结果及日志含文件名，限本机保管。
+2. **安装状态**。2026 年 12 月 27 日上海实例已完成安装，复验通过。控制器摘要为 `3809054cee4c7b14a71398f8a0f9dcab73a2c6a0be286d68758a01f32b154e65`。日常操作从第 3 步开始，无需再次授权。保留[上海实例的一次性命令（修订版）](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/enable-cabinfiles-v2.txt>)。旧版遇到 `Check /var/log` 时在创建账号前即停止，改用修订版即可。保留系统日志目录原权限，审计目录使用独立的 `/var/lib/auditcabin-files`（root 所有，0700），文件权限为 0600。仅由现有服务器管理员在目标主机控制台执行，核对主机指纹、已登记运维公钥和控制器摘要。首次安装只在全新整理区测试样本文件的隔离、恢复和永久清除。看到 `PASS cabinfiles enrolled` 后再通过 SSH 核对，重复执行相同版本只复验。遇到冲突保留原路径、用户及授权。安装完成的依据为服务器回执和独立只读复验。
+3. **只读复验**。沿用本章第 5 节的 `$Python` 与 `$Src`。从 src 运行下列命令。`list` 单页至多 500 项，传 `--offset` 接续 next。`services` 和 `packages` 分别提供服务状态和软件包版本。核对原网站运维通道状态，避免输出凭据、密钥和个人资料。
+
+```powershell
+& $Python -B tools/files_ssh.py status
+& $Python -B tools/files_ssh.py list /
+& $Python -B tools/files_ssh.py list /data/auditcabin-files
+& $Python -B tools/files_ssh.py held
+& $Python -B tools/ops_ssh.py status
+```
+
+4. **变更范围**。只在 `/data/auditcabin-files` 内以普通用户执行整理。已有业务目录等盘点后单独指定，未授权移动或删除其中的文件。`mkdir`、`move`、`trash` 参数为整理区内的相对路径。每次先预览，再以该次预览的摘要传 `--confirm` 执行单项操作。仅允许普通单链接文件，不覆盖目标。禁止递归删除、通配和目录越界。`digest` 只对整理区内可读且不超过 1 GiB 的普通文件计算摘要。删除权限仅用于已确定无用并获准清理的文件。`trash` 返回隔离编号，`held` 列出隔离项目，`restore` 与 `purge` 分别按该编号预览恢复和永久清除。隔离区不按时间自动清空。执行不可恢复的清除前向用户核对确切清单。中断时先核对原位置、隔离记录及 `/var/lib/auditcabin-files/operations.log`，避免重复操作。
+5. **停用**。管理员可在 `/home/cabinfiles/.ssh/authorized_keys` 单独撤销文件入口对应的授权行，核实已有会话结束后再处理专属 sudoers 规则。保留审计记录及隔离项目。勿删除或更改 cabinops 的密钥和网站受限发布配置。
+
+## 11. 上海实例服务器文件整理方案与目录规范
+
+适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的[网站目录盘点](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/inventory-20261227/网站目录摘要.md>)、本机 inventory.sqlite3 及当日 16 时的[安装包只读复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
+
+### (1). 规范生产目录和历史资料
+
+| 位置 | 现场分布 | 处理原则 |
+| --- | --- | --- |
+| /opt/auditcabin/repo | 1,000 个文件，133.33 MiB | 保留原路径、仓库信息、工作树和发布基线，先标明用途 |
+| /opt/auditcabin/repo/C-03-Website·Xycabin | 网站根目录 | 生产 src、AA-Program/XyCabin.html、AB-Graphic/*.zip 连同 /opt/auditcabin/venv 固定不动。不要让站点服务或发布脚本改用开发机的长目录 |
+| 网站根目录下 build/preview | 5 个文件，33.04 MiB | 核对旧版主页、安装包回退、预览脚本和服务工作目录，确认可复现后才列为归档候选 |
+| repo 下 C-00、C-01、C-02、C-04 | 分别 1.32、12.71、5.10、0.34 MiB | 先排除共享依赖、文档生成、相对导入和版本追踪引用。仅归档无运行用途且有可核验源码副本的内容 |
+| /var/lib/auditcabin | 363 个文件，1,281.92 MiB | 数据库、资料库、投稿、音乐、头像、发票原件等随业务维护。learning 742.43 MiB，submissions 308.53 MiB。文件数量与业务记录不能直接等同 |
+| /data/auditcabin-files | 本次盘点没有普通文件 | 作为整理暂存区。归档按用途、版本分层，每批保留原路径清单与校验摘要 |
+
+1. 在“网站源码与环境”对照服务启动路径、当前发布回执、版本库跟踪和打包读取点。先在隔离副本模拟移出，依次检查启动、两种首页、站点六份分包、两产品下载、素材和 SSH 预检。
+2. 记录文件原路径、责任人、引用证据、大小、SHA-256、属主权限和验证时间。保留一份独立可还原副本。任一引用不明、缺少备份或演练不通过即保留原位。
+3. 后续经批准再分批迁移。每批完成后复查上述入口及服务日志，再开始下一批。故障时暂停，先按原路径还原该批，复核路径权限与服务状态。
+
+### (2). 逐份核查历史安装包
+
+[10 条路径明细](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-paths.json>)与复核日志按 1 至 10 对应。预览目录为网站根目录下 build/preview/downloads，下载目录为 /var/lib/auditcabin/release-downloads/产品/摘要，镜像为 /var/lib/auditcabin/release-mirror/assets/摘要。Word 文件名为 WordUpdater_Setup.exe，Excel 文件名为 Excel_Iterate_Setup.exe。
+
+| 编号 | 文件与单份字节 | 位置 | 组内实测 SHA-256 前 12 位 | 建议 |
+| --- | --- | --- | --- | --- |
+| 1–3 | Word，5,015,552 | 预览、word、镜像 | 82a5862e1a8c | 镜像 latest.json 命中，保留镜像，核对另两份的历史下载用途 |
+| 4–6 | Excel，7,035,904 | 预览、excel、镜像 | 7cf66ae5f29b | 镜像 latest.json 命中，保留镜像，检查旧预览与回退 |
+| 7–8 | Excel，7,297,024 | excel、word | 1781c4ae324a | 镜像无命中，优先复核 8 号跨产品副本 |
+| 9–10 | Excel，7,477,760 | excel、word | b43ec0b5f286 | 镜像无命中，优先复核 10 号跨产品副本 |
+
+1. 复核为只读。每组文件的完整 SHA-256 一致。按完整路径、业务相对路径或摘要检索 Resource.data（含回收站）和 SiteSettings.data，10 项均为零命中，当前 release_attachments 也未指向它们。镜像清单另有两组摘要，数据库零命中不能单独作为删除依据。
+2. 在“大文件与重复候选”检索同名条目，逐份点“核查”，保留完整摘要。按新盘点结果重查镜像清单、对外链接、客户端旧版本更新路径、脚本、下载日志和回滚依赖。路径或内容变化即重新核查。
+3. 最先考虑 8、10 号，约 14.09 MiB。确认 excel 目录有可用等价副本，并且无引用、签名与版本正确、归档验证通过、取得操作许可后，才将这两份列入待隔离清单。按版本抽验下载与更新，保留回退观察期。未清空隔离区前不会释放相应磁盘空间。永久清除需再次批准具体清单。
+
+### (3). 缓存与日志周期
+
+| 位置 | 本次占用 | 后续维护及复核 |
+| --- | --- | --- |
+| /var/log/journal | 337.89 MiB | 拟设 SystemMaxUse=200M、MaxRetentionSec=30day。先保全故障与审计材料，核对轮转和归档日志，按周记录实际占用。活跃日志可能使瞬时占用超过目标 |
+| /var/cache/apt | 187.48 MiB | 系统更新正常且无需离线回退时按需由包管理器清理。另有 /var/lib/apt/lists 169.48 MiB，保留正常索引 |
+| /var/lib/auditcabin/.cache/pip | 20.61 MiB | 先查缓存统计及重装依赖来源，由网站运行账号按需处理，保留在线虚拟环境 |
+| /var/lib/snapd/cache 与 snaps | 373.00 与 237.31 MiB | 以保留 2 个修订为目标。核对活动版本、依赖和回退需要，仅经 snap 管理已禁用的旧修订，禁止手删底层缓存 |
+| /usr/local/qcloud/monitor/barad/log | 198.77 MiB | 腾讯云监控组件自行维护。每周记录增长速度，异常时先检查采集和轮转，不直接删日志或记录库 |
+
+“缓存与日志”用于定位和对比。每次维护前后记录根盘可用空间、服务状态、日志时间跨度及错误计数。未展开、其他挂载点、保留块及活动文件都会影响汇总，不按容量条直接制定清除清单。
+
+### (4). 部署备份和配置快照分别留存
+
+1. 盘点时 /var/backups 下有 10 个部署备份，116 个普通文件，共 34.52 MiB。按成功发布回执时间排序，在线保留最近 5 版及最近 1 份带数据库的 ops 里程碑，重叠只计一次。盘点时最近五版为 r29b、r28b、r27a、r26a、r25a，r29b 兼作数据库里程碑。新发布完成后重排，保留未验收、事故调查、依赖链所需的额外备份。
+2. 盘点时较早的 r21b、r24、r23、r22d、r20 先逐项核对。r21b 是补装版本，按实际发布时间追踪。归档必须保留完整原相对路径、原文件、清单、receipt.json、数据库与配套恢复说明。老版本缺件先查证。仍需原地复验或逆序回滚的目录不能直接移走。
+3. 后续由实例管理员将合格旧版按版本打包至 /data/auditcabin-files/archive-backups/，涉及数据库的归档应加密并限制访问，解密材料另存。建立归档时间、文件大小、SHA-256、来源和还原顺序清单。核对异机备份，在隔离环境解包并验证可恢复性。归档满 90 天后再按清单确认是否可清，不设自动永久删除任务。
+4. /var/backups/auditcabin-config 按第 9 节独立管理。自动快照保留最近 7 个自然日，加上更早的每月 1 日、15 日中最近两次，最多 9 份。手动备份、应急快照不计入发布版本数。站点重新开放后不得以旧数据库覆盖新增业务记录。
+
+### (5). 网页入口、保护和巡检
+
+| 系统设置 → 服务器文件 | 对应工作 |
+| --- | --- |
+| 浏览目录 | 根盘汇总、图例、逐级目录树、路径栏、按当前列表搜索、筛选、排序和翻页。每页 100 项 |
+| 网站业务数据 | 核对资料库、安装包、投稿和业务存储。优先通过业务页面处理关联记录 |
+| 网站源码与环境 | 核对运行目录、素材、旧预览和虚拟环境，执行第 1 步 |
+| 发布与配置备份 | 按第 4 步核对版本、数据库里程碑与配置快照 |
+| 缓存与日志 | 记录第 3 步各目录趋势，核实实际留存周期 |
+| 专用整理区 | 新建文件夹、上传、移动、归档和验收。不要与独立 SSH 入口的隔离区混用 |
+| 大文件与重复候选 | 以至少 1 MiB 的同名同大小文件预选，最多列 1,000 项及另 100 个大文件。按第 2 步逐份查摘要和引用 |
+| 隔离区与未展开 | 核对原路径、属主、权限、时间和恢复目标。未展开最多显示 500 项，含受限路径、链接、特殊文件和其他卷 |
+
+**安装与验收**。网页和 Django 桥接模块随 ops-v1 发布。安装服务须由上海实例管理员使用[一次性控制台命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/enable-desk.txt>)，与 cabinfiles、配置备份和原发布通道相互独立。生成入口为 tools/desk_enroll.py，源码和模板分别为 tools/deploy/server_files_service.py、server_files_setup.sh.in。命令文件 SHA-256 为 ee82286b810d32467f576a1fc9985493138a8382e4cac5e2ecdfd66b6037a270，服务程序 SHA-256 为 60c6e4fc0b9176bcd94b4b58c27d739a531b88af0d06edc3d3a17a42623d7ea4。核实主机指纹、现有服务和文件冲突后，在临时目录做自测。以 PASS auditcabin-desk active 及本版原包 verify 的 PASS desk socket connected 为准。未安装时页面显示未连接，禁止回退到任意命令或网站进程直接操作系统目录。
+
+**权限与范围**。严格限网站超级管理员，使用同源 CSRF 校验。服务只监听 /run/auditcabin-desk/files.sock，核验本机进程身份。目录实时读取，后台汇总缓存到服务进程内，手动刷新时检查时间和部分盘点提示。对根盘以外文件系统、符号链接、多重硬链接、特殊文件、凭据、内核运行目录、维护账号私有目录、服务自身和内部隔离目录拒绝直接操作。专用整理区和经列明的业务子目录可直接整理。其他位置默认受保护，运行数据库和配置快照的内容读取也需解锁。高危写入需输入确认词，并由管理员运行下方命令取得一次性授权码。只在目标网站会话输入，不留在工单或日志中。
+
+```sh
+sudo /usr/bin/python3 -I -B /usr/local/sbin/auditcabin-desk unlock
+```
+
+**维护流程**。授权码五分钟有效，使用一次即作废。解锁后的写权限绑定账号与会话，有效五分钟。批量操作逐项执行，失败时检查已完成数量。上传每个文件最多 200 MiB，默认跳过同名，覆盖前隔离旧版。单个文本预览限 1 MiB，图片限 8 MiB，多文件 ZIP 最多 100 项、合计 512 MiB。隔离保留原件及元数据于 /var/lib/auditcabin-desk/hold，还原不覆盖同名目标。永久清除前核对清单及确认词。按网站事件及 root 追加的 /var/lib/auditcabin-desk/operations.jsonl 追溯操作。每周核对空间、日志与异常项，每次发布后复查备份链，每月复验归档和还原。需要停用时由实例管理员停止并禁用 auditcabin-desk.service，保留审计和隔离数据。

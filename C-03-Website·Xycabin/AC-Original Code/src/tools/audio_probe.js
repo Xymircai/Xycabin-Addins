@@ -30,6 +30,8 @@ function harness(options = {}) {
   const make = kind => { const n = {kind, gain: param(), frequency: param(), connect() {}, disconnect() { this.disconnected = true; }, start(when,offset) { this.started = true; this.offset = offset; }, stop() { this.stopped = true; }}; nodes.push(n); return n; };
   let release, releaseDecode, decodeCount = 0, resumeCount = 0;
   class Audio {
+    addEventListener(name, fn) { this[name] = fn; }
+    createMediaElementSource() { return make("media"); }
     constructor() { if (options.constructorFails) throw Error("unavailable"); this.state = options.pending || options.refusesResume ? "suspended" : "running"; this.sampleRate = 1000; this.currentTime = 0; this.destination = {}; contexts.push(this); }
     createGain() { return make("gain"); }
     createOscillator() { return make("oscillator"); }
@@ -46,12 +48,66 @@ function harness(options = {}) {
     atob: b => Buffer.from(b, "base64").toString("binary"),
     localStorage: {getItem(k) { if (options.storageBlocked) throw Error("blocked"); return store[k] || null; }, setItem(k,v) { if (options.storageBlocked) throw Error("blocked"); store[k] = v; }},
     setInterval(fn) { const token = {fn}; timers.add(token); return token; }, clearInterval(t) { timers.delete(t); }, addEventListener(k,fn) { events[k] = fn; }};
+  const delays = new Set(), media = [];
+  if (options.clock) {
+    win.performance.now = () => options.clock;
+    win.setTimeout = (fn, ms) => { const job = {fn, ms}; delays.add(job); return job; };
+    win.clearTimeout = job => delays.delete(job);
+  }
+  if (options.stream) {
+    input.background.scenes = [{id:"online", name:"probe", audio_url:"/test", duration:239}];
+    win.Audio = class {
+      constructor() { media.push(this); }
+      play() { return options.blocked ? Promise.reject({name:"NotAllowedError"}) : options.stall ? new Promise(()=>{}) : Promise.resolve(); }
+      pause() { this.paused = true; }
+      load() {}
+      removeAttribute() {}
+    };
+  }
   const sandbox = {Set, Promise, Math, Number}; vm.createContext(sandbox); vm.runInContext(source, sandbox);
   const api = sandbox.createCabinAudio(input, doc, win);
-  return {get, nodes, contexts, timers, store, events, api, release: () => release(), releaseDecode: () => releaseDecode(), decodes: () => decodeCount, resumes: () => resumeCount};
+  function fireDelay(ms) {
+    const job = [...delays].find(j => j.ms === ms);
+    assert(job, "missing deadline " + ms); delays.delete(job); job.fn();
+  }
+  return {get, nodes, contexts, timers, store, events, api, media, fireDelay, delays, release: () => release(), releaseDecode: () => releaseDecode(), decodes: () => decodeCount, resumes: () => resumeCount};
 }
 async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
 (async () => {
+  {
+    const opt = {clock:1, pending:true, recordingDefault:true};
+    const h = harness(opt), play = () => h.get("music-play").fire("click");
+    play(); h.api.click(); h.fireDelay(3000); await flush();
+    check(h.contexts[0].state === "closed" && h.get("audio-status").textContent.includes("设备"), "stalled resume retires context");
+    opt.pending = false; play(); await flush(); h.release(); await flush();
+    check(h.contexts.length === 2 && h.nodes.filter(n=>n.started).length === 1, "retry rebuilds once and ignores late audio");
+    h.contexts[1].state = "interrupted"; h.contexts[1].statechange(); h.fireDelay(500); await flush();
+    check(h.contexts.length === 3 && h.get("music-play").attrs["aria-pressed"] === "true", "interruption restores active playback");
+    play(); h.events.pageshow();
+    check(![...h.delays].some(j=>j.ms===500), "background return respects pause");
+  }
+  {
+    const opt = {pending:true,clock:1,recordingDefault:true};
+    const h = harness(opt), play = () => h.get("music-play").fire("click");
+    play(); play(); opt.pending = false; play(); await flush();
+    check(h.resumes() === 2 && h.nodes.filter(n=>n.started).length === 1, "pause and play issue a fresh resume without waiting");
+    h.api.stop();
+    const fx = {pending:true,clock:1,saved:{"xy-home-sound":"on","xy-home-audio":JSON.stringify({version:2,effects:40})}}, clicks = harness(fx);
+    clicks.api.click(); fx.clock+=120; clicks.api.click(); clicks.release(); await flush();
+    check(clicks.nodes.filter(n=>n.started).length === 1, "queued effects coalesce");
+    const lateFx = harness(fx); lateFx.api.click(); fx.clock+=500; lateFx.release(); await flush();
+    check(!lateFx.nodes.some(n=>n.started), "expired effect is dropped");
+  }
+  {
+    const opt = {clock:1,stream:true,stall:true};
+    const h = harness(opt), play = () => h.get("music-play").fire("click");
+    play(); await flush(); h.fireDelay(220); h.fireDelay(10000); await flush();
+    check(h.media[0].paused && h.get("audio-status").textContent.includes("加载失败"), "stalled media released");
+    opt.stall=false; play(); await flush(); play(); opt.stall=true; play(); await flush(); play();
+    check(h.media.at(-1).paused && ![...h.delays].some(j=>j.ms>=10000), "warm resume cancellation tears down player");
+    opt.blocked=true; play(); await flush();
+    check(h.get("audio-status").textContent.includes("浏览器"), "policy rejection has a separate hint");
+  }
   const seq=harness({recordingDefault:true});
   const [mode,auto]=seq.get("music-next").parentElement.children;
   seq.api.syncCatalog([data.background.scenes.find(s=>s.id==="tranquility")],{mode:"sequence",autoplay:false,revision:1});

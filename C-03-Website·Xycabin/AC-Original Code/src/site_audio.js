@@ -17,6 +17,10 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
   var pendingVisualTimer = null, nextPrewarmTimer = null, bootPrewarmTimer = null, offset = 0, decoded = {};
   var headCache = new Map(), headPending = new Map(), warmStandby = null;
   var fallbackEligible = false, resumeRequest = null;
+  var startupTimer = null, recoverTimer = null, lastEffect = 0;
+  var engineError = "音频设备未响应，请点击播放重试";
+  var blockedError = "浏览器限制了播放，请点击播放";
+  var streamError = "曲目加载失败，请重试或切换曲目";
   var button = el("sound-toggle"), panel = el("audio-panel");
   var tracks = bg.scenes.slice();
   var builtinById = new Map(tracks.map(function (t) { return [t.id, Object.assign({}, t)]; }));
@@ -189,7 +193,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     el("music-prev").setAttribute("aria-label", T.audio_previous);
     el("music-next").setAttribute("aria-label", T.audio_next);
     showPosition();
-    el("audio-status").textContent = !AudioClass ? T.sound_unavailable : !selected ? T.audio_empty : failure ? T.audio_failure :
+    el("audio-status").textContent = !AudioClass ? T.sound_unavailable : !selected ? T.audio_empty : failure ? failure :
       showPending ? T.audio_starting : running ? (muted || bgVolume === 0 ? T.audio_muted + " · " : "") + T.audio_playing : T.audio_paused;
     var silent = muted || (playing && bgVolume === 0);
     var mode = silent ? "muted" : showPending ? "loading" : running ? "playing" : "paused";
@@ -216,11 +220,41 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     modeBtn.setAttribute("aria-label", "播放模式：" + modeBtn.textContent);
     modeBtn.title = "点击切换播放模式（当前：" + modeBtn.textContent + "）";
   }
+  function cancelRecovery() {
+    if (recoverTimer !== null) win.clearTimeout(recoverTimer);
+    recoverTimer = null;
+  }
+  function retireContext() {
+    var old = ctx;
+    cancelRecovery();
+    if (resumeRequest) resumeRequest.cancel();
+    stopEffects();
+    dispose(pausedGroup); pausedGroup = null;
+    ctx = master = effects = ambience = null;
+    try { if (old && old.state !== "closed") Promise.resolve(old.close()).catch(function () {}); } catch (error) {}
+  }
+  // Keep a paused track paused. Only recover playback interrupted by the device/browser.
+  function checkOutput() {
+    cancelRecovery();
+    if (!playing || !ctx || ctx.state === "running" || doc.hidden || muted || !bgVolume || !win.setTimeout) return;
+    recoverTimer = win.setTimeout(function () {
+      recoverTimer = null;
+      if (!playing || !ctx || ctx.state === "running" || doc.hidden || muted || !bgVolume) return;
+      stopMusic(false, true);
+      retireContext();
+      startMusic(false, false);
+    }, 500);
+  }
   function ready(automatic) {
     if (!ctx || ctx.state === "closed") {
+      if (ctx) retireContext();
       try {
         ctx = new AudioClass();
-        ctx.addEventListener?.("statechange", state);
+        var owner = ctx;
+        ctx.addEventListener?.("statechange", function () {
+          if (ctx !== owner) return;
+          state(); checkOutput();
+        });
         master = ctx.createGain(); effects = ctx.createGain(); ambience = ctx.createGain();
         var limiter = ctx.createDynamicsCompressor();
         limiter.threshold.value = -10; limiter.knee.value = 14; limiter.ratio.value = 4;
@@ -234,24 +268,51 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     }
     // resume() must be invoked inside the trusted event, before asynchronous decoding.
     if (automatic || ctx.state === "running") return Promise.resolve();
-    if (resumeRequest) return resumeRequest;
-    var request = Promise.resolve(ctx.resume()); resumeRequest = request;
-    function complete() { if (resumeRequest === request) resumeRequest = null; }
-    request.then(complete, complete); return request;
+    if (resumeRequest) return resumeRequest.promise;
+    var active = ctx, ticket = {}, timer;
+    resumeRequest = ticket;
+    ticket.promise = new Promise(function (resolve, reject) {
+      function finish(error) {
+        if (resumeRequest !== ticket) return;
+        resumeRequest = null;
+        if (timer != null) win.clearTimeout(timer);
+        if (error) reject(error); else resolve();
+      }
+      ticket.cancel = function () { finish(new Error("canceled")); };
+      if (win.setTimeout) timer = win.setTimeout(function () {
+        if (active.state === "running") { finish(); return; }
+        finish(new Error(engineError));
+      }, 3000);
+      try { Promise.resolve(active.resume()).then(function () { finish(); }, finish); }
+      catch (error) { finish(error); }
+    });
+    return ticket.promise;
   }
   function stopEffects() {
     fxEpoch++;
     pulses.forEach(function (p) { try { p.osc.stop(); } catch (error) {} p.osc.disconnect(); p.gain.disconnect(); });
     pulses.clear();
   }
-  function failed() { failure = true; state(); }
+  function failed(message) { failure = message || T.audio_failure; state(); }
   function click() {
     if (!AudioClass || !enabled || muted || fxVolume === 0) return;
     var stamp = win.performance.now(); if (stamp - lastClick < 100) return;
-    lastClick = stamp; var epoch = fxEpoch;
+    lastClick = stamp; var effectId = ++lastEffect, epoch = fxEpoch;
+    function effectFailed(error) {
+      if (epoch !== fxEpoch || effectId !== lastEffect || pending || playing) return;
+      if (error?.message === engineError) retireContext();
+      if (!failure) failed(error?.name === "NotAllowedError" ? blockedError : engineError);
+    }
     try {
-      Promise.resolve(ready()).then(function () {
-        if (epoch !== fxEpoch || !enabled || muted || fxVolume === 0 || ctx.state !== "running") return;
+      if (ctx?.state === "closed" && playing) {
+        stopMusic(false, true);
+        startMusic(false, false);
+      }
+      var available = ready();
+      epoch = fxEpoch;
+      Promise.resolve(available).then(function () {
+        if (epoch !== fxEpoch || effectId !== lastEffect || win.performance.now() - stamp > 250 ||
+            !enabled || muted || fxVolume === 0 || ctx?.state !== "running") return;
         var osc = ctx.createOscillator(), gain = ctx.createGain(), now = ctx.currentTime, dur = cfg.duration_ms / 1000;
         var pulse = {osc: osc, gain: gain};
         osc.type = cfg.waveform; osc.frequency.setValueAtTime(cfg.frequency_hz, now);
@@ -259,9 +320,9 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
         gain.gain.exponentialRampToValueAtTime(0.0001, now + dur);
         osc.connect(gain); gain.connect(effects); pulses.add(pulse);
         osc.onended = function () { osc.disconnect(); gain.disconnect(); pulses.delete(pulse); };
-        osc.start(now); osc.stop(now + dur); failure = false; state();
-      }).catch(failed);
-    } catch (error) { failed(); }
+        osc.start(now); osc.stop(now + dur);
+      }).catch(effectFailed);
+    } catch (error) { effectFailed(error); }
   }
   function clearWarmStandby() {
     if (!warmStandby) return;
@@ -298,6 +359,8 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     g.sources.clear(); g.nodes.clear();
   }
   function clearPendingTimer() {
+    if (startupTimer !== null) win.clearTimeout(startupTimer);
+    startupTimer = null;
     if (pendingVisualTimer !== null && win.clearTimeout) {
       win.clearTimeout(pendingVisualTimer);
       pendingVisualTimer = null;
@@ -310,6 +373,8 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     }
   }
   function stopMusic(reset, preserveFallback) {
+    cancelRecovery();
+    if (pending && resumeRequest) { stopEffects(); resumeRequest.cancel(); }
     if (!preserveFallback) fallbackEligible = false;
     if (group) offset = position();
     if (reset) drag = null;
@@ -692,7 +757,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
             done(false, Object.assign(new Error("mse audio error"), {fallbackNative: true}));
           } else if (group === g) {
             stopMusic(true, true);
-            if (!automatic && !fromInteraction) failed();
+            failed(streamError);
           }
         };
         dispose(loadingGroup);
@@ -738,19 +803,23 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
           var ctrl = new win.AbortController();
           g.abortCtrl = ctrl;
           var startedPlay = !initialPlay;
-          async function startIfReady(force) {
+          function startIfReady(force) {
             if (startedPlay || g.stopped || run !== streamRun) return;
             if (!force && !bufferedCovers(timeOffset)) return;
             startedPlay = true;
             if (timeOffset > 0) { try { media.currentTime = timeOffset; } catch (error) {} }
-            await media.play();
-            if (g.stopped || epoch !== musicEpoch || !pending) {
-              dispose(g);
-              done(false, new Error("canceled"));
-              return;
-            }
-            if (loadingGroup === g) loadingGroup = null;
-            done(true, g);
+            // Edge can require more bytes (or endOfStream) before play() resolves.
+            // Keep the reader pumping while the media element starts.
+            Promise.resolve(media.play()).then(function () {
+              if (g.stopped || epoch !== musicEpoch || !pending) {
+                dispose(g); done(false, new Error("canceled")); return;
+              }
+              if (loadingGroup === g) loadingGroup = null;
+              done(true, g);
+            }, function (error) {
+              if (g.stopped) return;
+              dispose(g); done(false, error);
+            });
           }
           try {
             var nextByte = byteStart;
@@ -766,7 +835,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
                 if (cached.duration > 0) syncDuration(cached.duration);
                 await appendBytes(cached.bytes, true);
                 if (g.stopped || run !== streamRun) return;
-                await startIfReady(true);
+                startIfReady(true);
                 if (g.stopped || run !== streamRun) return;
                 if (cached.complete) {
                   await waitIdle();
@@ -797,7 +866,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
               var whole = new Uint8Array(await resp.arrayBuffer());
               if (g.stopped || run !== streamRun) return;
               await appendBytes(whole, nextByte === 0);
-              await startIfReady(true);
+              startIfReady(true);
               await waitIdle();
               if (!g.stopped && run === streamRun && ms.readyState === "open") {
                 try { ms.endOfStream(); } catch (error) {}
@@ -829,7 +898,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
               await appendBytes(val, isFirst);
               isFirst = false;
               if (g.stopped || run !== streamRun) break;
-              if (!startedPlay) await startIfReady(false);
+              if (!startedPlay) startIfReady(false);
               else if (!initialPlay && media.paused && playing && group === g && bufferedCovers(timeOffset)) {
                 media.play().catch(function () {});
               }
@@ -846,15 +915,17 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
                 g.finishedStream = true;
                 syncDuration(media.duration);
               }
-              if (!startedPlay) await startIfReady(true);
+              if (!startedPlay) startIfReady(true);
               else if (!initialPlay && media.paused && playing && group === g) media.play().catch(function () {});
             }
           } catch (err) {
-            if (g.stopped || run !== streamRun || (err && err.name === "AbortError")) return;
+            if (g.stopped || run !== streamRun) return;
             if (!settled) {
               if (loadingGroup === g) loadingGroup = null;
               dispose(g);
               done(false, err);
+            } else if (group === g) {
+              stopMusic(false, true); failed(streamError);
             }
           }
         }
@@ -972,7 +1043,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
             done(false, new Error("audio stream error"));
           } else if (group === g) {
             stopMusic(true, true);
-            if (!automatic && !fromInteraction) failed();
+            failed(streamError);
           }
         };
         dispose(loadingGroup);
@@ -1001,8 +1072,25 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     if (!selected) return;
     fallbackEligible = false;
     var epoch = ++musicEpoch; pending = true; failure = false;
+    var stage = "context";
     var streamingPath = !!(selected.audio_url && typeof win.Audio === "function");
     clearPendingTimer();
+    function deadline(ms, expire) {
+      if (startupTimer !== null) win.clearTimeout(startupTimer);
+      if (win.setTimeout) startupTimer = win.setTimeout(function () {
+        startupTimer = null;
+        if (pending && epoch === musicEpoch) expire();
+      }, ms);
+    }
+    function loadTimeout() {
+      delete decoded[selected.id];
+      reject(new Error(streamError));
+    }
+    function nativePlayback() {
+      stage = "native";
+      deadline(10000, loadTimeout);
+      return streamSoundscape(selected, epoch, automatic, fromInteraction).then(activate);
+    }
     if (streamingPath && win.setTimeout) {
       pendingVisual = false;
       pendingVisualTimer = win.setTimeout(function () {
@@ -1024,29 +1112,39 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       scheduleNextPrewarm();
     }
     function reject(error) {
-      if (epoch !== musicEpoch) return;
+      if (epoch !== musicEpoch || !pending) return;
       var blockedAuto = !!(automatic && (!error || error.name === "NotAllowedError"));
       stopMusic(false, true);
+      if (stage === "context" && error && error.name !== "NotAllowedError") retireContext();
       fallbackEligible = !!(blockedAuto && autoPlay && bg.play_on_first_interaction && !muted && bgVolume > 0 &&
         (!ctx || ctx.state === "suspended" || (error && error.name === "NotAllowedError")));
       if (fallbackEligible) { prewarmTrack(selected); state(); }
-      if (!automatic && !fromInteraction) failed();
+      if (error?.name === "NotAllowedError") failed(blockedError);
+      else if (error?.message === engineError || error?.name === "InvalidStateError") failed(engineError);
+      else if (stage !== "context" && streamingPath) failed(streamError);
+      else if (!automatic && !fromInteraction) failed();
     }
     try {
       Promise.resolve(ready(automatic)).then(function () {
         if (epoch !== musicEpoch || !pending) return;
         if (ctx.state !== "running") { reject(); return; }
+        stage = "recording";
+        deadline(12000, loadTimeout);
         // Instant resume from warm paused element of the same track.
         if (pausedGroup && pausedGroup.trackId === selected.id && pausedGroup.audioUrl === selected.audio_url &&
             pausedGroup.ctx === ctx && !pausedGroup.stopped && pausedGroup.media) {
           if (automatic && (muted || bgVolume === 0)) { reject(); return; }
           var resumed = pausedGroup; pausedGroup = null;
+          loadingGroup = resumed;
           resumed.media.loop = repeatTrack();
           if (Math.abs((Number(resumed.media.currentTime) || 0) - offset) > 0.25) {
             if (typeof resumed.seekTo === "function") resumed.seekTo(offset);
             else { try { resumed.media.currentTime = offset; } catch (error) {} }
           }
-          return Promise.resolve(resumed.media.play()).then(function () { activate(resumed); }, function (err) {
+          return Promise.resolve(resumed.media.play()).then(function () {
+            if (loadingGroup === resumed) loadingGroup = null;
+            activate(resumed);
+          }, function (err) {
             dispose(resumed);
             throw err;
           });
@@ -1054,17 +1152,22 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
         dispose(pausedGroup); pausedGroup = null;
         if (canMse(selected)) {
           if (automatic && (muted || bgVolume === 0)) { reject(); return; }
-          return mseSoundscape(selected, epoch, automatic, fromInteraction).then(activate, function (err) {
-            if (epoch !== musicEpoch || !pending) return;
-            if (err && err.fallbackNative) {
-              return streamSoundscape(selected, epoch, automatic, fromInteraction).then(activate);
-            }
+          stage = "mse";
+          deadline(5000, function () {
+            dispose(loadingGroup); loadingGroup = null;
+            nativePlayback().catch(reject);
+          });
+          return mseSoundscape(selected, epoch, automatic, fromInteraction).then(function (g) {
+            if (stage === "mse") activate(g); else dispose(g);
+          }, function (err) {
+            if (epoch !== musicEpoch || !pending || stage !== "mse") return;
+            if (err && err.name !== "NotAllowedError") return nativePlayback();
             throw err;
           });
         }
         if (canStream(selected)) {
           if (automatic && (muted || bgVolume === 0)) { reject(); return; }
-          return streamSoundscape(selected, epoch, automatic, fromInteraction).then(activate);
+          return nativePlayback();
         }
         return recording(selected).then(function (buffer) {
           if (epoch !== musicEpoch || !pending) return;
@@ -1078,7 +1181,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     if (scene === next) return;
     var resume = playing || pending;
     delete decoded[scene];
-    stopMusic(true); scene = next; remember();
+    stopMusic(true); scene = next; failure = false; remember();
     if (resume) startMusic(false, false);
     else {
       state();
@@ -1197,7 +1300,12 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
   el("audio-close").addEventListener("click", function () { closePanel(true); });
   doc.addEventListener("click", function (e) { if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target)) closePanel(false); });
   doc.addEventListener("keydown", function (e) { if (e.key === "Escape" && !panel.hidden) { closePanel(true); e.preventDefault(); } });
-  el("music-play").addEventListener("click", function () { manualPlayback = true; if (playing || pending) stopMusic(); else startMusic(true, false); });
+  el("music-play").addEventListener("click", function () {
+    manualPlayback = true;
+    if (playing || pending) { stopMusic(); return; }
+    if (resumeRequest || (ctx && !["running", "suspended"].includes(ctx.state))) retireContext();
+    startMusic(true, false);
+  });
   el("music-prev").addEventListener("click", function () { stepScene(-1); });
   el("music-next").addEventListener("click", function () { stepScene(1); });
   modeBtn.addEventListener("click", function () {
@@ -1218,6 +1326,9 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       levels(); remember(); state();
     });
   });
+  doc.addEventListener("visibilitychange", checkOutput);
+  win.addEventListener("pageshow", checkOutput);
+  win.navigator?.mediaDevices?.addEventListener?.("devicechange", checkOutput);
   win.addEventListener("pagehide", function () {
     if (bootPrewarmTimer !== null && win.clearTimeout) { win.clearTimeout(bootPrewarmTimer); bootPrewarmTimer = null; }
     clearWarmStandby();

@@ -1,0 +1,123 @@
+sudo /usr/bin/python3 -I -B - <<'CABIN_FILES_SETUP'
+# AuditCabin files-v1. Console enrollment. No remote download, package install or service restart.
+import os,pwd,grp,stat,hashlib,subprocess,json,sys
+from pathlib import Path
+os.chdir('/')
+os.umask(0o077)
+os.environ.clear()
+os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin',LANG='C.UTF-8')
+def need(ok,why):
+    if not ok:
+        raise SystemExit(why)
+def sha(b):
+    return hashlib.sha256(b).hexdigest()
+def output(*cmd):
+    return subprocess.check_output(cmd,text=True).strip()
+def trusted(path):
+    for x in (path,*path.parents):
+        st=x.lstat()
+        need(stat.S_ISDIR(st.st_mode) and st.st_uid==0 and not st.st_mode&0o022,'Check %s (uid=%d mode=%04o)' % (x,st.st_uid,stat.S_IMODE(st.st_mode)))
+def put(path,body,mode):
+    with path.open('xb') as f:
+        f.write(body)
+        f.flush()
+        os.fsync(f.fileno())
+        os.fchmod(f.fileno(),mode)
+need(os.getuid()==0 and sys.platform=='linux','Ubuntu administrator required')
+need(output('ssh-keygen','-lf','/etc/ssh/ssh_host_ed25519_key.pub','-E','sha256').split()[1]=='SHA256:@HOST@','Host mismatch')
+account='cabinfiles'
+home=Path('/home/cabinfiles')
+work=Path('/data/auditcabin-files')
+entry=Path('/usr/local/sbin/auditcabin-files')
+state=Path('/var/lib/auditcabin-files')
+log=state/'operations.log'
+rule=Path('/etc/sudoers.d/auditcabin-files')
+auth=home/'.ssh/authorized_keys'
+for path in (home,work,entry,state,rule):
+    trusted(path.parent)
+pub='@PUB@'
+previous=Path('/home/cabinops/.ssh/authorized_keys')
+trusted(previous.parent)
+need(previous.is_file() and not previous.is_symlink() and previous.stat().st_uid==0 and
+     any(line.startswith('restrict,command=') and (' '+pub+' ') in (line+' ') for line in previous.read_text().splitlines()),'Check enrolled ops key')
+need(sha(entry.with_name('auditcabin-ops').read_bytes())=='@OPS@','Unexpected ops controller')
+script=r'''@SCRIPT@'''.encode('utf-8')
+digest='@DIGEST@'
+need(sha(script)==digest,'Paste incomplete or changed. Nothing installed.')
+compile(script,str(entry),'exec')
+executable='/usr/bin/python3 -I -B '+str(entry)
+policy=(account+' ALL=(root) NOPASSWD: '+executable+'\n').encode()
+public=('restrict,command="/usr/bin/sudo -n '+executable+'" '+pub+' cabin-files-v1\n').encode()
+def verify(op,**params):
+    req=json.dumps(dict(action=op,controller=digest,**params))+'\n'
+    p=subprocess.run(['/usr/bin/sudo','-n',*executable.split()],input=req,text=True,capture_output=True,
+                     user=account,group=account,extra_groups=[],timeout=25)
+    need(p.returncode==0,'Check '+op+' '+(p.stderr+p.stdout)[:240])
+    return json.loads(p.stdout)
+def check():
+    output('visudo','-cf',str(rule))
+    need(verify('status')['digest']==digest,'status')
+    need(verify('held')['total']>=0,'quarantine')
+    need('entries' in verify('list',path='/'),'metadata')
+    need('confirm' in verify('mkdir',path='check-'+os.urandom(8).hex()),'preview')
+def sample_test():
+    sample='selftest-'+os.urandom(16).hex()
+    data=os.urandom(32)
+    p=work/sample
+    put(p,data,0o600)
+    os.chown(p,user.pw_uid,user.pw_gid)
+    def commit(op,path,**kwargs):
+        preview=verify(op,path=path,**kwargs)
+        return verify(op,path=path,confirm=preview['confirm'],**kwargs)['done']
+    need(verify('digest',path=sample)['sha256']==sha(data),'sample digest')
+    key=commit('trash',sample)['ticket']
+    commit('restore',key)
+    need(p.read_bytes()==data,'sample restoration')
+    key=commit('trash',sample)['ticket']
+    need(verify('purge',path=key)['preview']['original']==sample,'sample ticket')
+    commit('purge',key)
+    need(not p.exists() and verify('held')['total']==0,'sample removal')
+    print('PASS sample trash restore purge')
+if auth.exists():
+    trusted(state)
+    need(stat.S_IMODE(state.lstat().st_mode)==0o700,'Unexpected audit directory mode')
+    for p,raw,mode in [(auth,public,0o644),(entry,script,0o600),(rule,policy,0o440)]:
+        st=p.lstat()
+        need(stat.S_ISREG(st.st_mode) and st.st_uid==0 and stat.S_IMODE(st.st_mode)==mode and p.read_bytes()==raw,'Existing installation differs')
+    trusted(auth.parent)
+    check()
+    print('PASS cabinfiles already enrolled',digest)
+    sys.exit(0)
+for p in (home,work,entry,rule,state):
+    need(not os.path.lexists(p),'Existing path, stop: '+str(p))
+need(not any(x.pw_name==account for x in pwd.getpwall()) and not any(x.gr_name==account for x in grp.getgrall()),'Account or group exists')
+output('visudo','-cf','/etc/sudoers')
+subprocess.run(['useradd','-M','-U','-d',str(home),'-s','/bin/sh',account],check=True)
+user=pwd.getpwnam(account)
+need(user.pw_uid>0 and user.pw_gid>0,'Account check')
+home.mkdir()
+home.chmod(0o755)
+auth.parent.mkdir()
+auth.parent.chmod(0o755)
+work.mkdir(mode=0o700)
+hold=work/'.quarantine'
+hold.mkdir(mode=0o700)
+for p in (work,hold):
+    os.chown(p,user.pw_uid,user.pw_gid)
+put(entry,script,0o600)
+state.mkdir(mode=0o700)
+trusted(state)
+put(log,b'',0o600)
+put(rule,policy,0o440)
+try:
+    check()
+    sample_test()
+    # SSH is enabled only after checks and the isolated sample test succeed.
+    put(auth,public,0o644)
+except BaseException:
+    if rule.is_file() and rule.read_bytes()==policy:
+        rule.unlink()
+    raise
+print('PASS cabinfiles enrolled',digest)
+print('PASS metadata + scoped file management',work,'no cleanup performed')
+CABIN_FILES_SETUP

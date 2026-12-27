@@ -1,0 +1,108 @@
+sudo /usr/bin/python3 -I -B - <<'CABIN_DESK'
+# AuditCabin Shanghai. No downloads, no SSH/sudoers changes, no website restart.
+import base64, hashlib, json, os, pwd, socket, stat, subprocess, time, zlib
+from pathlib import Path
+os.chdir('/')
+os.umask(0o077)
+os.environ.clear()
+os.environ.update(PATH='/usr/sbin:/usr/bin:/sbin:/bin',LANG='C.UTF-8')
+def need(test,message):
+    if not test:
+        raise SystemExit(message)
+def run(*args):
+    return subprocess.check_output(args,text=True).strip()
+def trusted(path):
+    for folder in [path,*path.parents]:
+        st=folder.lstat()
+        need(stat.S_ISDIR(st.st_mode) and not st.st_uid and not st.st_mode&0o022,'Check '+str(folder))
+def checked(file,body,mode):
+    trusted(file.parent)
+    if not os.path.lexists(file):
+        return False
+    st=file.lstat()
+    need(stat.S_ISREG(st.st_mode) and st.st_nlink==1 and st.st_uid==0 and stat.S_IMODE(st.st_mode)==mode
+         and file.read_bytes()==body,'Existing file differs: '+str(file))
+    return True
+need(os.geteuid()==0,'Administrator console required')
+need(run('ssh-keygen','-lf','/etc/ssh/ssh_host_ed25519_key.pub','-E','sha256').split()[1]=='SHA256:J8ocSmjLI24uBnAnwvgL9SKq/wdCGRMSiUEZjKm5RcM','Wrong server')
+need(run('systemctl','is-active','auditcabin.service')=='active','Website inactive')
+need(run('systemctl','show','-p','User','--value','auditcabin.service')=='auditcabin','Wrong service user')
+user=pwd.getpwnam('auditcabin')
+need(user.pw_uid!=0,'Invalid service account')
+state=Path('/var/lib/auditcabin-desk')
+service='auditcabin-desk.service'
+program=Path('/usr/local/sbin/auditcabin-desk')
+unit=Path('/etc/systemd/system')/service
+body=zlib.decompress(base64.b64decode(b"""
+__PAYLOAD__
+"""))
+digest=hashlib.sha256(body).hexdigest()
+need(digest=='__SHA__','Payload damaged')
+compile(body,str(program),'exec')
+config=b"""[Unit]
+Description=AuditCabin local file desk
+After=local-fs.target
+
+[Service]
+Type=simple
+User=root
+RuntimeDirectory=auditcabin-desk
+RuntimeDirectoryMode=0755
+UMask=0077
+ExecStart=/usr/bin/python3 -I -B /usr/local/sbin/auditcabin-desk
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=yes
+CapabilityBoundingSet=CAP_CHOWN CAP_DAC_OVERRIDE CAP_FOWNER
+RestrictAddressFamilies=AF_UNIX
+ProtectKernelTunables=yes
+ProtectKernelModules=yes
+ProtectKernelLogs=yes
+ProtectControlGroups=yes
+RestrictNamespaces=yes
+RestrictSUIDSGID=yes
+LockPersonality=yes
+MemoryMax=384M
+TasksMax=24
+Nice=10
+
+[Install]
+WantedBy=multi-user.target
+"""
+entries=[(program,body,0o700),(unit,config,0o644)]
+present=[checked(*e) for e in entries]
+if not present[1]:
+    need(not run('systemctl','show','-p','FragmentPath','--value',service),'Conflicting unit')
+trusted(state.parent)
+state.mkdir(mode=0o700,exist_ok=True)
+trusted(state)
+need(stat.S_IMODE(state.stat().st_mode)==0o700 and state.stat().st_dev==Path('/').stat().st_dev,'Check state directory')
+for (file,content,mode),exists in zip(entries,present):
+    if not exists:
+        with file.open('xb') as f:
+            f.write(content)
+            os.fchmod(f.fileno(),mode)
+            os.fsync(f.fileno())
+    need(checked(file,content,mode),'Check installed file')
+print('PASS payload',digest,flush=True)
+print(run('/usr/bin/python3','-I','-B',str(program),'test'),flush=True)
+run('systemctl','daemon-reload')
+need(not run('systemctl','show','-p','DropInPaths','--value',service),'Unexpected service overrides')
+run('systemctl','enable','--now',service)
+for n in range(40):
+    if Path('/run/auditcabin-desk/files.sock').is_socket():
+        break
+    time.sleep(.25)
+probe="""import socket,json
+with socket.socket(socket.AF_UNIX,socket.SOCK_STREAM) as sock:
+    sock.settimeout(10)
+    sock.connect('/run/auditcabin-desk/files.sock')
+    sock.sendall(b'{"op":"list","path":"/"}\\n')
+    data=json.loads(sock.makefile('rb').readline())
+    assert data['count']>0 and data['protected']
+    print('PASS desk connected',data['count'])
+"""
+print(subprocess.check_output(['/usr/bin/python3','-I','-B','-c',probe],user=user.pw_uid,group=user.pw_gid,extra_groups=[],text=True))
+need(run('systemctl','is-active',service)=='active','Check service')
+print('PASS auditcabin-desk active',digest)
+CABIN_DESK

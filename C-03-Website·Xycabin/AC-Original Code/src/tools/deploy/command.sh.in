@@ -1,0 +1,13 @@
+sudo sh -s <<'AUDITCABIN'
+set -eu
+umask 077
+pkg='/tmp/__PACKAGE__'
+test -f "$pkg" && test ! -L "$pkg" || { echo "请核对上传文件 $pkg" >&2; exit 1; }
+stage=$(mktemp -d /var/tmp/auditcabin-update.XXXXXX)
+trap 'rm -rf -- "$stage"' EXIT
+install -m 600 -- "$pkg" "$stage/update.tgz"
+printf '%s  %s\n' '__SHA256__' "$stage/update.tgz" | sha256sum -c -
+tar --no-same-owner -xzf "$stage/update.tgz" -C "$stage"
+set -- --root '/opt/auditcabin/repo/C-03-Website·Xycabin' --service auditcabin.service
+__STEPS__
+AUDITCABIN

@@ -1,0 +1,12 @@
+
+适用 r22d 和 0025 审计索引，可带 r23、r24 中的任意一项或两项。包内按实际状态补齐，保留三或六模块首页、目录布局、定制配置、离线安装包、发票筛选和导出。无需迁移数据库。仅上传原名压缩包到 /tmp/，低峰执行正常更新命令，等候 PASS check、PASS apply、PASS verify。短暂停服，失败时对照备份和终端回执。预检失败没有写入，无需回滚。
+备份 /var/backups/auditcabin-__RELEASE__/ 包含更新前文件、版本清单、数据库指纹和操作回执。回滚只恢复本批代码，保留新业务数据。如后续有文件改动会停止，先核查实际差异。
+验证登录、资料库、管理发票总览、筛选和导出、授权与未授权下载、音频拖动及兼容入口 /?cabin_inline=1。检查服务日志和进程树。非 run_server.py serve 入口需另行配置并发和任务。
+生产 Linux + PostgreSQL 的标准入口默认 6 个 Web 线程和两个任务子进程。可在 systemd 环境中设置 XYCABIN_WEB_THREADS=4 和 XYCABIN_JOB_MODE=thread 恢复旧模式，或单独调整其中一项。每服务实例设置 2 到 32 个 Web 线程，预留数据库连接和内存。SQLite 默认沿用旧模式。
+
+可选的 Nginx 分发
+正常升级不改动 Nginx、systemd 或文件权限。安装时在上述备份目录下单独生成 nginx/ 配置样例，仅管理员可读，含随机代理标记，请勿公开。未启用时所有下载沿用原路径。
+1. 核实实际站点、运行目录、服务用户和 Nginx 读取授权。只给被分发的目录和文件必要的遍历和读取权限。不要开放整个运行目录。保留现有站点配置备份。
+2. 将 locations.conf 内容合入对应 HTTPS server 块，保留原有安全响应头。将 proxy.conf 内容合入实际转发下载请求的 location，和已有的 proxy_set_header 指令放在同一层，确保 Host、X-Forwarded-For 和 X-Forwarded-Proto 仍生效。不得忽略 X-Accel-Redirect。确认 nginx -t 成功再平滑重载。直接访问 /_auditcabin/files/ 下的内部文件必须返回 404。
+3. 先在预发布环境测试，将生成的 service.conf 用作 auditcabin.service 的专用 drop-in，确认私有标记与 proxy.conf 相同，执行 daemon-reload 并低峰重启应用。检查未登录、无权限、授权、完整下载摘要、文件名、范围请求及音频。若无模板或读取授权未知，先沿用默认分发。
+4. 停用时先撤销该 drop-in 并重载 systemd、重启应用，确认原路径恢复，再还原对应 Nginx 配置并测试重载。应用包回滚不会改动手工启用的服务器配置。

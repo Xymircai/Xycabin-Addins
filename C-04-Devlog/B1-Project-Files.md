@@ -477,6 +477,14 @@ WordUpdater 安装器使用蓝白配色，更新链接、链接Excel、查看链
 
 [公网验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/production.json>)记录两个入口 200、五份公开分包摘要、管理包对游客 404、文件接口与发票目录及用量接口对游客 401。受保护管理包由 SSH 回执核验。未使用线上真实管理员会话，未调用付费验真。上海实例管理员于 16:12:22 完成文件服务初始化，隔离自检通过，服务 active。[初始化后复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/connected.log>)返回 PASS desk socket connected 25，原包回执通过。已完成四组十份历史安装包的[只读核验](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)，未整理线上文件或调整保留周期。
 
+GitHub 分产品发布以[提交 7cd9fce](https://github.com/Xymircai/Xycabin-Addins/commit/7cd9fce10edb60c21a8e06cd29ab6c2f094b0dc4)为准，包含 b4025ba 的发布工具和 8943f0d 的网站更新。[Excel-Iterate v1.1.9](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v1.1.9) 为 Latest，[WordUpdater v1.0.5](https://github.com/Xymircai/Xycabin-Addins/releases/tag/v1.0.5) 独立发布。每版附对应安装包与同一份离线页，保留 v0.9.9.8。两个标签指向同一提交。四个附件从 GitHub 回下载后与本地文件逐字节一致，两个离线页内嵌的安装包也分别一致。沿用现有产物，复核包内 VSTO 清单签名，外层 EXE 无 Authenticode 签名。本轮未重建或实际安装加载项。站点的 GitHub 同步与镜像准备仅查 Latest，Word 版本应按独立标签取件。
+
+| 发布文件 | 字节数 | SHA-256 |
+| --- | ---: | --- |
+| Excel_Iterate_Setup.exe | 8,178,176 | c9f5749ae4331a1a69e0749d87f4fe1a3ab5a34b4c846d7c168a37cdcebe49f2 |
+| WordUpdater_Setup.exe | 5,706,240 | ab9aecd4829d588308fde2fecb9e097c3f4c6b435a096fc6b8be7de10fade7dc |
+| XyCabin.html | 21,581,557 | e462ad676502ebae566cc81ef79cfb2f13575bf5d6b16d3e396a67bd999b74f7 |
+
 **第 2 轮 · 12 月 27 日 · 独立运维通道、分类导航与分组预览（r29b 已上线）**
 
 北京时间 13:10:27 至 13:10:44，用已登记的独立设备密钥从 r28b 发布 [20261227-ops-cabin-r29b 原包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/20261227-ops-cabin-r29b.json>)（50,521 字节）。归档 SHA-256 为 a4df62db5733416d46dbc04c503663995e865b6c0c530850d0db83f42499df97，生产网页 SHA-256 为 c8ff8190ec2dd699d271de3e46fd4de5cc8731170af66ac524232de1a6ec8d26。[发布回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/ssh-deploy.log>)记录停服前文件快照与停服后的 SQLite 备份。目录为 /var/backups/auditcabin-20261227-ops-cabin-r29b/，数据库共 1,708,032 字节。旧分组和关联均为 0，0025 升至 0026 后核对目录、资源、权限与引用，站点配置和安装包区摘要未变。已通过[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/verify.log>)和[原通道握手](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/channel-repeat.log>)。[交接预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/handoff.log>)前后进程号均为 1577092。

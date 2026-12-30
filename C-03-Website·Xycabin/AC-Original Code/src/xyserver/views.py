@@ -897,7 +897,23 @@ def catalog_items(request, library):
             folder = parent_folder(request.GET.get('parent'), library=library, user=request.user)
         except Http404:
             return JsonResponse({'message': '文件夹不存在，可能已被删除'}, status=404)
+        if request.GET.get('rail') == '1' and not folder and not manage:
+            roots = LearningItem.active().filter(library=library, kind='folder', parent=None)
+            folders = download_policy.permitted_learning(roots, request.user)
+            files = published_resources(request.user).filter(category=category, library_folder=None)
+            return JsonResponse({'items': list(folders.order_by('index_number', 'name_sort_key', 'id')
+                                               .values('id', 'kind', 'name')),
+                                 'resources': list(files.values_list('slug', flat=True))})
         listing = list_catalog(category, folder, request.user, request.GET, manage=manage)
+        if library == 'tools' and folder is None and not manage:
+            # Assign the built-in tool to its designated publisher, independently of the viewer.
+            author = User.objects.filter(Q(first_name='向宇') | Q(first_name='', username='向宇'),
+                                         is_superuser=True, is_active=True, removed_at=None).order_by('pk').first()
+            entry = {'owner': '向宇'}
+            if author:
+                entry['owner_id'] = author.pk
+                attach_people([entry])
+            listing['project_author'] = entry
         file_attachments.enrich(listing['items'], request.user, resource_key='resource', manage=manage)
         if not request.user.is_authenticated:
             listing.pop('active_rule', None)
@@ -1086,6 +1102,9 @@ def learning_items(request):
             query = request.GET.get('q', '').strip()[:160].casefold()
             rows = LearningItem.active().filter(parent=folder, library='learning').select_related('owner', 'folder_rule')
             rows = visible_learning_files(rows, request.user)
+            if request.GET.get('rail') == '1' and not folder:
+                return JsonResponse({'items': list(rows.order_by('index_number', 'name_sort_key', 'id')
+                                                    .values('id', 'kind', 'name'))})
             if query:
                 rows = rows.filter(name_key__contains=query)
             descendants = visible_learning_files(

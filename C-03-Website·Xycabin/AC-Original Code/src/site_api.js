@@ -52,7 +52,8 @@ function createCabinAPI(win) {
         sendsEmail||path==="/api/admin/operations/disk/"?30000:10000,
       timer=null;
   if(["/api/auth/profile/email-code/","/api/auth/login/","/api/auth/device/"].includes(path))timeout=30000;
-  if(path==="/api/projects/test/")timeout=120000;
+  if(path==="/api/projects/models/")timeout=120000;
+  if(path==="/api/projects/test/")timeout=320000;
   if(path.startsWith("/api/invoices/"))timeout=options.form?115000:60000;
   if(readAttachment)headers.Accept="text/plain";
   if(path==="/api/admin/server-files/")timeout=150000;

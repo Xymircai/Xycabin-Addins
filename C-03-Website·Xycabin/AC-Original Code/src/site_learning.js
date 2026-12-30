@@ -546,7 +546,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   cell.append(trigger);
   return cell;
  }
- function projectEntry(){
+ function projectEntry(publisher){
   const row=node("tr","","pm-entry"),name=node("td"),wrap=node("div","","learning-table-name");
   const mark=node("span","","pm-mark");
   mark.setAttribute("aria-hidden","true");
@@ -555,8 +555,15 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   title.append(link("项目集成管理",href,"learning-title-link"),node("small","任务导图 · AI 工作流","upload-hint"));
   wrap.append(mark,title);name.append(wrap);
   const open=node("td");open.append(link("打开导图",href,"text-link learning-link"));
-  row.append(node("td"),node("td","A-1","learning-col-index"),name,node("td","—","learning-col-modified"),
-   node("td","在线工具"),node("td","—","learning-col-size"),node("td","FinAxis"),open);
+  // Release metadata for the two dedicated, uncompressed UTF-8 interface files.
+  const updated="2026-12-30T16:14:32+08:00",bytes=130705;
+  const date=node("td","","learning-col-modified"),time=node("time",new Date(updated).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"}));
+  time.dateTime=updated;date.append(time);
+  const size=node("td",cabinFileSize(bytes),"learning-col-size"),author=node("td");
+  size.title="导图脚本与样式（未压缩） · "+bytes+" 字节";
+  if(publisher?.person)author.append(cabinPerson(publisher,doc));
+  else author.textContent=publisher?.owner||"向宇";
+  row.append(node("td"),node("td","A-1","learning-col-index"),name,date,node("td","在线工具"),size,author,open);
   return row;
  }
  function renderItems(data){
@@ -566,7 +573,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   (data.group_counts||[]).forEach(function(group){counts.set(JSON.stringify(group.path),group.count)});
   selection.reset(true);
   if(library==="tools"&&!folder&&page===1&&chosenGroup===null&&
-    "a-1 项目集成管理 任务导图 ai 工作流 在线工具 finaxis".includes(search.value.trim().toLowerCase()))rows.push(projectEntry());
+    "a-1 项目集成管理 任务导图 ai 工作流 在线工具 finaxis 向宇".includes(search.value.trim().toLowerCase()))rows.push(projectEntry(data.project_author));
   items.forEach(function(item){
    var path=item.group_path||[], shared=0;
    while(shared<path.length&&path[shared]===previousPath[shared])shared++;
@@ -703,7 +710,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   }
  }
  let projectDesk;
- function sync(user,visible,scope,id,title,routePrefix){
+ let railLookup="";
+ function sync(user,visible,scope,id,title,routePrefix,lookup){
   var identity=user?user.id:api.isGuest?.()?"guest":null, destination=id===undefined?folder:id, nextLibrary=scope||library;
   const inProjects=visible&&nextLibrary==="tools"&&destination==="projects";
   if(inProjects){
@@ -714,7 +722,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   var switched=nextLibrary!==library;
   const signingIn=userId==="guest"&&!!user&&visible&&!switched;
   const previousSearch=search.value;
-  var reset=identity!==userId||visible!==active||destination!==folder||switched;
+  var reset=identity!==userId||visible!==active||destination!==folder||switched||lookup!==undefined&&lookup!==railLookup;
+  if(lookup!==undefined)railLookup=lookup;
   if(identity!==userId||!visible||switched)pendingMove=null;
   if(switched){
    librarySettings.set(library,{sortKey:sortKey,direction:direction,grouping:grouping,orders:groupOrders});
@@ -758,6 +767,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    notice("");buttons();
   }
   if(signingIn)search.value=previousSearch;
+  else if(reset&&railLookup&&library==="learning"&&!folder)search.value=railLookup;
   if(active&&userId&&reset)api.libraryReady=load(signingIn?page:1);
  }
  function downloadSelected(items,source){downloadArchive(items,source)}

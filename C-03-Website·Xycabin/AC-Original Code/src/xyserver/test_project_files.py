@@ -164,3 +164,64 @@ class ProjectFileTests(TestCase):
                 _extract('private.docx', b'binary')
             self.assertNotIn('private.docx', start.call_args.args[0])
             self.assertNotIn('XYCABIN_SECRET_KEY', start.call_args.kwargs['env'])
+
+
+class DeliveryFormatTests(TestCase):
+    def generate(self, kind, raw=b'', **options):
+        return files.process(raw, kind, {'action': 'render', **options})
+
+    def test_structured_text_create_and_edit(self):
+        for kind, source in [('csv', 'A,B\n一,二'), ('md', '# 项目一'), ('txt', '一'), ('json', '{"项目":"一"}')]:
+            with self.subTest(kind=kind):
+                initial = self.generate(kind, content=source)
+                result = self.generate(kind, initial['data'], edits=[{'old': '一', 'new': '三'}])
+                self.assertIn('三', result['text'])
+                self.assertNotIn('三', initial['text'])
+        self.assertIn("'=1+1", self.generate('csv', rows=[['=1+1']])['text'])
+        with self.assertRaises(ValidationError):
+            self.generate('json', content='{')
+
+    def test_office_text_edits_and_slide_preview(self):
+        for kind, spec in [('docx', {'content': '标题\n说明'}), ('pptx', {'slides': [
+                {'title': '标题', 'body': '说明'}, {'title': '第二页', 'body': '结论'}]})]:
+            with self.subTest(kind=kind):
+                raw = self.generate(kind, **spec)['data']
+                changed = self.generate(kind, raw, edits=[{'old': '说明', 'new': '已修订'}])
+                self.assertIn('已修订', changed['text'])
+                self.assertIn('说明', _extract('样例.'+kind, raw)['text'])
+                if kind == 'pptx':
+                    view = files.process(changed['data'], kind, {'action': 'preview'})
+                    self.assertEqual(view['pages'], ['标题\n已修订', '第二页\n结论'])
+                with self.assertRaisesRegex(ValidationError, '指定内容'):
+                    self.generate(kind, raw, edits=[{'old': '未出现的段落', 'new': '目标'}])
+
+    def test_preserve_spreadsheet_style_and_formula(self):
+        from openpyxl import Workbook, load_workbook
+        from openpyxl.styles import Font
+        buf = BytesIO()
+        book = Workbook()
+        sheet = book.active
+        sheet['A1'] = '初始'
+        sheet['A1'].font = Font(bold=True)
+        sheet['C1'] = '=SUM(B1:B3)'
+        book.save(buf)
+        result = self.generate('xlsx', buf.getvalue(), edits=[
+            {'cell': 'A1', 'value': '修改后'}, {'cell': 'B3', 'value': '=6+6'}])
+        updated = load_workbook(BytesIO(result['data'])).active
+        self.assertEqual(updated['A1'].value, '修改后')
+        self.assertTrue(updated['A1'].font.bold)
+        self.assertEqual(updated['C1'].value, '=SUM(B1:B3)')
+        self.assertEqual(updated['B3'].data_type, 's')
+        with self.assertRaises(ValidationError):
+            self.generate('xlsx', buf.getvalue(), edits=[{'cell': 'C1', 'value': 0}])
+
+    def test_pdf_pages_notes_and_reflow(self):
+        original = self.generate('pdf', content='第一阶段')
+        two = self.generate('pdf', original['data'], append='交付验收')
+        changed = self.generate('pdf', two['data'], pages=[2, 1], notes=[{'page': 1, 'text': '待确认'}])
+        self.assertFalse(changed['reflow'])
+        self.assertLess(changed['text'].index('验收'), changed['text'].index('阶段'))
+        self.assertNotIn('验收', self.generate('pdf', two['data'], pages=[1])['text'])
+        rewritten = self.generate('pdf', original['data'], content='替换后的新内容')
+        self.assertTrue(rewritten['reflow'])
+        self.assertEqual(rewritten['text'], '替换后的新内容')

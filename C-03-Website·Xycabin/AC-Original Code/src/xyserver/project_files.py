@@ -1,4 +1,5 @@
-"""Bounded, text-only workflow attachments. Never open an uploaded path or follow links."""
+"""Bounded workflow attachments and isolated document processing. Never open an uploaded path or follow links."""
+import base64
 from contextlib import closing
 from io import BytesIO
 import json
@@ -10,20 +11,27 @@ import sys
 from threading import BoundedSemaphore
 from zipfile import ZIP_DEFLATED, ZIP_STORED, ZipFile
 
-MAX_BYTES = 5 * 1024 * 1024
+DEFAULT_MIB = 5
+MAX_INPUT_MIB = 20
+MAX_BYTES = DEFAULT_MIB * 1024**2
+OUTPUT_BYTES = 10 * 1024**2
+# Saved originals stay readable when an administrator lowers the upload limit.
+INPUT_CEILING = MAX_INPUT_MIB * 1024**2
 MAX_CHARS = 30_000
 _TEXT = {'txt', 'md', 'csv', 'json'}
 _DOCUMENT = {'docx', 'xlsx', 'pptx', 'pdf'}
 _SLOTS = BoundedSemaphore(2)
 _ERRORS = {
     'type': '请选择 TXT、MD、CSV、JSON、DOCX、XLSX、PPTX 或文字版 PDF 文件。',
-    'size': '每份附件不能超过 5 MiB，请先拆分文件。',
+    'size': '每份附件不能超过 {mib} MiB，请先拆分文件。',
     'length': '附件文字超过 30000 个字符，请拆分后上传。',
     'empty': '没有可读取的文字。图片和扫描件请先转为文字。',
     'text': '文本编码或格式无效，请另存为 UTF-8 后上传。',
     'invalid': '附件格式不匹配、已加密或内容损坏，请检查文件后重试。',
     'complex': '附件页数、解压大小或结构超出处理上限，请拆分后上传。',
     'component': '服务器暂不支持解析此类文档，请另存为 TXT 后上传。',
+    'output': '产出文件超过 10 MiB，请先拆分。',
+    'edit': '没有找到指定内容或文件修改指令不完整。',
     'busy': '附件处理繁忙，请稍后再试。',
 }
 
@@ -55,7 +63,14 @@ def _plain(raw, kind):
         raise _Rejected('text') from None
 
 
-def extract_document(upload):
+def validate_limit(value):
+    from django.core.exceptions import ValidationError
+    if type(value) is not int or not 1 <= value <= MAX_INPUT_MIB:
+        raise ValidationError(f'请输入 1 到 {MAX_INPUT_MIB} 之间的整数，单位为 MiB。')
+    return value
+
+
+def extract_document(upload, *, output=False, limit_mib=DEFAULT_MIB):
     """Return the attachment's basename, visible text and actual byte count."""
     from django.core.exceptions import ValidationError
     try:
@@ -64,25 +79,44 @@ def extract_document(upload):
                and not re.search(r'[\\/:*?"<>|]', name))
         kind = Path(name).suffix[1:].lower()
         _check(kind in _TEXT or kind in _DOCUMENT, 'type')
-        _check(upload.size <= MAX_BYTES, 'size')
+        limit = OUTPUT_BYTES if output else validate_limit(limit_mib) * 1024**2
+        _check(upload.size <= limit, 'output' if output else 'size')
         upload.seek(0)
-        raw = upload.read(MAX_BYTES + 1)
-        _check(len(raw) <= MAX_BYTES, 'size')
+        raw = upload.read(limit + 1)
+        _check(len(raw) <= limit, 'output' if output else 'size')
         _check(raw, 'empty')
         _check(len(raw) == upload.size)
-        text = _plain(raw, kind) if kind in _TEXT else _isolated(raw, kind)
+        text = (_isolated(raw, kind, {'action': 'preview'})['text'] if output else
+                _plain(raw, kind) if kind in _TEXT else _isolated(raw, kind))
         _check(len(text) <= MAX_CHARS, 'length')
         _check(text.strip(), 'empty')
         return {'name': name, 'size': len(raw), 'text': text}
     except _Rejected as error:
-        raise ValidationError(_ERRORS[str(error)]) from None
+        raise ValidationError(_ERRORS[str(error)].format(mib=limit_mib)) from None
     except (AttributeError, OSError, ValueError, TypeError, subprocess.SubprocessError):
         raise ValidationError(_ERRORS['invalid']) from None
 
 
-def _isolated(raw, kind):
+def process(raw, kind, spec):
+    """Only declarative document data goes to the resource-limited child."""
+    from django.core.exceptions import ValidationError
+    try:
+        result = _isolated(raw, kind, spec)
+        if 'data' in result:
+            result['data'] = base64.b64decode(result['data'], validate=True)
+        return result
+    except _Rejected as exc:
+        raise ValidationError(_ERRORS[str(exc)].format(mib=MAX_INPUT_MIB)) from None
+    except (OSError, ValueError, TypeError, subprocess.SubprocessError):
+        raise ValidationError(_ERRORS['invalid']) from None
+
+
+def _isolated(raw, kind, spec=None):
     # No inherited application settings or credentials. Use pipes, never temporary documents.
-    _check(_SLOTS.acquire(blocking=False), 'busy')
+    if spec is not None:
+        raw = json.dumps(spec).encode('ascii') + b'\n' + raw
+        kind = 'document-' + kind
+    _check(_SLOTS.acquire(timeout=15 if spec is not None else 0), 'busy')
     try:
         result = subprocess.run(
             [sys.executable, '-I', '-B', str(Path(__file__).resolve()), kind],
@@ -99,12 +133,13 @@ def _isolated(raw, kind):
     if data.get('error') in _ERRORS:
         raise _Rejected(data['error'])
     _check(isinstance(data.get('text'), str))
-    return data['text']
+    return data if spec is not None else data['text']
 
 
 class _Output:
     """Cap the expanded result as we go, including repeated shared-string references."""
     def __init__(self):
+        self.preview = []
         self.parts = []
         self.length = 0
 
@@ -222,7 +257,9 @@ def _pptx(package, out):
     for _, path in package.parts('ppt', 'presentation', slides, r'ppt/slides/slide\d+\.xml'):
         slide = package.xml(path, _P + 'sld')
         if slide.get('show') not in _FALSE:
+            start = len(out.parts)
             walk(slide.find(_P + 'cSld/' + _P + 'spTree'))
+            out.preview.append(''.join(out.parts[start:]).strip())
 
 
 def _string(node):
@@ -254,10 +291,13 @@ def _xlsx(package, out):
                 a, b = int(col.attrib['min']), int(col.attrib['max'])
                 _check(1 <= a <= b <= 16384)
                 hidden[a:b+1] = b'\1' * (b-a+1)
+        rows = []
+        out.preview.append({'name': sheet.get('name'), 'rows': rows})
         heading = True
         for row in page.findall(_X + 'sheetData/' + _X + 'row'):
             if row.get('hidden') in _TRUE or row.get('ht') == '0':
                 continue
+            values = []
             column = 0
             line = _Output()
             for cell in row.findall(_X + 'c'):
@@ -283,7 +323,12 @@ def _xlsx(package, out):
                     value = shared[index]
                 elif kind == 'b' and value:
                     value = 'TRUE' if value == '1' else 'FALSE'
+                if column <= 100 and len(rows) < 500 and value:
+                    values.extend([''] * (column - len(values)))
+                    values[column - 1] = value
                 line.add(value, '\t')
+            if values:
+                rows.append(values)
             if line.parts:
                 if heading:
                     out.add(sheet.get('name'))
@@ -336,23 +381,28 @@ def _worker(kind):
             hard = resource.getrlimit(key)[1]
             value = min(limit, hard) if hard != resource.RLIM_INFINITY else limit
             resource.setrlimit(key, (value, value))
-    raw = sys.stdin.buffer.read(MAX_BYTES + 1)
-    _check(len(raw) <= MAX_BYTES, 'size')
+    base = Path(__file__).resolve().parent
+    sys.path[:0] = [str(base), str(base / 'defusedxml-0.7.1-py2.py3-none-any.whl'), str(base / '_pdfium20')]
+    if kind.startswith('document-'):
+        from project_documents import render
+        spec = json.loads(sys.stdin.buffer.readline(500000))
+        raw = sys.stdin.buffer.read(INPUT_CEILING + 1)
+        _check(len(raw) <= INPUT_CEILING, 'size')
+        return render(raw, kind[9:], spec, sys.modules[__name__])
+    raw = sys.stdin.buffer.read(INPUT_CEILING + 1)
+    _check(len(raw) <= INPUT_CEILING, 'size')
     out = _Output()
     if kind == 'pdf':
         _pdf(raw, out)
     else:
-        wheel = Path(__file__).with_name('defusedxml-0.7.1-py2.py3-none-any.whl')
-        if wheel.is_file():
-            sys.path.insert(0, str(wheel))
         with ZipFile(BytesIO(raw)) as archive:
             {'docx': _docx, 'pptx': _pptx, 'xlsx': _xlsx}[kind](_Package(archive), out)
-    return out.text()
+    return {'text': out.text()}
 
 
 if __name__ == '__main__':
     try:
-        reply = {'text': _worker(sys.argv[1])}
+        reply = _worker(sys.argv[1])
     except _Rejected as exc:
         reply = {'error': str(exc)}
     except ImportError:

@@ -181,7 +181,7 @@
   fly.hidden=true;fly.setAttribute('aria-label','快捷导航');document.body.append(fly);
   pill.setAttribute('aria-hidden','true');list.prepend(pill);
   toggle.replaceChildren(railIcon('toggle'));
-  let trigger=null,timer,raf;
+  let trigger=null,timer,raf,requestId=0;
   function close(){
    clearTimeout(timer);
    if(trigger)trigger.removeAttribute('aria-expanded');
@@ -193,18 +193,28 @@
    clearTimeout(timer);
    if(trigger!==a){
     close();trigger=a;
-    const choices=items(a);
-    if(!choices?.length)return close();
-    a.setAttribute('aria-expanded','true');
-    choices.forEach(([text,target,level])=>{
-     const item=link(text,target,'rail-choice level-'+(level||0));
-     if(target===location.hash)item.setAttribute('aria-current','page');
-     fly.append(item);
-    });
-    fly.hidden=false;
-    const r=a.getBoundingClientRect();
-    fly.style.left=Math.min(innerWidth-fly.offsetWidth-10,r.right+21)+'px';
-    fly.style.top=Math.max(8,Math.min(r.top-8,innerHeight-fly.offsetHeight-10))+'px';
+    const ticket=++requestId;
+    function populate(choices){
+     if(ticket!==requestId||trigger!==a||!compact())return;
+     if(!choices?.length)return close();
+     const focused=fly.contains(document.activeElement)?document.activeElement.dataset.route:null;
+     fly.replaceChildren();
+     a.setAttribute('aria-expanded','true');
+     choices.forEach(([text,target,level])=>{
+      const item=link(text,target,'rail-choice level-'+(level||0));
+      if(target===location.hash)item.setAttribute('aria-current','page');
+      fly.append(item);
+     });
+     fly.hidden=false;
+     const r=a.getBoundingClientRect();
+     fly.style.left=Math.min(innerWidth-fly.offsetWidth-10,r.right+21)+'px';
+     fly.style.top=Math.max(8,Math.min(r.top-8,innerHeight-fly.offsetHeight-10))+'px';
+     if(focused)([...fly.children].find(el=>el.dataset.route===focused)||fly.firstElementChild)?.focus({preventScroll:true});
+     else if(focus&&document.activeElement===a)fly.firstElementChild?.focus({preventScroll:true});
+    }
+    // A pending root listing has no heading or placeholder to render.
+    const initial=items(a,populate);
+    if(initial!==null)populate(initial);
    }
    if(focus)fly.querySelector('a')?.focus();
   }
@@ -387,7 +397,10 @@
   group.appendChild(summary);
   sidebarCategories.set(category.id,{group:group,link:categoryLink});
   if(hasProjects){
-   const taskLink=link("A-1　项目集成管理","#tools/projects","sidebar-link pm-side-link");
+   const taskLink=link("","#tools/projects","resource-name pm-side-link");
+   const glyph=badge({id:"projects",category:"tools"});
+   glyph.setAttribute("aria-hidden","true");
+   taskLink.append(glyph,node("span","sidebar-caption-text","项目集成管理"));
    group.append(taskLink);
   }
   items.forEach(function(p,resourceIndex){
@@ -434,17 +447,26 @@
      sidebarScrim=$("sidebar-scrim"),sidebarResizer=$("sidebar-resizer"),desktopSidebar=window.matchMedia("(min-width: 1081px)"),
      sidebarPrefs=saved("xy-sidebar-preferences",{}),sidebarWidth=Number.isFinite(sidebarPrefs.width)?sidebarPrefs.width:null,
      sidebarCollapsed=!previewMode&&sidebarPrefs?.collapsed===true,sidebarDrag=null;
- const syncRail=mountRail(resourceTree,desktopToggle,()=>desktopSidebar.matches&&sidebarCollapsed,a=>{
-  const choices=[[a.getAttribute('aria-label'),a.dataset.route]];
-  const group=a.closest('.sidebar-category');
-  if(group?.querySelector(".pm-side-link"))choices.push(["项目集成管理","#tools/projects",1]);
-  if(group)group.querySelectorAll('.sidebar-resource').forEach(entry=>{
-   const p=resources.find(r=>r.id===entry.dataset.resource);
-   if(!p)return;
-   choices.push([p.name,route(p.id),1],[T.resource_download_address,route(p.id,'downloads'),2]);
-   p.guides.forEach((g,i)=>choices.push([g.title,route(p.id,'feature',i),2]));
-  });
-  return choices;
+ const syncRail=mountRail(resourceTree,desktopToggle,()=>desktopSidebar.matches&&sidebarCollapsed,(a,update)=>{
+  const routeBase=a.dataset.route,category=a.dataset.category;
+  const learning=routeBase==="#learning";
+  if(!category&&!learning)return [];
+  const choices=learning?[]:[[a.getAttribute('aria-label'),routeBase]];
+  if(category==="tools")choices.push(["项目集成管理","#tools/projects",1]);
+  const listing=category?resources.filter(p=>p.category===category):[];
+  const titles=items=>items.map(p=>[p.name,route(p.id),1]);
+  if(!api.isOnline()||category==="addins")return choices.concat(titles(listing));
+  const user=api.getUser()?.id;
+  const url=learning?"/api/learning/":"/api/catalog/"+category+"/";
+  api.request(url+"?rail=1").then(data=>{
+   if(api.getUser()?.id!==user)return update([]);
+   const roots=learning?data.items.filter(row=>row.kind==="folder"):data.items;
+   const rows=roots.map(row=>[row.name,row.kind==="folder"?routeBase+"/"+row.id:
+     "#learning/find/"+encodeURIComponent(row.name),1]);
+   const allowed=new Set(data.resources||[]);
+   update(choices.concat(rows,titles(listing.filter(p=>allowed.has(p.id)))));
+  }).catch(()=>{if(learning)update([])});
+  return learning?null:choices;
  });
  var sidebarMin=208,sidebarMax=420;
  function sidebarLimit(){return Math.min(sidebarMax,Math.floor(window.innerWidth*.4))}
@@ -1953,7 +1975,7 @@
   $("category-caption").hidden=!category.caption;
   list.replaceChildren();
   var cards=items.filter(function(p){return !showProjects||!D.products.some(function(project){return project.id===p.id})});
-  if(id==="tools")list.append(link("A-1　项目集成管理","#tools/projects","button btn pm-offline"));
+  if(id==="tools")list.append(link("项目集成管理","#tools/projects","button btn pm-offline"));
   cards.forEach(function(p){list.append(resourceCard(p))});
   if(!items.length&&id!=="tools")list.appendChild(node("p","empty-state",T.guide_no_resources));
   renderMedia($("category-media"),pageMedia[id]||[],T.media_title);
@@ -2499,7 +2521,12 @@
   var libraryName=next.library&&next.library!=="learning"?categoryName(categoryIndex.get(next.library)):T.nav_learning;
   var libraryRoute=next.library&&next.library!=="learning"?categoryRoute(next.library):"#learning";
   var folder=parts[0]==="category"?parts[2]:parts[1];
-  learningUI.sync(currentUser,currentPage==="learning",next.library,next.library?(folder||""):"",libraryName,libraryRoute);
+  let lookup="";
+  if(next.library==="learning"&&folder==="find"){
+   folder="";
+   try{lookup=decodeURIComponent(parts[2]||"").slice(0,160)}catch{}
+  }
+  learningUI.sync(currentUser,currentPage==="learning",next.library,next.library?(folder||""):"",libraryName,libraryRoute,lookup);
   if(currentPage==="guide"){
    activeResource=next.resource;activeMode=["overview","downloads","feature"].indexOf(parts[2])>=0?parts[2]:"overview";activeFeature=/^\d+$/.test(parts[3]||"")?Number(parts[3]):0;if(activeFeature>=activeResource.guides.length)activeFeature=0;
    selectedVersion=activeMode==="downloads"&&parts[3]==="versions"&&parts[4]?

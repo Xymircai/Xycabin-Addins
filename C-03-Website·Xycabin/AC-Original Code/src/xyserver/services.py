@@ -34,6 +34,8 @@ from .tutorial_uploads import attach_uploaded_tutorials
 NAVIGATION_KEY = 'navigation_pane'
 WEB_DIRECTORY_KEY = 'web_directory'
 PROJECT_SHORTCUTS_KEY = 'project_shortcuts'
+PROJECT_MODELS_KEY = 'project_models'
+PROJECT_LIMIT_KEY = 'project_attachment_mib'
 BRAND_ICONS = ('axis', 'ribbon', 'prism')
 BUILTIN_NAVIGATION_CATEGORIES = frozenset({'addins', 'skills', 'tools'})
 NAVIGATION_PAGES = frozenset({'welcome', 'learning', 'upload', 'team', 'feedback', 'links'})
@@ -923,8 +925,8 @@ def _with_policy(row, names):
 
 
 def _capture_config():
-    from . import invoice_ocr, music_library, project_graph, recycle, submissions
-    keys = ['main', submissions.POLICY_KEY, NAVIGATION_KEY, WEB_DIRECTORY_KEY, PROJECT_SHORTCUTS_KEY, 'account_retention',
+    from . import invoice_ocr, music_library, project_files, project_graph, recycle, submissions
+    keys = ['main', submissions.POLICY_KEY, NAVIGATION_KEY, WEB_DIRECTORY_KEY, PROJECT_SHORTCUTS_KEY, PROJECT_MODELS_KEY, PROJECT_LIMIT_KEY, 'account_retention',
             recycle.POLICY_KEY, 'grant_templates', music_library.KEY, 'invoice_budget', invoice_ocr.BAIDU_SETTINGS_KEY]
     saved = dict(SiteSettings.objects.filter(key__in=keys).values_list('key', 'data'))
     main = system_settings(saved.get('main', {}))
@@ -953,7 +955,9 @@ def _capture_config():
     ocr = saved.get(invoice_ocr.BAIDU_SETTINGS_KEY, {})
     site = {k: main[k] for k in ('site_title', 'site_intro', 'brand_icon')}
     # Only the site-wide bindings belong in this archive. Maps and their contents are private.
-    site[PROJECT_SHORTCUTS_KEY] = saved.get(PROJECT_SHORTCUTS_KEY, project_graph.DEFAULT_SHORTCUTS.copy())
+    site[PROJECT_SHORTCUTS_KEY] = project_graph.shortcuts(saved.get(PROJECT_SHORTCUTS_KEY, project_graph.DEFAULT_SHORTCUTS))
+    site[PROJECT_LIMIT_KEY] = saved.get(PROJECT_LIMIT_KEY, project_files.DEFAULT_MIB)
+    site[PROJECT_MODELS_KEY] = saved.get(PROJECT_MODELS_KEY, project_graph.PRESETS)
     return {
         'site': site,
         'login': {k: main[k] for k in ('registration_enabled', 'email_verification_enabled', 'session_hours')},
@@ -989,14 +993,19 @@ def _shape(data, fields, optional=()):
 
 
 def _validate_config(m):
-    from . import authority, invoice_policy, music_library, project_graph, submissions
+    from . import authority, invoice_policy, music_library, project_files, project_graph, submissions
     _shape(m, dict.fromkeys(CONFIG_MODULES, dict))
-    _shape(m['site'], dict(site_title=str, site_intro=str, brand_icon=str, project_shortcuts=dict),
-           ['brand_icon', PROJECT_SHORTCUTS_KEY])
+    _shape(m['site'], dict(site_title=str, site_intro=str, brand_icon=str, project_shortcuts=dict, project_models=dict,
+                           project_attachment_mib=int),
+           ['brand_icon', PROJECT_SHORTCUTS_KEY, PROJECT_MODELS_KEY, PROJECT_LIMIT_KEY])
     if 'brand_icon' in m['site']:
         _check_config(m['site']['brand_icon'] in BRAND_ICONS)
     if PROJECT_SHORTCUTS_KEY in m['site']:
         project_graph.shortcuts(m['site'][PROJECT_SHORTCUTS_KEY])
+    if PROJECT_LIMIT_KEY in m['site']:
+        project_files.validate_limit(m['site'][PROJECT_LIMIT_KEY])
+    if PROJECT_MODELS_KEY in m['site']:
+        project_graph.presets(m['site'][PROJECT_MODELS_KEY])
     _shape(m['login'], dict(registration_enabled=bool, email_verification_enabled=bool, session_hours=int))
     _check_config(1 <= m['login']['session_hours'] <= 720)
     _shape(m['mail'], {**dict.fromkeys(_MAIL_FIELDS.split(), str), 'smtp_port': int}, ['auth_code_encrypted'])
@@ -1184,8 +1193,12 @@ def _prepare_config(target, current, selected):
     from .submissions import ATTACHMENT_LIMIT
     if 'site' in selected:
         # Preserve current settings when restoring snapshots that predate these features.
-        for field in ('brand_icon', PROJECT_SHORTCUTS_KEY):
+        for field in ('brand_icon', PROJECT_SHORTCUTS_KEY, PROJECT_LIMIT_KEY):
             target['site'].setdefault(field, current['site'][field])
+        from . import project_graph
+        site = target['site']
+        site[PROJECT_SHORTCUTS_KEY] = project_graph.shortcuts(site[PROJECT_SHORTCUTS_KEY])
+        site.setdefault(PROJECT_MODELS_KEY, project_graph.PRESETS)
     if 'formats' in selected:
         # Older signed snapshots predate the separate companion file limit.
         target['formats'].setdefault(ATTACHMENT_LIMIT, current['formats'][ATTACHMENT_LIMIT])
@@ -1326,13 +1339,14 @@ def _apply_config(target, live, selected, actor):
     from . import invoice_ocr, music_library, recycle, submissions
     changed = {k for k in selected if target[k] != live[k]}
     main_fields = {k: v for module in changed & {'site', 'login'} for k, v in target[module].items()
-                   if k != PROJECT_SHORTCUTS_KEY and v != live[module][k]}
+                   if k not in (PROJECT_SHORTCUTS_KEY, PROJECT_MODELS_KEY, PROJECT_LIMIT_KEY) and v != live[module][k]}
     if main_fields:
         main, _ = SiteSettings.objects.select_for_update().get_or_create(key='main')
         main.data.update(main_fields)
         main.save(update_fields=['data'])
-    if 'site' in changed and target['site'][PROJECT_SHORTCUTS_KEY] != live['site'][PROJECT_SHORTCUTS_KEY]:
-        _save_setting(PROJECT_SHORTCUTS_KEY, target['site'][PROJECT_SHORTCUTS_KEY])
+    for field in (PROJECT_SHORTCUTS_KEY, PROJECT_MODELS_KEY, PROJECT_LIMIT_KEY):
+        if 'site' in changed and target['site'][field] != live['site'][field]:
+            _save_setting(field, target['site'][field])
     if 'mail' in changed:
         MailSettings.objects.update_or_create(key='main', defaults=target['mail'])
     for name, key in [('formats', submissions.POLICY_KEY), ('navigation', NAVIGATION_KEY),

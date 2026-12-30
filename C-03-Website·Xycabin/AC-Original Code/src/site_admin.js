@@ -658,48 +658,93 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   return section;
  }
  function projectShortcutSettings(){
-  const section=n('section','admin-card'),toolbar=n('div','admin-toolbar'),list=n('div','pm-shortcuts'),
-   endpoint='/api/admin/project-shortcuts/',status=note('正在读取快捷键…'),fields={};
-  const config=[['child','添加子节点'],['parallel','添加并行节点'],['join','创建汇总框']];
-  let defaults=null;
-  function set(key,combo){
-   const select=fields[key];
-   if(![...select.options].some(o=>o.value===combo))select.add(new Option(combo,combo));
-   select.value=combo;
+  const section=n("section","admin-card"),endpoint="/api/admin/project-shortcuts/";
+  const list=n("div","pm-shortcuts"),models=n("div","pm-presets"),fields={},areas={};
+  const status=note("正在读取配置…"),modelStatus=note(""),controls=[];
+  let editable=false,reserved=[];
+  function group(title,box,message,reset,save,label){
+   const toolbar=n("div","admin-toolbar"),restore=b("恢复默认","button btn sm",reset),submit=b(label,"button btn primary sm",save);
+   controls.push(restore,submit);toolbar.append(n("h3","",title),restore,submit);
+   message.setAttribute("role","status");section.append(toolbar,box,message);
   }
-  function fill(data){
-   for(const [key] of config)set(key,data[key]);
+  function lock(loading){
+   for(const item of controls)item.disabled=loading||!editable;
   }
-  const reset=b('恢复默认','button btn sm',()=>{fill(defaults);status.textContent='已载入默认值，请保存后生效。'});
-  const save=b('保存快捷键','button btn primary sm',async()=>{
-   const data=Object.fromEntries(config.map(([key])=>[key,fields[key].value]));
-   if(new Set(Object.values(data)).size!==config.length){status.textContent='三项快捷键不能重复。';return}
-   locked(true);
+  async function persist(data,message){
+   if(!editable)return;
+   lock(true);message.textContent="正在保存…";
    try{
-    const reply=await api.request(endpoint,{method:'POST',data});
-    fill(reply.shortcuts);status.textContent='已保存，下次打开导图时生效。';notify('项目快捷键已保存');
-   }catch(err){status.textContent=err.message}
-   finally{locked(false)}
-  });
-  function locked(busy){for(const item of [save,reset,...Object.values(fields)])item.disabled=busy}
-  for(const [key,label] of config){
-   const holder=n('label','',label),select=n('select','pm-key-input');
-   fields[key]=select;select.id='pm-key-'+key;
-   for(const c of ['Tab','Enter','Insert','Ctrl+R','Ctrl+Enter','Alt+Enter','Ctrl+Shift+Enter','Alt+J','Alt+M','Alt+U','Ctrl+Shift+J','Ctrl+Shift+M'])set(key,c);
-   select.onkeydown=e=>{
-    if(e.isComposing||e.metaKey||e.ctrlKey===e.altKey||!/^([A-Za-z0-9]|Enter)$/.test(e.key))return;
-    const combo=(e.ctrlKey?'Ctrl+':'Alt+')+(e.shiftKey?'Shift+':'')+(e.key.length===1?e.key.toUpperCase():e.key);
-    e.preventDefault();e.stopPropagation();set(key,combo);status.textContent='已录入 '+combo+'，请保存后生效。';
-   };
-   select.onchange=()=>{status.textContent='请保存后生效。'};
-   holder.append(select);list.append(holder);
+    await api.request(endpoint,{method:"POST",data});
+    message.textContent="已保存，下次打开导图时生效。";notify("导图设置已保存");
+   }catch(err){message.textContent=err.message}
+   finally{lock(false)}
   }
-  toolbar.append(n('h3','','项目集成管理 · 导图快捷键'),reset,save);
-  status.setAttribute('role','status');
-  section.append(toolbar,list,note('从列表选择，或聚焦下拉框后按下 Ctrl 或 Alt 配合字母、数字或 Enter，可同时按 Shift。快捷键仅在画布选中节点时生效。'),status);
-  locked(true);
+  function record(e,input){
+   if(!editable||e.isComposing||e.key==="Escape"||e.key==="Tab"&&(e.shiftKey||!input.dataset.record))return;
+   if(["Control","Alt","Shift","Meta"].includes(e.key))return;
+   e.preventDefault();e.stopPropagation();
+   const base=e.key==="+"?"=":e.key.length===1?e.key.toUpperCase():e.key;
+   const key=(e.ctrlKey||e.metaKey?"Ctrl+":"")+(e.altKey?"Alt+":"")+(e.shiftKey&&e.key!=="+"?"Shift+":"")+base;
+   if(reserved.includes(key)||!/^(?:[A-Z0-9=-]|F(?:[1-9]|1[0-2])|Tab|Enter|Insert|Delete|Backspace)$/.test(base)){
+    status.textContent="请换一个可用按键，空格和浏览器常用快捷键已保留。";return;
+   }
+   if(Object.values(fields).flat().some(f=>f!==input&&f.value===key)){
+    status.textContent=key+" 已占用，请先清空原来的键位。";return;
+   }
+   input.value=key;delete input.dataset.record;
+   status.textContent="已录入 "+key+"，请保存后生效。";
+  }
+  function fill(data){for(const [key,pair] of Object.entries(fields))pair.forEach((f,i)=>f.value=data[key][i])}
+  function presets(data){for(const [key,area] of Object.entries(areas))area.value=data[key].join("\n")}
+  async function submitKeys(){
+   const data=Object.fromEntries(Object.entries(fields).map(([k,pair])=>[k,pair.map(f=>f.value)]));
+   if(Object.values(data).some(pair=>!pair[0])){status.textContent="每个操作都需要主快捷键。";return}
+   await persist(data,status);
+  }
+  function submitModels(){
+   const pairs=Object.entries(areas).map(([key,area])=>[key,area.value.split(/[\s,，]+/).filter(Boolean)]);
+   persist({presets:Object.fromEntries(pairs)},modelStatus);
+  }
+  section.append(status);
   api.request(endpoint).then(data=>{
-   defaults=data.defaults;fill(data.shortcuts);locked(false);status.textContent='';
+   section.replaceChildren();editable=data.editable;reserved=data.reserved;
+   section.append(note(editable?"点击键位后直接按键，先清空可交换键位。Esc 和 Shift + Tab 保留用于导航。":"仅超级管理员可修改，当前为只读。"));
+   const limitBox=n("div","pm-presets"),limitLabel=n("label","","单份节点附件上限（MiB）"),
+    limit=n("input","pm-key-input"),limitNote=note("");
+   limit.type="number";limit.id="pm-attachment-limit";limit.min="1";limit.step="1";limit.required=true;
+   limit.max=String(data.attachment_max);limit.value=String(data.attachment_mib);
+   limitLabel.append(limit);limitBox.append(limitLabel);controls.push(limit);
+   const limitHint="范围 1–"+limit.max+" MiB。每节点最多 5 份，每份正文最多 3 万字。仅影响新上传的原件，产出文件上限仍为 10 MiB。";
+   limitNote.textContent=limitHint;
+   group("项目集成管理 · 节点附件",limitBox,limitNote,()=>{
+    limit.value=String(data.attachment_default);limitNote.textContent="已载入默认值，请保存后生效。";
+   },async()=>{
+    if(!limit.reportValidity())return;
+    await persist({attachment_mib:limit.valueAsNumber},limitNote);
+   },"保存附件上限");
+   group("项目集成管理 · 导图快捷键",list,status,()=>{fill(data.defaults);status.textContent="已载入默认值，请保存后生效。"},submitKeys,"保存快捷键");
+   for(const title of ["操作","主快捷键","备用快捷键"])list.append(n("strong","",title));
+   for(const [key,label] of Object.entries(data.labels)){
+    list.append(n("span","",label));fields[key]=[];
+    for(let i=0;i<2;i++){
+     const box=n("div","pm-key-box"),input=n("input","pm-key-input");
+     input.id="pm-key-"+key+(i?"-alt":"");input.readOnly=true;input.placeholder=i?"可选":"点击后按键";
+     input.setAttribute("aria-label",label+(i?"备用快捷键":"主快捷键"));
+     input.onpointerdown=()=>{input.dataset.record="1"};
+     input.onblur=()=>{delete input.dataset.record};input.onkeydown=e=>record(e,input);
+     const clear=b("×","pm-key-clear",()=>{input.value="";input.focus();status.textContent="请保存后生效。"});
+     clear.setAttribute("aria-label","清空"+input.getAttribute("aria-label"));clear.hidden=!editable;
+     fields[key].push(input);box.append(input,clear);list.append(box);controls.push(input,clear);
+    }
+   }
+   group("常用模型预设",models,modelStatus,()=>{presets(data.model_defaults);modelStatus.textContent="已载入默认值，请保存后生效。"},submitModels,"保存模型预设");
+   for(const [id,name] of Object.entries(data.vendors)){
+    const label=n("label","",name),area=n("textarea","pm-key-input");
+    area.rows=3;area.spellcheck=false;area.id="pm-preset-"+id;
+    label.append(area);models.append(label);areas[id]=area;controls.push(area);
+   }
+   status.textContent="";fill(data.shortcuts);presets(data.presets);lock(false);
+   modelStatus.textContent=editable?"每行填写一个模型 ID，首行作为新任务的默认模型。请勿填写 API Key。":"仅超级管理员可修改。";
   }).catch(err=>{status.textContent=err.message});
   return section;
  }

@@ -52,6 +52,7 @@ class ProjectMap(models.Model):
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
     owner = models.ForeignKey(User, on_delete=models.CASCADE)
     title = models.CharField(max_length=80)
+    position = models.PositiveIntegerField(default=0)
     graph = models.JSONField(default=dict)
     progress = models.JSONField(default=dict)
     revision = models.PositiveBigIntegerField(default=1)
@@ -62,6 +63,17 @@ class ProjectMap(models.Model):
         indexes = [models.Index(fields=['owner', '-updated'], name='project_recent_by_user')]
         constraints = [models.UniqueConstraint(fields=['owner'], condition=models.Q(run__isnull=False),
                                                name='project_one_run_per_owner')]
+
+
+class ProjectFile(models.Model):
+    """Private input or output. Storage keys are independent of user-supplied names."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    project = models.ForeignKey(ProjectMap, on_delete=models.CASCADE)
+    node = models.CharField(max_length=48)
+    output = models.BooleanField(default=False)
+    name = models.CharField(max_length=160)
+    size = models.PositiveIntegerField()
+    text = models.TextField()
 
 
 class LifeRoute(models.Model):

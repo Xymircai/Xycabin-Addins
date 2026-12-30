@@ -81,14 +81,14 @@ class BackupTests(TestCase):
         self.assertNotIn(str(project.pk).encode(), raw)
         doc = s._parse_snapshot(raw)
         self.assertEqual(doc['schema_version'], 1)
-        self.assertEqual(s._redacted(doc)['modules']['site'][field], custom)
+        self.assertEqual(s._redacted(doc)['modules']['site'][field], project_graph.shortcuts(custom))
         s._save_setting(field, project_graph.DEFAULT_SHORTCUTS)
         preview = self.post('preview/', **source).json()['modules']
         self.assertEqual([(m['key'], m['fields']) for m in preview if m['changed']], [('site', [field])])
         self.assertEqual(self.restore(source, 'login').status_code, 200)
         self.assertEqual(SiteSettings.objects.get(key=field).data, project_graph.DEFAULT_SHORTCUTS)
         self.assertEqual(self.restore(source, 'site').status_code, 200)
-        self.assertEqual(SiteSettings.objects.get(key=field).data, custom)
+        self.assertEqual(SiteSettings.objects.get(key=field).data, project_graph.shortcuts(custom))
         self.assertNotIn(field, SiteSettings.objects.get(key='main').data)
         self.assertEqual(self.restore(dict(category='pre-restore', filename='pre-restore-latest.json'),
                                       'site').status_code, 200)
@@ -119,6 +119,48 @@ class BackupTests(TestCase):
             self.assertEqual(SiteSettings.objects.get(key=field).data, custom)
         s._save_setting(field, {})
         self.assertEqual(self.post(note='无效配置').status_code, 400)
+
+    def test_project_attachment_size_restore_and_legacy_snapshot(self):
+        field = s.PROJECT_LIMIT_KEY
+        self.assertEqual(s._capture_config()['site'][field], 5)
+        s._save_setting(field, 15)
+        source = self.backup()
+        s._save_setting(field, 6)
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(s._capture_config()['site'][field], 15)
+        captured = s._capture_config()
+        captured['site'][field] = 21
+        with self.assertRaises(ValidationError):
+            s._validate_config(captured)
+        del captured['site'][field]
+        path = s.config_backup_root() / 'manual' / source['filename']
+        path.write_bytes(s._encoded(s._make_snapshot(captured)))
+        s._save_setting(field, 9)
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(s._capture_config()['site'][field], 9)
+
+    def test_project_model_restore_and_three_shortcut_snapshot(self):
+        field = s.PROJECT_MODELS_KEY
+        custom = {**project_graph.PRESETS, 'glm': ['model-from-backup']}
+        s._save_setting(field, custom)
+        source = self.backup()
+        s._save_setting(field, project_graph.PRESETS)
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(s._capture_config()['site'][field], custom)
+        captured = s._capture_config()
+        del captured['site'][field]
+        legacy = {'child': 'Insert', 'parallel': 'Ctrl+0', 'join': 'Ctrl+Shift+Z'}
+        captured['site'][s.PROJECT_SHORTCUTS_KEY] = legacy
+        path = s.config_backup_root() / 'manual' / source['filename']
+        path.write_bytes(s._encoded(s._make_snapshot(captured)))
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        restored = s._capture_config()['site']
+        self.assertEqual(restored[field], project_graph.PRESETS)
+        keys = restored[s.PROJECT_SHORTCUTS_KEY]
+        self.assertEqual(len(keys), 11)
+        self.assertEqual(keys['parallel'], ['Ctrl+0', ''])
+        self.assertEqual(keys['delete'], ['Delete', 'Backspace'])
+        self.assertNotIn(field, s.system_settings())
 
     def test_attachment_limit_backup_excludes_file_indexes(self):
         s._save_setting('submission_formats', {'skills': None, 'tools': ['zip'], 'attachment_max_mb': 37})

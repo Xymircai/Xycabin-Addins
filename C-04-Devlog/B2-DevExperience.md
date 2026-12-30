@@ -311,6 +311,12 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 31. site_learning.js 仅在原有移动权限生效时允许从 .learning-title-link 开始鼠标拖动。移动达到 6 像素后才接管，拖动结束或取消时抑制同次点击。核验文件、文件夹、上级目录、面包屑、多选、无效落点和 Esc，兼顾修饰键、键盘与触屏点击。
 32. 项目入口为 #tools/projects。site_core 将 site_projects.js 编入 library，site_projects.css 编入 style。生产短目录的脚本和样式合并在 site_learning.js 与 site_style.css。游客和离线用户只读示例，私有导图用账号过滤、修订号防止覆盖。project_graph 拒绝循环、失效连线和未声明字段。修改输入清除本节点及下游状态。project_jobs 按依赖派发，每个账号同时运行一张图，每图最多三项并发。汇总框等待所有前置节点完成，转交结果且不调用模型。project_agents 只连接预设 HTTPS 服务商，禁止从导图接收地址。仅传递该任务、提取的附件文字和所需前置结果，密钥限请求及运行内存。回归用模拟传输覆盖并发、人工确认、重试、停止与迟到结果，见 test_projects.py 和 test_project_files.py。
 33. 超级管理员登录先验图形验证码及账号密码。device_login.py 用待验证会话绑定账号状态，验证绑定邮箱的一次性验证码后才建立登录会话，签发 30 天有效、限本主机且带签名的 Secure、HttpOnly、SameSite=Strict 浏览器 Cookie。密码、邮箱或会话代际变化时原信任失效。仅超级管理员能更改发信设置，换绑经个人设置验证。启用前须核对超级管理员账号、已验证邮箱与可用发信配置，缺失时不能跳过验证。test_device_login.py 和隔离浏览器测试使用内存邮箱。生产只做无敏感内容的就绪检查。
+34. 桌面端空白左键框选，Shift 按框选起点的选择集切换，鼠标仅中键拖动平移。为兼容 Edge 手势，不捕获右键指针，单击右键按空白区和节点分别显示菜单。测试触屏单指与双指、滚轮方向、键盘焦点、Alt 临时取消吸附、整组选区的边缘与等间距标尺。标签顺序通过 ProjectMap.position 和账号范围内的排序接口持久化，切换前须成功保存。仅超级管理员可写入 11 项主备按键与 7 家模型预设，普通主页管理员只读。兼容旧版三项快捷键与配置备份。服务商模型列表经 project_agents 使用固定地址查询，密钥和实时结果不写入配置。
+35. project_store 将上传原件和产出按导图、文件 UUID 保存至 RUNTIME_ROOT/project-files，由 ProjectFile 记录归属，下载、预览及 ZIP 查询均校验导图所有者。站点配置备份不含业务文件。另行备份业务数据时应同步保护数据库和此目录。旧附件没有原件时只能读取文字。project_delivery 仅接受结构化数据，在限定的原件和上游引用中选择副本。project_files 在隔离进程内调用 project_documents 和 project_pdf，拒绝任意路径、代码和超限内容。文件指令失败最多重试一次，再失败进入待确认，保留摘要。回归覆盖八种格式、跨账号访问、确认替换、下游引用、取消后迟到结果和事务提交后的文件清理。
+36. 主页设置中的 project_attachment_mib 存放单份原件上限。默认 5 MiB，可由超级管理员在 1 至 20 MiB 之间调整，保留每节点 5 份和每份正文 3 万字符限制。后端以当前配置校验上传，预览和已保存的引用按处理器上限读取，单份产出保持 10 MiB。站点配置快照含此字段，旧快照缺失时保留当前值。
+37. 工作台折叠栏的一级菜单按可见根目录查询，接口只返回文件夹和资料的名称、类型、标识，以及可见资源的 slug。切换栏目时丢弃过期响应。直达页面不弹出同名菜单。启学指南只展示有权限的根目录文件夹，加载中、空列表和请求失败时不展示浮层，键盘打开后聚焦首项。侧栏及浮层显示“项目集成管理”，A-1 保留在表格索引列。入口使用同级工具图标，表格上传人显示向宇，账号匹配时沿用用户头像。修改专属脚本和样式后，按 UTF-8、LF 计入 site_projects.js 和 site_projects.css 的字节数，更新 site_learning.js 中 projectEntry 的时间和大小。生产短目录打包时将两个脚本的补丁依次合入 site_learning.js。
+38. 任务节点支持可选 thinking 与 max_tokens 字段。缺省或 default、0 均表示跟随模型思考设置和站点默认 4096 tokens。project_agents.PROFILES 同时供后端验证与前端筛选。模型标识由服务商和准确 ID 共同决定，文档链接固定，实时候选仅供当前密钥使用。连接测试单独选择较低开销的参数。单次调用等待 300 秒，文件指令可重试一次，任务回收阈值为 15 分钟。思考内容仅取服务商明文返回的 reasoning_content 或 thinking 块，独立存入个人结果，确认时保留，禁止拼入下游、报告或文件指令。上线前以模拟传输分别检查 7 家请求和思考隔离。
+39. 节点和加号使用同级按钮。点左侧插入前置，汇总框左侧增加输入，拖左侧始终接入前置。其他方向拖出下游。修改已有结果前检查下游影响。共享路径按光标下全部命中线列出起止点，明确选择后再断开。验收含双浏览器、触屏、回路、汇总限制、撤销、重叠线和已完成结果保护。
 
 ## 3. 下载字节与离线验收
 
@@ -483,7 +489,9 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 **含迁移的独立构建**。使用新名称 `YYYYMMDD-ops-修订号`，单包上限 8 MiB。以 r29b 的 `tools/catalog_release.py` 为实例，用实际基线和本轮探针校验允许修改的文件、增量补丁、受保护区以及唯一预期的迁移计划。先生成候选包并做只读预检，在隔离数据库演练成功、迁移中断恢复、重复发布和后续写入保护，再用 `--release` 固化候选包。核对两处原包、摘要、独立页与在线资源。`deploy/catalog_0026.py` 只适用于 0025 升至 0026 及复验 0026，新迁移需匹配自己的起止版本。
 
-**0027 现场基线**。r40c 从 0026 迁移到 0027_project_map，仅新建个人项目导图表。对应[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/probe.py>)只适用于这一组起止版本。现有 tools/deploy/probe.py 的 site-v2 迁移校验范围截至 0026，不能对 0027 继续使用。受限入口独立更新并核验之前，使用已授权的 ops-v1、当前版本原包及匹配实际数据库结构的探针。无迁移更新在各阶段检查 0027 表与索引，停服后确认没有待执行的迁移，保持业务数据不变。照常完成只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
+**0028 历史基线**。r41 从 0027_project_map 升至 0028_project_files_and_order。为导图新增 position，按账号以更新时间倒序和主键回填，并新增 ProjectFile。对应[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/probe.py>)仅用于此次迁移和已安装版本复验。发布前应确认无运行中的导图，核对原有账号、站点设置、资源与导图内容，验证文档处理进程可用。现有 tools/deploy/probe.py 的 site-v2 迁移检查仅覆盖至 0026。使用经授权的 ops-v1 和当前版本原包复验。无迁移更新须按 0028 的表、字段、索引检查各阶段，停服后确认没有待执行的迁移。保留只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
+
+**0029 现场基线**。r44 从 0028_project_files_and_order 升至 0029_project_model_presets。仅替换已保存的 project_models，未自定义的站点继续读取内置值。发布前备份文件和 SQLite，核对项目未运行，并按[本轮探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/probe.py>)比较迁移前后的账号、邮件、其他设置、资源、导图与文件记录。仅在迁移时核对预设与内置清单相等，后续复验允许超管再次修改。恢复旧清单需从备份取回，禁止在已开放写入后直接覆盖数据库。后续更新按 0029 检查迁移状态，已上线版本用 ops-v1 原包 verify。
 
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
@@ -554,7 +562,7 @@ invoice_pdf.py 由独立子进程读取字符坐标并重建行。invoice_ocr.py
 ## 9. 网站配置备份与恢复
 
 1. r29b 起，分类配置包含 show_in_nav。旧备份先验签，再忽略 resource_groups 和 group_id，缺少的 show_in_nav 默认为关闭。发布时的数据库备份与每日配置快照用途不同。生产服务器的定时任务与目录单独初始化。备份只含 13 个配置模块，账号密码、个人资料、用户权限、发票记录、上传内容、插件发布指针与二进制文件不在范围内。文件夹的策略和管理员权限模板属于配置。按现有常量读取 resource_recycle 和 invoice_baidu。自动、手动与应急快照由同一文件锁串行处理。数据库恢复使用事务，SQLite 写入前先取写锁。回归入口为 xyserver/test_config_backups.py。
-2. [Ubuntu 初始化材料](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/ubuntu/>)按 r27a 回执中的短目录、解释器与服务用户准备。网站补丁上线后，由有权限的服务器管理员从可信副本执行下方命令。也可在已核准的上海实例管理员控制台一次执行[完整初始化命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/enable-config-backup.txt>)，脚本核对主机指纹、原材料摘要、定时器与同日幂等性。两种方式任选其一。安装脚本核对服务及已有同名文件，在 /var/backups/auditcabin-config 建立 0700 目录，写入服务 drop-in，先手动生成首份快照，再启用北京时间 00:05 的持久定时器。脚本不重启网站，默认目录立即适用，drop-in 在服务下次启动时生效。若服务另有写入限制，检查 ReadWritePaths 并在维护窗口重启后复核。任务需要运行中的 auditcabin.service，按同一用户从 /proc 读取其 XYCABIN_ 环境，密钥不写入单元文件。若出现权限、路径、数据库或密钥不匹配，先核对现场环境，禁止回落到测试库。
+2. Ubuntu 初始化材料（`build/config-28/ubuntu/`）按 r27a 回执中的短目录、解释器与服务用户准备。网站补丁上线后，由有权限的服务器管理员从可信副本执行下方命令。也可在已核准的上海实例管理员控制台一次执行完整初始化命令（`build/catalog-29/enable-config-backup.txt`），脚本核对主机指纹、原材料摘要、定时器与同日幂等性。两种方式任选其一。安装脚本核对服务及已有同名文件，在 /var/backups/auditcabin-config 建立 0700 目录，写入服务 drop-in，先手动生成首份快照，再启用北京时间 00:05 的持久定时器。脚本不重启网站，默认目录立即适用，drop-in 在服务下次启动时生效。若服务另有写入限制，检查 ReadWritePaths 并在维护窗口重启后复核。任务需要运行中的 auditcabin.service，按同一用户从 /proc 读取其 XYCABIN_ 环境，密钥不写入单元文件。若出现权限、路径、数据库或密钥不匹配，先核对现场环境，禁止回落到测试库。
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -572,7 +580,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 本节仅适用于 cabinfiles 强制命令。网站文件服务、控制台初始化和归档计划见[第 11 节](#11-上海实例服务器文件整理方案与目录规范)。
 
 1. **范围**。上海实例的网站发布仍使用 site-v2 与 ops-v1。独立入口 `cabinfiles` 复用本机已登记的运维公钥，单独使用 SSH 强制命令。`tools/files_ssh.py` 是本机客户端，服务端代码和一次性安装模板位于 `tools/deploy/files_controller.py` 与 `tools/deploy/files_setup.sh.in`。服务端仅允许固定操作，禁止通用终端或任意文件下载。盘点读取本地磁盘目录元数据，跳过受保护的凭据目录和虚拟文件系统。跨挂载点需按卷分别核对，硬链接可能重复计入空间估算。`usage` 最多处理 30 万项或 35 秒，核对 partial 与 skipped。结果及日志含文件名，限本机保管。
-2. **安装状态**。2026 年 12 月 27 日上海实例已完成安装，复验通过。控制器摘要为 `3809054cee4c7b14a71398f8a0f9dcab73a2c6a0be286d68758a01f32b154e65`。日常操作从第 3 步开始，无需再次授权。保留[上海实例的一次性命令（修订版）](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/enable-cabinfiles-v2.txt>)。旧版遇到 `Check /var/log` 时在创建账号前即停止，改用修订版即可。保留系统日志目录原权限，审计目录使用独立的 `/var/lib/auditcabin-files`（root 所有，0700），文件权限为 0600。仅由现有服务器管理员在目标主机控制台执行，核对主机指纹、已登记运维公钥和控制器摘要。首次安装只在全新整理区测试样本文件的隔离、恢复和永久清除。看到 `PASS cabinfiles enrolled` 后再通过 SSH 核对，重复执行相同版本只复验。遇到冲突保留原路径、用户及授权。安装完成的依据为服务器回执和独立只读复验。
+2. **安装状态**。2026 年 12 月 27 日上海实例已完成安装，复验通过。控制器摘要为 `3809054cee4c7b14a71398f8a0f9dcab73a2c6a0be286d68758a01f32b154e65`。日常操作从第 3 步开始，无需再次授权。保留上海实例的一次性命令（修订版）（`build/files-30/enable-cabinfiles-v2.txt`）。旧版遇到 `Check /var/log` 时在创建账号前即停止，改用修订版即可。保留系统日志目录原权限，审计目录使用独立的 `/var/lib/auditcabin-files`（root 所有，0700），文件权限为 0600。仅由现有服务器管理员在目标主机控制台执行，核对主机指纹、已登记运维公钥和控制器摘要。首次安装只在全新整理区测试样本文件的隔离、恢复和永久清除。看到 `PASS cabinfiles enrolled` 后再通过 SSH 核对，重复执行相同版本只复验。遇到冲突保留原路径、用户及授权。安装完成的依据为服务器回执和独立只读复验。
 3. **只读复验**。沿用本章第 5 节的 `$Python` 与 `$Src`。从 src 运行下列命令。`list` 单页至多 500 项，传 `--offset` 接续 next。`services` 和 `packages` 分别提供服务状态和软件包版本。核对原网站运维通道状态，避免输出凭据、密钥和个人资料。
 
 ```powershell
@@ -590,7 +598,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 
 网站端的“站内资源索引”由 server_files.desk 校验超管和会话后调用 resource_index.py。查询仅使用业务目录和登记文件，按服务器端索引与文件状态复查选择。索引不依赖独立文件服务。发票原件、回收站与其他运行目录不在索引内。“专用整理区”和“高级运维视图”继续通过独立文件服务处理。切回简洁视图时收回临时写入授权。
 
-适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的[网站目录盘点](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/inventory-20261227/网站目录摘要.md>)、本机 inventory.sqlite3 及当日 16 时的[安装包只读复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
+适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的网站目录盘点（`build/files-30/inventory-20261227/网站目录摘要.md`）、本机 inventory.sqlite3 及当日 16 时的安装包只读复核（`build/server-31/installer-check.log`）。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
 
 ### (1). 规范生产目录和历史资料
 
@@ -609,7 +617,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 
 ### (2). 逐份核查历史安装包
 
-[10 条路径明细](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-paths.json>)与复核日志按 1 至 10 对应。预览目录为网站根目录下 build/preview/downloads，下载目录为 /var/lib/auditcabin/release-downloads/产品/摘要，镜像为 /var/lib/auditcabin/release-mirror/assets/摘要。Word 文件名为 WordUpdater_Setup.exe，Excel 文件名为 Excel_Iterate_Setup.exe。
+10 条路径明细（`build/server-31/installer-paths.json`）与复核日志按 1 至 10 对应。预览目录为网站根目录下 build/preview/downloads，下载目录为 /var/lib/auditcabin/release-downloads/产品/摘要，镜像为 /var/lib/auditcabin/release-mirror/assets/摘要。Word 文件名为 WordUpdater_Setup.exe，Excel 文件名为 Excel_Iterate_Setup.exe。
 
 | 编号 | 文件与单份字节 | 位置 | 组内实测 SHA-256 前 12 位 | 建议 |
 | --- | --- | --- | --- | --- |
@@ -654,7 +662,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 | 大文件与重复候选 | 以至少 1 MiB 的同名同大小文件预选，最多列 1,000 项及另 100 个大文件。按第 2 步逐份查摘要和引用 |
 | 隔离区与未展开 | 核对原路径、属主、权限、时间和恢复目标。未展开最多显示 500 项，含受限路径、链接、特殊文件和其他卷 |
 
-**安装与验收**。网页和 Django 桥接模块随 ops-v1 发布。安装服务须由上海实例管理员使用[一次性控制台命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/enable-desk.txt>)，与 cabinfiles、配置备份和原发布通道相互独立。生成入口为 tools/desk_enroll.py，源码和模板分别为 tools/deploy/server_files_service.py、server_files_setup.sh.in。命令文件 SHA-256 为 ee82286b810d32467f576a1fc9985493138a8382e4cac5e2ecdfd66b6037a270，服务程序 SHA-256 为 60c6e4fc0b9176bcd94b4b58c27d739a531b88af0d06edc3d3a17a42623d7ea4。核实主机指纹、现有服务和文件冲突后，在临时目录做自测。以 PASS auditcabin-desk active 及本版原包 verify 的 PASS desk socket connected 为准。未安装时页面显示未连接，禁止回退到任意命令或网站进程直接操作系统目录。
+**安装与验收**。网页和 Django 桥接模块随 ops-v1 发布。安装服务须由上海实例管理员使用一次性控制台命令（`build/server-31/enable-desk.txt`），与 cabinfiles、配置备份和原发布通道相互独立。生成入口为 tools/desk_enroll.py，源码和模板分别为 tools/deploy/server_files_service.py、server_files_setup.sh.in。命令文件 SHA-256 为 ee82286b810d32467f576a1fc9985493138a8382e4cac5e2ecdfd66b6037a270，服务程序 SHA-256 为 60c6e4fc0b9176bcd94b4b58c27d739a531b88af0d06edc3d3a17a42623d7ea4。核实主机指纹、现有服务和文件冲突后，在临时目录做自测。以 PASS auditcabin-desk active 及本版原包 verify 的 PASS desk socket connected 为准。未安装时页面显示未连接，禁止回退到任意命令或网站进程直接操作系统目录。
 
 **权限与范围**。严格限网站超级管理员，使用同源 CSRF 校验。服务只监听 /run/auditcabin-desk/files.sock，核验本机进程身份。目录实时读取，后台汇总缓存到服务进程内，手动刷新时检查时间和部分盘点提示。对根盘以外文件系统、符号链接、多重硬链接、特殊文件、凭据、内核运行目录、维护账号私有目录、服务自身和内部隔离目录拒绝直接操作。专用整理区和经列明的业务子目录可直接整理。其他位置默认受保护，运行数据库和配置快照的内容读取也需解锁。高危写入需输入确认词，并由管理员运行下方命令取得一次性授权码。只在目标网站会话输入，不留在工单或日志中。
 

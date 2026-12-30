@@ -98,6 +98,66 @@ class ProjectTests(TestCase):
                 self.post(path, {}, status)
         self.request.assert_not_called()
 
+    def test_capabilities_and_invalid_node_parameters(self):
+        providers = self.client.get(MAPS).json()['providers']
+        self.assertEqual(len(providers), 7)
+        for vendor, info in providers.items():
+            self.assertTrue(info['docs'].startswith('https://'))
+            self.assertEqual(info['model'], agents.PRESETS[vendor][0])
+            for model in agents.PRESETS[vendor]:
+                self.assertIn(model, info['levels'])
+                for level in info['levels'][model]:
+                    self.assertTrue(agents.options(vendor, model, level))
+        for invalid in (dict(thinking='off', provider='glm', model='glm-5.4'),
+                        dict(thinking='low', provider='openai', model='gpt-4.1'),
+                        dict(thinking='off', provider='openai', model='gpt-6.3-astra'),
+                        dict(thinking='medium'), dict(thinking={}), dict(max_tokens=65537),
+                        dict(max_tokens=-1), dict(max_tokens=True), dict(max_tokens='4096'),
+                        dict(max_tokens=1.2), dict(provider='manual', thinking='high')):
+            self.post(MAPS, {'title': '错误', 'graph': {'mode': 'auto', 'nodes': [task('na', **invalid)]}}, 400)
+        self.request.assert_not_called()
+
+    def test_reasoning_approval_isolation_and_option_invalidation(self):
+        self.create(task('na', thinking='max', max_tokens=65536, model='deepseek-v4-pro'),
+                    task('nb', 'na'), mode='review')
+        first = completion('最终值')
+        first['choices'][0]['message']['reasoning_content'] = '仅供查看' + KEY
+        calls = []
+
+        def respond(provider, key, body):
+            calls.append(body)
+            return first if len(calls) == 1 else completion('下游')
+        self.request.side_effect = respond
+        progress = self.execute()
+        self.assertEqual(calls[0]['model'], 'deepseek-v4-pro')
+        self.assertEqual(calls[0]['reasoning_effort'], 'max')
+        self.assertEqual(calls[0]['max_tokens'], 65536)
+        self.assertEqual(progress['nodes']['na']['reasoning'], '仅供查看[密钥已隐藏]')
+        result = self.act('approve', node='na', text='复核值')
+        self.assertIn('reasoning', result['progress']['nodes']['na'])
+        self.execute()
+        self.assertNotIn('仅供查看', str(calls[1]))
+        self.assertIn('复核值', str(calls[1]))
+        self.assertNotIn('thinking', calls[1])
+        self.assertNotIn('reasoning_effort', calls[1])
+        definition = result['graph']
+        definition['nodes'][1].update(thinking='default', max_tokens=0)
+        saved = self.act('save', title='兼容', graph=definition)
+        self.assertEqual(len(saved['progress']['nodes']), 2)
+        definition['nodes'][0]['max_tokens'] = 4096
+        saved = self.act('save', title='调整', graph=definition)
+        self.assertFalse(saved['progress']['nodes'])
+
+    def test_document_result_keeps_reasoning_separate(self):
+        self.create(task('na', delivery='txt', thinking='off'))
+        reply = completion(json.dumps({'summary': '成果', 'files': [{'name': 'test.txt', 'content': '交付'}]}))
+        reply['choices'][0]['message']['reasoning_content'] = '生成说明'
+        self.request.return_value = reply
+        result = self.execute()['nodes']['na']
+        self.assertEqual(result['reasoning'], '生成说明')
+        self.assertEqual(result['text'], '成果')
+        self.assertEqual(result['files'][0]['name'], 'test.txt')
+
     def test_private_even_from_administrators(self):
         original = self.create(task('n1', prompt='仅创建者可见'))
         item, = self.client.get(MAPS).json()['maps']
@@ -301,13 +361,211 @@ class ProjectTests(TestCase):
         self.client.force_login(self.staff)
         self.assertEqual(self.client.get(SHORTCUTS).json()['shortcuts'], graph.DEFAULT_SHORTCUTS)
         custom = {'child': 'Insert', 'parallel': 'Alt+P', 'join': 'Ctrl+Shift+J'}
-        self.assertEqual(self.post(SHORTCUTS, custom)['shortcuts'], custom)
+        self.post(SHORTCUTS, custom, 403)
+        self.client.force_login(self.admin)
+        self.assertEqual(self.post(SHORTCUTS, custom)['shortcuts'], graph.shortcuts(custom))
         for invalid in ({}, {**custom, 'child': 'Ctrl+W'}, {**custom, 'child': custom['parallel']}):
             self.post(SHORTCUTS, invalid, 400)
         self.client.force_login(self.owner)
         settings = self.client.get(MAPS).json()
-        self.assertEqual(settings['shortcuts'], custom)
+        self.assertEqual(settings['shortcuts'], graph.shortcuts(custom))
         self.assertEqual(settings['defaults'], graph.DEFAULT_SHORTCUTS)
+
+    def test_tabs_stable_order_and_conflicts(self):
+        a = self.create(task('n1'))
+        b = self.create(task('n2'))
+        ids = [a['id'], b['id']]
+        listed = lambda: [m['id'] for m in self.client.get(MAPS).json()['maps']]
+        self.assertEqual(listed(), ids)
+        self.post(MAPS + 'order/', {'before': ids, 'ids': ids[::-1]})
+        self.act('rename', title='新标题')
+        self.assertEqual(listed(), ids[::-1])
+        self.post(MAPS + 'order/', {'before': ids, 'ids': ids[::-1]}, 409)
+        self.post(MAPS + 'order/', {'before': ids[::-1], 'ids': ids[:1] * 2}, 400)
+        self.client.force_login(self.other)
+        self.post(MAPS + 'order/', {'before': [], 'ids': ids}, 409)
+        self.assertEqual(listed(), [])
+
+    def test_configurable_input_size_survives_lowering(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from .test_project_files import _document
+
+        self.private_storage()
+        self.create(task('na'))
+        stream = BytesIO()
+        with ZipFile(stream, 'w') as z:
+            z.writestr('word/document.xml', _document('<w:p><w:r><w:t>保留正文</w:t></w:r></w:p>'))
+            z.writestr('word/media/big.bin', bytes(6 * 1024**2))
+        doc = stream.getvalue()
+        self.assertEqual(self.client.get(MAPS).json()['attachment_mib'], 5)
+        self.assertIn('5 MiB', str(self.attach('large.docx', doc, status=400)))
+        self.client.force_login(self.staff)
+        self.post(SHORTCUTS, {'attachment_mib': 8}, 403)
+        self.client.force_login(self.admin)
+        for invalid in (0, 21, '7', 2.5, None, True):
+            self.post(SHORTCUTS, {'attachment_mib': invalid}, 400)
+        self.assertEqual(self.post(SHORTCUTS, {'attachment_mib': 8})['attachment_mib'], 8)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(MAPS).json()['attachment_mib'], 8)
+        data = self.attach('large.docx', doc)
+        original = data['graph']['nodes'][0]['files'][0]
+        self.assertEqual(original['size'], len(doc))
+        self.client.force_login(self.admin)
+        self.post(SHORTCUTS, {'attachment_mib': 1})
+        self.client.force_login(self.owner)
+        self.assertIn('1 MiB', str(self.attach('large.docx', doc, status=400)))
+        self.assertEqual(self.client.post(FILES, {'file': SimpleUploadedFile('old.docx', doc)}).status_code, 400)
+        url = self.url+'files/'+original['id']+'/'
+        self.assertEqual(b''.join(self.client.get(url).streaming_content), doc)
+        self.assertIn('保留正文', self.client.get(url+'?preview=1').json()['text'])
+        self.assertEqual(self.act('save', title='修改标题', graph=data['graph'])['title'], '修改标题')
+
+    def test_sidebar_only_visible_roots_and_project_author(self):
+        from .models import LearningItem, Resource
+        self.admin.first_name = '向宇'
+        self.admin.save(update_fields=['first_name'])
+        for scope in ('learning', 'tools'):
+            root = LearningItem.objects.create(library=scope, kind='folder', name='可见目录', name_key='可见目录')
+            LearningItem.objects.create(library=scope, kind='folder', name='下级目录', name_key='下级目录', parent=root)
+            LearningItem.objects.create(library=scope, kind='folder', name='私有目录', name_key='私有目录', audience='admin')
+        category = Category.objects.get(slug='tools')
+        Resource.objects.create(slug='inner', category=category, library_folder=root)
+        Resource.objects.create(slug='outer', category=category)
+        for url in ('/api/learning/', '/api/catalog/tools/'):
+            reply = self.client.get(url+'?rail=1').json()
+            self.assertEqual([i['name'] for i in reply['items']], ['可见目录'])
+            self.assertEqual(set(reply['items'][0]), {'id', 'kind', 'name'})
+        self.assertEqual(reply['resources'], ['outer'])
+        Resource.objects.filter(slug__in=['inner', 'outer']).delete()
+        profile = self.client.get('/api/catalog/tools/').json()['project_author']['person']
+        self.assertEqual(profile['id'], self.admin.pk)
+        self.assertEqual(profile['name'], '向宇')
+        self.assertEqual(set(profile), {'id', 'name', 'avatar'})
+
+    def test_model_filter_and_preset_authority(self):
+        self.request.return_value = {'data': [{'id': k} for k in
+            ('deepseek-flash', 'tts-1', 'embedding-v2', 'whisper-1', 'chat-v4', KEY, 'chat-v4', 'x<>')]}
+        self.assertEqual(self.post(MAPS+'models/', {'provider': 'deepseek', 'key': KEY})['models'],
+                         ['deepseek-flash', 'chat-v4'])
+        self.request.assert_called_once_with('deepseek', KEY, None)
+        self.client.force_login(self.staff)
+        self.assertFalse(self.client.get(SHORTCUTS).json()['editable'])
+        custom = {**agents.PRESETS, 'deepseek': ['new-id']}
+        self.post(SHORTCUTS, {'presets': custom}, 403)
+        self.client.force_login(self.admin)
+        self.post(SHORTCUTS, {'presets': {**custom, 'deepseek': [KEY]}}, 400)
+        self.post(SHORTCUTS, {'presets': custom})
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(MAPS).json()['providers']['deepseek']['model'], 'new-id')
+
+    def test_shortcut_pairs_legacy_and_reserved(self):
+        self.client.force_login(self.admin)
+        defaults = graph.DEFAULT_SHORTCUTS
+        self.assertEqual(len(defaults), 11)
+        for invalid in (['F2', ''], ['Ctrl+K', ''], ['Tab', 'Tab'], ['Escape', ''], ['Shift+Tab', ''],
+                        ['Space', ''], ['', 'Backspace'], ['Delete'], [None, '']):
+            self.post(SHORTCUTS, {**defaults, 'delete': invalid}, 400)
+        custom = {**defaults, 'delete': ['F8', 'Alt+Shift+X']}
+        self.assertEqual(self.post(SHORTCUTS, custom)['shortcuts'], custom)
+
+    def private_storage(self):
+        from pathlib import Path
+        from tempfile import TemporaryDirectory
+        root = Path(self.enterContext(TemporaryDirectory()))
+        self.enterContext(self.settings(RUNTIME_ROOT=root))
+        return root
+
+    def attach(self, name, body, output=False, replace='', status=200):
+        current = self.get()
+        reply = self.client.post(FILES, {'project': current['id'], 'node': 'na', 'revision': current['revision'],
+                                 'file': SimpleUploadedFile(name, body), 'output': int(output), 'replace': replace})
+        self.assertEqual(reply.status_code, status, reply.content)
+        return reply.json()
+
+    def test_ai_generate_download_reedit_cleanup(self):
+        from io import BytesIO
+        from zipfile import ZipFile
+        from openpyxl import load_workbook
+        root = self.private_storage()
+        self.create(task('na', prompt='请用三条简明要点回答，并输出给我一个xlsx文件'), task('nb', 'na', prompt='修改上游文件'))
+        cases = [{'name': '计划.xlsx', 'sheets': [{'name': '任务', 'rows': [['目标'], ['预算']]},
+                                               {'name': '明细', 'rows': [['2']]}]},
+                 {'name': '改后.xlsx', 'source': 1, 'edits': [{'sheet': '任务', 'cell': 'A2', 'value': '范围'}]}]
+
+        def generated(p, k, payload):
+            task = json.loads(payload['messages'][-1]['content'])
+            index = int(task['当前任务'] == 'nb')
+            if index:
+                self.assertIn('预算', task['前置结果'][0]['文件'][0]['文字'])
+            return completion(json.dumps({'summary': '摘要', 'files': [cases[index]]}))
+
+        self.request.side_effect = generated
+        states = self.execute()['nodes']
+        self.assertEqual(states['nb']['status'], 'done', states)
+        urls = [self.url+'files/'+states[n]['files'][0]['id']+'/' for n in ('na', 'nb')]
+        for path, value in zip(urls, ['预算', '范围']):
+            pages = self.client.get(path+'?preview=1').json()['pages']
+            self.assertEqual([p['name'] for p in pages], ['任务', '明细'])
+            self.assertEqual(pages[0]['rows'][1], [value])
+            self.assertEqual(load_workbook(BytesIO(b''.join(self.client.get(path).streaming_content))).active['A2'].value, value)
+        with ZipFile(BytesIO(b''.join(self.client.get(self.url+'bundle/').streaming_content))) as archive:
+            self.assertEqual(len(archive.namelist()), 2)
+        self.client.force_login(self.admin)
+        for suffix in ('files/'+states['na']['files'][0]['id']+'/', 'bundle/'):
+            self.assertEqual(self.client.get(self.url+suffix).status_code, 404)
+        self.client.force_login(self.owner)
+        with self.captureOnCommitCallbacks(execute=True):
+            self.act('reset_node', node='na')
+        self.assertFalse(any(p.is_file() for p in root.rglob('*')))
+
+    def test_original_copy_isolation_and_file_approval(self):
+        self.private_storage()
+        self.create(task('na', prompt='修改附件'), mode='review')
+        first = self.attach('项目.txt', b'Original')
+        ref = first['graph']['nodes'][0]['files'][0]
+        self.request.return_value = completion(json.dumps({'summary': '完成', 'files': [
+            {'source': 1, 'name': '修改.txt', 'edits': [{'old': 'Original', 'new': 'Updated'}]}]}))
+        review = self.execute()['nodes']['na']
+        self.assertEqual(review['status'], 'review')
+        self.assertEqual(b''.join(self.client.get(self.url+'files/'+ref['id']+'/').streaming_content), b'Original')
+        changed = self.attach('替换.md', b'# test', True, review['files'][0]['id'])
+        file = changed['progress']['nodes']['na']['files'][0]
+        saved = self.act('approve', node='na', text='最终')
+        self.assertEqual(saved['progress']['nodes']['na']['files'], [file])
+        self.attach('非法.txt', b'x', True, status=400)
+        self.client.force_login(self.other)
+        self.post(MAPS, {'title': '他人附件', 'graph': first['graph']}, 400)
+        self.client.force_login(self.owner)
+        copy = self.post(MAPS, {'title': '副本', 'graph': first['graph']}, 201)
+        clone = copy['graph']['nodes'][0]['files'][0]
+        self.assertNotEqual(clone['id'], ref['id'])
+        with self.captureOnCommitCallbacks(execute=True):
+            self.act('delete')
+        self.assertEqual(b''.join(self.client.get(MAPS+copy['id']+'/files/'+clone['id']+'/').streaming_content), b'Original')
+
+    def test_invalid_file_retry_once_and_text_only(self):
+        self.create(task('na', delivery='xlsx'), task('nb', 'na'))
+        self.request.side_effect = [completion('保留摘要'), completion('无效')]
+        state = self.execute()['nodes']
+        self.assertEqual(set(state), {'na'})
+        self.assertEqual(state['na']['tokens'], 22)
+        self.assertEqual(state['na']['text'], '保留摘要')
+        self.assertIn('warning', state['na'])
+        self.assertEqual(state['na']['status'], 'review')
+        self.create(task('na', delivery='text', prompt='输出 xlsx 文件'))
+        self.request.side_effect = [completion('文字')]
+        self.assertEqual(self.execute()['nodes']['na']['text'], '文字')
+
+    def test_manual_upload_and_quota(self):
+        self.private_storage()
+        self.create(task('na', provider='manual'))
+        self.execute()
+        for i in range(5):
+            self.attach('同名.txt', b'a', True)
+        self.attach('更多.txt', b'b', True, status=400)
+        saved = self.act('approve', node='na', text='完成')
+        self.assertEqual(len(saved['progress']['nodes']['na']['files']), 5)
 
     def test_provider_probe_exposes_only_usage_and_safe_errors(self):
         probe = {'key': KEY, 'model': 'demo', 'provider': 'deepseek'}
@@ -370,13 +628,43 @@ class ProviderTests(SimpleTestCase):
             self.reply(response)
             with self.assertRaises(agents.AgentError):
                 agents.complete('deepseek', 'demo', KEY, '输入')
-        self.response.read1.side_effect = [b'x' * (1024 * 1024 + 1)]
+        self.response.read1.side_effect = [b'x' * (agents.MAX_RESPONSE_BYTES + 1)]
         with self.assertRaises(agents.AgentError):
             agents.complete('deepseek', 'demo', KEY, '输入')
         self.conn.request.side_effect = TimeoutError(KEY)
         with self.assertRaises(agents.AgentError) as caught:
             agents.complete('deepseek', 'demo', KEY, '输入')
         self.assertNotIn(KEY, str(caught.exception))
+
+    def test_thinking_adapters_and_limits(self):
+        for vendor, model, level, expected in (
+                ('deepseek', 'deepseek-flash', 'off', {'thinking': {'type': 'disabled'}}),
+                ('deepseek', 'deepseek-v4-pro', 'low', {'thinking': {'type': 'enabled'}, 'reasoning_effort': 'low'}),
+                ('glm', 'glm-5.4', 'max', {'thinking': {'type': 'enabled'}, 'reasoning_effort': 'max'}),
+                ('glm', 'glm-5', 'high', {'thinking': {'type': 'enabled'}}),
+                ('moonshot', 'kimi-k3.1-pro', 'low', {'reasoning_effort': 'low'}),
+                ('gemini', 'gemini-4-neon', 'max', {'reasoning_effort': 'xhigh'}),
+                ('gemini', 'gemini-2.5-flash', 'off', {'reasoning_effort': 'none'}),
+                ('openai', 'gpt-6.3-astra', 'high', {'reasoning_effort': 'high'}),
+                ('openai', 'gpt-6.3-astra', 'max', {'reasoning_effort': 'xhigh'}),
+                ('qwen', 'qwen4-max', 'medium', {'enable_thinking': True, 'thinking_budget': 4096}),
+                ('anthropic', 'claude-opus-5-6', 'high', {'thinking': {'type': 'adaptive'},
+                                                          'output_config': {'effort': 'high'}})):
+            with self.subTest(model=model):
+                cap = 'max_completion_tokens' if vendor == 'openai' else 'max_tokens'
+                self.assertEqual(agents.options(vendor, model, level, 16384), {cap: 16384, **expected})
+                self.assertEqual(agents.options(vendor, model), {cap: 4096})
+        self.assertEqual(agents.options('glm', 'glm-5.4', test=True)['reasoning_effort'], 'low')
+        self.assertGreater(jobs.STALE.total_seconds(), 2 * agents.REQUEST_TIMEOUT)
+        self.reply(completion('文' * 60000))
+        self.assertEqual(len(agents.complete('openai', 'gpt-6.2-sol', KEY, '输入', max_tokens=65536)['text']), 60000)
+
+    def test_claude_visible_blocks_only(self):
+        self.reply({'content': [{'type': 'thinking', 'thinking': KEY + '草案', 'signature': 'secret'},
+                                {'type': 'redacted_thinking', 'data': 'opaque'},
+                                {'type': 'text', 'text': '完成'}], 'stop_reason': 'end_turn'})
+        self.assertEqual(agents.complete('anthropic', 'claude-haiku-5-5', KEY, '输入'),
+                         {'text': '完成', 'reasoning': '[密钥已隐藏]草案', 'tokens': 0})
 
     def test_redirects_are_not_followed(self):
         self.response.status = 302

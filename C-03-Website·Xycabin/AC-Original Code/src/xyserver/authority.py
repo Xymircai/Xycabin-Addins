@@ -60,7 +60,7 @@ def allowed(user, view, method):
     if user.is_superuser:
         return True
     current = rights(user)
-    if view == 'mail_configuration' and method != 'GET':
+    if view in ('mail_configuration', 'project_shortcuts') and method != 'GET':
         # This transport delivers the superuser's device challenges.
         return False
     if view == 'categories' and method != 'GET':

@@ -1,7 +1,7 @@
 """A bounded dispatcher. A durable run UUID fences late results after cancellation."""
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import timedelta
-from threading import BoundedSemaphore, Thread
+from threading import BoundedSemaphore, Event, Thread
 from uuid import uuid4
 
 from django.db import close_old_connections, connections, transaction
@@ -9,12 +9,14 @@ from django.db.models import F
 from django.utils import timezone
 
 from . import project_agents as agents
-from .models import Category, ProjectMap
+from .models import Category, ProjectMap, ProjectFile
+from . import project_delivery, project_store
 from .project_graph import ordered, prompt_for, ready, record, require, settle, transition
 
 RUN_SLOTS = BoundedSemaphore(4)
 PARALLEL = 3
-STALE = timedelta(minutes=5)
+# Two attempts plus local document workers and connection overhead.
+STALE = timedelta(seconds=2 * agents.REQUEST_TIMEOUT + 300)
 
 
 def locked(rows):
@@ -25,6 +27,7 @@ def locked(rows):
 
 
 def save(row, *fields):
+    project_store.prune(row)
     row.revision += 1
     row.save(update_fields=['revision', 'progress', 'updated', 'run', *fields])
 
@@ -98,7 +101,7 @@ def abort(identity, token, reason):
 
 def compute(node, key, prompt):
     try:
-        return agents.complete(node['provider'], node['model'], key, prompt)
+        return project_delivery.run(node, key, prompt)
     except agents.AgentError as exc:
         return {'message': str(exc)}
     except Exception:
@@ -106,7 +109,7 @@ def compute(node, key, prompt):
 
 
 def cycle(identity, token, single, results, limit):
-    with transaction.atomic():
+    with project_store.atomic_files() as created:
         row = locked(ProjectMap.objects.filter(pk=identity, run=token))
         if not row:
             return None
@@ -122,9 +125,15 @@ def cycle(identity, token, single, results, limit):
             n = nodes[key]
             mode = graph['mode'] if n['review'] == 'inherit' else n['review']
             status = 'error' if 'message' in result else ('review' if mode == 'review' else 'done')
+            if '_outputs' in result:
+                result['files'] = [project_store.store(row, key, item, item['data'], created, output=True)
+                                   for item in result.pop('_outputs')]
+            if 'warning' in result:
+                status = 'review'
             transition(progress, n, status, **result)
         settle(graph, progress)
         work = []
+        files = None
         for k, n in nodes.items():
             if k in states or n['kind'] == 'join' or (single and k != single) or not ready(n, states):
                 continue
@@ -132,7 +141,11 @@ def cycle(identity, token, single, results, limit):
                 transition(progress, n, 'manual')
             elif len(work) < limit:
                 transition(progress, n, 'running')
-                work.append((n, prompt_for(n, nodes, states)))
+                if files is None:
+                    files = {f.pk.hex: f for f in ProjectFile.objects.filter(project=row)}
+                refs = [files[f['id']] for f in n['files'] if f.get('id') in files]
+                prompt = prompt_for(n, nodes, states, files, refs)
+                work.append(({**n, '_sources': refs}, prompt))
         if not any(s['status'] == 'running' for s in states.values()):
             row.run = None
             record(progress, 'finish' if all(states.get(k, {}).get('status') == 'done' for k in nodes) else 'wait')
@@ -143,6 +156,7 @@ def cycle(identity, token, single, results, limit):
 def dispatch(identity, token, secrets, single):
     close_old_connections()
     futures = {}
+    cancel = Event()
     pool = None
     try:
         pool = ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix='project-task')
@@ -154,6 +168,7 @@ def dispatch(identity, token, secrets, single):
             for n, prompt in work:
                 if not ProjectMap.objects.filter(pk=identity, run=token).exists():
                     return
+                n['_cancel'] = cancel
                 future = pool.submit(compute, n, secrets[n['provider']], prompt)
                 futures[future] = n['id']
             if not futures:
@@ -169,6 +184,7 @@ def dispatch(identity, token, secrets, single):
         # Avoid logging prompts, keys or raw provider errors. Interrupted work needs explicit restart.
         abort(identity, token, 'interrupted')
     finally:
+        cancel.set()
         secrets.clear()
         if pool:
             pool.shutdown(wait=True, cancel_futures=True)

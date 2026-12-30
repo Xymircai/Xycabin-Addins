@@ -416,6 +416,27 @@ def hero_stats(products, text):
                    for value, label in stats)
 
 
+def footer_navigation(groups):
+    """Compile local routes into the template, outside the protected site-data block."""
+    if not isinstance(groups, (list, tuple)) or len(groups) != 3:
+        raise ValueError("FOOTER_LINKS 须配置三组导航")
+    menus = []
+    for index, (title, items) in enumerate(groups, 1):
+        if not isinstance(title, str) or not title.strip() or not items:
+            raise ValueError("页脚分组须有标题和链接")
+        anchors = []
+        for name, route in items:
+            if not isinstance(name, str) or not name.strip() or not isinstance(route, str) or not re.fullmatch(
+                    r"#[a-z][a-z0-9-]*(?:/[a-z0-9_-]+)*", route):
+                raise ValueError("页脚链接须有名称，且使用站内 # 路由")
+            anchors.append(f'<a role="link" tabindex="0" data-route="{route}">{html.escape(name)}</a>')
+        menu_id = f'footer-menu-{index}'
+        menus.append(f'<div><button type="button" class="footer-trigger" aria-expanded="false" '
+                     f'aria-controls="{menu_id}">{html.escape(title)}</button>'
+                     f'<div class="footer-menu" id="{menu_id}" hidden>{"".join(anchors)}</div></div>')
+    return "\n".join(menus)
+
+
 def render(config, root):
     data = payload(config, root)
     data['media'], _ = page_media(config, root)
@@ -446,6 +467,7 @@ def render(config, root):
         if not isinstance(color, str) or not re.fullmatch(r"#[a-fA-F0-9]{6}", color):
             raise ValueError("THEME 的颜色须为 #RRGGBB")
     replacements = {
+        "__FOOTER_LINKS__": footer_navigation(config["FOOTER_LINKS"]),
         "__SITE_DATA__": serialized,
         "__SITE_FAVICON__": base64.b64encode((root / FAVICON_FILE).read_bytes()).decode("ascii"),
         "__SITE_DOWNLOADS__": (root / "AC-Original Code/src/site_downloads.js").read_text(encoding="utf-8"),
@@ -456,15 +478,15 @@ def render(config, root):
         "__SITE_VISITS__": (root / "AC-Original Code/src/site_visits.js").read_text(encoding="utf-8"),
         "__SITE_UPLOADS__": (root / "AC-Original Code/src/site_uploads.js").read_text(encoding="utf-8"),
         "__SITE_LEARNING__": "\n".join((root / "AC-Original Code/src" / name).read_text(encoding="utf-8")
-                                      for name in ("site_shared.js", "site_session.js", "site_learning.js", "site_invoices.js")),
+                                      for name in ("site_shared.js", "site_session.js", "site_learning.js", "site_projects.js", "site_invoices.js")),
         "__SITE_BATCH__": (root / "AC-Original Code/src/site_batch.js").read_text(encoding="utf-8"),
         "__SITE_API__": (root / "AC-Original Code/src/site_api.js").read_text(encoding="utf-8"),
         "__SITE_MOTION__": (root / "AC-Original Code/src/site_motion.js").read_text(encoding="utf-8"),
         "__SITE_ADMIN__": (root / "AC-Original Code/src/site_admin.js").read_text(encoding="utf-8"),
         "__SITE_APP__": (root / "AC-Original Code/src/site_app.js").read_text(encoding="utf-8"),
-        "__SITE_CSS__": (root / "AC-Original Code/src/site_style.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_admin.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_daily.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_fortune.css").read_text(encoding="utf-8"),
+        "__SITE_CSS__": (root / "AC-Original Code/src/site_style.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_projects.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_admin.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_daily.css").read_text(encoding="utf-8") + '\n' + (root / "AC-Original Code/src/site_fortune.css").read_text(encoding="utf-8"),
         "__SITE_DEFAULT_THEME__": theme["default_mode"],
-        "__SITE_TITLE__": html.escape(data["site"]["title"]),
+        "__SITE_TITLE__": html.escape(data["text"]["nav_welcome"] + " · " + data["site"]["title"]),
         "__SITE_HERO_STATS__": hero_stats(data['products'], data['text']),
         "__SITE_HEADLINE__": ''.join(
             '<span{}>{}</span>'.format(' class="accent"' if index else '', html.escape(line))

@@ -80,7 +80,9 @@ class DeskTest(TestCase):
         ref=dict(path=path,version=next(x['version'] for x in items if x['path']==path))
         self.assertEqual(self.call('preview',**ref).content,b'new')
         self.assertEqual(b''.join(self.call('download',**ref).streaming_content),b'new')
-        with ZipFile(BytesIO(b''.join(self.call('zip',items=[ref]).streaming_content))) as z:
+        archive=self.call('zip',items=[ref])
+        self.assertIn('FinAxis.zip',archive['Content-Disposition'])
+        with ZipFile(BytesIO(b''.join(archive.streaming_content))) as z:
             self.assertEqual(z.read(path[1:]),b'new')
         SiteSettings.objects.create(key='demo',data={'path':path})
         self.assertEqual(self.call('digest',**ref).json()['references']['SiteSettings'],1)

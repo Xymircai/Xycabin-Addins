@@ -30,6 +30,7 @@ function cabinPasswordEye(doc,input,button,show="显示密码",hide="隐藏密�
  change(false);
  return ()=>change(false);
 }
+// gate:member-start
 // A public identity contains only the current display name, id and versioned image.
 function cabinAvatar(doc,person,cls="cabin-avatar"){
  const circle=doc.createElement("span");
@@ -59,16 +60,197 @@ function cabinPerson(item,doc=document){
  label.append(cabinAvatar(doc,person),name);
  return label;
 }
+// gate:member-end
 function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  "use strict";
  var T=D.text,el=function(id){return doc.getElementById(id)},dialog=el("auth-dialog"),mode="register",ids={},generation=0,busy=false,opener=null,emailRequest=null,emailTimer=null,resendUntil=0,sentEmail="",requiresEmail=D.email_verification_enabled!==false;
  var fields={
   register:["username","password","confirm","email","email-code","captcha"],
   login:["username","password","captcha"],
+  device:[],
   reset:["email","captcha","email-code","password","confirm"]
  };
  var modes=Object.keys(fields),mailModes=["register","reset"],
-     submitLabels={register:T.auth_submit_register,login:T.auth_login,reset:T.auth_reset_submit};
+     submitLabels={register:T.auth_submit_register,login:T.auth_login,reset:T.auth_reset_submit,device:"验证并登录"};
+ const codes={},passwords={};
+ const reduced=()=>win.matchMedia("(prefers-reduced-motion: reduce)").matches;
+ function item(tag,cls,text){
+  const n=doc.createElement(tag);n.className=cls;
+  if(text!==undefined)n.textContent=text;
+  return n;
+ }
+ // Use Unicode code points, decimal digits, punctuation and symbols, like NewPasswordValidator.
+ function passwordChecks(password,confirm,submit){
+  const box=item("div","auth-checks"),meter=item("div","auth-strength"),label=item("span","auth-grade"),
+        rules=item("ul","auth-rules"),match=item("small","auth-match");
+  password.removeAttribute("maxlength");confirm.removeAttribute("maxlength");
+  box.id=password.id+"-rules";match.id=confirm.id+"-match";
+  password.setAttribute("aria-describedby",((password.getAttribute("aria-describedby")||"")+" "+box.id).trim());
+  confirm.setAttribute("aria-describedby",((confirm.getAttribute("aria-describedby")||"")+" "+match.id).trim());
+  match.setAttribute("role","status");
+  const bars=Array.from({length:4},()=>item("i",""));
+  const checks=["8–64 个字符","包含数字","包含符号"].map(t=>item("li","",t));
+  meter.append(...bars,label);rules.append(...checks);box.append(meter,rules);
+  password.parentElement.after(box);confirm.parentElement.before(match);
+  submit.classList.add("auth-commit");
+  function update(){
+   const value=password.value,length=Array.from(value).length;
+   const passed=[length>=8&&length<=64,/\p{Nd}/u.test(value),/[\p{P}\p{S}]/u.test(value)];
+   const valid=passed.every(Boolean),same=!!confirm.value&&value===confirm.value;
+   const score=valid?3+Number(length>=12||(/[A-Z]/.test(value)&&/[a-z]/.test(value))):
+    length?Math.max(1,passed.filter(Boolean).length):0;
+   checks.forEach((n,i)=>{
+    n.classList.toggle("is-pass",passed[i]);
+    n.setAttribute("aria-label",n.textContent+(passed[i]?"，符合":"，未符合"));
+   });
+   meter.dataset.score=score;
+   bars.forEach((n,i)=>n.classList.toggle("is-lit",i<score));
+   label.textContent=["","弱","一般","强","很强"][score];
+   match.textContent=confirm.value?(same?"一致":"不一致"):"";
+   match.classList.toggle("is-pass",same);
+   submit.classList.toggle("auth-sleep",!valid||!same);
+   submit.classList.toggle("auth-awake",valid&&same);
+   if(!passed[0])return "密码需要 8–64 个字符。";
+   if(!passed[1])return "请在密码中加入数字。";
+   if(!passed[2])return "请加入符号，例如 !、@ 或中文标点。";
+   return "";
+  }
+  password.addEventListener("input",update);confirm.addEventListener("input",update);update();
+  return {update,validate(){
+   const issue=update();
+   if(issue||confirm.value!==password.value){
+    (issue?password:confirm).focus();
+    return issue||T.auth_confirm_invalid;
+   }
+   return "";
+  }};
+ }
+ async function confirmSuccess(button){
+  if(reduced()||doc.hidden)return;
+  button.classList.add("auth-success");
+  try{await new Promise(resolve=>win.setTimeout(resolve,620))}
+  finally{button.classList.remove("auth-success")}
+ }
+ // One native OTP input keeps selection, Backspace and mobile autofill intact.
+ // The six cells are only the visual representation, never additional form fields.
+ function emailCode(purpose,email,input,send,note,account,refresh){
+  const track=input.parentElement, cells=Array.from({length:6},()=>item("span","auth-digit"));
+  const success=item("span","auth-verified","已验证");
+  for(const n of [...cells,success])n.setAttribute("aria-hidden","true");
+  track.append(...cells,success);
+  let revision=0,sentTo="",state="",expiry,shake,request;
+  const address=()=>email?.value.trim().toLowerCase()||"";
+  function draw(){
+   const start=input.selectionStart??input.value.length,end=input.selectionEnd??start;
+   cells.forEach((cell,i)=>{
+    const digit=input.value[i]||"";
+    if(cell.textContent!==digit)cell.textContent=digit;
+    cell.classList.toggle("is-filled",!!digit);
+    cell.classList.toggle("is-current",start===end?i===Math.min(start,5):i>=start&&i<end);
+   });
+  }
+  function set(next,message){
+   state=track.dataset.state=next;
+   input.disabled=next==="idle";
+   input.readOnly=next!=="ready";
+   input.setAttribute("aria-invalid",String(next==="error"));
+   input.setAttribute("aria-busy",String(next==="checking"));
+   if(message!==undefined){note.textContent=message;note.hidden=!message}
+   note.classList.toggle("auth-code-error",next==="error"||next==="idle"&&!!message);
+   if(codes[purpose]&&next!=="idle"&&next!=="error")error(input.id,"");
+   draw();refresh?.();
+  }
+  function reset(message=""){
+   revision++;request?.abort();request=null;
+   win.clearTimeout(expiry);win.clearTimeout(shake);
+   sentTo="";input.value="";set("idle",message);
+  }
+  function reject(message,retire){
+   const seq=++revision;
+   if(retire){win.clearTimeout(expiry);sentTo=""}
+   set("error",message);
+   function clear(){
+    if(revision!==seq)return;
+    input.value="";set(retire?"idle":"ready",message);note.classList.add("auth-code-error");
+    if(!retire)input.focus();
+   }
+   if(reduced())clear();else shake=win.setTimeout(clear,420);
+  }
+  function expires(seconds){
+   win.clearTimeout(expiry);
+   expiry=win.setTimeout(()=>reject("验证码已过期，请重新获取。",true),seconds*1000);
+  }
+  async function verify(){
+   const seq=++revision, data={purpose,email:sentTo,code:input.value};
+   if(account!==undefined)data.account=account;
+   request=new win.AbortController();
+   set("checking","正在验证…");
+   const wave=reduced()?null:new Promise(resolve=>win.setTimeout(resolve,480));
+   try{
+    const result=await api.request("/api/auth/verify-email-code/",{method:"POST",data,signal:request.signal});
+    await wave;
+    if(seq!==revision||address()!==sentTo)return;
+    if(!result.verified){reject(result.message||"验证码不正确，请重新输入。",result.remaining===0);return}
+    expires(result.expires_in);
+    set("verified","已验证");
+   }catch(e){
+    if(seq===revision)reject(e.message||"暂时无法验证，请重试。",e.status===403);
+   }finally{if(seq===revision)request=null}
+  }
+  input.addEventListener("input",()=>{
+   if(state!=="ready")return;
+   input.value=input.value.replace(/[^0-9]/g,"").slice(0,6);
+   set("ready","");
+   // Device verification completes login and requires a deliberate form submit.
+   if(email&&input.value.length===6)verify();
+  });
+  input.addEventListener("paste",e=>{
+   const digits=e.clipboardData?.getData("text").replace(/[^0-9]/g,"");
+   if(state==="ready"&&digits?.length===6){
+    e.preventDefault();input.value=digits;input.dispatchEvent(new win.Event("input",{bubbles:true}));
+   }
+  });
+  input.addEventListener("keydown",e=>{
+   if(state==="checking"&&e.key==="Enter")e.preventDefault();
+  });
+  input.addEventListener("click",e=>{
+   if(state!=="ready"||!e.detail)return;
+   const rect=track.getBoundingClientRect(),pos=Math.min(input.value.length,Math.floor(6*(e.clientX-rect.left)/rect.width));
+   input.setSelectionRange(pos,pos);draw();
+  });
+  for(const e of ["select","focus","keyup","selectionchange"])input.addEventListener(e,draw);
+  email?.addEventListener("input",()=>{
+   if(sentTo&&sentTo!==address())reset("邮箱已更换，请重新获取验证码。");
+  });
+  reset();
+  return {reset,reject,set,sent(to,result){
+   reset();
+   if(to!==address()){set("idle","邮箱已更换，请重新获取验证码。");return}
+   sentTo=to;set("ready",result.message);expires(result.expires_in||600);input.focus();
+  },valid(){
+   return state==="verified"&&address()===sentTo;
+  },focus(){
+   (input.disabled?send:input).focus();
+  },failed(error){
+   if(error.errors?.email_code)reject(error.errors.email_code,true);
+  },get checking(){return state==="checking"},
+    get locked(){return state==="checking"||state==="verified"},
+    get inactive(){return state==="idle"}};
+ }
+ function codeField(form,purpose,email,send,account,refresh){
+  const wrapper=item("div","auth-field"),head=item("div","auth-code-head"),
+        track=item("div","auth-otp"),label=item("label","","邮箱验证码"),
+        code=item("input",""),note=item("small","auth-field-hint");
+  code.name="code";code.type="text";code.id=purpose+"-email-code";
+  code.inputMode="numeric";code.maxLength=6;code.autocomplete="one-time-code";
+  label.htmlFor=code.id;note.id=code.id+"-note";note.setAttribute("role","status");
+  code.setAttribute("aria-describedby",note.id);
+  send.classList.add("auth-code-button");
+  head.append(label,send);track.append(code);wrapper.append(head,track,note);form.append(wrapper);
+  const control=emailCode(purpose,email,code,send,note,account,refresh);
+  note.hidden=false;note.textContent="请先获取验证码。";
+  return control;
+ }
  function openActivation(){
   var popup=doc.createElement("dialog"),form=doc.createElement("form");
   popup.className="activation-dialog";popup.setAttribute("aria-label","首次登录");
@@ -80,29 +262,47 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    if(type==="password")passwordField(wrap,x);else wrap.append(x);
    return x;
   }
-  add("h2","首次登录");add("p","验证邮箱并设置新密码，完成后即可进入 Cabin。");
-  var email=input("常用邮箱","email","email"),send=add("button","发送验证码"),
-      code=input("邮箱验证码","text","one-time-code"),pw=input("新密码（至少 8 位）","password","new-password"),
-      repeat=input("再次输入新密码","password","new-password"),hint=add("p",""),
-      submit=add("button","完成激活"),back=add("button","返回登录");
-  code.maxLength=6;code.inputMode="numeric";send.type=back.type="button";hint.setAttribute("role","status");
+  add("h2","首次登录");add("p","验证邮箱并设置新密码，完成后即可进入 Hub。");
+  const email=input("常用邮箱","email","email"),send=item("button","","获取验证码");
+  let until=0,waiting=false,control;
+  function tick(){
+   const seconds=Math.max(0,Math.ceil((until-Date.now())/1000));
+   send.disabled=waiting||!!seconds||!!control?.locked;
+   send.textContent=seconds?seconds+" 秒后重发":"获取验证码";
+  }
+  control=codeField(form,"activate",email,send,undefined,tick);
+  const pw=input("新密码","password","new-password"),repeat=input("确认新密码","password","new-password"),
+        hint=add("p",""),submit=add("button","完成激活"),back=add("button","返回登录");
+  const checks=passwordChecks(pw,repeat,submit),timer=win.setInterval(tick,1000);
+  send.type=back.type="button";submit.type="submit";hint.setAttribute("role","status");
+  function lock(value){waiting=submit.disabled=back.disabled=email.readOnly=value;tick()}
+  function leave(){win.clearInterval(timer);control.reset();popup.close();popup.remove()}
   send.onclick=async function(){
-   if(!email.reportValidity())return;
-   send.disabled=true;
-   try{hint.textContent=(await api.request("/api/auth/activate/",{method:"POST",data:{send:true,email:email.value}})).message;code.focus()}
-   catch(e){hint.textContent=e.message}finally{send.disabled=false}
+   if(waiting||!email.reportValidity())return;
+   const address=email.value.trim().toLowerCase();
+   lock(true);hint.textContent="正在发送验证码…";
+   try{
+    const result=await api.request("/api/auth/activate/",{method:"POST",data:{send:true,email:address}});
+    until=Date.now()+60000;hint.textContent="";control.sent(address,result);
+   }catch(e){hint.textContent=e.message}finally{lock(false)}
   };
   back.onclick=async function(){
-   try{await api.request("/api/auth/logout/",{method:"POST",data:{}});popup.close();popup.remove();await refreshCaptcha("login")}
-   catch(e){hint.textContent=e.message}
+   lock(true);
+   try{await api.request("/api/auth/logout/",{method:"POST",data:{}});leave();await refreshCaptcha("login")}
+   catch(e){hint.textContent=e.message;lock(false)}
   };
   popup.oncancel=function(e){e.preventDefault();if(!back.disabled)back.click()};
   form.onsubmit=async function(e){
-   e.preventDefault();submit.disabled=back.disabled=send.disabled=true;
+   e.preventDefault();if(waiting||control.checking)return;
+   if(!control.valid()){hint.textContent="请先完成邮箱验证。";control.focus();return}
+   const issue=checks.validate();if(issue){hint.textContent=issue;return}
+   lock(true);hint.textContent="";
    try{
-    var result=await api.request("/api/auth/activate/",{method:"POST",data:{email:email.value,code:code.value,password:pw.value,confirm:repeat.value}});
-    popup.close();popup.remove();api.setUser(result.user);syncHeader();if(onChange)await onChange(result.user);close()
-   }catch(err){hint.textContent=err.message}finally{submit.disabled=back.disabled=send.disabled=false}
+    const result=await api.request("/api/auth/activate/",{method:"POST",data:{email:email.value,
+     code:form.elements.code.value,password:pw.value,confirm:repeat.value}});
+    await confirmSuccess(submit);
+    leave();await signedIn(result.user);
+   }catch(err){control.failed(err);hint.textContent=err.message}finally{lock(false)}
   };
   popup.showModal();email.focus()
  }
@@ -113,10 +313,13 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  }
  function buttons(){
   var blocked=!api.isOnline()||busy||!!emailRequest||
-   (mode==="reset"?!sentEmail:!ids[mode])||(mode==="register"&&D.registration_enabled===false);
+   (mode==="device"?deviceInput.readOnly||deviceInput.value.length!==6:mode==="reset"?!sentEmail:!ids[mode])||
+   (mode==="register"&&D.registration_enabled===false);
   modes.forEach(function(which){
    var submit=el(which+"-submit");submit.disabled=blocked;submit.textContent=busy?T.auth_busy:submitLabels[which];
   });
+  el("device-back").disabled=busy;
+  el("auth-close").disabled=mode==="device"&&busy&&!api.getUser();
   emailButton();
  }
  function emailHint(which,message){
@@ -124,9 +327,14 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  }
  function emailButton(){
   var left=Math.max(0,Math.ceil((resendUntil-Date.now())/1000));
+  if(mode==="device"){
+   const send=el("device-send-code");
+   send.disabled=busy||left>0||!api.isOnline();
+   send.textContent=left?left+" 秒后重发":"重新发送";
+  }
   mailModes.forEach(function(which){
    var button=el(which+"-send-code"),sending=!!emailRequest&&mode===which;
-   button.disabled=!api.isOnline()||which!==mode||sending||busy||!ids[which]||left>0||(which==="register"&&D.registration_enabled===false);
+   button.disabled=!api.isOnline()||which!==mode||sending||busy||!!codes[which]?.locked||!ids[which]||left>0||(which==="register"&&D.registration_enabled===false);
    button.textContent=sending?"发送中…":left>0?left+" "+T.auth_send_again:T.auth_send_code;
   });
   if(!left&&emailTimer!==null){win.clearInterval(emailTimer);emailTimer=null}
@@ -147,8 +355,10 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  }
  mailModes.forEach(function(which){
   var emailInput=el(which+"-email"),captchaInput=el(which+"-captcha"),codeInput=el(which+"-email-code");
+  passwords[which]=passwordChecks(el(which+"-password"),el(which+"-confirm"),el(which+"-submit"));
+  codes[which]=emailCode(which,emailInput,codeInput,el(which+"-send-code"),el(which+"-email-preview"),undefined,emailButton);
   el(which+"-send-code").addEventListener("click",async function(){
-   if(which!==mode||emailRequest||busy||Date.now()<resendUntil||!api.isOnline()||!ids[which])return;
+   if(which!==mode||emailRequest||busy||codes[which].locked||Date.now()<resendUntil||!api.isOnline()||!ids[which])return;
    var email=emailInput.value.trim().toLowerCase(),captcha=captchaInput.value.trim();
    error(emailInput.id,"");error(captchaInput.id,"");
    if(!isEmail(email)){error(emailInput.id,T.auth_email_invalid);emailInput.focus();return}
@@ -163,7 +373,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
     if(emailInput.value.trim().toLowerCase()!==email){
      emailHint(which,"邮箱已更换，请重新获取验证码。");renewCaptcha=true;return;
     }
-    sentEmail=email;emailHint(which,result.message);cooldown(result.retry_after||60);codeInput.focus();
+    sentEmail=email;codes[which].sent(email,result);cooldown(result.retry_after||60);
    }catch(e){
     if(!sameForm())return;
     Object.keys(e.errors||{}).forEach(function(k){if(k==="email"||k==="captcha")error(which+"-"+k,e.errors[k])});
@@ -176,6 +386,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    }
   });
   emailInput.addEventListener("input",function(){
+   error(codeInput.id,"");
    if(sentEmail&&this.value.trim().toLowerCase()!==sentEmail){
     sentEmail="";resendUntil=0;codeInput.value="";
     emailHint(which,"邮箱已更换，请重新获取验证码。");
@@ -183,7 +394,41 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    }
   });
  });
+ const deviceInput=el("device-email-code"),deviceCode=emailCode("device",null,deviceInput,el("device-send-code"),el("device-status"),undefined,()=>{
+  if(mode==="device")buttons();
+ });
+ async function signedIn(user){
+  if(!user)throw Error("请重新登录。");
+  api.setUser(user);syncHeader();if(onChange)await onChange(user);close();
+ }
+ async function device(sending){
+  if(mode!=="device"||!dialog.open||busy||el(sending?"device-send-code":"device-submit").disabled)return;
+  const sequence=generation,inactive=deviceCode.inactive;
+  busy=true;deviceCode.set("checking",sending?"正在发送…":"正在验证…");
+  try{
+   const result=await api.request("/api/auth/device/",{method:"POST",data:sending?{send:true}:{code:deviceInput.value}});
+   if(!dialog.open||sequence!==generation)return;
+   if(sending){
+    deviceCode.sent("",result);
+    cooldown(result.retry_after??60);
+   }else{
+    deviceCode.set("verified","已验证");
+    await signedIn(result.user);
+   }
+  }catch(e){
+   if(!dialog.open||sequence!==generation)return;
+   if(e.status===409){
+    display("login");status(e.message);focusForm();await refreshCaptcha("login");
+   }else{
+    deviceCode.reject(e.message,inactive||e.remaining===0);
+    if(e.retryAfter)cooldown(e.retryAfter);
+   }
+  }finally{busy=false;buttons()}
+ }
+ el("device-send-code").addEventListener("click",()=>device(true));
+ el("device-form").addEventListener("submit",e=>{e.preventDefault();return device(false)});
  function syncHeader(){
+  // gate:member-start
   var user=api.getUser(),name=el("account-name");
   el("register-open").hidden=el("login-open").hidden=!!user;
   name.hidden=el("logout-button").hidden=!user;
@@ -208,6 +453,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
 
   el("register-open").disabled=D.registration_enabled===false;
   if(!user&&profile&&profile.open)profile.close();
+  // gate:member-end
  }
  async function refreshCaptcha(which){
   var sequence=++generation;ids[which]=null;buttons();
@@ -219,9 +465,10 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   generation++;ids={};
   if(emailTimer!==null)win.clearInterval(emailTimer);
   emailTimer=null;resendUntil=0;sentEmail="";emailRequest=null;
-  mailModes.forEach(function(m){emailHint(m,"")});
+  if(mode==="device"){deviceCode.reset();el("auth-intro").textContent=""}
+  mailModes.forEach(function(m){codes[m].reset()});
   modes.forEach(function(m){
-   el(m+"-form").reset();
+   el(m+"-form").reset();passwords[m]?.update();
    fields[m].forEach(function(name){error(m+"-"+name,"")});
    el(m+"-status").hidden=true;el(m+"-status").textContent="";
   });
@@ -230,18 +477,20 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   if(birthday)birthday.max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
   el("register-email-code-field").hidden=!requiresEmail;el("register-email-code").required=requiresEmail;
  }
- function display(which){
+ function display(which,challenge){
   reset();mode=which;
   modes.forEach(function(m){el(m+"-panel").hidden=m!==mode});
-  el("auth-title").textContent=T["auth_"+mode+"_title"];
-  el("auth-intro").textContent=T["auth_"+mode+"_intro"];
-  var hint=mode==="reset"?T.auth_reset_disclaimer:mode==="login"?(mustSignIn?"游客可浏览公开内容，下载和投稿需登录。":"登录已有账号。"):
+  el("auth-title").textContent=challenge?"验证新设备":T["auth_"+mode+"_title"];
+  el("auth-intro").textContent=challenge?"验证码已发送至 "+challenge.masked_email+"。":T["auth_"+mode+"_intro"];
+  var hint=challenge?"验证后将信任此浏览器 30 天。请勿在公用设备上登录。":
+   mode==="reset"?T.auth_reset_disclaimer:mode==="login"?(mustSignIn?"游客可浏览公开内容，下载和投稿需登录。":"登录已有账号。"):
    D.registration_enabled===false?T.auth_registration_closed:requiresEmail?T.auth_disclaimer:"提交注册后，请等待审核通知。";
   el("auth-disclaimer").textContent=api.isOnline()?hint:T.auth_offline_hint;
   dialog.scrollTop=0;
   if(mode==="reset")emailHint(mode,T.auth_reset_hint);
   if(requiresEmail&&mode==="register")emailHint(mode,"请先填写图形验证码，再获取邮件验证码；邮件验证码10分钟内有效。");
   if(motion)motion.enter(el(mode+"-panel"));
+  if(challenge){deviceCode.sent("",challenge);cooldown(challenge.retry_after??60)}
   buttons();
  }
  function focusForm(){el(mode+(mode==="reset"?"-email":"-username")).focus({preventScroll:true})}
@@ -251,11 +500,12 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   if(message)el("auth-disclaimer").textContent=api.isOnline()?message:message+T.auth_offline_hint;
   doc.documentElement.classList.add("auth-open");focusForm();refreshCaptcha(mode);
  }
- function close(){if(dialog.open&&(!mustSignIn||api.getUser()))dialog.close()}
- if(mustSignIn){
-  el("auth-close").hidden=true;
-  dialog.addEventListener("cancel",function(e){if(!api.getUser())e.preventDefault()});
- }
+ // A pending verification can create a real session. Keep the dialog and the
+ // account header in sync until the server accepts or rejects that request.
+ function canClose(){return !!api.getUser()||!mustSignIn&&!(mode==="device"&&busy)}
+ function close(){if(dialog.open&&canClose())dialog.close()}
+ if(mustSignIn)el("auth-close").hidden=true;
+ dialog.addEventListener("cancel",function(e){if(!canClose())e.preventDefault()});
  dialog.addEventListener("close",function(){reset();doc.documentElement.classList.remove("auth-open");if(opener)opener.focus({preventScroll:true});opener=null});
  dialog.addEventListener("click",function(e){if(e.target!==dialog)return;var r=dialog.getBoundingClientRect();if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)close()});
  el("auth-close").addEventListener("click",close);el("register-open").addEventListener("click",function(){open("register",this)});el("login-open").addEventListener("click",function(){open("login",this)});
@@ -269,17 +519,17 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   concealPasswords.push(cabinPasswordEye(doc,el(b.dataset.passwordTarget),b,T.auth_show_password+T.auth_password,T.auth_hide_password+T.auth_password));
  });
  ["register","login"].forEach(function(m){el(m+"-form").addEventListener("input",function(e){if(fields[m].some(function(k){return e.target.id===m+"-"+k})){error(e.target.id,"");status("")}});el(m+"-form").addEventListener("submit",async function(e){
-  e.preventDefault();if(busy)return;if(!api.isOnline()){status(T.auth_offline_hint);return}var data={},errors=[];fields[m].forEach(function(k){data[k]=el(m+"-"+k).value;error(m+"-"+k,"")});
+  e.preventDefault();if(mode!==m||busy||emailRequest||codes[m]?.checking)return;if(!api.isOnline()){status(T.auth_offline_hint);return}var data={},errors=[];fields[m].forEach(function(k){data[k]=el(m+"-"+k).value;error(m+"-"+k,"")});
   function fail(key,message){errors.push(key);error(m+"-"+key,message)}
   if(m==="register")data.username=data.username.trim();
   if(!data.username.trim())fail("username",T.auth_username_required);
   else if(m==="register"&&(Array.from(data.username).length>15||/[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff]/u.test(data.username)))fail("username",T.auth_username_invalid);
   if(m==="register"&&!data.password.trim())fail("password",T.auth_password_required);
   if(m==="register"){
-   if(data.password.length<8||data.password.length>64)fail("password",T.auth_password_invalid);
+   const issue=passwords.register.update();if(issue)fail("password",issue);
    if(data.confirm!==data.password)fail("confirm",T.auth_confirm_invalid);
    if(!isEmail(data.email.trim()))fail("email",T.auth_email_invalid);
-   if(requiresEmail&&!/^\d{6}$/.test(data["email-code"].trim()))fail("email-code",T.auth_email_code_invalid);
+   if(requiresEmail&&!codes.register.valid())fail("email-code","请先完成邮箱验证。");
   }
   if(m==="register"){
    const birthday=el("register-birthday");
@@ -288,22 +538,30 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
     data.birthday=birthday.value;
    }
   }
-  if(!data.captcha.trim())fail("captcha",T.auth_captcha_invalid);if(errors.length){el(m+"-"+errors[0]).focus();return}
+  if(!data.captcha.trim())fail("captcha",T.auth_captcha_invalid);
+  if(errors.length){if(errors[0]==="email-code")codes.register.focus();else el(m+"-"+errors[0]).focus();return}
   busy=true;buttons();data.captcha_id=ids[m];if(m==="register"&&requiresEmail)data.email_code=data["email-code"].trim();delete data["email-code"];status("");
   try{
+   const sequence=generation;
    var result=await api.request("/api/auth/"+(m==="register"?"register":"login")+"/",{method:"POST",data:data});
+   if(result.device_required){
+    if(dialog.open&&mode===m&&sequence===generation)display("device",result);
+    return;
+   }
    if(result.activation){el("login-password").value="";openActivation();return}
+   if(m==="register"){
+    await confirmSuccess(el("register-submit"));
+    if(!dialog.open||mode!==m)return;
+   }
    if(m==="register"&&result.status==="pending"){
     display("login");status(result.message,true);focusForm();await refreshCaptcha("login");
    }else{
-    api.setUser(result.user);syncHeader();
-    if(onChange)await onChange(result.user);
-    close();
+    await signedIn(result.user);
    }
   }
-  catch(failure){if(dialog.open&&mode===m){Object.keys(failure.errors||{}).forEach(function(k){var field=k==="email_code"?"email-code":k;if(fields[m].indexOf(field)>=0)error(m+"-"+field,failure.errors[k])});status(failure.message);await refreshCaptcha(m)}}finally{busy=false;buttons()}
+  catch(failure){if(dialog.open&&mode===m){codes[m]?.failed(failure);Object.keys(failure.errors||{}).forEach(function(k){var field=k==="email_code"?"email-code":k;if(fields[m].indexOf(field)>=0)error(m+"-"+field,failure.errors[k])});status(failure.message);await refreshCaptcha(m)}}finally{busy=false;buttons()}
  })});
- // Keep the header ID shared by the signed-in shell and the lightweight login gate.
+ // gate:member-start
  var trigger=el("logout-button"),profile=null,profileUntil=0;
  trigger.addEventListener("click",openProfile);
  function openProfile(){
@@ -337,11 +595,11 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    b.addEventListener("click",handler);return b;
   }
   var box=profile=node("dialog","profile-box"),body=node("div","profile-content"),
-      dismiss=button("关闭设置","profile-dismiss",closeProfile),waiting=false,timer=null;
+      dismiss=button("关闭设置","profile-dismiss",closeProfile),waiting=false,timer=null,activeCode=null;
   box.id="account-panel";box.setAttribute("aria-label","个人设置");
   dismiss.append(icon("close"));box.append(body,dismiss);doc.body.append(box);
   function closeProfile(){if(!waiting)box.close()}
-  function clearTimer(){if(timer!==null)win.clearInterval(timer);timer=null}
+  function clearTimer(){if(timer!==null)win.clearInterval(timer);timer=null;activeCode?.reset();activeCode=null}
   box.addEventListener("cancel",function(e){if(waiting)e.preventDefault()});
   box.addEventListener("click",function(e){
    if(e.target!==box)return;
@@ -504,12 +762,12 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    var header=node("div","profile-title"),form=node("form","profile-form"),
        back=button("返回个人设置","profile-back",function(){home("",action)}),
        status=node("div","profile-note"),save=node("button","profile-save","保存修改"),
-       email,send,code;
+       email,send,checks;
    back.append(icon("back"));header.append(back,node("strong","",title));
    body.replaceChildren(header,form);box.scrollTop=0;
    function field(id,label,type,auto,limit){
     var wrap=node(type==="password"?"div":"label","",label),input=node("input");
-    input.name=id;input.type=type;input.autocomplete=auto;input.required=true;input.maxLength=limit;
+    input.name=id;input.type=type;input.autocomplete=auto;input.required=true;if(limit)input.maxLength=limit;
     if(type==="password")passwordField(wrap,input);else wrap.append(input);
     form.append(wrap);return input;
    }
@@ -526,49 +784,53 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
     if(action==="email")hint(owner.email?"当前邮箱 · "+owner.email+(owner.email_verified?"（已验证）":"（待验证）"):"尚未绑定邮箱。验证后可用于找回密码。");
     else hint("修改后本设备保持登录，其他设备需重新登录。");
     var account=node("input");account.name="username";account.autocomplete="username";account.hidden=true;account.value=owner.username;form.append(account);
-    field("current","当前密码","password","current-password",64);
+    field("current","当前密码","password","current-password");
     if(action==="email"){
      email=field("email",owner.email_verified?"新邮箱":"邮箱地址","email","email",254);
      if(!owner.email_verified)email.value=owner.email||"";
-     email.addEventListener("input",function(){code.value="";notice("")});
-     code=field("code","邮箱验证码","text","one-time-code",6);code.inputMode="numeric";code.pattern="[0-9]{6}";
-     code.placeholder="6 位数字";
-     send=button("发送验证码","profile-send",function(){
+     email.addEventListener("input",function(){notice("")});
+     send=button("获取验证码","profile-send",function(){
       if(form.elements.current.reportValidity()&&email.reportValidity())submit(true);
      });
-     form.append(send);save.textContent="验证并保存";tick();
+     activeCode=codeField(form,"profile",email,send,owner.id,tick);
+     save.textContent="验证并保存";tick();
      timer=win.setInterval(tick,1000);
     }else{
-     field("password","新密码（8 至 64 位）","password","new-password",64).minLength=8;
-     field("confirm","确认新密码","password","new-password",64).minLength=8;
-     save.textContent="更新密码";
+     const next=field("password","新密码","password","new-password",64),
+           confirm=field("confirm","确认新密码","password","new-password",64);
+     checks=passwordChecks(next,confirm,save);save.textContent="更新密码";
     }
    }
    function tick(){
     var left=Math.ceil((profileUntil-Date.now())/1000);
-    send.disabled=waiting||left>0;
-    send.textContent=waiting?"请稍候…":left>0?left+" 秒后重发":"发送验证码";
+    send.disabled=waiting||left>0||!!activeCode?.locked;
+    send.textContent=waiting?"请稍候…":left>0?left+" 秒后重发":"获取验证码";
    }
    async function submit(sending){
-    if(waiting)return;
+    if(waiting||activeCode?.checking)return;
     var data={account:owner.id};
     form.querySelectorAll("input:not([hidden])").forEach(function(x){data[x.name]=x.value});
-    if(action==="password"&&data.confirm!==data.password){notice("两次输入的新密码不一致",true);return}
+    if(checks){const issue=checks.validate();if(issue){notice(issue,true);return}}
+    if(sending)delete data.code;
+    else if(activeCode&&!activeCode.valid()){notice("请先完成邮箱验证。",true);activeCode.focus();return}
     lock(true);notice(sending?"正在发送验证码…":"正在保存…");if(send)tick();
     try{
      var result=await api.request("/api/auth/profile/"+(sending?"email-code":action)+"/",{method:"POST",data:data});
      if(sending){
-      profileUntil=Date.now()+1000*(result.retry_after||60);notice(result.message);code.value="";
+      profileUntil=Date.now()+1000*(result.retry_after||60);notice("");
+      activeCode.sent(data.email.trim().toLowerCase(),result);
      }else{
       owner=result.user;api.setUser(owner);syncHeader();
+      if(checks)await confirmSuccess(save);
       home({nickname:"昵称已保存",email:"邮箱已验证并保存",password:"密码已更新"}[action],action);
      }
     }catch(e){
+     if(!sending)activeCode?.failed(e);
      if(sending&&e.retryAfter)profileUntil=Date.now()+e.retryAfter*1000;
      notice(e.message,true);
     }finally{
      lock(false);if(send)tick();
-     if(sending&&!status.classList.contains("is-error"))code.focus();
+     if(activeCode)form.elements.code.disabled=activeCode.inactive;
     }
    }
    status.setAttribute("role","status");save.type="submit";form.append(status,save);
@@ -577,12 +839,13 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   }
   home();trigger.setAttribute("aria-expanded","true");box.showModal();
  }
+ // gate:member-end
  el("reset-form").addEventListener("input",function(e){
   if(fields.reset.some(function(key){return e.target.id==="reset-"+key})){error(e.target.id,"");status("")}
  });
  el("reset-form").addEventListener("submit",async function(e){
   e.preventDefault();
-  if(mode!=="reset"||busy||emailRequest)return;
+  if(mode!=="reset"||busy||emailRequest||codes.reset.checking)return;
   if(!api.isOnline()){status(T.auth_offline_hint);return}
   var email=el("reset-email").value.trim().toLowerCase(),code=el("reset-email-code").value.trim(),
       password=el("reset-password").value,confirm=el("reset-confirm").value,
@@ -591,18 +854,20 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   function fail(key,message){error("reset-"+key,message);errors.push(key)}
   if(!isEmail(email))fail("email",T.auth_email_invalid);
   else if(email!==sentEmail)fail("email","请先为这个邮箱获取验证码。");
-  if(!/^[0-9]{6}$/.test(code))fail("email-code",T.auth_email_code_invalid);
-  if(password.length<8||password.length>64||!password.trim())fail("password",T.auth_password_invalid);
+  if(!codes.reset.valid())fail("email-code","请先完成邮箱验证。");
+  const issue=passwords.reset.update();if(issue)fail("password",issue);
   if(confirm!==password)fail("confirm",T.auth_confirm_invalid);
-  if(errors.length){el("reset-"+errors[0]).focus();return}
+  if(errors.length){if(errors[0]==="email-code")codes.reset.focus();else el("reset-"+errors[0]).focus();return}
   busy=true;buttons();status("");
   try{
    var result=await api.request("/api/auth/reset-password/",{method:"POST",data:{email:email,email_code:code,password:password,confirm:confirm}});
+   await confirmSuccess(el("reset-submit"));
    if(dialog.open&&mode==="reset"&&sequence===generation){
     display("login");status(result.message,true);focusForm();await refreshCaptcha("login");
    }
   }catch(failure){
    if(dialog.open&&mode==="reset"&&sequence===generation){
+    codes.reset.failed(failure);
     Object.keys(failure.errors||{}).forEach(function(key){
      var field=key==="email_code"?"email-code":key;
      if(fields.reset.includes(field))error("reset-"+field,failure.errors[key]);

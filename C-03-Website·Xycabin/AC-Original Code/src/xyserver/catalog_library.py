@@ -148,7 +148,7 @@ def resource_people(items, slug_key, releases=None):
         if not slug:
             continue
         if slug in local:
-            item['owner_id'] = actors.get(slug, by_name.get(releases[slug].get('uploader')))
+            item['owner_id'] = releases[slug].get('uploader_id') or actors.get(slug, by_name.get(releases[slug].get('uploader')))
         elif slug not in releases:
             item['owner_id'] = owners.get(slug)
     attach_people(items)

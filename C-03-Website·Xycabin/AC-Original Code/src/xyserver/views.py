@@ -1,3 +1,4 @@
+import base64
 import io
 import json
 from zipfile import ZipFile
@@ -31,7 +32,7 @@ from site_core import (FAVICON_FILE, FAVICON_TYPE, TUTORIAL_TYPES,
 
 from .catalog_library import catalog_preview_asset, list_catalog, managed_file_metadata, resource_people
 from . import daily, archives, disk_inventory, download_policy, folder_rules, music_library, operations
-from . import almanac, life, services
+from . import almanac, file_attachments, life, services
 from .file_manifest import version_manifest
 from .learning import (can_manage, insert_item, item_data, item_index, item_name, learning_path,
                        move_item, nested_group_counts, organize_items, parent_folder, preview_type, trail,
@@ -41,12 +42,13 @@ from .models import AuditEvent, Category, FolderRule, LearningItem, Resource, Si
 from .mail_settings import public_profile, save_profile
 from .mail_verification import EmailCodeFailure, checked_email, consume_code, send_code, send_reset_code
 from .registration_review import send_approval_notice
-from . import recycle, visits, console
+from . import recycle, visits, console, device_login as devices
 from .authority import can, allowed
 from .site_gate import login_page
 from .site_startup import signed_in_shell
 from .site_delivery import installer_bytes, media_response, read_site_delivery
 from .site_bundles import asset_response, bundles
+from .release_assets import publish_release, release_details, release_entries, release_id, release_order
 from .release_assets import RELEASE_ASSETS, REPOSITORY, mirror_source, registry, release_file, replace_release, record_release_notes, sync_release
 from .services import (catalog_settings, BUILTIN_NAVIGATION_CATEGORIES, NAVIGATION_KEY, NON_CATALOG_CATEGORIES, WEB_DIRECTORY_KEY, attachment_url, category_data, consume_captcha, defaults, download_targets,
                        checked_version, flag, hidden_navigation, installer_channels, load_defaults, managed_resources,
@@ -211,6 +213,7 @@ def bootstrap_data(request, packages):
     else:
         config = system_settings()
         data = {key: config[key] for key in ('registration_enabled', 'email_verification_enabled')}
+        data['site'] = {'brand_icon': config['brand_icon']}
     return {'public': data, 'guest': not request.user.is_authenticated and browsing(request),
             'user': personal_data(request.user, saved) if request.user.is_authenticated else None,
             'csrf_token': get_token(request)}
@@ -257,7 +260,7 @@ def admin_renewal_credentials(request, provider):
     if not throttle_key(f'renewal-reauth:{request.user.pk}', 5, 300):
         return JsonResponse({'message': '验证次数过多，请五分钟后再试'}, status=429)
     password = read_json(request).get('password')
-    if not isinstance(password, str) or not 0 < len(password) <= 1024 or not request.user.check_password(password):
+    if not isinstance(password, str) or not password or not request.user.check_password(password):
         audit(request, 'renewal.credentials.denied', provider)
         return JsonResponse({'message': '当前账号密码不正确'}, status=403)
     credentials = operations.renewal_credentials(provider)
@@ -331,10 +334,18 @@ def session(request):
     if settings.PRODUCTION and request.user.is_authenticated:
         from .invoice_jobs import wake
         wake()
-    if request.user.is_authenticated and request.GET.get('music') == '1':
-        return JsonResponse({'user': personal_data(request.user), 'csrf_token': get_token(request),
-                             'music_defaults': music_library.audio_defaults()})
-    return auth_response(request)
+    if not request.user.is_authenticated:
+        return auth_response(request)
+    # Read the public icon alongside the avatar and optional music settings in one query.
+    keys = ['main', avatar_key(request.user.pk)]
+    if request.GET.get('music') == '1':
+        keys.append(music_library.KEY)
+    saved = dict(SiteSettings.objects.filter(key__in=keys).values_list('key', 'data'))
+    data = {'user': personal_data(request.user, saved), 'csrf_token': get_token(request),
+            'brand_icon': services.brand_icon(saved.get('main', {}))}
+    if music_library.KEY in keys:
+        data['music_defaults'] = music_library.audio_defaults(saved.get(music_library.KEY, {}))
+    return JsonResponse(data)
 
 
 @never_cache
@@ -450,10 +461,14 @@ def email_code_response(request, sender):
     try:
         return JsonResponse(sender(request, read_json(request)))
     except EmailCodeFailure as error:
-        response = JsonResponse({'message': str(error), 'retry_after': error.retry_after}, status=error.status)
-        if error.retry_after:
-            response['Retry-After'] = str(error.retry_after)
-        return response
+        return email_code_error(error)
+
+
+def email_code_error(error):
+    response = JsonResponse({'message': str(error), 'retry_after': error.retry_after}, status=error.status)
+    if error.retry_after:
+        response['Retry-After'] = str(error.retry_after)
+    return response
 
 
 @never_cache
@@ -462,7 +477,6 @@ def account_profile(request, action):
     """Self service only. The supplied ID guards against account switches in another tab."""
     import unicodedata
     from django.contrib.auth.hashers import check_password
-    from django.utils.crypto import salted_hmac
     from . import mail_verification as mail
 
     data = read_json(request)
@@ -475,7 +489,7 @@ def account_profile(request, action):
         if not throttle_key(f'profile-auth:{owner.pk}', 15, 600) or not throttle(request, 'profile-auth', 60, 600):
             return JsonResponse({'message': '尝试过于频繁，请稍后重试'}, status=429)
         current = data.get('current')
-        if not isinstance(current, str) or not 1 <= len(current) <= 64 or not check_password(current, owner.password):
+        if not isinstance(current, str) or not current or not check_password(current, owner.password):
             raise ValidationError({'current': '当前密码不正确'})
 
     if action in ('email-code', 'email'):
@@ -485,8 +499,7 @@ def account_profile(request, action):
         if User.objects.filter(email_key=email).exclude(pk=owner.pk).exists():
             raise ValidationError('该邮箱已被其他账号使用')
         # Keep this code separate from registration, first login and password reset.
-        binding = salted_hmac('cabin-profile-email', f'{request.session.session_key}:{owner.pk}:{owner.email}',
-                              algorithm='sha256').hexdigest()
+        binding = mail.profile_binding(request, owner)
         if action == 'email-code':
             try:
                 connection, sender = mail.mail_connection()
@@ -530,10 +543,15 @@ def account_profile(request, action):
             error = mail.consume_bound_code(binding, email, data.get('code'), user)
             if error:
                 # Return within the transaction so incorrect attempts count towards the limit.
-                return JsonResponse({'message': error}, status=400)
+                return JsonResponse({'message': error, 'errors': {'email_code': error}}, status=400)
             user.email, user.email_verified = email, True
-            user.save(update_fields=['email', 'email_key', 'email_verified'])
-    if action == 'password':
+            fields = ['email', 'email_key', 'email_verified']
+            if user.is_superuser:
+                # Re-binding the old address later must not revive its device cookies.
+                user.session_epoch += 1
+                fields.append('session_epoch')
+            user.save(update_fields=fields)
+    if action == 'password' or (action == 'email' and user.is_superuser):
         update_session_auth_hash(request, user)
     return JsonResponse({'user': personal_data(user), 'csrf_token': get_token(request)})
 
@@ -557,13 +575,13 @@ def password_reset(request):
     current_user_id = request.user.pk
     with transaction.atomic():
         account = User.objects.select_for_update().filter(email_key=email, email_verified=True, is_active=True).first()
-        invalid = account is None or consume_code(request, email, data.get('email_code'), account)
-        if not invalid:
+        invalid = consume_code(request, email, data.get('email_code'), account, purpose='reset')
+        if account is not None and not invalid:
             account.set_password(password)
             account.save(update_fields=['password'])
             AuditEvent.objects.create(actor=account, action='password.reset', target=str(account.pk))
-    if invalid:
-        raise ValidationError({'email_code': '验证码不正确、已过期或已使用，请核对后重试；必要时重新获取'})
+    if invalid or account is None:
+        raise ValidationError({'email_code': invalid or '请重新获取验证码'})
     if current_user_id == account.pk:
         logout(request)
     return JsonResponse({'message': '密码已重置，请用新密码登录。', 'csrf_token': get_token(request)})
@@ -577,48 +595,114 @@ def sign_in(request):
     consume_captcha(request, 'login', data)
     username = text(data, 'username', 64)
     password = data.get('password', '')
-    if not isinstance(password, str) or len(password) > 128:
+    if not isinstance(password, str):
         raise ValidationError({'password': '请输入有效的密码'})
     user = authenticate(request, username=username, password=password)
-    if user is None:
+    if user is None or (user.is_superuser and not password):
         status = getattr(request, 'registration_status', None)
         if status == User.RegistrationStatus.PENDING:
             return JsonResponse({'message': '注册申请正在审核，审核通过后即可登录。'}, status=403)
         if status == User.RegistrationStatus.REJECTED:
             return JsonResponse({'message': '注册申请未通过，请联系管理员。'}, status=403)
         return JsonResponse({'message': '用户名或密码不正确，或账号已停用', 'errors': {'password': '用户名或密码不正确，或账号已停用'}}, status=401)
-    if user.activation_due:
+    if user.is_superuser:
+        try:
+            challenge = devices.challenge(request, user)
+        except EmailCodeFailure as error:
+            return email_code_error(error)
+        if challenge is not None:
+            return challenge
+    elif user.activation_due:
         if user.activation_due <= timezone.now():
             raise ValidationError('临时密码已过期，请联系管理员重置')
         request.session.flush()
         request.session['pending_activation'] = [user.pk, user.get_session_auth_hash()]
         request.session.set_expiry(1200)
         return JsonResponse({'activation': True, 'csrf_token': get_token(request)})
+    return finish_login(request, user)
+
+
+def finish_login(request, user):
     request.session.pop('guest', None)
-    login(request, user)
+    request.session.pop('pending_activation', None)
+    request.session.pop(devices.PENDING, None)
+    login(request, user, backend='xyserver.backends.CabinBackend')
     request.session.set_expiry(system_settings()['session_hours'] * 3600)
     return auth_response(request)
+
+
+@never_cache
+@endpoint(['POST'])
+def device_login(request):
+    data = read_json(request)
+    try:
+        if set(data) == {'send'} and data['send'] is True:
+            return devices.resend(request)
+        if set(data) != {'code'}:
+            raise ValidationError('请提交新设备登录验证码。')
+        with transaction.atomic():
+            user, result = devices.verify(request, data['code'])
+            if not result['verified']:
+                return JsonResponse(result, status=400)
+            return devices.remember(finish_login(request, user), user)
+    except EmailCodeFailure as error:
+        return email_code_error(error)
+
+
+def activation_account(request, email, *, lock=False):
+    pending = request.session.get('pending_activation')
+    if not pending or request.user.is_authenticated:
+        raise PermissionDenied
+    rows = User.objects.select_for_update() if lock else User.objects
+    user = rows.filter(pk=pending[0], activation_due__gt=timezone.now(), is_staff=False, is_superuser=False,
+                       removed_at=None, is_active=True, registration_status='approved').first()
+    if not user or user.get_session_auth_hash() != pending[1]:
+        raise ValidationError('激活会话已失效，请重新登录')
+    if User.objects.exclude(pk=user.pk).filter(email_key=email).exists():
+        raise ValidationError('该邮箱已被占用')
+    return user
+
+
+@never_cache
+@endpoint(['POST'])
+def verify_email_code(request):
+    from . import mail_verification as mail
+    data = read_json(request)
+    purpose = data.get('purpose')
+    code = data.get('code')
+    if purpose not in ('register', 'reset', 'profile', 'activate'):
+        raise ValidationError('验证码用途无效')
+    if not isinstance(code, str) or not re.fullmatch('[0-9]{6}', code):
+        raise ValidationError({'email_code': '请输入 6 位数字验证码'})
+    if not throttle(request, 'email-code-preview', 60, 600):
+        return JsonResponse({'message': '验证过于频繁，请稍后重试'}, status=429)
+    email = checked_email(data)
+    account = None
+    if purpose == 'profile':
+        account = request.user
+        if not account.is_authenticated or data.get('account') != account.pk or account.activation_due:
+            raise PermissionDenied
+        key = mail.profile_binding(request, account)
+    else:
+        key = mail.binding(request, purpose=purpose)
+        if purpose == 'register':
+            config = system_settings()
+            if not config['registration_enabled'] or not config['email_verification_enabled']:
+                raise PermissionDenied
+        elif purpose == 'reset':
+            account = User.objects.filter(email_key=email, email_verified=True, is_active=True).first()
+        else:
+            account = activation_account(request, email)
+    return JsonResponse(mail.check_bound_code(key, email, code, account))
 
 
 @endpoint(['POST'])
 def activate(request):
     from . import mail_verification as mail
     data = read_json(request)
-    pending = request.session.get('pending_activation')
-    if not pending or request.user.is_authenticated:
-        raise PermissionDenied
     email = checked_email(data)
-    def current(lock=False):
-        rows = User.objects.select_for_update() if lock else User.objects
-        user = rows.filter(pk=pending[0], activation_due__gt=timezone.now(), is_staff=False,
-                           removed_at=None, is_active=True, registration_status='approved').first()
-        if not user or user.get_session_auth_hash() != pending[1]:
-            raise ValidationError('激活会话已失效，请重新登录')
-        if User.objects.exclude(pk=user.pk).filter(email_key=email).exists():
-            raise ValidationError('该邮箱已被占用')
-        return user
     if data.get('send') is True:
-        user = current()
+        user = activation_account(request, email)
         if (not throttle(request, 'activate', 10, 600)
                 or not throttle_key('activate-user:' + str(user.pk), 6, 3600)
                 or not throttle_key('activate-email:' + email, 1, 60)):
@@ -626,12 +710,12 @@ def activate(request):
         try:
             connection, sender = mail.mail_connection()
             key = mail.binding(request, create=True, purpose='activate')
-            mail.deliver_code(key, email, 'AuditCabin 首次登录验证码', '账号激活', connection, sender, user)
+            mail.deliver_code(key, email, system_settings()['site_title'] + ' 首次登录验证码', '账号激活', connection, sender, user)
         except EmailCodeFailure as exc:
             return JsonResponse({'message': str(exc)}, status=exc.status)
         return JsonResponse({'message': '验证码已发送，10 分钟内有效'})
     with transaction.atomic():
-        user = current(True)
+        user = activation_account(request, email, lock=True)
         password = data.get('password')
         if not isinstance(password, str) or len(password) > 64 or not password.strip() or password != data.get('confirm'):
             raise ValidationError('请核对新密码和确认密码')
@@ -640,7 +724,7 @@ def activate(request):
             raise ValidationError('新密码不能与临时密码相同')
         invalid = consume_code(request, email, data.get('code'), user, purpose='activate')
         if invalid:
-            return JsonResponse({'message': invalid}, status=400)
+            return JsonResponse({'message': invalid, 'errors': {'email_code': invalid}}, status=400)
         user.set_password(password)
         user.activation_due, user.email, user.email_verified = None, email, True
         user.save()
@@ -814,6 +898,7 @@ def catalog_items(request, library):
         except Http404:
             return JsonResponse({'message': '文件夹不存在，可能已被删除'}, status=404)
         listing = list_catalog(category, folder, request.user, request.GET, manage=manage)
+        file_attachments.enrich(listing['items'], request.user, resource_key='resource', manage=manage)
         if not request.user.is_authenticated:
             listing.pop('active_rule', None)
             return JsonResponse(listing)
@@ -1018,6 +1103,7 @@ def learning_items(request):
                           group_path=[getattr(item, column) for column in columns])
                      for item in page]
             attach_people(items)
+            file_attachments.enrich(items, request.user)
             counts = nested_group_counts(rows, [item['group_path'] for item in items], columns)
             if not request.user.is_authenticated:
                 return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
@@ -1312,6 +1398,7 @@ def remove_shared_upload_item(request, kind, item):
         return 'hidden'
     if kind == 'learning':
         blob = learning_path(item)
+        file_attachments.purge(item)
         item.delete()
         try:
             recycle.unlink_file(blob, settings.RUNTIME_ROOT / 'learning', settings.RUNTIME_ROOT)
@@ -1642,7 +1729,7 @@ def review_registration(request, identity):
 def save_user(request, identity=None):
     actor = console.lock_actor(request)
     admins = User.objects.filter(is_staff=True, is_active=True)
-    user = manageable_users(request.user).select_for_update().filter(pk=identity).first() if identity else User()
+    user = manageable_users(actor).select_for_update().filter(pk=identity).first() if identity else User()
     if user is None:
         raise Http404()
     if user.is_staff and not actor.is_superuser and user.pk != actor.pk:
@@ -1663,7 +1750,9 @@ def save_user(request, identity=None):
     username = text(data, 'username', 64)
     if username != user.username:
         username = clean_username(username)
-    email = text(data, 'email', 254, False).lower()
+    email = text(data, 'email', 254, False).lower() if 'email' in data else user.email
+    if user.is_superuser and email != user.email:
+        raise ValidationError({'email': '请在个人设置中通过邮箱验证更换超级管理员邮箱。'})
     if email:
         try:
             validate_email(email)
@@ -1687,7 +1776,7 @@ def save_user(request, identity=None):
         raise ValidationError('须保留至少一个有效管理员')
     password = data.get('password', '')
     clear_password = bool(data.get('clear_password'))
-    can_relax_password = bool(actor.is_superuser and (not identity or user.pk != actor.pk))
+    can_clear_password = actor.is_superuser and user.pk != actor.pk
     if identity:
         for changed, cap in ((password or clear_password, 'password'), (username != user.username, 'rename'),
                              (email != user.email, 'email'), (active != user.is_active, 'state')):
@@ -1704,23 +1793,19 @@ def save_user(request, identity=None):
         console.archive(user)
     if not active and user.is_active:
         console.disable(user)
-    if not isinstance(password, str) or len(password) > 64:
+    if not isinstance(password, str):
         raise ValidationError({'password': '密码格式无效'})
     if clear_password:
-        if not can_relax_password:
+        if not can_clear_password:
             raise PermissionDenied
         user.set_password('')
     elif not identity and not password:
-        if can_relax_password:
+        if can_clear_password:
             user.set_password('')
         else:
             raise ValidationError({'password': '新增账号需要设置密码'})
     elif password:
-        if not can_relax_password:
-            try:
-                validate_password(password)
-            except ValidationError as error:
-                raise ValidationError({'password': error.messages})
+        console.validate_account_password(actor, password)
         user.set_password(password)
     user.username, user.email, user.is_staff, user.is_active = username, email, staff, active
     if user.email_key != (email or None):
@@ -1984,6 +2069,7 @@ def resources(request):
         rows = list(managed_resources().select_related('library_folder'))
         items = list(managed_file_metadata(rows, packages))
         resource_people(items, 'id')
+        file_attachments.enrich(items, request.user, resource_key='id', manage=True)
         learning_root_count = LearningItem.active().filter(library='learning', parent__isnull=True).count()
         return JsonResponse({'items': items, 'learning_root_count': learning_root_count})
     return save_resource(request)
@@ -2094,6 +2180,19 @@ def save_resource(request, slug=None):
     return JsonResponse({'item': resource_data(item)}, status=200 if slug else 201)
 
 
+@endpoint(['PATCH'], administrator=True)
+@transaction.atomic
+def set_brand_icon(request):
+    patch = read_json(request)
+    if set(patch) != {'brand_icon'} or patch['brand_icon'] not in services.BRAND_ICONS:
+        raise ValidationError({'brand_icon': '请选择有效的品牌图标'})
+    row, _ = SiteSettings.objects.select_for_update().get_or_create(key='main')
+    row.data.update(patch)
+    row.save(update_fields=['data'])
+    audit(request, 'brand_icon.update', patch['brand_icon'])
+    return JsonResponse(patch)
+
+
 @endpoint(['GET', 'POST'], administrator=True)
 def welcome_downloads(request):
     if request.method == 'GET':
@@ -2101,7 +2200,8 @@ def welcome_downloads(request):
         sources = Resource.active().filter(slug__in={row.resource_slug for row in rows if row.resource_slug})
         indicators = {item.slug: download_policy.policy_indicators(item)
                       for item in sources.select_related('library_folder')}
-        return JsonResponse({'items': [welcome_download_data(row, linked_indicators=indicators.get(row.resource_slug))
+        return JsonResponse({'brand_icon': system_settings()['brand_icon'],
+                             'items': [welcome_download_data(row, linked_indicators=indicators.get(row.resource_slug))
                                        for row in rows]})
     return save_welcome_download(request)
 
@@ -2146,7 +2246,7 @@ def save_welcome_download(request, identity=None):
 def release_downloads(request):
     synced = registry()
     items = [{'id': row.slug, 'name': row.data['name'], 'filename': RELEASE_ASSETS[row.slug],
-              'current': synced.get(row.slug)}
+              'current': synced.get(row.slug), 'versions': release_details(row.slug, synced.get(row.slug), row.data)}
              for row in Resource.active().filter(slug__in=RELEASE_ASSETS, submission__isnull=True).order_by('position')]
     try:
         source = mirror_source()[0]
@@ -2165,6 +2265,8 @@ def save_attachment_version(request, slug, version, notes=''):
     direct, baidu = download_targets(resource_data(resource, public=True), synced, slug in packages)
     if not (direct or baidu):
         raise ValidationError('此资源尚无当前文件，请先上传附件。')
+    if synced and any(release_order(v)[0] >= release_order({'tag': version})[0] for v in synced.get('older', [])):
+        raise ValidationError('修改当前版本号时须高于已有的历史版本。')
     resource.data['attachment_version'] = version
     if resource.builtin:
         record_release_notes(resource, version, notes,
@@ -2177,22 +2279,27 @@ def save_attachment_version(request, slug, version, notes=''):
     return JsonResponse({'item': {'version': version}})
 
 
-@endpoint(['POST', 'PATCH'], administrator=True)
+@endpoint(['POST', 'PATCH', 'DELETE'], administrator=True)
 def update_release_download(request, slug):
-    if request.method == 'PATCH':
-        fields = read_json(request)
-        version = checked_version(text(fields, 'version', 40))
-        return save_attachment_version(request, slug, version, text(fields, 'release_notes', 4000, required=False))
-    if request.content_type == 'multipart/form-data':
-        files = request.FILES.getlist('file')
-        if len(files) > 1:
-            raise ValidationError('请选择一个本地附件。')
-        version = checked_version(text(request.POST, 'version', 40))
-        notes = text(request.POST, 'release_notes', 4000, required=False)
-        if not files:
-            return save_attachment_version(request, slug, version, notes)
-        return JsonResponse({'item': replace_release(slug, files[0], version, request.user, notes)})
-    return JsonResponse({'item': sync_release(slug, request.user)})
+    if request.method == 'DELETE':
+        target = text(read_json(request), 'target', 32)
+        publish_release(slug, None, request.user, target=target, delete=True)
+        return JsonResponse({'removed': True})
+    if request.method == 'POST' and request.content_type != 'multipart/form-data':
+        return JsonResponse({'item': sync_release(slug, request.user)})
+    fields = request.POST if request.method == 'POST' else read_json(request)
+    target = text(fields, 'target', 32, required=False)
+    files = request.FILES.getlist('file')
+    if len(files) > 1:
+        raise ValidationError('请选择一个本地附件。')
+    notes = text(fields, 'release_notes', 4000, required=slug in ('word', 'excel') and bool(files or target))
+    if target and not files:
+        publish_release(slug, None, request.user, notes=notes, target=target)
+        return JsonResponse({'updated': True})
+    version = checked_version(text(fields, 'version', 40))
+    if not files:
+        return save_attachment_version(request, slug, version, notes)
+    return JsonResponse({'item': replace_release(slug, files[0], version, request.user, notes, target)})
 
 
 @browse_only
@@ -2437,8 +2544,8 @@ def configuration(request):
     previous = patch.pop('previous', None)
     if not patch or not set(patch) <= allowed_fields:
         raise PermissionDenied
-    SiteSettings.objects.select_for_update().get_or_create(key='main', defaults={'data': {}})
-    current = system_settings()
+    row, _ = SiteSettings.objects.select_for_update().get_or_create(key='main')
+    current = system_settings(row.data)
     if previous is not None and previous != {k: current[k] for k in patch}:
         return JsonResponse({'message': '此组设置已被修改，请刷新核对后再保存'}, status=409)
     data = {**current, **patch}
@@ -2447,15 +2554,17 @@ def configuration(request):
         raise ValidationError({'session_hours': '登录有效期须为 1–720 小时'})
     value = {'site_title': text(data, 'site_title', 60), 'site_intro': text(data, 'site_intro', 1000),
              'registration_enabled': flag(data, 'registration_enabled'), 'session_hours': hours,
-             'email_verification_enabled': flag(data, 'email_verification_enabled', system_settings()['email_verification_enabled'])}
+             'email_verification_enabled': flag(data, 'email_verification_enabled', current['email_verification_enabled'])}
     base = defaults()['site']
     overrides = {**value}
+    if 'brand_icon' in row.data:
+        overrides['brand_icon'] = current['brand_icon']
     for key in ('title', 'intro'):
         if overrides['site_' + key] == base[key]:
             overrides.pop('site_' + key)
-    with transaction.atomic():
-        SiteSettings.objects.update_or_create(key='main', defaults={'data': overrides})
-        audit(request, 'settings.update', 'main')
+    row.data = overrides
+    row.save(update_fields=['data'])
+    audit(request, 'settings.update', 'main')
     return JsonResponse({'item': limited(value)})
 
 
@@ -2472,7 +2581,10 @@ def submission_format_settings(request):
         return JsonResponse({'item': submission_formats()})
     value = validate_submission_formats(read_json(request))
     with transaction.atomic():
-        SiteSettings.objects.update_or_create(key=POLICY_KEY, defaults={'data': value})
+        row, _ = SiteSettings.objects.select_for_update().get_or_create(key=POLICY_KEY)
+        # Legacy clients still PATCH only skills/tools. Retain the current attachment limit.
+        row.data = {**row.data, **value}
+        row.save(update_fields=['data'])
         audit(request, 'settings.update', POLICY_KEY)
     return JsonResponse({'item': value})
 
@@ -2565,6 +2677,11 @@ def index(request):
 
 @require_safe
 def favicon(request):
+    # A text-only site update can replace the snapshot before the standalone ICO.
+    page, _ = site_delivery()
+    embedded = re.search(r'<link rel="icon" href="data:image/vnd.microsoft.icon;base64,([A-Za-z0-9+/]+=*)"', page[:32768])
+    if embedded:
+        return FileResponse(io.BytesIO(base64.b64decode(embedded[1], validate=True)), content_type=FAVICON_TYPE)
     return FileResponse((settings.SITE_ROOT / FAVICON_FILE).open('rb'), content_type=FAVICON_TYPE)
 
 
@@ -2771,15 +2888,15 @@ def external_download(value):
 
 @never_cache
 @endpoint(['GET', 'HEAD'], authenticated=True)
-def download_resource(request, slug, channel='default'):
+def download_resource(request, slug, channel='default', version_id=None):
     row = published_resources(request.user).filter(slug=slug).first()
     if row is None or channel not in ('default', 'baidu'):
         raise Http404()
     denial = download_policy.require_password(request, row)
-    return denial if denial is not None else resource_download_response(row, channel)
+    return denial if denial is not None else resource_download_response(row, channel, version_id)
 
 
-def resource_download_response(row, channel):
+def resource_download_response(row, channel, version_id=None):
     bills.guard_file(row)
     data = resource_data(row, public=True)
     if channel == 'baidu':
@@ -2788,8 +2905,16 @@ def resource_download_response(row, channel):
     synced = registry().get(slug)
     _, packages = site_delivery() if row.builtin else ('', {})
     target, _ = download_targets(data, synced, slug in packages)
+    if version_id:
+        if target != 'release':
+            raise Http404()
+        synced = next((v for v in release_entries(synced, data) if release_id(v) == version_id), None)
+        if not synced:
+            raise Http404()
     if target == 'release':
         path = release_file(slug, synced)
+        if path.resolve() != path or not path.is_file():
+            raise Http404()
         return FileResponse(path.open('rb'), as_attachment=True, filename=synced['filename'],
                             content_type='application/octet-stream')
     if target == 'embedded':
@@ -2818,8 +2943,9 @@ def archive_selection(user, library, folder_ids, identities):
         file_ids = list(dict.fromkeys(batch_uuid(value) for value in identities))
         lookup, parent_field = 'pk', 'parent_id'
     else:
-        category = catalog_category(library)
-        files = published_resources(user).filter(category=category).select_related('submission')
+        if library != 'addins':
+            catalog_category(library)
+        files = published_resources(user).filter(category__slug=library).select_related('submission')
         file_ids = list(dict.fromkeys(value.removeprefix('resource-') for value in identities))
         lookup, parent_field = 'slug', 'library_folder_id'
 
@@ -2944,6 +3070,9 @@ def library_archive(request, library):
                 entries.append((path, stream.getvalue() if isinstance(stream, io.BytesIO) else Path(stream.name)))
         else:
             external.append({'name': item.data['name'], 'url': f'/downloads/resources/{item.slug}{channel}'})
+    file_attachments.append_archive(items, entries)
+    if len(items) == 1 and not request.GET.getlist('folder') and request.GET.get('include_attachments') == '1':
+        name = archives.zip_name(Path(items[0][0]).stem) + '（含附件）.zip'
     try:
         size = archives.zip_size(entries) if entries else 0
     except FileNotFoundError as error:
@@ -3017,6 +3146,33 @@ def accessible_download(user, kind, identity):
     if item is None:
         raise Http404()
     return item, linked
+
+
+def attachment_parent(request, kind, identity):
+    if kind not in ('resource', 'learning'):
+        raise Http404()
+    item, _ = accessible_download(request.user, kind, identity)
+    if isinstance(item, Resource):
+        upload = getattr(item, 'submission', None)
+        if upload and upload.status != UploadSubmission.Status.APPROVED:
+            raise Http404()
+    return item
+
+
+@endpoint(['POST'], authenticated=True)
+def add_file_attachment(request, kind, identity):
+    return file_attachments.change(request, lambda: attachment_parent(request, kind, identity))
+
+
+@endpoint(['PATCH', 'DELETE'], authenticated=True)
+def edit_file_attachment(request, kind, identity, attachment):
+    return file_attachments.change(request, lambda: attachment_parent(request, kind, identity), attachment)
+
+
+@never_cache
+@endpoint(['GET', 'HEAD'], authenticated=True)
+def file_attachment(request, kind, identity, attachment, inline=False):
+    return file_attachments.serve(request, attachment_parent(request, kind, identity), attachment, inline=inline)
 
 
 @endpoint(['GET', 'POST'], authenticated=True)

@@ -205,7 +205,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     autoBtn.setAttribute("aria-pressed", String(autoPlay));
     autoBtn.title = "下次进入网站时自动播放";
     button.setAttribute("data-resume", fallbackEligible ? "yes" : "no");
-    button.title = fallbackEligible ? "点击恢复播放" : [T.audio_title, description, T.audio_controls_hint].join(" · ");
+    button.title = fallbackEligible ? "浏览器已暂停自动播放，点击页面开启声音" : [T.audio_title, description, T.audio_controls_hint].join(" · ");
     button.setAttribute("aria-label", button.title);
     tracks.forEach(function (s) {
       var radio = el("audio-scene-" + s.id);
@@ -236,6 +236,11 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
   // Keep a paused track paused. Only recover playback interrupted by the device/browser.
   function checkOutput() {
     cancelRecovery();
+    // Some devices only report a running context after the initial autoplay check.
+    if (fallbackEligible && !failure && !playing && !pending && !doc.hidden && ctx?.state === "running") {
+      startMusic(false, true);
+      return;
+    }
     if (!playing || !ctx || ctx.state === "running" || doc.hidden || muted || !bgVolume || !win.setTimeout) return;
     recoverTimer = win.setTimeout(function () {
       recoverTimer = null;
@@ -253,6 +258,8 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
         var owner = ctx;
         ctx.addEventListener?.("statechange", function () {
           if (ctx !== owner) return;
+          // The device can report running before the resume promise settles.
+          if (owner.state === "running" && resumeRequest) resumeRequest.running();
           state(); checkOutput();
         });
         master = ctx.createGain(); effects = ctx.createGain(); ambience = ctx.createGain();
@@ -278,6 +285,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
         if (timer != null) win.clearTimeout(timer);
         if (error) reject(error); else resolve();
       }
+      ticket.running = function () { finish(); };
       ticket.cancel = function () { finish(new Error("canceled")); };
       if (win.setTimeout) timer = win.setTimeout(function () {
         if (active.state === "running") { finish(); return; }
@@ -725,7 +733,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       if (nextId && nextId !== scene) prewarmTrack(tracks.find(function (t) { return t.id === nextId; }));
     }, 1200);
   }
-  function mseSoundscape(selected, epoch, automatic, fromInteraction) {
+  function mseSoundscape(selected, epoch, fromInteraction) {
     return new Promise(function (resolve, rejectPromise) {
       var g = {
         nodes: new Set(), sources: new Set(), timer: null, stopped: false, bufferSource: null,
@@ -797,29 +805,32 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
             showPosition();
           }
         }
+        // On a trusted gesture ask for playback now. The pump continues independently
+        // while Edge waits for enough bytes to resolve the play promise.
+        var eagerPlay = fromInteraction && !g.offset;
+        function requestPlay() {
+          Promise.resolve(media.play()).then(function () {
+            if (g.stopped || epoch !== musicEpoch || !pending) {
+              dispose(g); done(false, new Error("canceled")); return;
+            }
+            done(true, g);
+          }, function (error) {
+            if (g.stopped) return;
+            dispose(g); done(false, error);
+          });
+        }
         async function pump(byteStart, timeOffset, initialPlay) {
           var run = ++streamRun;
           if (g.abortCtrl) { try { g.abortCtrl.abort(); } catch (error) {} }
           var ctrl = new win.AbortController();
           g.abortCtrl = ctrl;
-          var startedPlay = !initialPlay;
+          var startedPlay = !initialPlay || eagerPlay;
           function startIfReady(force) {
             if (startedPlay || g.stopped || run !== streamRun) return;
             if (!force && !bufferedCovers(timeOffset)) return;
             startedPlay = true;
             if (timeOffset > 0) { try { media.currentTime = timeOffset; } catch (error) {} }
-            // Edge can require more bytes (or endOfStream) before play() resolves.
-            // Keep the reader pumping while the media element starts.
-            Promise.resolve(media.play()).then(function () {
-              if (g.stopped || epoch !== musicEpoch || !pending) {
-                dispose(g); done(false, new Error("canceled")); return;
-              }
-              if (loadingGroup === g) loadingGroup = null;
-              done(true, g);
-            }, function (error) {
-              if (g.stopped) return;
-              dispose(g); done(false, error);
-            });
+            requestPlay();
           }
           try {
             var nextByte = byteStart;
@@ -985,6 +996,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
             done(false, Object.assign(error, {fallbackNative: true}));
           }
         }, {once: true});
+        if (eagerPlay) requestPlay();
       } catch (error) {
         if (loadingGroup === g) loadingGroup = null;
         dispose(g);
@@ -992,7 +1004,7 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       }
     });
   }
-  function streamSoundscape(selected, epoch, automatic, fromInteraction) {
+  function streamSoundscape(selected, epoch) {
     return new Promise(function (resolve, rejectPromise) {
       var g = {
         nodes: new Set(), sources: new Set(), timer: null, stopped: false, bufferSource: null,
@@ -1052,7 +1064,6 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
         var playReq = media.play();
         Promise.resolve(playReq).then(function () {
           if (g.stopped || epoch !== musicEpoch || !pending) { dispose(g); done(false, new Error("canceled")); return; }
-          if (loadingGroup === g) loadingGroup = null;
           syncMeta();
           done(true, g);
         }).catch(function (err) {
@@ -1086,10 +1097,35 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       delete decoded[selected.id];
       reject(new Error(streamError));
     }
+    // Keep loadingGroup cancellable until both parts of the shared output are ready.
+    function activateStream(g) {
+      return output.then(function () {
+        if (loadingGroup === g) loadingGroup = null;
+        activate(g);
+      });
+    }
+    function startStream() {
+      if (canMse(selected)) {
+        stage = "mse";
+        deadline(5000, function () {
+          dispose(loadingGroup); loadingGroup = null;
+          nativePlayback().catch(reject);
+        });
+        return mseSoundscape(selected, epoch, fromInteraction).then(function (g) {
+          if (stage === "mse") return activateStream(g);
+          dispose(g);
+        }, function (err) {
+          if (epoch !== musicEpoch || !pending || stage !== "mse") return;
+          if (err && err.name !== "NotAllowedError") return nativePlayback();
+          throw err;
+        });
+      }
+      return nativePlayback();
+    }
     function nativePlayback() {
       stage = "native";
       deadline(10000, loadTimeout);
-      return streamSoundscape(selected, epoch, automatic, fromInteraction).then(activate);
+      return streamSoundscape(selected, epoch).then(activateStream);
     }
     if (streamingPath && win.setTimeout) {
       pendingVisual = false;
@@ -1113,19 +1149,29 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
     }
     function reject(error) {
       if (epoch !== musicEpoch || !pending) return;
-      var blockedAuto = !!(automatic && (!error || error.name === "NotAllowedError"));
+      var denied = error?.name === "NotAllowedError";
+      var deviceFailed = error?.message === engineError || error?.name === "InvalidStateError";
+      var blocked = denied || deviceFailed || (!error && ctx?.state !== "running");
       stopMusic(false, true);
-      if (stage === "context" && error && error.name !== "NotAllowedError") retireContext();
-      fallbackEligible = !!(blockedAuto && autoPlay && bg.play_on_first_interaction && !muted && bgVolume > 0 &&
-        (!ctx || ctx.state === "suspended" || (error && error.name === "NotAllowedError")));
+      if (deviceFailed || (stage === "context" && error && !denied)) retireContext();
+      // Only policy/device failures can retry. Never replay a canceled or corrupt track.
+      fallbackEligible = !!((automatic || fromInteraction) && blocked && autoPlay &&
+        bg.play_on_first_interaction && !muted && bgVolume > 0);
       if (fallbackEligible) { prewarmTrack(selected); state(); }
-      if (error?.name === "NotAllowedError") failed(blockedError);
-      else if (error?.message === engineError || error?.name === "InvalidStateError") failed(engineError);
+      if (denied) failed(blockedError);
+      else if (deviceFailed) failed(engineError);
       else if (stage !== "context" && streamingPath) failed(streamError);
       else if (!automatic && !fromInteraction) failed();
     }
     try {
-      Promise.resolve(ready(automatic)).then(function () {
+      var output = ready(automatic);
+      if (fromInteraction && canStream(selected)) {
+        // Neither resume() nor media.play() may wait for a network or decoder callback.
+        output.catch(reject);
+        startStream().catch(reject);
+        return;
+      }
+      output.then(function () {
         if (epoch !== musicEpoch || !pending) return;
         if (ctx.state !== "running") { reject(); return; }
         stage = "recording";
@@ -1150,24 +1196,9 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
           });
         }
         dispose(pausedGroup); pausedGroup = null;
-        if (canMse(selected)) {
-          if (automatic && (muted || bgVolume === 0)) { reject(); return; }
-          stage = "mse";
-          deadline(5000, function () {
-            dispose(loadingGroup); loadingGroup = null;
-            nativePlayback().catch(reject);
-          });
-          return mseSoundscape(selected, epoch, automatic, fromInteraction).then(function (g) {
-            if (stage === "mse") activate(g); else dispose(g);
-          }, function (err) {
-            if (epoch !== musicEpoch || !pending || stage !== "mse") return;
-            if (err && err.name !== "NotAllowedError") return nativePlayback();
-            throw err;
-          });
-        }
         if (canStream(selected)) {
           if (automatic && (muted || bgVolume === 0)) { reject(); return; }
-          return nativePlayback();
+          return startStream();
         }
         return recording(selected).then(function (buffer) {
           if (epoch !== musicEpoch || !pending) return;
@@ -1279,8 +1310,13 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
   }
   function closePanel(restore) { panel.hidden = true; panelState(); if (restore) button.focus({preventScroll:true}); }
   button.setAttribute("aria-label", T.audio_title); button.setAttribute("aria-controls", "audio-panel"); button.setAttribute("aria-expanded", "false");
-  function togglePanel() {
-    if (fallbackEligible) { fallbackEligible = false; startMusic(false, false, true); }
+  function interaction(event) {
+    if (!event?.isTrusted || !fallbackEligible || playing || pending || muted || bgVolume === 0 ||
+        doc.hidden || win.navigator?.userActivation?.isActive === false) return;
+    startMusic(false, false, true);
+  }
+  function togglePanel(event) {
+    interaction(event);
     panel.hidden = !panel.hidden;
     showPosition();
     panelState();
@@ -1343,8 +1379,5 @@ function createCabinAudio(data, doc, win, readRecording, streamRecording) {
       if (!playing && !pending) prewarmTrack(tracks.find(function (t) { return t.id === scene; }));
     }, 80);
   }
-  return {click: click, interaction: function (event) {
-    if (!event || event.isTrusted !== true || !fallbackEligible || playing || pending || muted || bgVolume === 0) return;
-    fallbackEligible = false; startMusic(false, false, true);
-  }, stop: function () { clearWarmStandby(); stopMusic(true); stopEffects(); }, syncCatalog: syncCatalog};
+  return {click: click, interaction: interaction, stop: function () { clearWarmStandby(); stopMusic(true); stopEffects(); }, syncCatalog: syncCatalog};
 }

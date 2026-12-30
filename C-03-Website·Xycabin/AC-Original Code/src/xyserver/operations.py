@@ -17,6 +17,7 @@ from . import aliyun_domain, lighthouse
 from .learning import learning_path
 from .models import LearningItem, Resource
 from .release_assets import RELEASE_ASSETS
+from . import file_attachments
 from .recycle import owned_resource_files, purge_learning_item, purge_resource
 
 logger = logging.getLogger(__name__)
@@ -83,7 +84,7 @@ def cleanup_candidates(cutoff):
     children = LearningItem.objects.filter(parent_id=OuterRef('pk'))
     for row in LearningItem.objects.filter(purge_at__lte=cutoff).filter(~Exists(children)):
         digest = f'learning:{row.pk}:{row.purge_at.isoformat()}'
-        paths = (learning_path(row),) if row.kind == LearningItem.Kind.FILE else ()
+        paths = (learning_path(row), *file_attachments.paths(row)) if row.kind == LearningItem.Kind.FILE else ()
         yield {'id': digest, 'kind': 'recycle', 'name': row.name, 'size': file_total(paths)}, row, None
 
 

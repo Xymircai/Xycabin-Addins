@@ -25,6 +25,8 @@ DETAIL_EXTENSIONS = {'exe', 'zip', 'md'}
 NON_TEXT = re.compile(r'[\x00-\x08\x0b\x0c\x0e-\x1f\x7f]')
 EXTENSION = re.compile(r'[a-z0-9]+(?:\.[a-z0-9]+)*')
 POLICY_KEY = 'submission_formats'
+ATTACHMENT_LIMIT = 'attachment_max_mb'
+DEFAULT_ATTACHMENT_MB = 250
 
 
 def upload_details_required(name):
@@ -33,13 +35,22 @@ def upload_details_required(name):
 
 def submission_formats():
     stored = SiteSettings.objects.filter(key=POLICY_KEY).values_list('data', flat=True).first() or {}
-    return {slug: stored.get(slug, list(default)) for slug, default in SUBMISSION_TYPES.items()}
+    value = {slug: stored.get(slug, list(default)) for slug, default in SUBMISSION_TYPES.items()}
+    value[ATTACHMENT_LIMIT] = stored.get(ATTACHMENT_LIMIT, DEFAULT_ATTACHMENT_MB)
+    return value
 
 
 def validate_submission_formats(data):
+    data = data.copy()
+    formats = {}
+    # Accept older configuration snapshots and clients which only send extensions.
+    if ATTACHMENT_LIMIT in data:
+        limit = data.pop(ATTACHMENT_LIMIT)
+        if type(limit) is not int or not 0 <= limit <= (2 ** 53 - 1):
+            raise ValidationError('文件附件单份上限须为非负整数，填 0 表示程序侧不限')
+        formats[ATTACHMENT_LIMIT] = limit
     if set(data) != SUBMISSION_TYPES.keys():
         raise ValidationError('请设置 Skill 仓库和效率工具的投稿格式')
-    formats = {}
     for slug, values in data.items():
         if values is None:
             formats[slug] = None
@@ -60,7 +71,7 @@ def validate_submission_formats(data):
 def submission_file_types(slug, formats=None):
     if formats is None:
         formats = submission_formats()
-    return formats.get(slug, formats['tools'])
+    return formats.get(slug, formats['tools']) if slug in SUBMISSION_TYPES else formats['tools']
 
 
 def upload_categories():

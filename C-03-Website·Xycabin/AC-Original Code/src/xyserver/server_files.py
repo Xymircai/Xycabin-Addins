@@ -10,13 +10,14 @@ from django.http import JsonResponse, HttpResponse, StreamingHttpResponse
 from django.utils.http import content_disposition_header
 from PIL import Image
 
+from . import resource_index
 from .models import Resource, SiteSettings
-from .services import read_json
+from .services import BRAND_NAME, read_json
 from .views import audit, endpoint
 
 ADDRESS = '/run/auditcabin-desk/files.sock'
 MIB = 1024**2
-OPS = {'list', 'summary', 'large', 'held', 'skipped', 'unlock', 'lock', 'upload', 'mkdir',
+OPS = resource_index.OPS | {'list', 'summary', 'large', 'held', 'skipped', 'unlock', 'lock', 'upload', 'mkdir',
        'move', 'trash', 'restore', 'purge', 'preview', 'download', 'zip', 'digest'}
 
 
@@ -117,6 +118,20 @@ def desk(request):
     if not session:
         raise PermissionDenied
     data['actor'] = str(request.user.pk)+':'+hashlib.sha256(session.encode()).hexdigest()
+    if op in resource_index.OPS:
+        try:
+            response = resource_index.respond(data, preview)
+            if op == 'index_delete':
+                deleted = json.loads(response.content)
+                audit(request, 'server.files.index_delete', f"{deleted['slug']}/{deleted['name']}"[:100])
+            elif op != 'index':
+                audit(request, 'server.files.' + op, str(len(data['ids'])) + ' / ' + data['ids'][0])
+            response['Cache-Control'] = 'private, no-store'
+            response['X-Content-Type-Options'] = 'nosniff'
+            response['Content-Security-Policy'] = "default-src 'none'; sandbox"
+            return response
+        except OSError:
+            raise ValidationError('资源已变更或暂时无法访问，请刷新索引。')
     try:
         with ExitStack() as stack:
             reply, body = exchange(stack, data, upload)
@@ -138,7 +153,8 @@ def desk(request):
                 stream=Download(stack.pop_all(),body,reply['size'])
                 response=StreamingHttpResponse(stream, content_type='application/octet-stream')
                 response['Content-Length']=str(reply['size'])
-                response['Content-Disposition']=content_disposition_header(True,reply['name'])
+                name = f'{BRAND_NAME}.zip' if op == 'zip' else reply['name']
+                response['Content-Disposition']=content_disposition_header(True,name)
             else:
                 response=JsonResponse(reply)
             response['Cache-Control']='private, no-store'

@@ -33,7 +33,7 @@ def main():
         proxy_ip = os.environ.get('XYCABIN_PROXY_IP', '127.0.0.1')
         proxy = {'trusted_proxy': proxy_ip, 'trusted_proxy_count': 1,
                  'trusted_proxy_headers': {'x-forwarded-for', 'x-forwarded-proto'}} if settings.SECURE_PROXY_SSL_HEADER else {}
-        print('AuditCabin: http://%s:%s/ (persistent database; Ctrl+C stops the service)' % (args.host, args.port), flush=True)
+        print('FinAxis: http://%s:%s/ (persistent database; Ctrl+C stops the service)' % (args.host, args.port), flush=True)
         threads = web_threads()
         with background():
             # Allow all request sizes representable by the storage system.

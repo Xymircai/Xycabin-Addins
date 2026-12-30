@@ -1,0 +1,176 @@
+"""A bounded dispatcher. A durable run UUID fences late results after cancellation."""
+from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
+from datetime import timedelta
+from threading import BoundedSemaphore, Thread
+from uuid import uuid4
+
+from django.db import close_old_connections, connections, transaction
+from django.db.models import F
+from django.utils import timezone
+
+from . import project_agents as agents
+from .models import Category, ProjectMap
+from .project_graph import ordered, prompt_for, ready, record, require, settle, transition
+
+RUN_SLOTS = BoundedSemaphore(4)
+PARALLEL = 3
+STALE = timedelta(minutes=5)
+
+
+def locked(rows):
+    # SQLite's select_for_update is a no-op. Reserve a write before reading state.
+    if not rows.update(revision=F('revision')):
+        return None
+    return rows.select_for_update().first()
+
+
+def save(row, *fields):
+    row.revision += 1
+    row.save(update_fields=['revision', 'progress', 'updated', 'run', *fields])
+
+
+def pause(row, reason='stop'):
+    row.run = None
+    for key, state in list(row.progress.get('nodes', {}).items()):
+        if state['status'] == 'running':
+            del row.progress['nodes'][key]
+    record(row.progress, reason)
+
+
+def recover(owner):
+    stale = ProjectMap.objects.filter(owner=owner, run__isnull=False, updated__lt=timezone.now() - STALE)
+    if stale.exists():
+        with transaction.atomic():
+            row = locked(stale)
+            if row:
+                pause(row, 'interrupted')
+                save(row)
+
+
+def schedule(row, credentials, single=''):
+    nodes = row.graph['nodes']
+    require(nodes, '请先添加任务。')
+    settle(row.graph, row.progress)
+    states = row.progress['nodes']
+    pending = [n for n in nodes if n['kind'] == 'task' and n['id'] not in states and
+               (not single or n['id'] == single)]
+    require(any(ready(n, states) for n in pending), '暂无可运行任务，请先确认前置结果、重试失败任务或重置进度。')
+    required = {n['provider'] for n in pending if n['provider'] != 'manual'}
+    require(isinstance(credentials, dict) and set(credentials) <= agents.PROVIDERS.keys(), '服务商配置无效。')
+    secrets = {}
+    for provider in required:
+        key = credentials.get(provider)
+        try:
+            agents.check_key(key)
+        except agents.AgentError:
+            require(False, '请先在模型设置中填写 ' + agents.PROVIDERS[provider][0] + ' 的密钥。')
+        secrets[provider] = key
+    require(not ProjectMap.objects.filter(owner_id=row.owner_id, run__isnull=False).exists(),
+            '已有导图运行中，请先等待或停止该次运行。')
+    row.run = uuid4()
+    record(row.progress, 'single' if single else 'start')
+    row.progress['scope'] = single
+    save(row)
+    identity, token = row.pk, row.run
+    # Never start a paid operation before the transaction has committed.
+    transaction.on_commit(lambda: launch(identity, token, secrets, single))
+
+
+def launch(identity, token, secrets, single):
+    if RUN_SLOTS.acquire(blocking=False):
+        try:
+            Thread(target=dispatch, args=(identity, token, secrets, single), daemon=True,
+                   name='project-dispatch').start()
+            return
+        except RuntimeError:
+            RUN_SLOTS.release()
+    secrets.clear()
+    abort(identity, token, 'busy')
+
+
+def abort(identity, token, reason):
+    with transaction.atomic():
+        row = locked(ProjectMap.objects.filter(pk=identity, run=token))
+        if row:
+            pause(row, reason)
+            save(row)
+
+
+def compute(node, key, prompt):
+    try:
+        return agents.complete(node['provider'], node['model'], key, prompt)
+    except agents.AgentError as exc:
+        return {'message': str(exc)}
+    except Exception:
+        return {'message': '模型服务异常，请检查服务商配置后重试。'}
+
+
+def cycle(identity, token, single, results, limit):
+    with transaction.atomic():
+        row = locked(ProjectMap.objects.filter(pk=identity, run=token))
+        if not row:
+            return None
+        if (not row.owner.is_active or row.owner.removed_at or row.owner.registration_status != 'approved'
+                or not Category.objects.filter(slug='tools', visible=True).exists()):
+            pause(row, 'interrupted')
+            save(row)
+            return None
+        graph, progress = row.graph, row.progress
+        states = progress.setdefault('nodes', {})
+        nodes = {n['id']: n for n in ordered(graph['nodes'])}
+        for key, result in results:
+            n = nodes[key]
+            mode = graph['mode'] if n['review'] == 'inherit' else n['review']
+            status = 'error' if 'message' in result else ('review' if mode == 'review' else 'done')
+            transition(progress, n, status, **result)
+        settle(graph, progress)
+        work = []
+        for k, n in nodes.items():
+            if k in states or n['kind'] == 'join' or (single and k != single) or not ready(n, states):
+                continue
+            if n['provider'] == 'manual':
+                transition(progress, n, 'manual')
+            elif len(work) < limit:
+                transition(progress, n, 'running')
+                work.append((n, prompt_for(n, nodes, states)))
+        if not any(s['status'] == 'running' for s in states.values()):
+            row.run = None
+            record(progress, 'finish' if all(states.get(k, {}).get('status') == 'done' for k in nodes) else 'wait')
+        save(row)
+        return work if row.run else None
+
+
+def dispatch(identity, token, secrets, single):
+    close_old_connections()
+    futures = {}
+    pool = None
+    try:
+        pool = ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix='project-task')
+        results = []
+        while True:
+            work = cycle(identity, token, single, results, PARALLEL - len(futures))
+            if work is None:
+                return
+            for n, prompt in work:
+                if not ProjectMap.objects.filter(pk=identity, run=token).exists():
+                    return
+                future = pool.submit(compute, n, secrets[n['provider']], prompt)
+                futures[future] = n['id']
+            if not futures:
+                break
+            while True:
+                done, _ = wait(futures, timeout=2, return_when=FIRST_COMPLETED)
+                if done:
+                    break
+                if not ProjectMap.objects.filter(pk=identity, run=token).exists():
+                    return
+            results = [(futures.pop(f), f.result()) for f in done]
+    except Exception:
+        # Avoid logging prompts, keys or raw provider errors. Interrupted work needs explicit restart.
+        abort(identity, token, 'interrupted')
+    finally:
+        secrets.clear()
+        if pool:
+            pool.shutdown(wait=True, cancel_futures=True)
+        connections.close_all()
+        RUN_SLOTS.release()

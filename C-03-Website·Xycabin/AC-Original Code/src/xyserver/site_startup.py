@@ -16,10 +16,32 @@ ACCOUNT_CONTROL = re.compile(r'<(?:a|button|span) id="(register-open|login-open|
 SITE_COPY = re.compile(r'(<(?P<tag>span|strong|p)\b[^>]*data-site="(?P<key>title|intro)"[^>]*>)[^<]*(</(?P=tag)>)')
 
 
+BRAND_NAME = 'FinAxis'
+LEGACY_BRANDS = ('AuditCabin', 'XyCabin')
+
+
+def display_brand(value):
+    for old in LEGACY_BRANDS:
+        value = value.replace(old, BRAND_NAME)
+    return value
+
+
 def online_snapshot(snapshot):
     """Keep the offline delivery intact and request large online media on demand."""
     match = SITE_DATA.search(snapshot)
     data = json.loads(match[1])
+    # Published snapshots retain their original site-data. Normalize the public
+    # copy before it is split between the gate, the inline page and core.js.
+    labels = data['text']
+    for key in ('auth_login_title', 'auth_register_intro', 'auth_preview', 'team_intro'):
+        if key in labels:
+            labels[key] = display_brand(labels[key])
+    if labels.get('nav_welcome') == 'Cabin':
+        labels['nav_welcome'] = 'Hub'
+    if 'site' in data:
+        for key in ('title', 'intro'):
+            if key in data['site']:
+                data['site'][key] = display_brand(data['site'][key])
     media = {}
 
     def register(payload, content_type):

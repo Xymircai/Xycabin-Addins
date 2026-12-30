@@ -55,10 +55,11 @@ function harness(options = {}) {
     win.clearTimeout = job => delays.delete(job);
   }
   if (options.stream) {
+    input.background.default_scene = "online";
     input.background.scenes = [{id:"online", name:"probe", audio_url:"/test", duration:239}];
     win.Audio = class {
       constructor() { media.push(this); }
-      play() { return options.blocked ? Promise.reject({name:"NotAllowedError"}) : options.stall ? new Promise(()=>{}) : Promise.resolve(); }
+      play() { this.requested = true; return options.blocked ? Promise.reject({name:"NotAllowedError"}) : options.stall ? new Promise(()=>{}) : Promise.resolve(); }
       pause() { this.paused = true; }
       load() {}
       removeAttribute() {}
@@ -182,7 +183,8 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
   h.api.interaction({isTrusted:true}); h.api.click(); check(h.resumes() === 1, "effects and music share pending resume request"); h.release(); await flush(); h.api.stop();
   h = harness({automatic:true, refusesResume:true, recordingDefault:true}); await flush(); h.api.interaction({isTrusted:true}); await flush();
   check(h.resumes() === 1 && h.get("audio-status").textContent === data.text.audio_paused, "failed fallback is quiet");
-  h.api.interaction({isTrusted:true}); await flush(); check(h.resumes() === 1, "failed fallback is never retried by normal clicks");
+  check(h.get("sound-toggle").attrs["data-resume"] === "yes", "a suspended context retains the next trusted attempt");
+  h.api.interaction({isTrusted:true}); await flush(); check(h.resumes() === 2, "a subsequent gesture can retry a blocked resume");
   h.contexts[0].state = "running"; h.get("music-play").fire("click"); await flush(); check(h.nodes.some(n => n.kind === "buffer" && n.started), "manual playback can retry after failed fallback"); h.api.stop();
   for (const cancel of ["mute", "zero", "scene", "pause", "pagehide"]) {
     const opt = {automatic:true, refusesResume:true, recordingDefault:true}; h = harness(opt); await flush();
@@ -193,6 +195,47 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
     if (cancel === "pagehide") h.events.pagehide();
     opt.refusesResume = false; h.api.interaction({isTrusted:true}); await flush();
     check(!h.nodes.some(n => n.started) && h.resumes() === 0, cancel + " disarms pending first-click fallback");
+  }
+  {
+    const gesture = {isTrusted:true}, opt = {automatic:true,stream:true,clock:1,refusesResume:true};
+    const tab = harness(opt); await flush();
+    opt.refusesResume = false; opt.pending = true;
+    tab.api.interaction(gesture);
+    const requested = tab.media.at(-1);
+    check(requested.requested && tab.resumes() === 1, "bookmark gesture requests both media and context before returning");
+    tab.api.click(); await flush();
+    check(tab.get("audio-panel").attrs["data-playing"] === "false", "an early play promise cannot mask a suspended context");
+    tab.fireDelay(3000); await flush();
+    check(requested.paused && tab.contexts[0].state === "closed" && tab.get("sound-toggle").attrs["data-resume"] === "yes", "timed out bootstrap frees both outputs and re-arms");
+    opt.pending = false; opt.clock += 3300;
+    tab.api.interaction(gesture); tab.api.click(); tab.release(); await flush();
+    check(tab.contexts.length === 2 && tab.get("audio-panel").attrs["data-playing"] === "true" &&
+      tab.nodes.filter(n=>n.kind==="oscillator" && n.started).length === Number(data.sound.enabled), "next button restores music and respects the effect preference");
+    tab.get("music-play").fire("click"); tab.api.interaction(gesture); await flush();
+    check(tab.get("audio-panel").attrs["data-playing"] === "false", "explicit pause survives another gesture");
+    tab.api.stop();
+    const deny = {automatic:true,stream:true,blocked:true}, denied = harness(deny); await flush();
+    denied.api.interaction(gesture); await flush();
+    check(denied.get("sound-toggle").attrs["data-resume"]==="yes", "play policy denial retains retry");
+    deny.blocked = false; denied.api.interaction(gesture); await flush();
+    check(denied.get("audio-panel").attrs["data-playing"]==="true", "next trusted gesture recovers a denied play");
+    denied.api.stop();
+    const waking = harness({automatic:true, refusesResume:true, recordingDefault:true}); await flush();
+    waking.contexts[0].state = "running"; waking.contexts[0].statechange(); waking.events.pageshow(); await flush();
+    check(waking.nodes.filter(n=>n.kind==="buffer" && n.started).length===1, "late browser permission triggers a single start");
+    waking.api.stop();
+    const delayed = harness({automatic:true,pending:true,recordingDefault:true,clock:1,saved:{"xy-home-sound":"on"}}); await flush();
+    delayed.api.interaction(gesture); delayed.api.click();
+    delayed.contexts[0].state = "running"; delayed.contexts[0].statechange(); await flush();
+    check(delayed.nodes.some(n=>n.kind==="oscillator" && n.started) &&
+      delayed.get("audio-panel").attrs["data-playing"]==="true", "running event releases music and fresh click before a delayed promise");
+    delayed.release(); await flush();
+    check(delayed.nodes.filter(n=>n.kind==="buffer" && n.started).length===1, "late resume result cannot start a duplicate");
+    delayed.api.stop();
+    const off = harness({automatic:true,refusesResume:true,recordingDefault:true}); await flush();
+    off.get("music-next").parentElement.children[1].fire("click");
+    off.contexts[0].state = "running"; off.contexts[0].statechange(); off.api.interaction(gesture); await flush();
+    check(!off.nodes.some(n=>n.started), "turning autoplay off disarms browser and gesture recovery");
   }
   const late = {automatic:true, refusesResume:true, recordingDefault:true, decodePending:true}; h = harness(late); await flush(); late.refusesResume = false;
   h.api.interaction({isTrusted:true}); await flush(); h.get("music-play").fire("click"); h.releaseDecode(); await flush();

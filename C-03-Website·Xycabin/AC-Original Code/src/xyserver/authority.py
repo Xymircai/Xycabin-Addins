@@ -16,7 +16,7 @@ CAPS = {
     'rules': '命名规则', 'publish': '发布与下载版本', 'welcome': '主页设置',
     'review': '投稿审核', 'visits': '访问明细', 'recycle': '资源回收站',
     'music': '编辑音乐盒', 'music_delete': '删除曲目',
-    'site': '网站资料', 'login': '注册与登录', 'mail': '发信邮箱', 'formats': '投稿格式',
+    'site': '网站资料', 'login': '注册与登录', 'mail': '查看发信邮箱', 'formats': '投稿格式',
     'operations': '运行与续费概览', 'cleanup': '磁盘清理',
 }
 ROUTES = {
@@ -28,7 +28,7 @@ ROUTES = {
     'rules': 'admin_folder_rules admin_folder_rule_detail admin_folder_rule_folders admin_folder_rule_duplicate admin_folder_rule_assignment',
     'access': 'admin_download_policy',
     'publish': 'release_downloads update_release_download resource_download_settings',
-    'welcome': 'welcome_downloads welcome_download_detail',
+    'welcome': 'welcome_downloads welcome_download_detail set_brand_icon project_shortcuts',
     'review invoice_review': 'rail_counts',
     'review': 'shared_upload_queue review_shared_upload clear_shared_uploads download_shared_review_file review_queue review_upload clear_review_uploads download_review_file',
     'music': 'admin_music admin_music_detail admin_music_batch admin_music_defaults',
@@ -60,6 +60,9 @@ def allowed(user, view, method):
     if user.is_superuser:
         return True
     current = rights(user)
+    if view == 'mail_configuration' and method != 'GET':
+        # This transport delivers the superuser's device challenges.
+        return False
     if view == 'categories' and method != 'GET':
         return 'navigation' in current
     if view == 'admin_music_detail' and method == 'DELETE':

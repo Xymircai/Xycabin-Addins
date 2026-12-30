@@ -13,6 +13,7 @@ from django.db.models.fields.json import KeyTextTransform
 from django.db.models.functions import Cast, Coalesce, Concat
 from django.utils import timezone
 
+from . import file_attachments
 from .learning import learning_path
 from .models import AuditEvent, Category, LearningItem, Resource, SiteSettings, WelcomeDownload
 from .release_assets import REGISTRY_KEY, RELEASE_ASSETS
@@ -139,6 +140,7 @@ def local_attachment_to_delete(item):
 
 
 def owned_resource_files(item):
+    yield from file_attachments.paths(item)
     submission = getattr(item, 'submission', None)
     if submission:
         yield storage_path(submission)
@@ -162,6 +164,7 @@ def purge_resource(identity, cutoff):
     purge_published(item)
     # Acquire the write lock before unlinking. On I/O error the rows roll back and the next run retries.
     WelcomeDownload.objects.filter(resource_slug=slug).delete()
+    file_attachments.purge(item)
     item.delete()
     if submission:
         unlink_file(storage_path(submission), settings.RUNTIME_ROOT / 'submissions', settings.RUNTIME_ROOT)
@@ -185,6 +188,7 @@ def purge_learning_item(identity, cutoff):
     if item.kind == LearningItem.Kind.FILE:
         from .invoice_jobs import purge_published
         purge_published(item)
+        file_attachments.purge(item)
     item.delete()
     if path:
         root = settings.RUNTIME_ROOT / 'learning'

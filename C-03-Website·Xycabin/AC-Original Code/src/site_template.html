@@ -10,6 +10,50 @@
 <style>__SITE_CSS__
 :root{__SITE_THEME__}</style>
 <script>
+// Static SVG strings only. Namespace gradients for multiple live previews on one page.
+function cabinBrandSVG(kind,id){
+ const star='<path fill="white" d="M32 15C34 27 36 29 46 32C36 35 34 37 32 49C30 37 28 35 18 32C28 29 30 27 32 15Z"/>';
+ const orbit='M9 46C3 37 44 8 54 18S20 61 9 46Z';
+ const ribbon='M32 32C26 24 22 20 17 20C4 20 4 44 17 44C27 44 37 20 47 20C60 20 60 44 47 44C42 44 38 40 32 32Z';
+ const diamond='M32 6 57 30 32 57 7 30Z';
+ const trace=path=>'<path class="fx-trace" d="'+path+'" pathLength="100" stroke="white" stroke-dasharray="9 91" stroke-linecap="round"/>';
+ let shape;
+ if(kind==='ribbon'){
+  shape='<path d="M24 55 40 9" stroke="#fff" stroke-width="2" opacity=".6"/>'+
+   '<g fill="none" stroke-width="6"><path d="'+ribbon+'" stroke="url(#'+id+'-light)"/>'+
+   '<path d="M25 39Q32 32 39 25" stroke="#101832" stroke-opacity=".4" stroke-width="9"/>'+
+   '<path d="M23 41C29 36 35 28 41 23" stroke="white"/>'+trace(ribbon)+'</g>';
+ }else if(kind==='prism'){
+  shape='<path d="'+diamond+'" fill="white" fill-opacity=".14" stroke="white" stroke-width="2.5"/>'+
+   '<path d="M32 6 7 30 32 21 57 30Z" fill="url(#'+id+'-light)"/><path d="M32 57 7 30 32 40 57 30Z" fill="white" opacity=".5"/>'+
+   '<g class="fx-core"><path d="M32 13 49 31 32 49 15 31Z" fill="#101832" fill-opacity=".35" stroke="white" stroke-width="1.6"/>'+star+'</g>'+
+   '<g fill="none" stroke-width="3">'+trace(diamond)+'</g>';
+ }else{
+  shape='<path d="M32 6V58M7 32H57" stroke="#fff" opacity=".55" stroke-width="1.8"/>'+
+   '<g fill="none" stroke-width="3.3"><path d="'+orbit+'" stroke="url(#'+id+'-light)"/>'+trace(orbit)+'</g>'+
+   '<circle cx="50" cy="17.2" r="3.5" fill="white"/><g class="fx-core">'+star+'</g>';
+ }
+ return '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">'+
+  '<defs><linearGradient id="'+id+'" x2=".85" y2="1"><stop stop-color="var(--fx-sky,#588aff)"/><stop offset=".56" stop-color="var(--fx-base,#304dc7)"/><stop offset="1" stop-color="var(--fx-deep,#151f61)"/></linearGradient>'+
+  '<linearGradient id="'+id+'-light" x2=".85" y2=".65"><stop stop-color="white"/><stop offset=".55" stop-color="white" stop-opacity=".42"/><stop offset="1" stop-color="white"/></linearGradient></defs>'+
+  '<rect width="64" height="64" rx="16" fill="url(#'+id+')"/><rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="white" stroke-opacity=".22"/>'+shape+'</svg>';
+}
+function cabinBrandFavicon(kind){
+ const icon=document.querySelector('link[rel="icon"]');
+ if(!icon.dataset.original)icon.dataset.original=icon.href;
+ icon.href=kind==="ribbon"||kind==="prism"?
+  "data:image/svg+xml,"+encodeURIComponent(cabinBrandSVG(kind,"fx")):icon.dataset.original;
+}
+function cabinBrandChannel(apply){
+ try{
+  const channel=new BroadcastChannel("finaxis-brand");
+  channel.onmessage=event=>{
+   if(["axis","ribbon","prism"].includes(event.data))apply(event.data);
+  };
+  window.addEventListener("pagehide",event=>{if(!event.persisted)channel.close()});
+  return kind=>channel.postMessage(kind);
+ }catch{/* The next page load also receives the saved icon. */}
+}
 function cabinRouteParts(hash) {
  const aliases = {products: "addins/projects", versions: "guide/word/downloads/versions", workflow: "team/workflow", future: "team/future"};
  const legacy = hash.startsWith("welcome/") ? hash.slice(8) : hash;
@@ -71,7 +115,7 @@ function cabinRouteParts(hash) {
 <header class="top"><div class="wrap top-inner">
 <div class="brand-area">
 <button id="sidebar-toggle" class="icon-btn sidebar-toggle" type="button" data-label-text="sidebar_open" aria-controls="resource-sidebar" aria-expanded="false"><svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/></svg></button>
-<a class="brand" role="link" tabindex="0" data-route="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"><i></i><i></i><i></i><i></i></span><span id="site-brand" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
+<a class="brand" role="link" tabindex="0" data-route="#welcome" aria-labelledby="site-brand site-brand-home"><span class="brand-mark" aria-hidden="true"></span><span id="site-brand" class="brand-word" data-site="title"></span><span class="sr" id="site-brand-home" data-text="nav_welcome"></span></a>
 </div>
 <nav class="nav" data-label-text="main_navigation">
   <a role="link" tabindex="0" data-route="#welcome" data-page="welcome" class="active" aria-current="page"><span class="nav-icon" data-site-icon="home" aria-hidden="true">⌂</span><span data-text="nav_welcome"></span></a>
@@ -429,7 +473,25 @@ function cabinRouteParts(hash) {
   <p id="directory-status" class="sr" role="status"></p>
   <div id="directory-groups" class="directory-groups"></div>
 </section>
-<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main><footer><div class="wrap footer-inner"><span><strong data-site="title"></strong> · <span data-site="footer"></span></span><a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a></div></footer></div></div>
+<section id="admin" class="admin-page" data-view="admin" hidden><div id="admin-content"></div></section></main>
+<footer class="cabin-footer">
+ <div class="wrap">
+  <div class="footer-top">
+   <a class="footer-brand" role="link" tabindex="0" data-route="#welcome" aria-labelledby="footer-word site-brand-home"><span class="brand-mark" aria-hidden="true"></span><span id="footer-word" class="brand-word" data-site="title"></span></a>
+   <nav class="footer-links" aria-label="页脚导航">__FOOTER_LINKS__</nav>
+   <div class="footer-actions">
+    <a role="link" tabindex="0" data-route="#feedback" title="问题反馈" aria-label="问题反馈"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6l-6 4zM8 9h8m-8 4h5"/></svg></a>
+    <a role="link" tabindex="0" data-route="#team" title="开发团队" aria-label="开发团队"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/></svg></a>
+    <a role="link" tabindex="0" data-route="#welcome/downloads" title="下载中心" aria-label="下载中心"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg></a>
+    <button id="footer-top" type="button" title="返回顶部" aria-label="返回顶部"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 21V8m-6 6 6-6 6 6"/></svg></button>
+   </div>
+  </div>
+  <div class="footer-base">
+   <span>© 2026 <span data-site="title"></span> · <span data-site="footer"></span></span>
+   <a class="site-registration" href="https://beian.miit.gov.cn/" target="_blank" rel="noopener noreferrer" data-site="icp"></a>
+  </div>
+ </div>
+</footer></div></div>
 <template id="admin-operations-template">
   <aside class="admin-operations" data-label-text="admin_operations_title">
     <div class="admin-operations-rail">
@@ -569,7 +631,7 @@ function cabinRouteParts(hash) {
 <div class="auth-field"><label for="register-confirm" data-text="auth_confirm"></label><div class="auth-password-wrap"><input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="register-confirm-error"><button class="auth-password-icon" type="button" data-password-target="register-confirm" data-password-icon aria-controls="register-confirm" aria-label="显示密码" aria-pressed="false"></button></div><small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="register-email" data-text="auth_email"></label><input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="register-email-error"><small id="register-email-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="register-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="register-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="register"><img id="register-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
-<div id="register-email-code-field" class="auth-field" hidden><label for="register-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="register-email-code-error register-email-preview"><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<div id="register-email-code-field" class="auth-field" hidden><div class="auth-code-head"><label for="register-email-code" data-text="auth_email_code"></label><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><div class="auth-otp"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="register-email-code-error register-email-preview"></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
 <div class="auth-field day-birth"><label for="register-birthday">公历生日 <small>选填</small></label><input type="date" id="register-birthday" autocomplete="bday" aria-describedby="register-birthday-hint"><small class="auth-field-hint" id="register-birthday-hint">默认仅用于模拟人生。登录后可修改、删除或另行开启周运与月运个性化。</small></div>
 <p id="register-status" class="auth-form-status" role="status" hidden></p><button id="register-submit" class="auth-button auth-submit" type="submit" data-text="auth_submit_register"></button>
 </form><div class="auth-switch"><span data-text="auth_have_account"></span><button type="button" data-auth-mode="login" data-text="auth_go_login"></button></div>
@@ -580,7 +642,7 @@ function cabinRouteParts(hash) {
 <div class="auth-field">
   <label for="login-password" data-text="auth_password"></label>
   <div class="auth-login-password">
-    <input id="login-password" name="password" type="password" autocomplete="current-password" maxlength="64" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error">
+    <input id="login-password" name="password" type="password" autocomplete="current-password" data-auth-placeholder="auth_password_placeholder" aria-describedby="login-password-error">
     <button class="auth-password-icon" type="button" data-password-target="login-password" data-password-icon aria-controls="login-password" aria-label="显示密码" aria-pressed="false"></button>
     <button class="auth-forgot-link" id="auth-forgot" type="button" data-auth-mode="reset" data-text="auth_forgot"></button>
   </div>
@@ -591,11 +653,18 @@ function cabinRouteParts(hash) {
 </form><button id="guest-enter" class="auth-button" type="button" hidden>以游客身份浏览</button>
 <div class="auth-switch"><span data-text="auth_no_account"></span><button type="button" data-auth-mode="register" data-text="auth_go_register"></button></div>
 </section>
+<section id="device-panel" hidden>
+<form id="device-form" class="auth-form" method="post" novalidate>
+<div class="auth-field"><div class="auth-code-head"><label for="device-email-code" data-text="auth_email_code"></label><button id="device-send-code" class="auth-button auth-code-button" type="button">重新发送</button></div><div class="auth-otp"><input id="device-email-code" name="code" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="auth-intro device-status"></div><small id="device-status" class="auth-field-hint" role="status" hidden></small></div>
+<button id="device-submit" class="auth-button auth-submit" type="submit">验证并登录</button>
+</form>
+<div class="auth-switch"><button id="device-back" type="button" data-auth-mode="login">返回登录</button></div>
+</section>
 <section id="reset-panel" hidden>
 <form id="reset-form" class="auth-form" method="post" novalidate>
 <div class="auth-field"><label for="reset-email" data-text="auth_email"></label><input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="reset-email-error"><small id="reset-email-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="reset-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="reset-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="reset-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="reset"><img id="reset-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="reset-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
-<div class="auth-field"><label for="reset-email-code" data-text="auth_email_code"></label><div class="auth-input-row"><input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" data-auth-placeholder="auth_email_code_placeholder" aria-describedby="reset-email-code-error reset-email-preview"><button id="reset-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="reset-email-preview" class="auth-field-hint" role="status" hidden></small></div>
+<div class="auth-field"><div class="auth-code-head"><label for="reset-email-code" data-text="auth_email_code"></label><button id="reset-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><div class="auth-otp"><input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="reset-email-code-error reset-email-preview"></div><small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="reset-email-preview" class="auth-field-hint" role="status" hidden></small></div>
 <div class="auth-field"><label for="reset-password" data-text="auth_reset_password"></label><div class="auth-password-wrap"><input id="reset-password" name="password" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_new_password_placeholder" aria-describedby="reset-password-error"><button class="auth-password-icon" type="button" data-password-target="reset-password" data-password-icon aria-controls="reset-password" aria-label="显示密码" aria-pressed="false"></button></div><small id="reset-password-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="reset-confirm" data-text="auth_reset_confirm"></label><div class="auth-password-wrap"><input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required maxlength="64" data-auth-placeholder="auth_confirm_placeholder" aria-describedby="reset-confirm-error"><button class="auth-password-icon" type="button" data-password-target="reset-confirm" data-password-icon aria-controls="reset-confirm" aria-label="显示密码" aria-pressed="false"></button></div><small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small></div>
 <p id="reset-status" class="auth-form-status" role="status" hidden></p>
@@ -680,7 +749,7 @@ function cabinRouteParts(hash) {
   <div class="upload-form">
     <h2 id="renewal-credentials-title">显示账密</h2>
     <form id="renewal-credentials-form" class="upload-form">
-      <label><span>当前登录密码</span><input id="renewal-credentials-password" type="password" autocomplete="current-password" required maxlength="1024"></label>
+      <label><span>当前登录密码</span><input id="renewal-credentials-password" type="password" autocomplete="current-password" required></label>
       <p id="renewal-credentials-error" class="submission-error" role="alert" hidden></p>
       <button class="button btn primary" type="submit">验证并显示</button>
     </form>

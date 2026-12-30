@@ -245,10 +245,19 @@ def exclusion(actor, user, action, name):
     return ''
 
 
-def temporary(user, password):
-    if not isinstance(password, str) or not password.strip() or len(password) > 64:
-        raise ValidationError('请设置 8–64 位临时密码')
-    validate_password(password)
+def validate_account_password(actor, password):
+    """Only an acting superuser in account management can skip the new password policy."""
+    if not isinstance(password, str) or not password:
+        raise ValidationError({'password': '请填写密码'})
+    if not actor.is_superuser:
+        try:
+            validate_password(password)
+        except ValidationError as error:
+            raise ValidationError({'password': error.messages}) from error
+
+
+def temporary(user, password, *, actor):
+    validate_account_password(actor, password)
     user.set_password(password)
     user.activation_due = timezone.now() + timedelta(days=7)
     user.email_verified = False
@@ -354,7 +363,7 @@ def change(request):
                 else:
                     assign(user, {**row, 'template': name, 'base': base})
             elif action == 'temporary':
-                temporary(user, data.get('password'))
+                temporary(user, data.get('password'), actor=actor)
             elif action == 'disable':
                 disable(user)
             else:

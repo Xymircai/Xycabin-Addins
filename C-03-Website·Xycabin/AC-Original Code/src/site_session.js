@@ -1,5 +1,5 @@
 // One monitor per signed-in page. Cross-tab signals never contain account data.
-function createCabinSession(doc,win,api,leaveEditor,syncMusic){
+function createCabinSession(doc,win,api,leaveEditor,syncMusic,brand){
  "use strict";
  let timer,checking=false,pending=false,lastMusic=-Infinity;
  function schedule(){
@@ -12,6 +12,7 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic){
   if(!old||doc.hidden)return;
   if(checking){pending=true;return}
   checking=true;
+  const iconVersion=brand?.version;
   const music=syncMusic&&Date.now()-lastMusic>=30000;
   try{
    const data=await api.request("/api/auth/session/"+(music?"?music=1":""));
@@ -22,6 +23,7 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic){
     win.location.reload();
     return;
    }
+   if(brand&&!brand.saving&&iconVersion===brand.version&&data.brand_icon)brand.apply(data.brand_icon);
    if(music&&data.music_defaults){
     syncMusic(data.music_defaults);
     lastMusic=Date.now();

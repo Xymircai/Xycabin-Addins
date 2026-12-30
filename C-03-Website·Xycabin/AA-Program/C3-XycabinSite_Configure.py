@@ -1,4 +1,4 @@
-"""AuditCabin 网站配置。改对应章节的文字或素材路径后，在 C-03 运行 python "AC-Original Code/src/site_core.py" 生成网页。
+"""FinAxis 网站配置。改对应章节的文字或素材路径后，在 C-03 运行 python "AC-Original Code/src/site_core.py" 生成网页。
 素材按 AB-Graphic 下的栏目和明细归档。视频由网站服务播放，图片、封面与背景音乐可随网页预览。
 管理端明确保存的内容优先于配置默认值，投稿和账号由数据库维护。
 保留变量名和字段名；列表可按需要增减。每个栏目的素材列表支持 file、caption、alt。视频可加 poster 封面路径。
@@ -9,12 +9,20 @@
 # SITE 的 headline、intro 是首页首屏，footer 是页脚。
 
 SITE = {
-    "title": "AuditCabin",
+    "title": "FinAxis",
     "headline": ["让表格与文档", "协作更顺畅"],
     "intro": "从看清公式的每一条引用，到让文档跟随表格同步更新\n从批量处理到减负提效，自动化的漫途，刚启新章",
     "icp": "皖ICP备2026043498号",
     "footer": "愿您工作稳步向前，生活自在圆满",
 }
+
+# 页脚三组菜单，依次填写分组标题与（显示名称，站内路由）列表。
+FOOTER_LINKS = [
+    ("产品资源", [("WPS 插件", "#addins"), ("Skill 仓库", "#skills"),
+                ("效率工具", "#tools"), ("启学指南", "#learning")]),
+    ("探索与协作", [("网址导航", "#links"), ("欢迎上传", "#upload"), ("版本更新", "#welcome/updates")]),
+    ("关于与支持", [("开发团队", "#team"), ("问题反馈", "#feedback"), ("立即下载", "#welcome/downloads")]),
+]
 
 THEME = {
     "accent": "#2f5bd3", "accent_dark": "#82a2ff", "default_mode": "dark",
@@ -59,6 +67,8 @@ WEB_DIRECTORY = [
         {"name": "CodeBuddy", "description": "AI 开发助手", "url": "https://www.codebuddy.cn/home/"},
         {"name": "Codex", "description": "从 ChatGPT 进入 Codex", "url": "https://chatgpt.com/"},
         {"name": "Antigravity", "description": "Google 的 Agent 开发平台", "url": "https://antigravity.google/"},
+        {"name": "Claude", "description": "Anthropic AI 对话与编程助手", "url": "https://claude.ai/"},
+        {"name": "Qoder", "description": "Agentic AI 编程平台", "url": "https://qoder.com/"},
     ]},
     {"name": "团队空间", "links": [
         {"name": "郭阳审计小队", "description": "WorkBuddy 团队空间", "url": "https://www.workbuddy.cn/space/s/8kguVCfD0qwjeDNgGBub8K"},
@@ -67,7 +77,7 @@ WEB_DIRECTORY = [
 ]
 
 TEXT_NAV = {
-    "nav_welcome": "Cabin",
+    "nav_welcome": "Hub",
     "nav_addins": "WPS插件",
     "nav_skills": "Skill仓库",
     "nav_tools": "效率工具",
@@ -122,9 +132,9 @@ TEXT_COMMON_UI = {
 
 TEXT_AUTH = {
     "auth_register": "注册", "auth_login": "登录",
-    "auth_register_title": "注册账号", "auth_login_title": "登录 AuditCabin",
-    "auth_register_intro": "欢迎来到 AuditCabin。", "auth_login_intro": "欢迎回来。",
-    "auth_preview": "AuditCabin 账号", "auth_disclaimer": "请验证邮箱并提交注册，审核通过后会收到通知邮件。",
+    "auth_register_title": "注册账号", "auth_login_title": "登录 FinAxis",
+    "auth_register_intro": "欢迎来到 FinAxis。", "auth_login_intro": "欢迎回来。",
+    "auth_preview": "FinAxis 账号", "auth_disclaimer": "请验证邮箱并提交注册，审核通过后会收到通知邮件。",
     "auth_username": "用户名", "auth_password": "密码", "auth_confirm": "确认密码",
     "auth_email": "邮箱", "auth_email_code": "邮箱验证码", "auth_captcha": "图形验证码",
     "auth_username_placeholder": "请输入用户名", "auth_password_placeholder": "请输入密码",
@@ -654,7 +664,7 @@ TEXT_GUIDE_UI = {
     "guide_search_label": "搜索当前资源的功能",
     "guide_toc_label": "本页目录",
     "guide_toc_title": "本页内容",
-    "guide_overview": "概览",
+    "guide_overview": "功能概览",
     "resource_download_address": "下载地址",
     "guide_features": "功能介绍",
     "guide_theater": "分步剧场",
@@ -798,7 +808,7 @@ UPLOAD_MEDIA = []
 # ===== 06 开发团队 / 成员、开发流程、后续计划与素材 =====
 
 TEXT_TEAM = {
-    "team_intro": "认识参与 AuditCabin 开发的成员，了解项目如何从想法走到交付。",
+    "team_intro": "认识参与 FinAxis 开发的成员，了解项目如何从想法走到交付。",
     "team_signature": "个人签名",
     "team_responsibility": "负责模块",
     "team_school": "就读院校",

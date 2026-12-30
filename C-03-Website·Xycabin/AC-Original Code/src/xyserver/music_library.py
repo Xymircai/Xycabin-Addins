@@ -366,7 +366,7 @@ def save_track(fields, upload, actor, identity=None):
                'position': services.position(fields), 'enabled': services.flag(fields, 'enabled')}
     identity = uuid4().hex if creates else identity
     if upload is not None:
-        updates.update(filename=uploaded_name, file_key=uuid4().hex)
+        updates.update(filename=uploaded_name, file_key=uuid4().hex, uploader=actor.get_username())
 
     def persist():
         with transaction.atomic():

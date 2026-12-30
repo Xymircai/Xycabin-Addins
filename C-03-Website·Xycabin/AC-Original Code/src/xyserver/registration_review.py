@@ -8,6 +8,7 @@ from django.utils import timezone
 
 from .mail_settings import registration_mail_connection
 from .models import User
+from .services import system_settings
 
 logger = logging.getLogger(__name__)
 
@@ -23,8 +24,9 @@ def send_approval_notice(identity, login_url):
     user = users.get()
     try:
         connection, sender = registration_mail_connection()
-        subject = 'AuditCabin 注册审核通过'
-        body = f'{user.username}，你好。你的 AuditCabin 注册申请已通过。\n\n登录：{login_url}'
+        title = system_settings()['site_title']
+        subject = f'{title} 注册审核通过'
+        body = f'{user.username}，你好。你的 {title} 注册申请已通过。\n\n登录：{login_url}'
         with connection:
             if EmailMessage(subject, body, sender, [user.email], connection=connection).send() != 1:
                 raise SMTPException('SMTP did not accept the message')

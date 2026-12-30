@@ -1,11 +1,17 @@
 from django.urls import path
 from . import views
 
-from . import invoice_api, server_files
+from . import invoice_api, server_files, project_api
 
 urlpatterns = [
+    path('api/projects/', project_api.collection),
+    path('api/projects/attachment/', project_api.attachment),
+    path('api/projects/test/', project_api.test_provider),
+    path('api/projects/<uuid:identity>/', project_api.detail),
+    path('api/admin/project-shortcuts/', project_api.project_shortcuts),
     path('api/invoices/<slug:op>/', invoice_api.api),
     path('downloads/invoices/<slug:kind>/<uuid:identity>/', invoice_api.download),
+    path('api/auth/device/', views.device_login),
     path('api/auth/activate/', views.activate),
     path('api/admin/accounts/', views.account_actions),
     path('api/admin/accounts/excel/', views.account_excel),
@@ -27,6 +33,7 @@ urlpatterns = [
     path('downloads/<str:filename>', views.download),
     path('downloads/addins/<slug:slug>/<str:channel>', views.download_addin),
     path('downloads/resources/<slug:slug>', views.download_resource),
+    path('downloads/resources/<slug:slug>/versions/<slug:version_id>', views.download_resource),
     path('downloads/resources/<slug:slug>/baidu', views.download_resource, {'channel': 'baidu'}),
     path('downloads/welcome/<int:identity>', views.download_welcome),
     path('downloads/welcome/<int:identity>/baidu', views.download_welcome, {'channel': 'baidu'}),
@@ -34,6 +41,10 @@ urlpatterns = [
     path('downloads/shared-review/<slug:kind>/<uuid:identity>', views.download_shared_review_file),
     path('downloads/learning/<uuid:identity>', views.learning_download),
     path('downloads/library/<slug:library>/archive', views.library_archive),
+    path('api/file-attachments/<slug:kind>/<slug:identity>/', views.add_file_attachment),
+    path('api/file-attachments/<slug:kind>/<slug:identity>/<uuid:attachment>/', views.edit_file_attachment),
+    path('downloads/file-attachments/<slug:kind>/<slug:identity>/<uuid:attachment>', views.file_attachment),
+    path('media/file-attachments/<slug:kind>/<slug:identity>/<uuid:attachment>', views.file_attachment, {'inline': True}),
     path('media/learning/<uuid:identity>', views.learning_preview),
     path('media/catalog/<slug:slug>', views.catalog_preview),
     path('api/download-progress/<uuid:transfer>/', views.archive_progress),
@@ -76,6 +87,7 @@ urlpatterns = [
     path('api/learning/<uuid:identity>/', views.learning_item),
     path('api/learning/<uuid:identity>/move/', views.move_learning_item),
     path('api/auth/captcha/', views.captcha), path('api/auth/register/', views.register),
+    path('api/auth/verify-email-code/', views.verify_email_code),
     path('api/auth/email-code/', views.registration_email_code),
     path('api/auth/reset-email-code/', views.password_reset_email_code),
     path('api/auth/reset-password/', views.password_reset),
@@ -96,6 +108,7 @@ urlpatterns = [
     path('api/admin/resources/', views.resources), path('api/admin/resources/<slug:slug>/', views.resource_detail),
     path('api/admin/resources/<slug:slug>/download-settings/', views.resource_download_settings),
     path('api/admin/welcome-downloads/', views.welcome_downloads),
+    path('api/admin/brand-icon/', views.set_brand_icon),
     path('api/admin/welcome-downloads/<int:identity>/', views.welcome_download_detail),
     path('api/admin/release-downloads/', views.release_downloads),
     path('api/admin/release-downloads/<slug:slug>/', views.update_release_download),

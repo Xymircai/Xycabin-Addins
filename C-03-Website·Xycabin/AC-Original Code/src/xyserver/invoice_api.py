@@ -17,7 +17,7 @@ from . import invoice_policy as p, invoice_jobs as jobs, invoice_ocr as ocr, fol
 from .authority import INVOICE_CAPS, can
 from .models import User,InvoiceTask,InvoiceRecord,InvoiceDocument,InvoiceEvent,SiteSettings,FolderInvoicePolicy,LearningItem,Resource,UploadFieldSnapshot,UploadSubmission,Category
 from .learning import trail,organize_items,insert_item
-from .services import read_json
+from .services import BRAND_NAME, read_json
 from .submissions import upload_filename,store_upload,publish_submission,storage_path
 from .folder_rules import (clean_attachment_tag,check_allowed_extension,effective_folder_rule,_library_metadata,
                            allocate_attachment_filename,validate_field_value,extract_attachment_suffix,split_filename_extension)
@@ -1056,7 +1056,7 @@ def download(request,kind,identity):
         check(can(user,'folder_export'))
         folder_export.collect(user,task.payload,request)
         path=p.private(task.pk.hex+'.xlsx')
-        name='AuditCabin-文件明细.xlsx'
+        name=f'{BRAND_NAME}-文件明细.xlsx'
     else:
         d=InvoiceDocument.objects.filter(pk=identity).exclude(stage='trashed').first()
         if not d:

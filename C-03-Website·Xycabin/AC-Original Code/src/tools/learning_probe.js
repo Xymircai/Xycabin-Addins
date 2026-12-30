@@ -44,6 +44,7 @@ class Element{
    part=part.trim();if(!part)return false;
    if(part.startsWith("#"))return this.id===part.slice(1);
    if(part.startsWith("."))return this.classes.has(part.slice(1));
+   if(part==="[data-learning-drop-target]")return "learningDropTarget" in this.dataset;
    let match=part.match(/^\[([^\]=]+)(?:=["']?([^\]"']*)["']?)?\]$/);if(match)return this.hasAttribute(match[1])&&(match[2]===undefined||this.getAttribute(match[1])===match[2]);
    match=part.match(/^([a-z]+):not\(\[readonly\]\)$/i);if(match)return this.tagName===match[1].toUpperCase()&&!this.hasAttribute("readonly");
    return this.tagName===part.toUpperCase();
@@ -56,6 +57,7 @@ class Element{
 }
 class Document extends Element{
  constructor(){super("document",null);this.ownerDocument=this;this.documentElement=new Element("html",this);this.body=new Element("body",this);this.nodes=new Map();this.all=[this.documentElement,this.body]}
+ querySelectorAll(selector){return this.body.querySelectorAll(selector)}
  createElement(tag){const node=new Element(tag,this);this.all.push(node);return node}
  createElementNS(namespace,tag){const node=this.createElement(tag);node.namespaceURI=namespace;return node}
  getElementById(id){
@@ -81,7 +83,7 @@ let items=[file("file-1","张三.pdf"),{...file("folder-2","子目录"),kind:"fo
 const calls=[];
 const api={getUser:()=>({id:1,is_admin:true,is_superuser:true}),isOnline:()=>true,async refreshSession(){},async request(url,options={}){
  calls.push({url,options});
- if(url.startsWith("/api/learning/?")){
+ if(url.startsWith("/api/learning/?")||url.startsWith("/api/catalog/tools/?")){
   if(failList)throw Object.assign(new Error("模拟刷新失败"),{status:500});
   if(groupPage)return {...groupPage,trail:[],page:1,available_rules:[]};
   return {items:JSON.parse(JSON.stringify(items)),active_rule:activeRule,invoice_policy:invoicePolicy,available_rules:[],trail:[{id:"folder-1",name:"规则目录"}],groups:[],page:1,pages:1};
@@ -102,7 +104,7 @@ const api={getUser:()=>({id:1,is_admin:true,is_superuser:true}),isOnline:()=>tru
  if(match&&options.method==="PATCH"){
   const item=items.find(item=>item.id===match[1]);if(options.data.rule_values)item.name=options.data.rule_values.f1+".pdf";return {item};
  }
- match=url.match(/^\/api\/learning\/([^/]+)\/move\/$/);if(match&&options.method==="POST")return {};
+ match=url.match(/^\/api\/(?:learning|catalog\/tools)\/([^/]+)\/move\/$/);if(match&&options.method==="POST")return {};
  throw new Error("Unexpected API request "+url);
 }};
 const context=vm.createContext({console,Map,Set,Promise,Math,Number,Date,JSON,Object,Array,String,RegExp,Intl,URLSearchParams});
@@ -115,18 +117,47 @@ const learning=context.createCabinLearning(doc,win,api,()=>{},motion,T,()=>null,
 function el(id){return doc.getElementById(id)}
 function button(text){const matches=doc.all.filter(node=>node.isConnected&&node.tagName==="BUTTON"&&node._text===text);return matches.at(-1)}
 async function flush(){for(let i=0;i<12;i++)await new Promise(resolve=>setImmediate(resolve))}
-async function renameWorks(){const control=button(T.learning_rename);check(control,"Rename action remains rendered");await control.click();check(el("learning-edit").open,"Rename opens after the previous operation");el("learning-edit").close();await flush()}
-async function moveWorks(){const control=button("移动");check(control,"Move action remains rendered");await control.click();check(!el("learning-transfer").hidden,"Move opens the destination bar");await el("learning-transfer-cancel").click()}
+async function menuAction(label,row=el("learning-list").querySelectorAll("[data-cabin-row]").at(-1),context=false){
+ if(context)await row.emit("contextmenu",{clientX:1260,clientY:790});
+ else await row.querySelector(".cabin-row-more").click();
+ const menu=doc.querySelector(".cabin-row-menu");
+ check(menu&&menu.getAttribute("role")==="menu","Shared file menu opens");
+ const choice=menu.querySelectorAll("button").find(item=>item._text===label);
+ check(choice,"Menu provides "+label);
+ await choice.click();
+ check(!doc.querySelector(".cabin-row-menu"),"Action dismisses the menu");
+}
+async function renameWorks(){
+ const row=el("learning-list").querySelector("[data-cabin-row]");
+ check(!row.querySelector(".learning-row-actions").textContent.includes(T.learning_rename),"Rename is no longer pinned");
+ await menuAction(T.learning_rename,row,true);
+ check(el("learning-edit").open,"Rename opens after the previous operation");
+ el("learning-edit").close();await flush();
+ await doc.emit("keydown",{key:"F2",target:el("learning-search")});
+ check(!el("learning-edit").open,"F2 does not interrupt editing a search field");
+ await doc.emit("keydown",{key:"F2",target:row});
+ check(el("learning-edit").open,"F2 reuses the active row editor");
+ el("learning-edit").close();await flush();
+ await doc.emit("keydown",{key:"F2",target:row,repeat:true});
+ await doc.emit("keydown",{key:"F2",target:row,ctrlKey:true});
+ check(!el("learning-edit").open,"Do not consume repeats or unrelated shortcuts");
+ await doc.emit("keydown",{key:"Unidentified",code:"F2",shiftKey:true,target:row});
+ check(el("learning-edit").open,"Shift+F2 works when an extension owns bare F2");
+ el("learning-edit").close();await flush();
+}
+async function moveWorks(){await menuAction("移动");check(!el("learning-transfer").hidden,"Move opens the destination bar");await el("learning-transfer-cancel").click()}
 async function downloadWorks(){const control=button("下载文件夹");check(control,"Folder download remains rendered");const before=calls.length;await control.click();await flush();check(calls.slice(before).some(call=>call.url.includes("/downloads/library/learning/archive")),"Folder download still starts inspection")}
 async function upload(){
  await el("learning-workspace").emit("drop",{dataTransfer:{types:["Files"],items:[],files:[{name:"scan.pdf",size:12}]}});
  check(el("learning-upload-dialog").open,"Rule upload opens its review dialog");
  const input=el("learning-upload-fields").querySelector("input");input.value="李四";await input.emit("input");
  await el("learning-upload-form").emit("submit");await flush();
+ // Upload completion requests a refresh on the next animation frame.
+ await new Promise(resolve=>win.requestAnimationFrame(resolve));await flush();
  check(!el("learning-upload").disabled,"Upload control recovers after rule-folder upload");
 }
 async function remove(){
- await button(T.learning_delete).click();check(el("learning-edit").open,"Delete opens its confirmation");
+ await menuAction(T.learning_delete);check(el("learning-edit").open,"Delete opens its confirmation");
  await el("learning-edit-form").emit("submit");await flush();
 }
 async function batchRemove(){
@@ -141,6 +172,18 @@ async function batchRemove(){
 (async()=>{
  learning.sync({id:1,is_admin:true},true,null,"folder-1","规则目录","#learning");await flush();
  check(!el("learning-upload").disabled,"Rule directory initially accepts uploads");
+ const [fileRow,folderRow]=el("learning-list").querySelectorAll("[data-cabin-row]");
+ const folderLink=folderRow.querySelector(".learning-title-link");
+ let opens=0;
+ folderLink.addEventListener("click",()=>opens++);
+ for(const target of [folderLink,folderRow.querySelector("input"),folderRow.querySelector(".cabin-row-more"),folderRow.querySelector(".learning-index-button")]){
+  await folderRow.emit("dblclick",{button:0,target});
+ }
+ await folderRow.emit("dblclick",{button:0,ctrlKey:true});
+ await fileRow.emit("dblclick",{button:0});
+ check(!opens&&!fileRow.events.dblclick,"Controls, modified clicks and files never enter a folder");
+ await folderRow.emit("dblclick",{button:0,target:folderRow.querySelector(".learning-table-name")});
+ check(opens===1,"Folder row double-click uses the same link exactly once");
  check(!button("批量上传发票"),"Deprecated batch invoice upload button is removed");
  check(button("批量导出").hidden&&button("发票规则").hidden&&button("我的发票").hidden,"Invoice buttons stay hidden when folder has no invoice policy");
  await upload();await renameWorks();await moveWorks();await downloadWorks();
@@ -171,9 +214,20 @@ async function batchRemove(){
  check(dropModal&&dropModal.open,"Dropping file in invoice folder opens quick upload type chooser");
  check(dropModal.querySelector('[data-drop-choice="attachment"]').classes.has("is-active"),"Non-invoice drop highlights attachment option");
  dropModal.close();
+ checkAttachmentRendering();
  await checkGrouping();
- console.log("LearningProbe: "+checks+" PASS, 0 FAIL (rule-folder and grouping controllers; isolated DOM/API)");
+ await checkTitleDrag();
+ console.log("LearningProbe: "+checks+" PASS, 0 FAIL (rule-folder, grouping and title drag controllers; isolated DOM/API)");
 })().catch(error=>{console.error(error);process.exitCode=1});
+
+function checkAttachmentRendering(){
+ const content=doc.createElement("div"),md="# 安装\n\n1. 打开\n2. 检查\n\n|列|值|\n|---|---|\n|工具|1|\n[帮助](https://example.com) [不安全](javascript:alert(1)) <img src=x onerror=alert(1)>";
+ context.cabinAttachmentText(doc,content,md,true,"readme.md");
+ check(content.querySelector("h1").textContent==="安装"&&content.querySelectorAll("li").length===2,"Markdown headings and lists");
+ check(content.querySelectorAll("td").length===2&&content.querySelectorAll("a").length===1&&!content.querySelector("img"),"Table rendering accepts only safe links and keeps raw HTML inert");
+ context.cabinAttachmentText(doc,content,"const x = '<img>';\n",false,"test.js");
+ check(!!content.querySelector(".fa-keyword")&&!content.querySelector("img"),"Code highlight keeps untrusted markup literal");
+}
 
 async function checkGrouping(){
  const group=id=>el("learning-group-"+id),list=el("learning-list"),
@@ -186,6 +240,7 @@ async function checkGrouping(){
  await click(group("toggle"));
  check(!group("panel").hidden&&controls("choice").length===6,"Six inline grouping fields");
  const pdf={...file("g1","发票.pdf"),group_path:["PDF"]},txt={...file("g2","清单.txt"),group_path:["TXT"]};
+ pdf.attachments=[{name:"教程.md",size:64,updated_at:pdf.updated_at,preview:"markdown"}];pdf.can_manage_attachments=true;
  groupPage={items:[pdf,txt],groups:[{group_key:"PDF",count:31},{group_key:"TXT",count:1}],pages:2};
  await click(field("type"));
  check(group("toggle").textContent==="分组预览 · 1"&&chips()[0].textContent==="全部32","Header count and server-wide total");
@@ -194,13 +249,21 @@ async function checkGrouping(){
  await click(field("owner"));
  check(params().getAll("group").join()==="type,owner"&&controls("rank")[1].textContent==="②","Ordered grouping query and numbered chips");
  const headings=list.querySelectorAll(".learning-group-caption"),box=list.querySelector(".batch-row-checkbox");
+ const subrow=list.querySelector(".fa-subrow");
+ check(subrow.hidden&&subrow.children.length===8&&!subrow.querySelector(".batch-row-checkbox"),"Attachment rows align and are not separate bulk selections");
+ await click(list.querySelector(".fa-toggle"));
+ check(!subrow.hidden&&subrow.textContent.includes("教程.md"),"Toggle shows attachment below file");
+ await menuAction("打包下载（含 1 份附件）",box.closest("tr"));
+ check(params().get("item")==="g1"&&params().get("include_attachments")==="1","Single attachment archive goes through inspection");
  check(headings.length===4&&headings[1].textContent.includes("31 条")&&headings[1].parentNode.colSpan===8,"Nested totals and column alignment");
  box.checked=true;await box.emit("change");await list.emit("change",{target:box});
  await click(headings[1]);await click(headings[0]);
+ check(subrow.hidden,"Folding a group hides expanded attachment rows");
  check(headings[1].closest("tr").hidden&&headings[0].textContent.includes("已选 1"),"Folded rows keep the selection visible in the parent banner");
  await click(headings[0]);
  check(!headings[1].closest("tr").hidden&&box.closest("tr").hidden,"Child fold state survives parent toggling");
  await click(group("collapse"));await click(group("expand"));
+ check(!subrow.hidden,"Expanding a group restores attachments");
  check(!box.closest("tr").hidden&&box.checked&&list.querySelector(".batch-row-checkbox")===box,"Expand all preserves original selectable and draggable rows");
  groupPage.items=[txt];
  await click(chips()[2]);
@@ -219,4 +282,52 @@ async function checkGrouping(){
  groupPage={items:[{...pdf,group_path:[""]}],groups:[{group_key:"",count:1}],pages:1};
  await click(field("index"));await click(chips()[1]);
  check(params().has("group_value")&&params().get("group_value")==="","Empty index key remains distinct from the all-groups filter");
+}
+
+async function checkTitleDrag(){
+ const source={...file("source","底稿教学"),kind:"folder"},target={...file("dest","目标目录"),kind:"folder"},
+       resource={...file("file","EasLoginHelper.exe"),resource:"eas-login-helper"};
+ groupPage={items:[source,resource,{...resource,id:"locked",can_manage:false},target],groups:[],pages:1};
+ learning.sync({id:1,is_admin:true},true,"tools","","效率工具","#tools");await api.libraryReady;
+ const rows=()=>el("learning-list").querySelectorAll("[data-cabin-row]"),title=row=>row.querySelector(".learning-title-link"),
+       moves=()=>calls.filter(c=>c.url.endsWith("/move/")),feedback=el("learning-drag-feedback");
+ async function gesture(start,{dx=10,esc=false,dest=title(rows()[3]),...flags}={}){
+  doc.elementFromPoint=()=>dest;
+  const down={target:start,button:0,pointerType:"mouse",pointerId:9,clientX:40,clientY:600,...flags};
+  await doc.emit("pointerdown",down);await start.closest("tr").emit("pointerdown",down);
+  const end={...down,clientX:40+dx,buttons:1};
+  await doc.emit("pointermove",end);
+  const dragging=!feedback.hidden;
+  if(esc)await doc.emit("keydown",{key:"Escape",target:start});
+  await doc.emit("pointerup",{...end,buttons:0});
+  if(esc){
+   const keyboard={target:start,detail:0};
+   await doc.emit("click",keyboard);
+   check(!keyboard.defaultPrevented,"Cancelling a drag must not swallow keyboard activation");
+  }
+  const click={target:start,pointerId:9,detail:1};
+  await doc.emit("click",click);await flush();
+  check(feedback.hidden&&!doc.documentElement.classes.has("learning-drag-active"),"Drag state cleared on release");
+  check(!!click.defaultPrevented===dragging,"Only drags suppress the pointer click, including after Escape");
+  return dragging;
+ }
+ const [folderRow,fileRow,locked]=rows(),folderLink=title(folderRow),fileLink=title(fileRow);
+ check(folderLink.dataset.route==="#tools/source"&&fileLink.dataset.route==="#guide/eas-login-helper/overview","Folder and file titles keep distinct routes");
+ for(const flags of [{dx:5},{ctrlKey:true},{metaKey:true},{shiftKey:true},{altKey:true},{button:1},{button:2},{pointerType:"touch"}]){
+  check(!await gesture(fileLink,flags),"Short, modified, touch and non-primary presses are not drags");
+ }
+ const otherLink=doc.createElement("a");fileRow.querySelector(".learning-row-actions").append(otherLink);
+ for(const control of [otherLink,title(locked),folderRow.querySelector("input"),folderRow.querySelector(".cabin-row-more"),folderRow.querySelector(".learning-index-button")]){
+  check(!await gesture(control),"Read-only titles and row controls cannot initiate moves");
+ }
+ for(const row of [folderRow,fileRow])row.querySelector(".batch-row-checkbox").checked=true;
+ check(await gesture(fileLink,{esc:true}),"Escape cancels a title drag");
+ check(await gesture(folderLink,{dest:folderLink}),"A folder cannot move into itself");
+ check(!moves().length&&[folderRow,fileRow].every(row=>row.querySelector(".batch-row-checkbox").checked),"Cancelled moves retain selections");
+ for(const [index,id] of [[0,"source"],[1,"file"]]){
+  check(await gesture(title(rows()[index]),{dx:6}),"Titles can start a drag at the row threshold");
+  const last=moves().at(-1);
+  check(moves().length===index+1&&last.url==="/api/catalog/tools/"+id+"/move/"&&last.options.method==="POST"&&
+   last.options.data.parent==="dest","Only the dragged row moves to the target folder");
+ }
 }

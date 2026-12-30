@@ -47,6 +47,23 @@ class User(AbstractUser):
         super().save(*args, **kwargs)
 
 
+class ProjectMap(models.Model):
+    """Private graph definitions and the latest durable, resumable execution."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    owner = models.ForeignKey(User, on_delete=models.CASCADE)
+    title = models.CharField(max_length=80)
+    graph = models.JSONField(default=dict)
+    progress = models.JSONField(default=dict)
+    revision = models.PositiveBigIntegerField(default=1)
+    run = models.UUIDField(null=True, editable=False)
+    updated = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        indexes = [models.Index(fields=['owner', '-updated'], name='project_recent_by_user')]
+        constraints = [models.UniqueConstraint(fields=['owner'], condition=models.Q(run__isnull=False),
+                                               name='project_one_run_per_owner')]
+
+
 class LifeRoute(models.Model):
     """Immutable prefix copied on a fork, so deleting a sibling cannot break this story."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)

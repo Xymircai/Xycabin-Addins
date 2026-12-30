@@ -2367,7 +2367,14 @@ function cabinInvoiceDesk(doc,win,api){
    hideMenus();
    tools.append(searchBox,byName,byCount,settings);
    foot.append(save,cancel,confirm);
-   panel.append(heading,tabs,sorts,tools,select,list,status,foot,options,exports);
+   const extra=el('label','','ivf-add'),add=el('input');
+   let baseline=null;
+   add.type='checkbox';add.onchange=sync;
+   extra.append(add,'将当前所选内容添加到筛选器');extra.hidden=true;
+   panel.append(heading,tabs,sorts,tools,select,extra,list,status,foot,options,exports);
+   function effective(){
+    return add.checked&&baseline?new Set([...baseline,...selected]):selected;
+   }
    function place(){
     const rect=anchor.getBoundingClientRect(),w=panel.offsetWidth,h=panel.offsetHeight;
     const top=rect.bottom+7+h<=win.innerHeight-10?rect.bottom+7:rect.top-7-h;
@@ -2383,22 +2390,24 @@ function cabinInvoiceDesk(doc,win,api){
    }
    function commit(){
     if(!ready||!changed)return;
-    if(selected.size===items.length)delete draft[key];
-    else if(selected.size){
-     const exclude=selected.size>10000&&selected.size>items.length/2;
-     draft[key]={exclude,values:items.filter(i=>selected.has(i.value)!==exclude).map(i=>i.value)};
+    const chosen=effective();
+    if(chosen.size===items.length)delete draft[key];
+    else if(chosen.size){
+     const exclude=chosen.size>10000&&chosen.size>items.length/2;
+     draft[key]={exclude,values:items.filter(i=>chosen.has(i.value)!==exclude).map(i=>i.value)};
     }
    }
    function sync(){
-    const hits=matched.filter(i=>selected.has(i.value)).length;
-    const records=items.reduce((n,i)=>n+(selected.has(i.value)?i.count:0),0);
+    const hits=matched.filter(i=>selected.has(i.value)).length,chosen=effective();
+    const records=items.reduce((n,i)=>n+(chosen.has(i.value)?i.count:0),0);
     all.indeterminate=hits>0&&hits<matched.length;
     all.checked=hits>0&&hits===matched.length;all.disabled=!matched.length;
     total.textContent='('+matched.length+')';
-    confirm.disabled=!ready||!selected.size||!matched.length;
+    confirm.disabled=!ready||!chosen.size;
     save.disabled=confirm.disabled||!canExport;
     save.title=exportBtn.title;
-    status.textContent='已选 '+selected.size+' / '+items.length+' 项 · 共 '+records+' 条记录';
+    status.textContent='已选 '+chosen.size+' / '+items.length+' 项'+
+     (add.checked?'（含原有 '+baseline.size+' 项）':'')+' · 共 '+records+' 条记录';
    }
    function render(){
     if(!ready)return;
@@ -2421,7 +2430,13 @@ function cabinInvoiceDesk(doc,win,api){
       const line=el('label'),box=el('input'),text=el('span',item.label);
       box.type='checkbox';box.checked=selected.has(item.value);text.title=item.label;
       box.onchange=()=>{changed=true;if(box.checked)selected.add(item.value);else selected.delete(item.value);sync()};
-      line.append(box,text);if(prefs.counts)line.append(el('small',String(item.count)));part.append(line);
+      line.append(box,text);if(prefs.counts)line.append(el('small',String(item.count)));const entry=el('div','','ivf-entry');
+      const only=button('仅筛选此项',()=>{
+       draft[key]={values:[item.value],exclude:false};
+       dismiss();apply(draft,sort,direction);
+      },null,'ivf-only');
+      only.setAttribute('aria-label','仅筛选此项 · '+item.label);
+      entry.append(line,only);part.append(entry);
      }
      list.append(part);index+=100;
     }
@@ -2431,12 +2446,18 @@ function cabinInvoiceDesk(doc,win,api){
    input.oninput=()=>{
     if(!ready)return;
     const term=input.value.toLocaleLowerCase();
-    selected=new Set(items.filter(i=>i.label.toLocaleLowerCase().includes(term)).map(i=>i.value));
+    // Freeze the pre-search set. Only an explicit addition survives a new search.
+    if(!baseline||add.checked)baseline=effective();
+    add.checked=false;
+    extra.hidden=!term||baseline.size===items.length;
+    if(term)selected=new Set(items.filter(i=>i.label.toLocaleLowerCase().includes(term)).map(i=>i.value));
+    else{selected=baseline;baseline=null}
     changed=true;render();
    };
    input.onkeydown=e=>{if(e.key==='Enter'){e.preventDefault();confirm.click()}};
    async function selectField(next){
     commit();key=next;ready=false;changed=false;hideMenus();
+    baseline=null;extra.hidden=true;add.checked=false;
     const ticket=++seq;
     input.value='';input.placeholder='搜索'+fields[key];input.disabled=true;
     for(const b of tabs.children)b.setAttribute('aria-pressed',String(b.dataset.field===key));

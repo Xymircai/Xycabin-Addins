@@ -20,7 +20,7 @@ for _wheel in ('openpyxl-3.1.5-py2.py3-none-any.whl', 'et_xmlfile-2.0.0-py3-none
 
 from . import console as c
 from .models import User
-from .services import read_json
+from .services import BRAND_NAME, read_json
 
 HEAD = ['账号编号', '用户名', '邮箱']
 
@@ -41,7 +41,7 @@ def workbook(rows):
     out = BytesIO()
     book.save(out)
     response = HttpResponse(out.getvalue(), content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet')
-    response['Content-Disposition'] = 'attachment; filename="AuditCabin-users.xlsx"'
+    response['Content-Disposition'] = f'attachment; filename="{BRAND_NAME}-users.xlsx"'
     return response
 
 
@@ -156,13 +156,16 @@ def commit(request, data):
     for item, fields in selected:
         if 'new' in fields:
             user = User(username=item['name'], email=item['email'])
-            c.temporary(user, data.get('password'))
+            c.temporary(user, data.get('password'), actor=actor)
             fresh[item['line']] = user
     with transaction.atomic():
         actor = c.lock_actor(request)
         c.require(actor, 'import')
         c.require(actor, 'bulk')
         c.unpack(actor, data['token'])
+        if fresh:
+            # The operator's role may have changed while we hashed the batch.
+            c.validate_account_password(actor, data.get('password'))
         for item, fields in selected:
             if 'new' in fields:
                 c.require(actor, 'create')

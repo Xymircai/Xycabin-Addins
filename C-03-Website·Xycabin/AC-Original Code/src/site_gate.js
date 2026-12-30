@@ -8,6 +8,10 @@
   return;
  }
  if (session) Object.assign(configuration, session.public);
+ if (configuration.site?.brand_icon) {
+  cabinBrandFavicon(configuration.site.brand_icon);
+  cabinBrandChannel(cabinBrandFavicon);
+ }
  document.querySelectorAll("[data-text]").forEach(function (element) {
   element.textContent = configuration.text[element.dataset.text] || "";
  });

@@ -15,9 +15,9 @@ from django.core.management import call_command
 from django.test import Client, TestCase, override_settings
 from django.utils import timezone as clock
 
-from . import invoice_ocr, mail_settings, music_library, services as s
+from . import invoice_ocr, mail_settings, music_library, project_graph, services as s
 from .models import (AuditEvent, Category, FolderInvoicePolicy, FolderRule, LearningItem,
-                     MailSettings, Resource, SiteSettings, User, WelcomeDownload)
+                     MailSettings, ProjectMap, Resource, SiteSettings, User, WelcomeDownload)
 
 
 class BackupTests(TestCase):
@@ -46,6 +46,98 @@ class BackupTests(TestCase):
 
     def restore(self, source, *modules):
         return self.post('restore/', **source, confirm='恢复配置', modules=list(modules) or list(s.CONFIG_MODULES))
+
+    def test_brand_icon_backup_and_older_site_snapshots(self):
+        s._save_setting('main', {'brand_icon': 'ribbon', 'site_title': '我的站点'})
+        source = self.backup()
+        s._save_setting('main', {'brand_icon': 'axis', 'session_hours': 8})
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(s.system_settings()['brand_icon'], 'ribbon')
+        self.assertEqual(s.system_settings()['session_hours'], 8)
+        captured = s._capture_config()
+        captured['site']['brand_icon'] = 'unknown'
+        with self.assertRaises(ValidationError):
+            s._validate_config(captured)
+        del captured['site']['brand_icon']
+        path = s.config_backup_root() / 'manual' / source['filename']
+        path.write_bytes(s._encoded(s._make_snapshot(captured)))
+        s._save_setting('main', {'brand_icon': 'prism'})
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(s.system_settings()['site_title'], '我的站点')
+        self.assertEqual(s.system_settings()['brand_icon'], 'prism')
+
+    def test_site_backup_restores_shortcuts_without_private_projects(self):
+        field = s.PROJECT_SHORTCUTS_KEY
+        custom = {'child': 'Insert', 'parallel': 'Alt+P', 'join': 'Ctrl+Shift+J'}
+        self.assertEqual(s._capture_config()['site'][field], project_graph.DEFAULT_SHORTCUTS)
+        s._save_setting(field, custom)
+        s._save_setting('main', {'session_hours': 8})
+        project = ProjectMap.objects.create(owner=self.member, title='private-title',
+            graph={'nodes': [{'prompt': 'private-instructions', 'files': [{'text': 'private-file'}]}]},
+            progress={'nodes': {'n1': {'text': 'private-result'}}})
+        source = self.backup()
+        raw = (s.config_backup_root() / 'manual' / source['filename']).read_bytes()
+        self.assertNotIn(b'private-', raw)
+        self.assertNotIn(str(project.pk).encode(), raw)
+        doc = s._parse_snapshot(raw)
+        self.assertEqual(doc['schema_version'], 1)
+        self.assertEqual(s._redacted(doc)['modules']['site'][field], custom)
+        s._save_setting(field, project_graph.DEFAULT_SHORTCUTS)
+        preview = self.post('preview/', **source).json()['modules']
+        self.assertEqual([(m['key'], m['fields']) for m in preview if m['changed']], [('site', [field])])
+        self.assertEqual(self.restore(source, 'login').status_code, 200)
+        self.assertEqual(SiteSettings.objects.get(key=field).data, project_graph.DEFAULT_SHORTCUTS)
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(SiteSettings.objects.get(key=field).data, custom)
+        self.assertNotIn(field, SiteSettings.objects.get(key='main').data)
+        self.assertEqual(self.restore(dict(category='pre-restore', filename='pre-restore-latest.json'),
+                                      'site').status_code, 200)
+        self.assertEqual(SiteSettings.objects.get(key=field).data, project_graph.DEFAULT_SHORTCUTS)
+        self.assertEqual(ProjectMap.objects.get(pk=project.pk).progress, project.progress)
+
+    def test_legacy_site_backup_retains_shortcuts_and_rejects_invalid_values(self):
+        field = s.PROJECT_SHORTCUTS_KEY
+        source = self.backup()
+        captured = s._capture_config()
+        del captured['site'][field]
+        path = s.config_backup_root() / 'manual' / source['filename']
+        path.write_bytes(s._encoded(s._make_snapshot(captured)))
+        custom = {'child': 'Insert', 'parallel': 'Alt+P', 'join': 'Ctrl+Shift+J'}
+        s._save_setting(field, custom)
+        s._save_setting('main', {'site_title': '更新后'})
+        preview = self.post('preview/', **source).json()['modules']
+        self.assertEqual(next(m for m in preview if m['key'] == 'site')['fields'], ['site_title'])
+        self.assertEqual(self.restore(source, 'site').status_code, 200)
+        self.assertEqual(SiteSettings.objects.get(key=field).data, custom)
+        self.assertNotEqual(s.system_settings()['site_title'], '更新后')
+        for invalid in (None, {}, ['Tab'], {**custom, 'child': 'Ctrl+W'},
+                        {**custom, 'join': 'Insert'}, {**custom, 'unknown': 'Tab'}):
+            captured['site'][field] = invalid
+            path.write_bytes(s._encoded(s._make_snapshot(captured)))
+            self.assertEqual(self.post('preview/', **source).status_code, 400)
+            self.assertEqual(self.restore(source, 'site').status_code, 400)
+            self.assertEqual(SiteSettings.objects.get(key=field).data, custom)
+        s._save_setting(field, {})
+        self.assertEqual(self.post(note='无效配置').status_code, 400)
+
+    def test_attachment_limit_backup_excludes_file_indexes(self):
+        s._save_setting('submission_formats', {'skills': None, 'tools': ['zip'], 'attachment_max_mb': 37})
+        s._save_setting('fidx:' + 'a'*24, {'target': 'file:private', 'items': []})
+        source = self.backup()
+        captured = s._capture_config()
+        self.assertEqual(captured['formats']['attachment_max_mb'], 37)
+        self.assertNotIn('file:private', json.dumps(captured))
+        s._save_setting('submission_formats', {'skills': None, 'tools': ['zip'], 'attachment_max_mb': 0})
+        self.assertEqual(self.restore(source, 'formats').status_code, 200)
+        self.assertEqual(s._capture_config()['formats']['attachment_max_mb'], 37)
+        self.assertTrue(SiteSettings.objects.filter(key='fidx:' + 'a'*24).exists())
+        del captured['formats']['attachment_max_mb']
+        s._validate_config(captured)
+        path = s.config_backup_root() / 'manual' / source['filename']
+        path.write_bytes(s._encoded(s._make_snapshot(captured)))
+        s._save_setting('submission_formats', {'skills': None, 'tools': None, 'attachment_max_mb': 12})
+        self.assertEqual(self.restore(source, 'formats').status_code, 200)
+        self.assertEqual(s._capture_config()['formats'], {'skills': None, 'tools': ['zip'], 'attachment_max_mb': 12})
 
     def test_admin_only(self):
         for user, expected in [(None, 401), (self.member, 403), (self.staff, 403)]:

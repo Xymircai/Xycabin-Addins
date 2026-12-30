@@ -17,10 +17,13 @@ function timer(ms){
  const t=timers.get(n);assert.equal(t.ms,ms);timers.delete(n);return t.fn();
 }
 async function main(){
- create(doc,win,api,()=>left++,()=>music++);
+ const applied=[];
+ const brand={version:0,saving:false,apply(kind){this.version++;applied.push(kind)}};
+ create(doc,win,api,()=>left++,()=>music++,brand);
  assert.equal(calls.length,0);
- request=async()=>({user,music_defaults:{}});
+ request=async()=>({user,music_defaults:{},brand_icon:"axis"});
  await timer(30000);
+ assert.deepEqual(applied,["axis"]);
  assert.equal(calls[0],"/api/auth/session/?music=1");assert.equal(music,1);
  doc.hidden=true;events.visibilitychange();assert.equal(timers.size,0);
  await channel.onmessage();assert.equal(calls.length,1);
@@ -33,10 +36,16 @@ async function main(){
  request=()=>new Promise(resolve=>{finish=resolve});
  const inFlight=timer(10000),count=calls.length;
  await channel.onmessage();events["cabin-auth-stale"]();assert.equal(calls.length,count);
- request=async()=>({user});finish({user});await inFlight;await new Promise(setImmediate);
- assert.equal(calls.length,count+1);
+ brand.apply("prism"); // Another tab saved while the first request was pending.
+ request=async()=>({user,brand_icon:"prism"});finish({user,brand_icon:"axis"});await inFlight;await new Promise(setImmediate);
+ assert.deepEqual(applied,["axis","axis","prism","prism"]);
+ brand.saving=true;
+ request=async()=>({user,brand_icon:"ribbon"});
+ await timer(10000);assert.equal(applied.at(-1),"prism");
+ brand.saving=false;
+ assert.equal(calls.length,count+2);
  request=async()=>({user:{...user,permissions:["review"]}});
  await timer(10000);assert.equal(reloads,1);assert.equal(left,1);
- console.log("SessionProbe: interval, music, hidden, resume, offline, concurrent events, changed grants PASS");
+ console.log("SessionProbe: interval, music, hidden, resume, offline, concurrent events, stale brand response, changed grants PASS");
 }
 main().catch(error=>{console.error(error);process.exitCode=1});

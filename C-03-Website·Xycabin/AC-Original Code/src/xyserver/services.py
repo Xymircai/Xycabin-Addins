@@ -27,11 +27,14 @@ from site_core import extend_guides, GUIDE_ID, attach_tutorials, display_version
 from .download_policy import permitted_resources, policy_indicators, visible_rows
 from .models import (AuditEvent, Category, FolderInvoicePolicy, FolderRule, LearningItem, MailSettings,
                      Resource, SiteSettings, Throttle, User, WelcomeDownload)
-from .release_assets import REGISTRY_KEY, release_file
+from .release_assets import REGISTRY_KEY, release_details, release_file
+from .site_startup import BRAND_NAME, LEGACY_BRANDS, display_brand
 from .tutorial_uploads import attach_uploaded_tutorials
 
 NAVIGATION_KEY = 'navigation_pane'
 WEB_DIRECTORY_KEY = 'web_directory'
+PROJECT_SHORTCUTS_KEY = 'project_shortcuts'
+BRAND_ICONS = ('axis', 'ribbon', 'prism')
 BUILTIN_NAVIGATION_CATEGORIES = frozenset({'addins', 'skills', 'tools'})
 NAVIGATION_PAGES = frozenset({'welcome', 'learning', 'upload', 'team', 'feedback', 'links'})
 NON_CATALOG_CATEGORIES = ('addins', 'learning')
@@ -119,10 +122,47 @@ def directory_groups(groups):
     return result
 
 
+AGENT_DIRECTORY_ADDITIONS = (
+    {'name': 'Claude', 'description': 'Anthropic AI 对话与编程助手', 'url': 'https://claude.ai/'},
+    {'name': 'Qoder', 'description': 'Agentic AI 编程平台', 'url': 'https://qoder.com/'},
+)
+
+
 def web_directory_settings(saved=None):
     if saved is None:
         saved = SiteSettings.objects.filter(key=WEB_DIRECTORY_KEY).values_list('data', flat=True).first() or {}
     return {'groups': saved.get('groups', defaults()['web_directory']), 'revision': saved.get('revision', 0)}
+
+
+def ensure_web_directory_entries(group_name='Agent 应用', entries=AGENT_DIRECTORY_ADDITIONS):
+    """Idempotently append missing links to a web_directory group without touching existing entries."""
+    from django.db import connection
+    with transaction.atomic():
+        if connection.vendor == 'sqlite':
+            SiteSettings.objects.filter(pk=-1).update(data={})
+        row, _ = SiteSettings.objects.select_for_update().get_or_create(key=WEB_DIRECTORY_KEY)
+        current = web_directory_settings(row.data)
+        groups = copy.deepcopy(current['groups'])
+        existing = {directory_url(link['url']) for group in groups for link in group.get('links', [])}
+        target = next((group for group in groups if group['name'].casefold() == group_name.casefold()), None)
+        if target is None:
+            target = {'name': group_name, 'links': []}
+            groups.append(target)
+        added = []
+        for raw in entries:
+            item = directory_link(raw)
+            if item['url'] in existing:
+                continue
+            existing.add(item['url'])
+            target['links'].append(item)
+            added.append(item['name'])
+        if not added:
+            return added
+        # Validate limits and uniqueness without rewriting older entries or badges.
+        directory_groups(groups)
+        row.data = {**row.data, 'groups': groups, 'revision': current['revision'] + 1}
+        row.save(update_fields=['data'])
+        return added
 
 
 def defaults():
@@ -135,6 +175,9 @@ def load_defaults(path, modified_at):
     from site_core import load, payload
     config = vars(load(path))
     data = payload(config, settings.SITE_ROOT)
+    # A server can keep its existing configuration when the site code is upgraded.
+    if data['site']['title'] in LEGACY_BRANDS:
+        data['site']['title'] = BRAND_NAME
     # The online page serves these assets by URL. Keep only catalog metadata here.
     for scene in data['background']['scenes']:
         scene.pop('audio_base64', None)
@@ -144,9 +187,9 @@ def load_defaults(path, modified_at):
     return data
 
 
-def display_brand(value):
-    """Read older public labels using the current website name."""
-    return value.replace('XyCabin', defaults()['site']['title'])
+def brand_icon(data):
+    value = data.get('brand_icon')
+    return value if value in BRAND_ICONS else BRAND_ICONS[0]
 
 
 def system_settings(saved=None):
@@ -156,8 +199,8 @@ def system_settings(saved=None):
         saved = SiteSettings.objects.filter(key='main').values_list('data', flat=True).first() or {}
     data = {**initial, **saved}
     data.pop('domain_expiry_local', None)
-    data['site_title'] = display_brand(data['site_title'])
-    if data['site_title'] in ('AuditCabin', 'XyCabin'):
+    data['brand_icon'] = brand_icon(data)
+    if data['site_title'] in (*LEGACY_BRANDS, BRAND_NAME):
         data['site_title'] = initial['site_title']
     if data['site_intro'] in (
         '从看清公式的每一条引用，到让文档跟随表格更新。两个加载项，一处完整的使用与开发指南。',
@@ -365,7 +408,7 @@ def download_targets(resource, synced=None, embedded=False):
         direct = ''
     if not direct and synced and release_file(resource['id'], synced).is_file():
         direct = 'release'
-    if not direct and embedded and (resource.get('download_url') is not None or 'direct_download_url' in resource):
+    if not direct and embedded and not resource.get("attachment_disabled") and (resource.get('download_url') is not None or 'direct_download_url' in resource):
         direct = 'embedded'
     return direct, baidu
 
@@ -462,6 +505,10 @@ def public_site(packages=(), user=None, *, saved=None):
                 version = version or display_version(synced['tag'])
             if version:
                 resource['download_version'] = version
+        if direct == 'release':
+            resource['download_versions'] = [
+                dict(item, url=root + '/versions/' + item['id'])
+                for item in release_details(identity, synced, resource) if item['available']]
         downloads[identity] = channels
         resource.pop('direct_download_url', None)
         resource.pop('baidu_download_url', None)
@@ -483,7 +530,8 @@ def public_site(packages=(), user=None, *, saved=None):
     for resource in products + catalog:
         attach_catalog_tutorials(resource)
     attach_uploaded_tutorials(products + catalog)
-    return {'site': {**base['site'], 'title': config['site_title'], 'intro': config['site_intro']},
+    return {'site': {**base['site'], 'title': config['site_title'], 'intro': config['site_intro'],
+                     'brand_icon': config['brand_icon']},
             'categories': [category_data(c, edits=edits) for c in Category.objects.filter(visible=True)],
             'products': products, 'catalog': catalog,
             'downloads': downloads, 'welcome_downloads': welcome_downloads, 'navigation_hidden': hidden_navigation(saved.get(NAVIGATION_KEY, {})),
@@ -710,7 +758,7 @@ def check_captcha(request, purpose, data, consume=False, email=None):
 
 # Configuration snapshots are server-signed JSON, never model dumps or file archives.
 CONFIG_MODULES = {
-    'site': '网站资料', 'login': '注册与登录', 'mail': '发信邮箱', 'formats': '投稿格式',
+    'site': '网站资料', 'login': '注册与登录', 'mail': '发信邮箱', 'formats': '投稿与附件',
     'navigation': '侧栏显示', 'web_directory': '网址导航', 'welcome': '主页推荐下载',
     'catalog': '分类与资源配置', 'folder_rules': '文件夹命名规则与策略', 'music': '音乐盒配置',
     'retention': '回收站保留期限', 'grant_templates': '管理员权限模板', 'invoice_settings': '发票策略与 OCR 配置',
@@ -875,8 +923,8 @@ def _with_policy(row, names):
 
 
 def _capture_config():
-    from . import invoice_ocr, music_library, recycle, submissions
-    keys = ['main', submissions.POLICY_KEY, NAVIGATION_KEY, WEB_DIRECTORY_KEY, 'account_retention',
+    from . import invoice_ocr, music_library, project_graph, recycle, submissions
+    keys = ['main', submissions.POLICY_KEY, NAVIGATION_KEY, WEB_DIRECTORY_KEY, PROJECT_SHORTCUTS_KEY, 'account_retention',
             recycle.POLICY_KEY, 'grant_templates', music_library.KEY, 'invoice_budget', invoice_ocr.BAIDU_SETTINGS_KEY]
     saved = dict(SiteSettings.objects.filter(key__in=keys).values_list('key', 'data'))
     main = system_settings(saved.get('main', {}))
@@ -903,8 +951,11 @@ def _capture_config():
     music = saved.get(music_library.KEY, {})
     audio = music_library.audio_defaults(music)
     ocr = saved.get(invoice_ocr.BAIDU_SETTINGS_KEY, {})
+    site = {k: main[k] for k in ('site_title', 'site_intro', 'brand_icon')}
+    # Only the site-wide bindings belong in this archive. Maps and their contents are private.
+    site[PROJECT_SHORTCUTS_KEY] = saved.get(PROJECT_SHORTCUTS_KEY, project_graph.DEFAULT_SHORTCUTS.copy())
     return {
-        'site': {k: main[k] for k in ('site_title', 'site_intro')},
+        'site': site,
         'login': {k: main[k] for k in ('registration_enabled', 'email_verification_enabled', 'session_hours')},
         'mail': _pick(mail, _MAIL_FIELDS),
         'formats': submissions.submission_formats(),
@@ -938,9 +989,14 @@ def _shape(data, fields, optional=()):
 
 
 def _validate_config(m):
-    from . import authority, invoice_policy, music_library, submissions
+    from . import authority, invoice_policy, music_library, project_graph, submissions
     _shape(m, dict.fromkeys(CONFIG_MODULES, dict))
-    _shape(m['site'], dict(site_title=str, site_intro=str))
+    _shape(m['site'], dict(site_title=str, site_intro=str, brand_icon=str, project_shortcuts=dict),
+           ['brand_icon', PROJECT_SHORTCUTS_KEY])
+    if 'brand_icon' in m['site']:
+        _check_config(m['site']['brand_icon'] in BRAND_ICONS)
+    if PROJECT_SHORTCUTS_KEY in m['site']:
+        project_graph.shortcuts(m['site'][PROJECT_SHORTCUTS_KEY])
     _shape(m['login'], dict(registration_enabled=bool, email_verification_enabled=bool, session_hours=int))
     _check_config(1 <= m['login']['session_hours'] <= 720)
     _shape(m['mail'], {**dict.fromkeys(_MAIL_FIELDS.split(), str), 'smtp_port': int}, ['auth_code_encrypted'])
@@ -1125,6 +1181,14 @@ def download_config_backup(actor, area, name, mode):
 def _prepare_config(target, current, selected):
     """Resolve live references once for both preview and apply. Never recreate business objects."""
     from .music_library import music_path
+    from .submissions import ATTACHMENT_LIMIT
+    if 'site' in selected:
+        # Preserve current settings when restoring snapshots that predate these features.
+        for field in ('brand_icon', PROJECT_SHORTCUTS_KEY):
+            target['site'].setdefault(field, current['site'][field])
+    if 'formats' in selected:
+        # Older signed snapshots predate the separate companion file limit.
+        target['formats'].setdefault(ATTACHMENT_LIMIT, current['formats'][ATTACHMENT_LIMIT])
     skipped = []
     users = {name: pk for name, pk in User.objects.filter(removed_at__isnull=True).values_list('username', 'pk')}
     staff = {str(pk) for pk in User.objects.filter(is_staff=True, removed_at__isnull=True).values_list('pk', flat=True)}
@@ -1261,11 +1325,14 @@ def _restore_catalog(catalog, live, actor):
 def _apply_config(target, live, selected, actor):
     from . import invoice_ocr, music_library, recycle, submissions
     changed = {k for k in selected if target[k] != live[k]}
-    if changed & {'site', 'login'}:
+    main_fields = {k: v for module in changed & {'site', 'login'} for k, v in target[module].items()
+                   if k != PROJECT_SHORTCUTS_KEY and v != live[module][k]}
+    if main_fields:
         main, _ = SiteSettings.objects.select_for_update().get_or_create(key='main')
-        for key in changed & {'site', 'login'}:
-            main.data.update(target[key])
+        main.data.update(main_fields)
         main.save(update_fields=['data'])
+    if 'site' in changed and target['site'][PROJECT_SHORTCUTS_KEY] != live['site'][PROJECT_SHORTCUTS_KEY]:
+        _save_setting(PROJECT_SHORTCUTS_KEY, target['site'][PROJECT_SHORTCUTS_KEY])
     if 'mail' in changed:
         MailSettings.objects.update_or_create(key='main', defaults=target['mail'])
     for name, key in [('formats', submissions.POLICY_KEY), ('navigation', NAVIGATION_KEY),

@@ -170,7 +170,7 @@ def main():
     assert embedded['feedback']['emails'] == config['FEEDBACK']['emails']
     assert 'versions_all' not in embedded['text'] and 'filter="all"' not in source
     assert '06 / FEEDBACK' not in source and 'id="sound-toggle"' in source
-    custom = {k: copy.deepcopy(config[k]) for k in ("SITE", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "THEME", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
+    custom = {k: copy.deepcopy(config[k]) for k in ("SITE", "FOOTER_LINKS", "TEXT", "PRODUCTS", "WORKFLOW", "FUTURE", "THEME", "SOUND", "BACKGROUND", "FEEDBACK", "DOWNLOADS")}
     custom["SITE"]["title"] = '自定义小屋 </script><script>alert(1)</script>'
     custom["PRODUCTS"][0]["guides"][0]["steps"] = ["__SITE_THEME__ & 新步骤"]
     custom["TEXT"]["hero_primary"] = "自定义入口"
@@ -178,7 +178,21 @@ def main():
     custom['SOUND'].update(enabled=False, gain=0.02, frequency_hz=880)
     custom['FEEDBACK'].update(emails=['custom@example.org'], intro='反馈 </script> & 自定义', subject='新增功能建议')
     custom['THEME'].update(version_fill='#123456', version_selected_fill='#234567', version_text='#abcdef')
+    custom["FOOTER_LINKS"][0] = ("栏目 <A>", [("链接 & 示例", "#welcome")])
     changed = render(custom, ROOT)
+    assert 'aria-controls="footer-menu-1">栏目 &lt;A&gt;</button>' in changed
+    assert 'data-route="#welcome">链接 &amp; 示例</a>' in changed
+    for index in range(1, 4):
+        assert changed.count(f'class="footer-trigger" aria-expanded="false" aria-controls="footer-menu-{index}"') == 1
+        assert changed.count(f'class="footer-menu" id="footer-menu-{index}" hidden') == 1
+    invalid_links = copy.deepcopy(custom)
+    invalid_links["FOOTER_LINKS"][0] = ("测试", [("站外", "https://example.test")])
+    try:
+        render(invalid_links, ROOT)
+    except ValueError as error:
+        assert "页脚链接" in str(error)
+    else:
+        raise AssertionError("External footer routes must be rejected")
     custom_data = json.loads(re.search(r'<script id="site-data" type="application/json">(.*?)</script>', changed, re.S).group(1))
     assert custom_data["site"]["title"] == custom["SITE"]["title"]
     assert "<script>alert(1)</script>" not in changed

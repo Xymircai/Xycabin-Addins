@@ -303,6 +303,14 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 
 24. r27 登录页与首页共用 site_auth.js 的 cabinAtmosphere。登录页不加载个人编辑器。游客通过 POST /api/guest/ 建立浏览器会话，公开目录按匿名可见范围过滤，下载、资料预览、管理及个人接口仍要求登录。公开分包使用摘要核验，admin 仍限管理员。访问去重沿用签名浏览器 Cookie，打开登录页不计数。测试覆盖直达链接、刷新、登录后继续操作及游客转登录去重。
 25. 头像用 SiteSettings 的 avatar:账号编号 保存版本，文件存入运行目录 avatars，上传只接受当前账号。按账号编号批量解析昵称和头像，历史来源无账号时保留纯文字。/api/ 下统一 no-store，页面显示用 /media/avatars/ 的版本地址。网址投稿分别写入 websub:标识，审核与后台编辑在同一 web_directory 修订锁下检查重复和容量。导航与审核权限分开检查。回归入口为 xyserver/test_community.py。发布前确认本地分离的资料库及发票脚本与生产合并入口按换行拼接后逐字节相同。
+26. 注册、激活、找回和个人设置的新密码使用 xyserver/password_policy.py 和 site_auth.js 的 passwordChecks，长度按 Unicode 码点计算，数字用 Nd，符号用 P 或 S。四种邮箱验证码共用 mail_verification.check_bound_code，预校验成功只返回有效期，正式提交在账号事务中核销。两步合计错误五次失效，重置密码对未知邮箱返回一致反馈。门槛页按 auth- 前缀提取控件和关键帧，运行 test_performance 复核 110 KiB 上限。
+27. 页脚三组上弹菜单由 C3 的 FOOTER_LINKS 配置，site_core.footer_navigation 校验和转义后写入模板。site_app.js 依据当前可见栏目隐藏链接和空组。桌面检查悬停移入菜单、点击、键盘和 Esc，触屏检查点外部收起、窄屏及横屏下今日小站与页脚互不遮挡。前后台共用 mountRail，收起时点击应关闭浮层并进入首个可用子页，悬停或按右方向键展开子菜单。保持 site-data 和 installer-assets 不变，生产短目录的模板使用已渲染导航。站内目标使用 data-route，版本更新指向 #welcome/updates。验证注册、找回、换绑和首次激活时使用隔离数据库与内存邮箱，公网检查不发送测试邮件。
+28. 用户信息管理通过 console.validate_account_password 按操作者身份校验新增、编辑和临时密码。仅超级管理员在该页面可跳过长度和字符组合规则，包括编辑自己。Excel 导入在写锁外计算密码哈希，在锁内按最新权限复核。编辑时密码留空表示保留，清空其他账号密码需明确勾选。登录与当前密码复核须保留首尾空格和完整长度。回归见 xyserver/test_console.py。
+29. FinAxis 的 SVG 与动态 favicon 共用 site_template.html 中的图形，默认星枢双轴与 site_favicon.ico 一致。主页设置的图标卡片通过 PATCH /api/admin/brand-icon/ 单独保存 SiteSettings 中的 brand_icon，后端校验 welcome 权限，仅接受 axis、ribbon、prism。保存成功后更新当前页面并通知同源标签页，已登录的其他会话随原有会话检查同步。旧配置快照缺少图标字段时保留当前选择。回归覆盖八套配色、深浅模式、减少动态效果、保存失败和刷新重入。
+30. 使用旧快照时，xyserver/site_startup.py 在拆分登录页、主站内联页和分包前映射 AuditCabin、XyCabin 及首页导航 Cabin。默认标题为 Hub · FinAxis，保留自定义站名。旧快照中的 site-data 与 installer-assets 原样保留。核对生产短目录中合并的 site_learning.js 包含最新 site_session.js，并分别核验登录页、主站、通知邮件和导出文件名。
+31. site_learning.js 仅在原有移动权限生效时允许从 .learning-title-link 开始鼠标拖动。移动达到 6 像素后才接管，拖动结束或取消时抑制同次点击。核验文件、文件夹、上级目录、面包屑、多选、无效落点和 Esc，兼顾修饰键、键盘与触屏点击。
+32. 项目入口为 #tools/projects。site_core 将 site_projects.js 编入 library，site_projects.css 编入 style。生产短目录的脚本和样式合并在 site_learning.js 与 site_style.css。游客和离线用户只读示例，私有导图用账号过滤、修订号防止覆盖。project_graph 拒绝循环、失效连线和未声明字段。修改输入清除本节点及下游状态。project_jobs 按依赖派发，每个账号同时运行一张图，每图最多三项并发。汇总框等待所有前置节点完成，转交结果且不调用模型。project_agents 只连接预设 HTTPS 服务商，禁止从导图接收地址。仅传递该任务、提取的附件文字和所需前置结果，密钥限请求及运行内存。回归用模拟传输覆盖并发、人工确认、重试、停止与迟到结果，见 test_projects.py 和 test_project_files.py。
+33. 超级管理员登录先验图形验证码及账号密码。device_login.py 用待验证会话绑定账号状态，验证绑定邮箱的一次性验证码后才建立登录会话，签发 30 天有效、限本主机且带签名的 Secure、HttpOnly、SameSite=Strict 浏览器 Cookie。密码、邮箱或会话代际变化时原信任失效。仅超级管理员能更改发信设置，换绑经个人设置验证。启用前须核对超级管理员账号、已验证邮箱与可用发信配置，缺失时不能跳过验证。test_device_login.py 和隔离浏览器测试使用内存邮箱。生产只做无敏感内容的就绪检查。
 
 ## 3. 下载字节与离线验收
 
@@ -311,12 +319,19 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 3. `verify_installers` 在构建端核 SHA-256 并逐字节对照本轮 EXE。`download_probe.js` 对正式 HTML 的 Blob 做比对。现场以 `file://` 打开网页，各下载一包，用 `Get-FileHash -Algorithm SHA256` 对照独立包，记录浏览器版本、实际保存字节数、摘要和浏览器提示。
 4. 用 try/catch 处理 localStorage。存储不可用时保留本次页面状态。剪贴板失败时提供可选文字。浏览器策略拒绝 file 访问时记录策略与实际入口。
 
+5. 五项内置资源在 release_assets.py 中登记。release_attachments 按资源存放当前记录及 older 列表，旧单条可直接读取。编辑、删除和历史下载按记录标识核对，仍需资源可见与密码授权。上传和同步按数值比较三段版本号，先提交元数据，再复核同路径引用，清理被淘汰的文件。高于容量时拒绝排在前三名以后的新上传。超管索引仅将脱离登记的旧安装包标为“未上架旧包”。删除时按索引指纹复查路径，锁定版本注册表，排除当前、历史及回收中资源的引用，记录审计。回归见 xyserver/test_resource_index.py。
+
+6. 文件附件由 xyserver/file_attachments.py 维护。按主资源标识或资料 UUID 批量取 fidx: 索引，文件以 UUID 存在运行目录 file-attachments。管理权按资源授权和原上传账号编号判断。下载与内联预览复核主文件可见范围和密码，预览按内容与后缀选取类型。主文件彻底清理后删除附件。资料库 ZIP 在权限检查后将同名目录和附件分别去重。只将单份上限写入投稿配置，旧配置快照没有该字段时保留当前值。回归见 xyserver/test_file_attachments.py 和 xyserver/test_config_backups.py。
+7. site_shared.js 提供文件菜单、附件行及预览。生产短目录把 site_shared.js、site_session.js、site_learning.js、site_invoices.js 合并在 site_learning.js，发布时按此顺序核对。触屏检查窄表横向滚动后打开菜单、选项贴边、键盘和焦点。仅活动行支持改名时处理 F2 或 Shift+F2，没有活动行再检查唯一勾选行。扩展可能在页面收到按键前拦截 F2，验收时分开检查默认浏览器、Vimium C 默认映射和本站按键例外。双击文件夹行复用原有打开操作，跳过索引、勾选框、链接、操作按钮及编辑控件。站内资源索引仍在原位展开或收起。
+8. 搜索框与文字共用伸缩时序，放大镜位置保持不动。用长账号名核对 1780 像素附近的导航间距，同时检查鼠标离开、键盘聚焦、Ctrl+K、窄屏与减少动态效果。
+
 ## 4. 声音参数与异步播放
 
 1. 点击音效为 640 Hz 正弦、70 ms、默认增益 0.40、上限 1.0，可信按钮点击限频 100 ms。背景默认 tranquility、音量 0.25、上限 0.90。保留 afternoon 与 tranquility 场景 ID，音效和背景分别调节后通过总静音和压缩器。
 2. 项目内 `tranquility.mp3` 使用原音频 60 至 111 秒片段，128 kbps、44.1 kHz 立体声、首尾 200 ms 淡化。普通构建读取项目片段。Base64 转 ArrayBuffer 并经 `decodeAudioData` 解码，缓存后循环，暂停保留进度，换曲从头开始。
 3. `xy-home-audio` v2 对旧音量百分比除以 2，一次迁移后保存 v2 和原音效开关。以用户选择的静音、零音量和曲目为准，失效曲目回到默认。
-4. 自动播放和首次交互补播均开启时，在首次可信导航、指南或主题点击里先 resume，再异步解码。跳过搜索输入、音频控件及合成事件。用代次令牌处理暂停、静音、零音量、换曲和 pagehide，释放旧源和待调度任务。手动播放可重试。运行音频状态机探针，再在目标浏览器验证首次交互、暂停和换曲。
+4. 从收藏夹直达时，新文档可能没有用户激活。开启自动播放和首次交互补播后，音频上下文若稍后进入 running 则继续起播。仍受限时，鼠标主键按下、触控或笔抬起、有效按键和辅助点击可触发恢复。在同一可信事件内发出 resume() 与流式 play()，两者均就绪才显示播放。跳过 Esc、组合键、文本输入与合成事件，音乐盒按钮单独处理。策略拒绝和设备超时允许下次操作重试。暂停、静音、零音量、换曲和 pagehide 取消待恢复请求，解码失败不重复启动。
+   验收使用 Edge 的 auto_bookmark 导航，先观察无交互状态，再覆盖首次点击主题、先按 Esc 后点击、设备无响应和允许直接起播。测试时用本地静音数据替代曲目，核对音乐进度、按钮音效在压缩器后的信号及同一时刻只有一个活动音源。
 5. 音乐盒的时长可来自目录，不能据此判断解码完成。音频上下文恢复限时 3 秒，暂停重试应取消旧请求，超时释放失效上下文，下次播放重建。按钮音效仅保留最近一次且不超过 250 毫秒的点击。流式播放调用 play() 后继续追加数据，避免等待播放和等待缓冲互相阻塞。MSE 启动 5 秒未完成时回退原生播放，原生启动限时 10 秒。验收覆盖暂停期间切回前台、设备中断、迟到回调及连续重试。
 
 ## 5. 自动化发布规范
@@ -466,7 +481,9 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 核对 `PASS release`、测试报告、离线网页、六份在线资源、`release.json` 中的生产父页摘要以及补丁清单。确认 `releases/$Version/` 和 `server-update/` 两处同名归档字节一致，实际 SHA-256 与本轮构建回执、清单、.sha256 一致。`$Digest` 取自本轮已核准的新包回执。记录版本、字节数、摘要和适用基线。用隔离环境验证两种目录、完整与精简网页、重复应用、备份恢复、保留后续业务数据。受限发布工具与网站补丁分开维护。
 
-**含迁移的独立构建**。使用新名称 `YYYYMMDD-ops-修订号`，单包上限 8 MiB。以 r29b 的 `tools/catalog_release.py` 为实例，用实际基线和本轮探针校验允许修改的文件、增量补丁、受保护区以及唯一预期的迁移计划。先生成候选包并做只读预检，在隔离数据库演练成功、迁移中断恢复、重复发布和后续写入保护，再用 `--release` 固化候选包。核对两处原包、摘要、独立页与在线资源。`deploy/catalog_0026.py` 只适用于 0025 升至 0026 及复验 0026，新迁移需匹配自己的起止版本。普通网站更新仍按 site-v2 流程构建。
+**含迁移的独立构建**。使用新名称 `YYYYMMDD-ops-修订号`，单包上限 8 MiB。以 r29b 的 `tools/catalog_release.py` 为实例，用实际基线和本轮探针校验允许修改的文件、增量补丁、受保护区以及唯一预期的迁移计划。先生成候选包并做只读预检，在隔离数据库演练成功、迁移中断恢复、重复发布和后续写入保护，再用 `--release` 固化候选包。核对两处原包、摘要、独立页与在线资源。`deploy/catalog_0026.py` 只适用于 0025 升至 0026 及复验 0026，新迁移需匹配自己的起止版本。
+
+**0027 现场基线**。r40c 从 0026 迁移到 0027_project_map，仅新建个人项目导图表。对应[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/probe.py>)只适用于这一组起止版本。现有 tools/deploy/probe.py 的 site-v2 迁移校验范围截至 0026，不能对 0027 继续使用。受限入口独立更新并核验之前，使用已授权的 ops-v1、当前版本原包及匹配实际数据库结构的探针。无迁移更新在各阶段检查 0027 表与索引，停服后确认没有待执行的迁移，保持业务数据不变。照常完成只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
 
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
@@ -518,6 +535,8 @@ if ($LASTEXITCODE -ne 0) { throw '请复核已部署的文件和服务状态' }
 
 筛选、条件计数和工作簿从 invoice_api.report 的目录授权范围出发，先应用原查询并合并附件，再按 invoice_columns.COLUMNS 的白名单处理列条件。读取候选值时排除当前字段的旧条件，其余条件继续生效。导出按全部匹配的顶层记录取数，按目录复查 invoice_stats 或 invoice_review，保留票号和文件名的文本类型。用 test_invoice_columns 覆盖多页、空白、组合筛选、权限撤销和公式样式文件名。交付时同步核对 site_api.js、site_learning.js、site_invoices.js、site_admin.css 与页面内联片段。r22d 兼容路径与 r23 分包路径分别验证，按相反安装顺序回滚。
 
+搜索前的所选值按字段保存。勾选追加后，变更搜索词时合并为下一次的初始选项。计数、确认和两项导出共用去重结果。“仅筛选此项”只更新当前字段，保留其他条件。桌面和触屏都应核对选择数、记录数与导出行数。
+
 ## 7. 电子发票 PDF 缺字排查
 
 当预览只有红色底版、二维码和税号时，先检查 PDF 文字层和实际渲染结果。未嵌入的 STSong-Light 可能使用 UniGB-UCS2-H。Ubuntu 需安装 fonts-noto-cjk、fontconfig、poppler-data 和 poppler-utils。核对 fc-list 中文字体、Adobe-GB1 的 CMap 和 cidToUnicode 文件。新环境按 requirements-server.txt 安装 pypdfium2。r20 增量安装将对应架构的库解压到 xyserver/_pdfium20，回滚保留系统包。
@@ -568,6 +587,8 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 5. **停用**。管理员可在 `/home/cabinfiles/.ssh/authorized_keys` 单独撤销文件入口对应的授权行，核实已有会话结束后再处理专属 sudoers 规则。保留审计记录及隔离项目。勿删除或更改 cabinops 的密钥和网站受限发布配置。
 
 ## 11. 上海实例服务器文件整理方案与目录规范
+
+网站端的“站内资源索引”由 server_files.desk 校验超管和会话后调用 resource_index.py。查询仅使用业务目录和登记文件，按服务器端索引与文件状态复查选择。索引不依赖独立文件服务。发票原件、回收站与其他运行目录不在索引内。“专用整理区”和“高级运维视图”继续通过独立文件服务处理。切回简洁视图时收回临时写入授权。
 
 适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的[网站目录盘点](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/inventory-20261227/网站目录摘要.md>)、本机 inventory.sqlite3 及当日 16 时的[安装包只读复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
 

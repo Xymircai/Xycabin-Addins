@@ -137,22 +137,24 @@ class ConsoleTests(TestCase):
         book.save(out)
         preview=self.client.post(EXCEL,{'file':SimpleUploadedFile('sample.xlsx',out.getvalue())}).json()
         picks={str(r['line']):r['fields'] for r in preview['rows'] if r['fields'] and r['line']<=104}
-        data={'token':preview['token'],'picked':picks,'password':'12345678'}
+        data={'token':preview['token'],'picked':picks,'password':'12345678!'}
         self.assertEqual(self.post(data,EXCEL).json(),{'created':85,'updated':3,'skipped':32})
         self.assertEqual(self.post(data,EXCEL).status_code,400)
         u=User.objects.create_user('=1+1')
-        exported=load_workbook(BytesIO(self.client.get(EXCEL,{'ids':u.pk}).content))
+        response=self.client.get(EXCEL,{'ids':u.pk})
+        self.assertIn('FinAxis-users.xlsx',response['Content-Disposition'])
+        exported=load_workbook(BytesIO(response.content))
         self.assertEqual(exported.active['B2'].data_type,'s')
 
     def test_two_activation_sessions(self):
-        console.temporary(self.member,'12345678')
+        console.temporary(self.member,'12345678!',actor=self.admin)
         self.member.save()
         first,second=Client(),Client()
         for browser in [first,second]:
             with patch('xyserver.services.secrets',wraps=secrets) as rng:
                 rng.choice.return_value='A'
                 challenge=browser.get('/api/auth/captcha/',{'purpose':'login'}).json()
-            login=self.post({'username':'member','password':'12345678','captcha':'AAAA','captcha_id':challenge['id']},
+            login=self.post({'username':'member','password':'12345678!','captcha':'AAAA','captcha_id':challenge['id']},
                             '/api/auth/login/',browser)
             self.assertTrue(login.json()['activation'])
             self.assertIsNone(browser.get('/api/auth/session/').json()['user'])
@@ -161,14 +163,18 @@ class ConsoleTests(TestCase):
         email='first@example.com'
         with patch('xyserver.mail_verification.mail_connection',return_value=(mail.get_connection(),'test@example.com')):
             self.assertEqual(self.post({'email':email,'send':True},path,first).status_code,200)
+        self.assertEqual(mail.outbox[-1].subject,'FinAxis 首次登录验证码')
         code=re.search(r'[0-9]{6}',mail.outbox[-1].body).group()
-        data={'email':email,'password':'strong-new','confirm':'strong-new','code':code}
+        preview={'email':email,'purpose':'activate','code':code}
+        self.assertFalse(self.post(preview,'/api/auth/verify-email-code/',second).json()['verified'])
+        self.assertTrue(self.post(preview,'/api/auth/verify-email-code/',first).json()['verified'])
+        data={'email':email,'password':'strong-new1','confirm':'strong-new1','code':code}
         self.assertEqual(self.post({**data,'code':'bad'},path,first).status_code,400)
         self.assertEqual(self.post(data,path,first).status_code,200)
         self.assertEqual(self.post(data,path,second).status_code,400)
         self.member.refresh_from_db()
-        self.assertTrue(self.member.email_verified and self.member.check_password('strong-new'))
-        self.assertFalse(self.member.check_password('12345678'))
+        self.assertTrue(self.member.email_verified and self.member.check_password('strong-new1'))
+        self.assertFalse(self.member.check_password('12345678!'))
 
     def test_migration_stops_on_mismatched_summary(self):
         from types import SimpleNamespace
@@ -203,6 +209,70 @@ class ConsoleTests(TestCase):
         self.assertEqual((tomorrow.visits,tomorrow.browsers),(1,1))
         self.assertEqual(SiteVisit.objects.count(),15000)
 
+    def test_account_password_exemption_belongs_to_operator_and_console_only(self):
+        owner = Client()
+        owner.force_login(self.owner)
+        path = f'{USERS}{self.member.pk}/'
+        for value in ('1', 'onlyletters', '   ', '密码🙂', 'a' * 66 + '7!', ' 长' * 550 + '末尾 '):
+            data = {'username': 'member', 'password': value, 'is_superuser': True}
+            self.assertEqual(self.client.patch(path, data, content_type='application/json').status_code, 400)
+            saved = owner.patch(path, data, content_type='application/json')
+            self.assertEqual(saved.status_code, 200, saved.content)
+            self.member.refresh_from_db()
+            self.assertFalse(self.member.is_superuser)
+            self.assertTrue(self.member.check_password(value))
+        for bad in (None, 123456, [], {}):
+            data = {'username': 'member', 'password': bad}
+            self.assertEqual(owner.patch(path, data, content_type='application/json').status_code, 400)
+        browser = Client()
+        login = '/api/auth/login/'
+        with patch('xyserver.views.consume_captcha'):
+            self.assertEqual(self.post({'username':'member', 'password':value[:-1]}, login, browser).status_code, 401)
+            self.assertEqual(self.post({'username':'member', 'password':value}, login, browser).status_code, 200)
+        profile = '/api/auth/profile/password/'
+        data = {'account': self.member.pk, 'current':value, 'password':'123456', 'confirm':'123456'}
+        self.assertEqual(self.post(data, profile, browser).status_code, 400)
+        data.update(password='MyNext123!', confirm='MyNext123!')
+        self.assertEqual(self.post(data, profile, browser).status_code, 200)
+        self.assertEqual(self.post({'username':'shortnew','password':'123456'}, USERS, owner).status_code, 201)
+        self.assertTrue(User.objects.get(username='shortnew').check_password('123456'))
+
+    def test_import_and_temporary_password_use_current_operator(self):
+        book = Workbook()
+        book.active.append(['账号编号','用户名','邮箱'])
+        book.active.append(['','imported',''])
+        out = BytesIO()
+        book.save(out)
+        def preview():
+            row = self.client.post(EXCEL, {'file':SimpleUploadedFile('users.xlsx', out.getvalue())}).json()
+            return {'token':row['token'], 'picked':{'2':['new']}, 'password':'123456'}
+        self.assertEqual(self.post(preview(), EXCEL).status_code, 400)
+        self.assertFalse(User.objects.filter(username='imported').exists())
+        self.client.force_login(self.owner)
+        payload = preview()
+        # Recheck the actor after hashing outside the write lock.
+        changed = User.objects.get(pk=self.owner.pk)
+        changed.is_superuser = False
+        changed.grants = ['users', 'bulk', 'import', 'create']
+        with patch('xyserver.console.lock_actor', return_value=changed):
+            self.assertEqual(self.post(payload, EXCEL).status_code, 400)
+        self.assertFalse(User.objects.filter(username='imported').exists())
+        self.assertEqual(self.post(payload, EXCEL).status_code, 200)
+        imported = User.objects.get(username='imported')
+        self.assertTrue(imported.check_password('123456'))
+        self.assertIsNotNone(imported.activation_due)
+        self.client.force_login(self.admin)
+        reset = self.change('temporary', [imported])
+        self.assertEqual(self.post(dict(reset, password='123456')).status_code, 400)
+        self.client.force_login(self.owner)
+        reset = self.change('temporary', [imported])
+        self.assertEqual(self.post(dict(reset, password='')).status_code, 400)
+        value = '临时' * 100
+        self.assertEqual(self.post(dict(reset, password=value)).status_code, 200)
+        with patch('xyserver.views.consume_captcha'):
+            response = self.post({'username':'imported','password':value}, '/api/auth/login/', Client())
+        self.assertTrue(response.json()['activation'])
+
     def test_superuser_short_and_empty_password_policy_and_login(self):
         # Regular admin with password/create caps still cannot set <8 chars or empty password
         self.admin.grants = ['users', 'create', 'password']
@@ -219,15 +289,32 @@ class ConsoleTests(TestCase):
                                          content_type='application/json')
         self.assertEqual(res_new_empty.status_code, 400)
 
-        # Superuser can set <8 chars and empty password for both regular users and admins, but NOT for self
+        # A superuser can choose a short password for self, but cannot clear it.
         owner_client = Client()
-        owner_client.force_login(self.owner)
+        self.owner.email, self.owner.email_verified = 'owner@example.test', True
+        self.owner.set_password('original-test-password')
+        self.owner.save()
+        with patch('xyserver.services.secrets', wraps=secrets) as rng:
+            rng.choice.return_value = 'A'
+            captcha = owner_client.get('/api/auth/captcha/?purpose=login').json()
+        with patch('xyserver.mail_verification.mail_connection', return_value=(mail.get_connection(), 'site@example.test')):
+            challenge = self.post({'username': 'owner', 'password': 'original-test-password',
+                                   'captcha': 'AAAA', 'captcha_id': captcha['id']}, '/api/auth/login/', owner_client)
+        self.assertTrue(challenge.json()['device_required'])
+        code = re.search(r'[0-9]{6}', mail.outbox[-1].body).group()
+        self.assertTrue(self.post({'code': code}, '/api/auth/device/', owner_client).json()['user']['is_superuser'])
         self_short = owner_client.patch(f'{USERS}{self.owner.pk}/',
-                                        {'username': self.owner.username, 'email': '', 'active': True, 'role': 'superadmin', 'password': '123'},
+                                        {'username': self.owner.username, 'email': self.owner.email, 'active': True, 'role': 'superadmin', 'password': '123456'},
                                         content_type='application/json')
-        self.assertEqual(self_short.status_code, 400)
+        self.assertEqual(self_short.status_code, 200, self_short.content)
+        self.assertEqual(owner_client.get(USERS).status_code, 200)
+        keep = owner_client.patch(f'{USERS}{self.owner.pk}/', {'username': 'owner', 'password': ''},
+                                  content_type='application/json')
+        self.assertEqual(keep.status_code, 200)
+        self.owner.refresh_from_db()
+        self.assertTrue(self.owner.check_password('123456'))
         self_clear = owner_client.patch(f'{USERS}{self.owner.pk}/',
-                                        {'username': self.owner.username, 'email': '', 'active': True, 'role': 'superadmin', 'password': '', 'clear_password': True},
+                                        {'username': self.owner.username, 'email': self.owner.email, 'active': True, 'role': 'superadmin', 'password': '', 'clear_password': True},
                                         content_type='application/json')
         self.assertEqual(self_clear.status_code, 403)
 

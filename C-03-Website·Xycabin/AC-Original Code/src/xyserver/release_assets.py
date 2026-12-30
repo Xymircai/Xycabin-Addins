@@ -6,7 +6,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from http.client import HTTPException
 from pathlib import Path
-from tempfile import NamedTemporaryFile
+from tempfile import NamedTemporaryFile, TemporaryDirectory
 from time import monotonic
 from urllib.error import URLError
 from urllib.parse import quote, urlsplit
@@ -14,9 +14,9 @@ from urllib.request import HTTPRedirectHandler, Request, build_opener
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
-from django.db import transaction
+from django.db import connection, transaction
 
-from site_core import display_version
+from site_core import display_version, release_version
 
 from .models import AuditEvent, Resource, SiteSettings
 
@@ -207,18 +207,20 @@ def sync_release(slug, actor):
         entry, asset = asset_entry(latest, filename)
         entry['source'] = source
         stage = '下载和保存附件'
-        with (open_mirror(mirror, mirror_item(entry)) if mirror else open_release_asset(asset)) as response:
-            save_release_file(response, release_file(slug, entry), entry, deadline)
+        with TemporaryDirectory(dir=settings.RUNTIME_ROOT) as work:
+            staged = Path(work) / 'asset'
+            with (open_mirror(mirror, mirror_item(entry)) if mirror else open_release_asset(asset)) as response:
+                save_release_file(response, staged, entry, deadline)
+            publish_release(slug, entry, actor, staged=staged)
     except (URLError, OSError, HTTPException, ValueError, TypeError, KeyError, AttributeError) as exc:
         logger.warning('Release sync failed for %s (%s, %s): %s', slug, source, stage, type(exc).__name__)
         label = '发布镜像' if mirror else 'GitHub'
         raise ValidationError(f'{label}：{stage}失败，当前下载文件未更新。') from exc
 
-    publish_release(slug, entry, actor)
     return entry
 
 
-def replace_release(slug, upload, version, actor, notes=''):
+def replace_release(slug, upload, version, actor, notes='', target=''):
     if slug not in RELEASE_ASSETS or not Resource.active().filter(slug=slug, submission__isnull=True).exists():
         raise ValidationError('请选择支持附件替换的资源。')
     filename = upload.name
@@ -237,43 +239,142 @@ def replace_release(slug, upload, version, actor, notes=''):
                 stream.write(chunk)
         published_at = datetime.now(PUBLICATION_ZONE).isoformat(timespec='seconds')
         entry = {'tag': version, 'filename': filename, 'sha256': checksum.hexdigest(),
-                 'size': upload.size, 'source': 'local-upload', 'uploader': actor.get_username(),
+                 'size': upload.size, 'source': 'local-upload', 'uploader': actor.get_username(), 'uploader_id': actor.pk,
                  'published_on': published_at[:10], 'published_at': published_at}
-        path = release_file(slug, entry)
-        path.parent.mkdir(parents=True, exist_ok=True)
-        staged.replace(path)
-        publish_release(slug, entry, actor, notes=notes)
+        publish_release(slug, entry, actor, notes=notes, staged=staged, target=target)
         return entry
     finally:
         if staged:
             staged.unlink(missing_ok=True)
 
 
+def release_entries(current, data=None):
+    """Keep the head readable by older manifests and single-version installations."""
+    if not current:
+        return []
+    head = dict(current)
+    older = head.pop('older', [])
+    if data and data.get('attachment_version'):
+        head['tag'] = data['attachment_version']
+    return [head, *older]
+
+
+def release_id(entry):
+    # A replacement invalidates the old URL, even if it has the same version number.
+    fields = [entry.get(k) for k in ('tag', 'filename', 'sha256', 'published_at', 'notes')]
+    return hashlib.sha256(json.dumps(fields).encode()).hexdigest()[:32]
+
+
+def release_order(entry):
+    number = release_version(entry['tag'], legacy=True)
+    parts = tuple(map(int, number.split('.'))) if number else (-1,)
+    return parts, publication_timestamp(entry.get('published_at')) or entry.get('published_on', '')
+
+
+def release_details(slug, current, data):
+    history = {display_version(v['version']): v for v in [*data.get('versions', []), *data.get('published_versions', [])]}
+    result = []
+    for entry in release_entries(current, data):
+        tag = display_version(entry['tag'])
+        item = history.get(tag, {})
+        path = release_file(slug, entry)
+        available = path.is_file() and path.resolve() == path
+        result.append(dict(id=release_id(entry), version=tag, filename=entry['filename'],
+                           size=entry.get('size') or (path.stat().st_size if available else None),
+                           published_at=entry.get('published_at') or entry.get('published_on') or item.get('published_at', ''),
+                           notes=entry.get('notes') or item.get('summary', ''), available=available))
+    return result
+
+
+def _remove_unused(slug, expired):
+    # Called after commit. Serialize with writers before rechecking shared content paths.
+    with transaction.atomic():
+        if connection.vendor == 'sqlite':
+            # SQLite ignores select_for_update. Acquire its writer lock before checking references.
+            SiteSettings.objects.filter(key=REGISTRY_KEY).update(key=REGISTRY_KEY)
+        row = SiteSettings.objects.select_for_update().get(key=REGISTRY_KEY)
+        keep = {release_file(slug, e) for e in release_entries(row.data.get(slug))}
+        for path in expired - keep:
+            if path.resolve() != path or not path.is_relative_to(settings.RUNTIME_ROOT / 'release-downloads' / slug):
+                continue
+            try:
+                path.unlink(missing_ok=True)
+            except OSError:
+                logger.warning('Could not remove superseded attachment for %s', slug)
+                continue
+            try:
+                path.parent.rmdir()
+            except OSError:
+                pass
+
+
 @transaction.atomic
-def publish_release(slug, entry, actor, *, notes=''):
+def publish_release(slug, entry, actor, *, notes='', staged=None, target='', delete=False):
     resource = Resource.active().select_for_update().filter(slug=slug, submission__isnull=True).first()
-    if resource is None:
-        raise ValidationError('同步期间资源已被移除。')
+    if resource is None or slug not in RELEASE_ASSETS:
+        raise ValidationError('资源已被移除或不支持更新附件。')
     row, _ = SiteSettings.objects.select_for_update().get_or_create(key=REGISTRY_KEY)
-    previous = row.data.get(slug)
-    local = entry.get('source') == 'local-upload'
-    if previous and not local and 'release_id' in previous and (
-            previous['release_id'], previous['asset_id']) > (entry['release_id'], entry['asset_id']):
-        raise ValidationError('另一次同步已发布了更新的附件。请刷新页面。')
-    resource.data['direct_download_url'] = ''
-    resource.data.pop('direct_download_version', None)
-    resource.data.pop('attachment_version', None)
-    if local and not resource.builtin:
-        resource.data['version'] = entry['tag']
+    old = release_entries(row.data.get(slug), resource.data)
+    editing = next((v for v in old if release_id(v) == target), None)
+    if (target or delete or entry is None) and editing is None:
+        raise ValidationError('该版本已变更，请刷新后再试。')
+    versions = [v for v in old if v is not editing]
+    action = 'release.delete'
+    if not delete:
+        if entry is None:
+            entry = dict(editing)
+            action = 'release.notes'
+        else:
+            local = entry.get('source') == 'local-upload'
+            action = 'release.replace' if local else 'release.sync'
+            if not local and any('release_id' in v and (v['release_id'], v['asset_id']) >
+                                 (entry['release_id'], entry['asset_id']) for v in old):
+                raise ValidationError('另一次同步已发布了更新的附件。请刷新页面。')
+        tag = display_version(entry['tag'])
+        previous = next((v for v in versions if display_version(v['tag']) == tag), None)
+        if previous and editing:
+            raise ValidationError('版本号已存在，请选择对应版本替换。')
+        versions = [v for v in versions if v is not previous]
+        entry['notes'] = notes if action != 'release.sync' else (previous or {}).get('notes', notes)
+        versions.append(entry)
+        versions.sort(key=release_order, reverse=True)
+        versions = versions[:3]
+        if entry not in versions:
+            raise ValidationError('该版本低于已上架的三个版本，未更改现有附件。')
     if resource.builtin:
-        if previous:
-            previous_at = previous.get('published_at') or resource.updated_at
-            record_release_notes(resource, previous['tag'], '', previous_at, previous.get('published_on'))
-        record_release_notes(resource, entry['tag'], notes, entry.get('published_at'), entry.get('published_on'))
+        if old:
+            prior = old[0]
+            record_release_notes(resource, prior['tag'], '', prior.get('published_at') or resource.updated_at,
+                                 prior.get('published_on'))
+        if not delete:
+            record_release_notes(resource, entry['tag'], notes, entry.get('published_at'), entry.get('published_on'))
+        if versions and (delete or versions[0] is not entry):
+            head = versions[0]
+            record_release_notes(resource, head['tag'], '', head.get('published_at'), head.get('published_on'))
+    resource.data.pop('attachment_version', None)
+    if staged:
+        resource.data['direct_download_url'] = ''
+        resource.data.pop('direct_download_version', None)
+    if versions:
+        resource.data.pop('attachment_disabled', None)
+        row.data[slug] = dict(versions[0], older=versions[1:])
+        if not resource.builtin:
+            resource.data['version'] = display_version(versions[0]['tag'])
+    else:
+        row.data.pop(slug, None)
+        resource.data['attachment_disabled'] = True
     resource.save(update_fields=['data', 'updated_at'])
-    row.data[slug] = entry
     row.save(update_fields=['data'])
-    AuditEvent.objects.create(actor=actor, action='release.replace' if local else 'release.sync', target=slug)
+    AuditEvent.objects.create(actor=actor, action=action, target=slug)
+    if staged:
+        path = release_file(slug, entry)
+        if path.resolve() != path:
+            raise ValidationError('附件存储路径异常。')
+        path.parent.mkdir(parents=True, exist_ok=True)
+        staged.replace(path)
+    expired = {release_file(slug, v) for v in old} - {release_file(slug, v) for v in versions}
+    if expired:
+        transaction.on_commit(lambda: _remove_unused(slug, expired), robust=True)
 
 
 def record_release_notes(resource, version, notes, published_at=None, published_on=None):

@@ -108,3 +108,6 @@ class HomePerformanceTests(TestCase):
             self.assertContains(page, token)
         self.assertNotContains(page, 'id="site-data"')
         self.assertNotContains(page, 'createCabinAdmin(')
+        self.assertNotContains(page, '.cabin-row-menu')
+        self.assertNotContains(page, '.footer-actions')
+        self.assertContains(page, '@keyframes auth-wave')

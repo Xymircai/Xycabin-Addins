@@ -50,20 +50,22 @@ function createCabinDaybook(api) {
  }
  const menu=dock.querySelector("section"),trigger=dock.querySelector(".day-trigger");
  // On phones the floating button would sit over the workbook controls.
- const compact=matchMedia("(max-width:600px)");
+ const compact=matchMedia("(max-width:600px)"),short=matchMedia("(max-height:540px)");
  const actions=document.querySelector(".top .header-actions");
  function placeDock(){
   const focused=(dock.contains(document.activeElement)||document.activeElement===homeBadge)&&document.activeElement;
   if(homeBadge){
    if(compact.matches)welcomeView.prepend(homeBadge);
-   else document.body.insertBefore(homeBadge,dock.parentElement===document.body?dock:dialog);
+   else document.body.insertBefore(homeBadge,dialog);
   }
-  if(compact.matches&&actions)actions.prepend(dock);
-  else if(dock.parentElement!==document.body)document.body.insertBefore(dock,dialog);
+  if((compact.matches||short.matches)&&actions)actions.prepend(dock);
+  // Stick within the main content so the dock stops before the footer.
+  else (document.getElementById("main")||document.body).append(dock);
   if(focused)focused.focus({preventScroll:true});
  }
  placeDock();
  compact.addEventListener("change",placeDock);
+ short.addEventListener("change",placeDock);
  let tick=0, revision=0, city="",weather=null, lastMode="", zone, currentTool, manualWeather=false, syncWeatherDialog=null;
  function clock(){
   const now=new Date(),hour=now.getHours();
@@ -84,7 +86,9 @@ function createCabinDaybook(api) {
  trigger.onclick=()=>panel(menu.hidden);
  menu.querySelector("button").onclick=()=>{panel(false);trigger.focus()};
  document.addEventListener("visibilitychange",timers);
- document.addEventListener("pointerdown",e=>{if(!menu.hidden&&!dock.contains(e.target))panel(false)});
+ function leaveDock(e){if(!menu.hidden&&!dock.contains(e.target))panel(false)}
+ document.addEventListener("pointerdown",leaveDock);
+ document.addEventListener("focusin",leaveDock);
  document.addEventListener("keydown",e=>{if(e.key==="Escape"&&!menu.hidden){panel(false);trigger.focus()}});
  window.addEventListener("hashchange",()=>{panel(false);if(dialog.open)dialog.close()});
  dialog.addEventListener("close",()=>{revision++;syncWeatherDialog=null;dialog.replaceChildren();dialog.oncancel=null;delete dialog.dataset.sky;delete dialog.dataset.night;delete dialog.dataset.period;delete dialog.dataset.weather;timers();if(document.documentElement.dataset.page==="welcome")(menu.hidden&&returnFocus||trigger).focus({preventScroll:true})});

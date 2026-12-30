@@ -249,12 +249,13 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
  $("group-clear").addEventListener("click",function(){
   grouping=[];groupOrders.clear();groupingChanged(columns[0][0]);
  });
- var collapsedGroups=new Set(),groupRows=[];
+ var collapsedGroups=new Set(),groupRows=[],expandedFiles=new Set();
  function refreshGroupRows(){
   var anyOpen=false,anyClosed=false;
   groupRows.forEach(function(entry){
    // Parents precede their descendants. Keep the original controls, listeners and selections.
    entry.row.hidden=!!entry.parent&&(entry.parent.row.hidden||collapsedGroups.has(entry.parent.key));
+   if(entry.extra)entry.extra.sync(entry.row.hidden);
    if(!entry.toggle)return;
    var folded=collapsedGroups.has(entry.key);
    entry.toggle.setAttribute("aria-expanded",String(!folded));
@@ -380,9 +381,19 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   dragFrame=win.requestAnimationFrame(dragScroll);
  }
  function beginDrag(event,item,row){
-  if(event.button!==0||event.pointerType==="touch"||event.target.closest("a,button,input,textarea,select,.learning-row-actions")||!ready||busy)return;
+  if(!ready||busy||event.button!==0||event.pointerType==="touch"||event.ctrlKey||event.metaKey||event.altKey||event.shiftKey)return;
+  const control=event.target.closest("a,button,input,textarea,select,.learning-row-actions");
+  if(control&&!control.classList.contains("learning-title-link"))return;
   drag={item:item,source:row,pointer:event.pointerId,x:event.clientX,y:event.clientY,started:false};
  }
+ // Releasing over the same title still emits a click, even when Escape cleared the drag.
+ let draggedPointer=null;
+ doc.addEventListener("pointerdown",()=>{draggedPointer=null},true);
+ doc.addEventListener("click",function(event){
+  if(draggedPointer===null||event.detail===0||(event.pointerId!=null&&event.pointerId!==draggedPointer))return;
+  draggedPointer=null;
+  event.preventDefault();event.stopImmediatePropagation();
+ },true);
  doc.addEventListener("pointermove",function(event){
   if(!drag||event.pointerId!==drag.pointer)return;
   if(!(event.buttons&1)||!drag.source.isConnected){clearDrag();return}
@@ -390,6 +401,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   if(!drag.started){
    if(Math.hypot(x-drag.x,y-drag.y)<6)return;
    drag.started=true;
+   draggedPointer=event.pointerId;
    drag.source.classList.add("learning-drag-source");
    doc.documentElement.classList.add("learning-drag-active");
    win.getSelection()?.removeAllRanges();
@@ -405,9 +417,6 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   clearDrag();
   if(!started)return;
   event.preventDefault();
-  function suppressClick(click){click.preventDefault();click.stopImmediatePropagation()}
-  doc.addEventListener("click",suppressClick,{once:true,capture:true});
-  win.setTimeout(function(){doc.removeEventListener("click",suppressClick,true)},0);
   if(target)move(item,target.dataset.learningDropTarget);
  });
  doc.addEventListener("pointercancel",clearDrag);
@@ -430,15 +439,6 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
     dropTarget(parentLink,item.id,item.name);$("trail").append(parentLink);
    }
   });
- }
- function showPreview(item){
-  var media=node(item.preview==="video"?"video":"img");
-  media.src=item.resource?"/media/catalog/"+item.resource:"/media/learning/"+item.id;
-  if(item.preview==="video"){media.controls=true;media.playsInline=true;media.preload="metadata";media.setAttribute("aria-label",item.name)}
-  else media.alt=item.name;
-  $("preview-title").textContent=item.name;
-  $("preview-content").replaceChildren(media);
-  preview.showModal();
  }
  function showEditor(item,deleting){
   if(busy||!ready)return;
@@ -546,12 +546,27 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   cell.append(trigger);
   return cell;
  }
+ function projectEntry(){
+  const row=node("tr","","pm-entry"),name=node("td"),wrap=node("div","","learning-table-name");
+  const mark=node("span","","pm-mark");
+  mark.setAttribute("aria-hidden","true");
+  mark.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="6" height="6" rx="1.5"/><rect x="16" y="15" width="6" height="6" rx="1.5"/><path d="M8 12h4m4-6h-4v12h4"/></svg>';
+  const title=node("div"),href="#tools/projects";
+  title.append(link("项目集成管理",href,"learning-title-link"),node("small","任务导图 · AI 工作流","upload-hint"));
+  wrap.append(mark,title);name.append(wrap);
+  const open=node("td");open.append(link("打开导图",href,"text-link learning-link"));
+  row.append(node("td"),node("td","A-1","learning-col-index"),name,node("td","—","learning-col-modified"),
+   node("td","在线工具"),node("td","—","learning-col-size"),node("td","FinAxis"),open);
+  return row;
+ }
  function renderItems(data){
   var items=data.items, counts=new Map(), previousPath=[], rows=[], ancestors=[];
   groupRows=[];
   (data.groups||[]).forEach(function(group){counts.set(JSON.stringify([group.group_key]),group.count)});
   (data.group_counts||[]).forEach(function(group){counts.set(JSON.stringify(group.path),group.count)});
   selection.reset(true);
+  if(library==="tools"&&!folder&&page===1&&chosenGroup===null&&
+    "a-1 项目集成管理 任务导图 ai 工作流 在线工具 finaxis".includes(search.value.trim().toLowerCase()))rows.push(projectEntry());
   items.forEach(function(item){
    var path=item.group_path||[], shared=0;
    while(shared<path.length&&path[shared]===previousPath[shared])shared++;
@@ -581,36 +596,44 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
     title.append(node("small",details,"upload-hint learning-file-description"));
    }
    if(!isFolder&&item.review_status&&item.review_status!=="approved")title.append(node("small",item.review_label,"upload-hint"));
-   if(!isFolder){
-    if(item.preview)controls.append(action(T.learning_preview,function(event){
-     access.authorize(item.resource?"resource":"learning",item.resource||item.id,item.name,event.currentTarget,function(){showPreview(item)});
-    }));
-    if(catalog){
-     var download=resourceDownload(item.resource,item.name);
-     if(download)controls.append(download);
-    }else{
-     var file=link(T.learning_download,"/downloads/learning/"+item.id,"text-link button-quiet");
-     file.download=item.name;controls.append(file);
+   const extra=cabinFileAttachments(doc,win,api,{
+    item,title,access,library,transfers,refresh:requestReload,expanded:expandedFiles,
+    archive:source=>downloadArchive([item],source)
+   });
+   const menu=[], open=nameLine.querySelector("a"),openFolder=isFolder?()=>open.click():null;
+   if(isFolder){
+    dropTarget(row,item.id,item.name);
+    menu.push({label:"打开文件夹",run:openFolder},{label:"下载文件夹",run:extra.archive});
+    controls.append(action("下载文件夹",event=>extra.archive(event.currentTarget)));
+   }else{
+    if(item.preview){
+     controls.append(action(T.learning_preview,event=>extra.preview(event.currentTarget)));
+     menu.push({label:T.learning_preview,run:extra.preview});
     }
+    const download=catalog?resourceDownload(item.resource,item.name):link(T.learning_download,"/downloads/learning/"+item.id,"text-link button-quiet");
+    if(download){
+     if(!catalog)download.download=item.name;
+     controls.append(download);
+     menu.push({label:T.learning_download,run:()=>download.click()});
+    }
+    if(open)menu.push({label:"打开说明页",run:()=>open.click()});
+    menu.push(...extra.actions);
    }
    if(item.can_manage){
     item.parent=folder;row.classList.add("learning-draggable");
     row.addEventListener("pointerdown",function(event){beginDrag(event,item,row)});
     row.addEventListener("dragstart",function(event){event.preventDefault()});
-    controls.append(action("移动",function(){
-     pendingMove=item;$("transfer-label").textContent="选择目标文件夹，将「"+item.name+"」移到此处";buttons();
-    }),action(T.learning_rename,function(){showEditor(item,false)}),
-                    action(T.learning_delete,function(){showEditor(item,true)},"text-link learning-link learning-delete"));
-   }
-   if(isFolder){
-    dropTarget(row,item.id,item.name);
-    controls.prepend(action("下载文件夹",function(event){downloadArchive([item],event.currentTarget)}));
+    menu.push("-",{label:T.learning_rename,rename:true,run:()=>showEditor(item,false)},
+     {label:"移动",run:()=>{
+      pendingMove=item;$("transfer-label").textContent="选择目标文件夹，将「"+item.name+"」移到此处";buttons();
+     }},{label:T.learning_delete,danger:true,run:()=>showEditor(item,true)});
    }
    var checkbox=bills.watch(item,selection.add(item,true));
+   controls.append(cabinRowMenu(doc,win).bind(row,menu,{checked:()=>checkbox.checked,openFolder}));
    select.append(checkbox);
    if(ancestors.length){
     ancestors.forEach(entry=>entry.boxes.push(checkbox));
-    groupRows.push({row:row,parent:ancestors[ancestors.length-1]});
+    groupRows.push({row,extra,parent:ancestors[ancestors.length-1]});
    }
    main.append(glyph,title);first.append(main);actions.append(controls);
    var date=node("td","","learning-col-modified");date.append(modified);
@@ -620,11 +643,11 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    row.append(select,indexCell(item,row),first,date,node("td",item.file_type||"无扩展名"),
     node("td",cabinFolderSizeLabel(item),"learning-col-size"),author);
    row.append(actions);
-   rows.push(row);
+   rows.push(row,...extra.rows);
   });
   refreshGroupRows();
   list.replaceChildren.apply(list,rows);
-  if(!items.length)list.append(tableMessage(search.value.trim()||chosenGroup!==null?T.learning_no_match:T.learning_empty,"learning-empty"));
+  if(!rows.length)list.append(tableMessage(search.value.trim()||chosenGroup!==null?T.learning_no_match:T.learning_empty,"learning-empty"));
   if(list.inert)list.inert=false;
   motion.cancel(list);
   selection.sync();
@@ -679,8 +702,15 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    if(ticket===getTicket){list.setAttribute("aria-busy","false");buttons()}
   }
  }
+ let projectDesk;
  function sync(user,visible,scope,id,title,routePrefix){
   var identity=user?user.id:api.isGuest?.()?"guest":null, destination=id===undefined?folder:id, nextLibrary=scope||library;
+  const inProjects=visible&&nextLibrary==="tools"&&destination==="projects";
+  if(inProjects){
+   if(!projectDesk)projectDesk=createFinProjects(doc,win,api,$("workspace"));
+   projectDesk.open(user);
+   visible=false;
+  }else projectDesk?.close(identity);
   var switched=nextLibrary!==library;
   const signingIn=userId==="guest"&&!!user&&visible&&!switched;
   const previousSearch=search.value;
@@ -702,8 +732,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   $("listing").setAttribute("aria-label",libraryTitle+"文件列表");
   isAdmin=!!user?.is_admin&&(!user.permissions||user.permissions.includes("resources"));
   userId=identity;active=visible;folder=destination;
-  $("gate").hidden=!!userId;
-  $("workspace").hidden=!userId;
+  $("gate").hidden=inProjects||!!userId;
+  $("workspace").hidden=inProjects||!userId;
   $("login").hidden=!api.isOnline();
   $("gate-text").textContent=api.isOnline()?T.learning_guest:T.learning_offline;
   if(reset){
@@ -720,7 +750,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    $("workspace").classList.remove("learning-file-drag");
    search.value="";input.value="";input.removeAttribute("accept");ready=false;busy=false;uploading=false;uploadRules=null;
    activeRule=null;availableRules=[];renameRuleEditor=null;cabinRuleHelpers.renderBanner(doc,$("rule-banner"),null);
-   chosenGroup=null;collapsedGroups.clear();groupRows=[];
+   chosenGroup=null;collapsedGroups.clear();expandedFiles.clear();groupRows=[];
    $("group-filter").hidden=true;groupValue.replaceChildren();
    selection.reset();
    $("trail").replaceChildren();$("pager").hidden=true;$("up").hidden=true;
@@ -736,31 +766,14 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   if(userId==="guest"){
    win.cabinRequireLogin(source,()=>downloadArchive(items,source));return;
   }
-  var path="/downloads/library/"+library+"/archive", params=new win.URLSearchParams(), stamp=revision;
-  items.forEach(function(item){params.append(item.kind==="folder"?"folder":"item",item.id)});
-  var url=path+"?"+params.toString();
-  async function prepare(){
-   if(stamp!==revision)return;
-   try{
-    var result=await api.request(url+"&inspect=1");
-    if(stamp!==revision)return;
-    if(result.lock){
-     access.authorize(result.lock.kind,result.lock.id,result.lock.name,source,prepare);
-     return;
-    }
-    notice(result.external.length?"下列资源由外部网站提供，请分别打开下载。":"");
-    result.external.forEach(function(item){
-     status.append(" ",link(item.name,item.url,"text-link"));
-    });
-    if(result.archive){
-     var anchor=link("",url+"&transfer="+result.transfer);
-     transfers.archive(result,api);
-     anchor.download="";
-     doc.body.append(anchor);anchor.click();anchor.remove();
-    }
-   }catch(error){if(stamp===revision)notice(error.message,true)}
-  }
-  prepare();
+  const stamp=revision;
+  cabinLibraryArchive(doc,win,api,{library,items,source,transfers,access,notify:notice,
+   current:()=>revision===stamp,
+   external:entries=>{
+    notice(entries.length?"下列资源由外部网站提供，请分别打开下载。":"");
+    entries.forEach(item=>status.append(" ",link(item.name,item.url,"text-link")));
+   }
+  });
  }
 
  function trashSelected(items){

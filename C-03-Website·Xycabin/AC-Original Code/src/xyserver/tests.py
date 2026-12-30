@@ -261,14 +261,18 @@ class WebsiteAccounts(TestCase):
         self.addCleanup(response.close)
         icon = b''.join(response.streaming_content)
         self.assertTrue(icon.startswith(b'\x00\x00\x01\x00'))
+        from django.conf import settings
+        from site_core import FAVICON_FILE
+        self.assertEqual(icon, (settings.SITE_ROOT / FAVICON_FILE).read_bytes())
         encoded = base64.b64encode(icon).decode('ascii')
         self.assertContains(self.client.get('/'), f'href="data:image/vnd.microsoft.icon;base64,{encoded}"')
         self.assertEqual(self.client.head('/favicon.ico').status_code, 200)
 
-    def test_guest_bootstrap_only_contains_auth_settings(self):
+    def test_gate_bootstrap_only_contains_auth_settings_and_icon(self):
         data = self.client.get('/api/bootstrap/').json()
         self.assertIsNone(data['user'])
-        self.assertEqual(set(data['public']), {'registration_enabled', 'email_verification_enabled'})
+        self.assertEqual(set(data['public']), {'registration_enabled', 'email_verification_enabled', 'site'})
+        self.assertEqual(data['public']['site'], {'brand_icon': 'axis'})
         self.client.force_login(self.member)
         data = self.client.get('/api/bootstrap/').json()
         self.assertEqual(len(data['public']['products']), 2)
@@ -540,7 +544,9 @@ class WebsiteAccounts(TestCase):
                                     method='patch').status_code, 400)
         other_session = Client()
         other_session.force_login(protected)
-        changed = self.write(protected_url, {'username': 'renamed_owner', 'email': 'owner@example.test',
+        self.assertEqual(self.write(protected_url, {'username': 'renamed_owner', 'email': 'owner@example.test'},
+                                    method='patch').status_code, 400)
+        changed = self.write(protected_url, {'username': 'renamed_owner',
                                              'password': 'Updated-Password-123'}, method='patch')
         self.assertEqual(changed.status_code, 200)
         self.assertEqual(changed.json()['item']['username'], 'renamed_owner')
@@ -548,6 +554,7 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.client.get('/api/auth/session/').json()['user']['username'], 'renamed_owner')
         self.assertIsNone(other_session.get('/api/auth/session/').json()['user'])
         protected.refresh_from_db()
+        self.assertEqual(protected.email, 'protected@example.test')
         self.assertTrue(protected.check_password('Updated-Password-123'))
         self.assertEqual(self.write(member_url, self.user_payload(self.member, role='admin'), method='patch').status_code, 200)
         self.assertEqual(self.write(member_url, self.user_payload(self.member, role='user'), method='patch').status_code, 200)
@@ -1078,7 +1085,9 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.client.get(url).status_code, 403)
         groups = self.client.get('/api/bootstrap/').json()['public']['web_directory']
         self.assertEqual([group['name'] for group in groups], ['知识导航', '工具导航', 'Agent 应用', '团队空间'])
-        self.assertEqual(sum(len(group['links']) for group in groups), 15)
+        self.assertEqual(sum(len(group['links']) for group in groups), 17)
+        agent_urls = {item['url'] for item in groups[2]['links']}
+        self.assertTrue({'https://claude.ai/', 'https://qoder.com/'} <= agent_urls)
         self.assertEqual(groups[1]['links'][0]['url'], 'https://download.rsmchina.com.cn/#/login')
         self.assertEqual(self.write(url, {'groups': [], 'revision': 0}, method='patch').status_code, 403)
         self.login()
@@ -1096,6 +1105,31 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.client.get('/api/bootstrap/').json()['public']['web_directory'], [group])
         self.assertEqual(self.write(url, {'groups': [], 'revision': 1}, method='patch').status_code, 200)
         self.assertEqual(self.client.get('/api/bootstrap/').json()['public']['web_directory'], [])
+
+    def test_ensure_web_directory_entries_preserves_custom_links(self):
+        from .services import ensure_web_directory_entries, web_directory_settings
+        custom_groups = [
+            {'name': '知识导航', 'links': [{'name': '企查查', 'description': '查询', 'url': 'https://www.qcc.com/'}]},
+            {'name': 'Agent 应用', 'links': [
+                {'name': 'GitHub', 'description': '代码', 'url': 'https://github.com/'},
+                {'name': 'CustomOne', 'description': '自定义1', 'url': 'https://custom-one.example/', 'badge': 'C1'},
+                {'name': 'CustomTwo', 'description': '自定义2', 'url': 'https://custom-two.example/'},
+            ]},
+        ]
+        SiteSettings.objects.update_or_create(key='web_directory', defaults={'data': {'groups': custom_groups, 'revision': 5}})
+        added = ensure_web_directory_entries('Agent 应用')
+        self.assertEqual(added, ['Claude', 'Qoder'])
+        after = web_directory_settings()
+        self.assertEqual(after['revision'], 6)
+        agent = next(g for g in after['groups'] if g['name'] == 'Agent 应用')
+        self.assertEqual(agent['links'][:3], custom_groups[1]['links'])
+        self.assertEqual([x['url'] for x in agent['links']], [
+            'https://github.com/', 'https://custom-one.example/', 'https://custom-two.example/',
+            'https://claude.ai/', 'https://qoder.com/',
+        ])
+        # Second call is idempotent and does not bump revision or duplicate entries.
+        self.assertEqual(ensure_web_directory_entries('Agent 应用'), [])
+        self.assertEqual(web_directory_settings()['revision'], 6)
 
     def test_public_update_manifest_follows_active_download_sources(self):
         url = '/update/manifest.json'
@@ -1346,6 +1380,8 @@ class WebsiteAccounts(TestCase):
             self.assertTrue(self.write(review, {'action': 'retry-email'}).json()['email_sent'])
         self.assertEqual(len(mail.outbox), 1)
         self.assertEqual(mail.outbox[0].to, [account.email])
+        self.assertEqual(mail.outbox[0].subject, 'FinAxis 注册审核通过')
+        self.assertIn('FinAxis 注册申请', mail.outbox[0].body)
         self.assertEqual(self.write(review, {'action': 'approve'}).status_code, 409)
         self.client.logout()
         self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
@@ -1369,18 +1405,63 @@ class WebsiteAccounts(TestCase):
     def test_old_website_brand_is_updated_on_read(self):
         self.client.force_login(self.member)
         settings = SiteSettings.objects.get(key='main')
-        settings.data.update(site_title='XyCabin', site_intro='打开 XyCabin 指南')
+        settings.data.update(site_title='AuditCabin', site_intro='打开 XyCabin 指南')
         settings.save(update_fields=['data'])
         product = Resource.objects.get(slug='word')
         product.data['versions'][0]['summary'] = 'XyCabin 使用指南'
         product.save(update_fields=['data'])
         public = self.client.get('/api/bootstrap/').json()['public']
-        self.assertEqual(public['site']['title'], 'AuditCabin')
-        self.assertEqual(public['site']['intro'], '打开 AuditCabin 指南')
+        self.assertEqual(public['site']['title'], 'FinAxis')
+        self.assertEqual(public['site']['intro'], '打开 FinAxis 指南')
         word = next(item for item in public['products'] if item['id'] == 'word')
-        self.assertEqual(word['versions'][0]['summary'], 'AuditCabin 使用指南')
+        self.assertEqual(word['versions'][0]['summary'], 'FinAxis 使用指南')
         settings.refresh_from_db()
-        self.assertEqual(settings.data['site_title'], 'XyCabin')
+        self.assertEqual(settings.data['site_title'], 'AuditCabin')
+        settings.data.update(site_title='XyCabin', site_intro='打开 AuditCabin 指南')
+        settings.save(update_fields=['data'])
+        public = self.client.get('/api/bootstrap/').json()['public']
+        self.assertEqual(public['site']['title'], 'FinAxis')
+        self.assertEqual(public['site']['intro'], '打开 FinAxis 指南')
+
+    def test_brand_icon_requires_welcome_and_only_changes_icon(self):
+        endpoint = '/api/admin/brand-icon/'
+        def save(icon, **extra):
+            return self.write(endpoint, dict(brand_icon=icon, **extra), method='patch')
+        self.assertEqual(save('prism').status_code, 401)
+        User.objects.filter(pk=self.admin.pk).update(grants=['site'])
+        User.objects.filter(pk=self.other.pk).update(grants=['welcome'])
+        for account in (self.member, self.admin, self.other):
+            self.client.force_login(account)
+            self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+            if account != self.other:
+                self.assertEqual(save('prism').status_code, 403)
+        self.assertEqual(self.client.patch(endpoint, '{}', content_type='application/json').status_code, 403)
+        existing = {'site_title': '自定义站名', 'session_hours': 7, 'brand_icon': 'retired'}
+        SiteSettings.objects.filter(key='main').update(data=existing)
+        self.assertEqual(self.client.get('/api/admin/welcome-downloads/').json()['brand_icon'], 'axis')
+        for invalid in ('other', 'Axis', '', [], {}, None):
+            self.assertEqual(save(invalid).status_code, 400)
+        self.assertEqual(save('prism', site_title='未授权改名').status_code, 400)
+        self.assertEqual(SiteSettings.objects.get(key='main').data, existing)
+        visitor = Client()
+        for icon in ('ribbon', 'axis', 'prism'):
+            self.assertEqual(save(icon).json(), {'brand_icon': icon})
+            self.assertEqual(self.client.get('/api/admin/welcome-downloads/').json()['brand_icon'], icon)
+            self.assertEqual(self.client.get('/api/auth/session/').json()['brand_icon'], icon)
+            self.assertEqual(self.client.get('/api/auth/session/?music=1').json()['brand_icon'], icon)
+            self.assertEqual(visitor.get('/api/bootstrap/').json()['public']['site'], {'brand_icon': icon})
+            site = self.client.get('/api/bootstrap/').json()['public']['site']
+            self.assertEqual((site['title'], site['brand_icon']), ('自定义站名', icon))
+        self.assertEqual(SiteSettings.objects.get(key='main').data, {**existing, 'brand_icon': 'prism'})
+        self.assertEqual(AuditEvent.objects.filter(action='brand_icon.update', actor=self.other).count(), 3)
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        self.assertEqual(self.write('/api/admin/settings/', {'brand_icon': 'axis'}, 'patch').status_code, 403)
+        self.assertEqual(self.write('/api/admin/settings/', {'site_title': '新站名'}, 'patch').status_code, 200)
+        self.assertEqual(SiteSettings.objects.get(key='main').data['brand_icon'], 'prism')
+        self.assertEqual(visitor.post('/api/guest/').status_code, 200)
+        site = visitor.get('/api/bootstrap/').json()['public']['site']
+        self.assertEqual((site['title'], site['brand_icon']), ('新站名', 'prism'))
 
     def test_category_resource_and_guides_crud_reflects_public_site(self):
         self.login()
@@ -1959,7 +2040,8 @@ class WebsiteAccounts(TestCase):
                 bootstrap_pattern = r'<script id="site-bootstrap" type="application/json">(.*?)</script>'
                 guest_initial = json.loads(re.search(bootstrap_pattern, guest_page.content.decode())[1])
                 self.assertIsNone(guest_initial['user'])
-                self.assertEqual(set(guest_initial['public']), {'registration_enabled', 'email_verification_enabled'})
+                self.assertEqual(set(guest_initial['public']), {'registration_enabled', 'email_verification_enabled', 'site'})
+                self.assertEqual(guest_initial['public']['site'], {'brand_icon': 'axis'})
                 self.assertIn(settings.CSRF_COOKIE_NAME, guest_page.cookies)
                 invalid_login = self.write('/api/auth/login/', client=browser_client, token=guest_initial['csrf_token'])
                 self.assertEqual(invalid_login.status_code, 400)
@@ -2029,14 +2111,44 @@ class WebsiteAccounts(TestCase):
                 'smtp_port': 465, 'smtp_security': 'ssl', 'smtp_username': '',
                 'auth_code': 'Isolated-mail-code-123', 'clear_auth_code': False, **changes}
 
+    def sign_in_mail_owner(self):
+        owner = User.objects.create_superuser('mail_owner', 'owner@example.test', 'UnitTest-strong-123',
+                                              email_verified=True)
+        self.client.force_login(owner)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+
     def test_mail_settings_require_admin_and_csrf(self):
         url = '/api/admin/mail-settings/'
         self.assertEqual(self.client.get(url).status_code, 401)
         self.login('member_test')
         self.assertEqual(self.client.get(url).status_code, 403)
         self.assertEqual(self.write(url, self.mail_payload(), method='patch').status_code, 403)
-        self.login()
+        self.sign_in_mail_owner()
         self.assertEqual(self.client.patch(url, '{}', content_type='application/json').status_code, 403)
+
+    def test_delegated_mail_permission_is_read_only(self):
+        url = '/api/admin/mail-settings/'
+        self.sign_in_mail_owner()
+        self.assertEqual(self.write(url, self.mail_payload(), method='patch').status_code, 200)
+        original = MailSettings.objects.values().get()
+        self.admin.grants = ['mail']
+        self.admin.save()
+        self.client.force_login(self.admin)
+        self.csrf = self.client.get('/api/auth/session/').json()['csrf_token']
+        profile = self.client.get(url).json()['item']
+        self.assertTrue(profile['configured'] and profile['has_auth_code'])
+        self.assertNotIn('auth_code', profile)
+        self.assertNotIn('auth_code_encrypted', profile)
+        for changes in ({'smtp_host': 'new.example.test'}, {'auth_code': '', 'clear_auth_code': True}):
+            denied = self.write(url, self.mail_payload(**changes), method='patch')
+            self.assertEqual(denied.status_code, 403)
+            self.assertIn('权限', denied.json()['message'])
+        self.assertEqual(MailSettings.objects.values().get(), original)
+        self.assertEqual(AuditEvent.objects.filter(action='mail.settings.update').count(), 1)
+        self.admin.grants = ['site']
+        self.admin.save()
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.assertEqual(self.write(url, self.mail_payload(), method='patch').status_code, 403)
 
     def test_mail_defaults_and_verification_remain_disabled(self):
         self.disable_email_verification()
@@ -2050,7 +2162,7 @@ class WebsiteAccounts(TestCase):
 
     def test_mail_settings_encrypt_and_never_send_on_save(self):
         self.disable_email_verification()
-        self.login()
+        self.sign_in_mail_owner()
         with patch('smtplib.SMTP') as plain, patch('smtplib.SMTP_SSL') as secure:
             response = self.write('/api/admin/mail-settings/', self.mail_payload(email_verification_enabled=True), method='patch')
             self.assertEqual(response.status_code, 200, response.content)
@@ -2062,6 +2174,7 @@ class WebsiteAccounts(TestCase):
         self.assertTrue(connection.use_ssl)
         self.assertFalse(connection.use_tls)
         self.assertIn('sender@example.test', sender)
+        self.assertEqual(response.json()['item']['from_name'], 'FinAxis')
         row = MailSettings.objects.get(key='main')
         self.assertNotIn('Isolated-mail-code-123', row.auth_code_encrypted)
         self.assertNotIn('Isolated-mail-code-123', response.content.decode())
@@ -2072,7 +2185,7 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(AuditEvent.objects.filter(action='mail.settings.update').count(), 1)
 
     def test_mail_blank_keeps_code_and_changes_do_not_overwrite_site_settings(self):
-        self.login()
+        self.sign_in_mail_owner()
         self.write('/api/admin/mail-settings/', self.mail_payload(), method='patch')
         original = MailSettings.objects.get().auth_code_encrypted
         before = SiteSettings.objects.get(key='main').data
@@ -2083,7 +2196,7 @@ class WebsiteAccounts(TestCase):
         self.assertEqual(self.client.get('/api/admin/mail-settings/').json()['item']['from_name'], 'New sender')
 
     def test_mail_secret_replace_clear_and_identity_guard(self):
-        self.login()
+        self.sign_in_mail_owner()
         self.write('/api/admin/mail-settings/', self.mail_payload(), method='patch')
         changed = self.mail_payload(auth_code='', smtp_host='changed.example.test')
         self.assertEqual(self.write('/api/admin/mail-settings/', changed, method='patch').status_code, 400)
@@ -2100,7 +2213,7 @@ class WebsiteAccounts(TestCase):
             registration_mail_connection()
 
     def test_mail_input_validation_and_draft_without_code(self):
-        self.login()
+        self.sign_in_mail_owner()
         url = '/api/admin/mail-settings/'
         for changes in ({'from_email': 'bad'}, {'from_name': 'Name\r\nBcc:evil@example.test'},
                         {'smtp_host': 'https://smtp.example.test'}, {'smtp_host': 'smtp..example.test'},
@@ -2114,7 +2227,7 @@ class WebsiteAccounts(TestCase):
         self.assertFalse(response.json()['item']['configured'])
 
     def test_mail_secret_never_enters_public_or_general_settings(self):
-        self.login()
+        self.sign_in_mail_owner()
         self.write('/api/admin/mail-settings/', self.mail_payload(), method='patch')
         self.write('/api/auth/logout/')
         public = self.client.get('/api/bootstrap/').content.decode()
@@ -2124,7 +2237,7 @@ class WebsiteAccounts(TestCase):
         self.assertNotIn('auth_code_encrypted', public)
 
     def test_mail_starttls_and_unreadable_secret_fail_closed(self):
-        self.login()
+        self.sign_in_mail_owner()
         self.write('/api/admin/mail-settings/', self.mail_payload(smtp_security='starttls', smtp_port=587), method='patch')
         connection, _ = registration_mail_connection()
         self.assertTrue(connection.use_tls)
@@ -2148,12 +2261,100 @@ class WebsiteAccounts(TestCase):
     def registration_payload(self, nonce, **changes):
         return {'username':'verified_member', 'password':'Verified-new-123', 'confirm':'Verified-new-123', 'email':'verify@example.test', 'email_code':'000042', 'captcha':'AAAA', 'captcha_id':nonce, **changes}
 
+    def test_gate_footer_and_authenticated_controls(self):
+        self.use_generated_page()
+        gate = self.client.get('/').content.decode()
+        self.assertIn('class="site-registration" href="https://beian.miit.gov.cn/"', gate)
+        self.assertIn('@keyframes auth-wave', gate)
+        self.assertIn('/api/auth/verify-email-code/', gate)
+        self.assertNotIn('<nav class="footer-links"', gate)
+        self.assertNotIn('function editAvatar(', gate)
+        self.client.force_login(self.member)
+        for url in ('/', '/?cabin_inline=1'):
+            page = self.client.get(url).content.decode()
+            self.assertIn('<nav class="footer-links"', page)
+            self.assertIn('data-route="#welcome/updates"', page)
+            self.assertIn('id="footer-top"', page)
+
+    def test_new_password_rules_and_legacy_login(self):
+        from django.contrib.auth.password_validation import validate_password
+        from django.core.exceptions import ValidationError
+        for password in ('中文密码测试12', 'abc12345', 'abc!中文测试', '123456!', 'x'*63 + '1!'):
+            with self.subTest(password=password), self.assertRaises(ValidationError):
+                validate_password(password)
+        for password in ('六个汉字测试1。', '1234567_', '😀'*62 + '１!'):
+            validate_password(password)
+        result = self.write('/api/auth/register/', self.registration_payload(
+            self.challenge('register'), password='abc12345', confirm='abc12345'))
+        self.assertIn('password', result.json()['errors'])
+        User.objects.create_user('legacy', password='onlytext')
+        result = self.write('/api/auth/login/', dict(username='legacy', password='onlytext',
+                            captcha='AAAA', captcha_id=self.challenge()))
+        self.assertEqual(result.status_code, 200)
+
+    def preview_code(self, purpose='register', email='verify@example.test', code='000042'):
+        return self.write('/api/auth/verify-email-code/', dict(purpose=purpose, email=email, code=code))
+
+    def test_code_preview_bound_and_only_redeemed_on_submit(self):
+        self.assertEqual(self.client.post('/api/auth/verify-email-code/', '{}', content_type='application/json').status_code, 403)
+        _, nonce = self.send_test_email_code()
+        self.assertEqual(self.preview_code('invalid').status_code, 400)
+        self.assertEqual(self.preview_code(code='１２３４５６').status_code, 400)
+        self.assertFalse(self.preview_code('reset').json()['verified'])
+        self.assertFalse(self.preview_code(email='other@example.test').json()['verified'])
+        self.assertEqual(self.preview_code('profile').status_code, 403)
+        self.assertEqual(self.preview_code('activate').status_code, 403)
+        for _ in range(2):
+            result = self.preview_code().json()
+            self.assertTrue(result['verified'])
+            self.assertTrue(0 < result['expires_in'] <= 600)
+        row = EmailVerification.objects.get()
+        self.assertFalse(row.consumed)
+        self.assertEqual(row.attempts, 0)
+        self.assertEqual(self.write('/api/auth/register/', self.registration_payload(nonce)).status_code, 201)
+        self.assertFalse(self.preview_code().json()['verified'])
+        self.assertTrue(EmailVerification.objects.get().consumed)
+
+    def test_preview_and_submit_share_five_errors_and_expiry(self):
+        _, nonce = self.send_test_email_code()
+        self.assertEqual(self.preview_code(code='111111').json()['remaining'], 4)
+        self.assertEqual(self.write('/api/auth/register/', self.registration_payload(nonce, email_code='111111')).status_code, 400)
+        for left in (2, 1, 0):
+            self.assertEqual(self.preview_code(code='111111').json()['remaining'], left)
+        self.assertTrue(EmailVerification.objects.get().consumed)
+        self.assertFalse(self.preview_code().json()['verified'])
+        Throttle.objects.update(expires_at=timezone.now()-timedelta(seconds=1))
+        _, nonce = self.send_test_email_code(number=43)
+        self.assertFalse(self.preview_code().json()['verified'])
+        self.assertTrue(self.preview_code(code='000043').json()['verified'])
+        EmailVerification.objects.update(expires_at=timezone.now())
+        self.assertFalse(self.preview_code(code='000043').json()['verified'])
+        self.assertEqual(self.write('/api/auth/register/', self.registration_payload(nonce, email_code='000043')).status_code, 400)
+
+    def test_preview_reset_masks_unknown_address_and_never_uses_registration(self):
+        known = 'known@example.test'
+        User.objects.create_user('known', email=known, email_verified=True)
+        results = []
+        for email in (known, 'missing@example.test'):
+            self.assertEqual(self.send_test_reset_code(email).status_code, 200)
+            if email == known:
+                self.assertTrue(self.preview_code('reset', email).json()['verified'])
+            else:
+                self.assertEqual(self.write('/api/auth/reset-password/', self.reset_payload(email)).status_code, 400)
+                # A formal rejection must use up the same attempt as a preview.
+            if email == known:
+                self.preview_code('reset', email, '000041')
+            results.append([self.preview_code('reset', email, '000041').json() for _ in range(5)])
+        self.assertEqual(results[0], results[1])
+        self.assertEqual([row['remaining'] for row in results[0]], [3, 2, 1, 0, 0])
+
     def test_verified_registration_sends_real_message_to_test_backend(self):
         from django.core import mail
         response, nonce = self.send_test_email_code()
         self.assertEqual(response.status_code, 200)
         self.assertNotIn('000042', response.content.decode())
         self.assertEqual(mail.outbox[-1].to, ['verify@example.test'])
+        self.assertEqual(mail.outbox[-1].subject, 'FinAxis 注册验证码')
         self.assertIn('000042', mail.outbox[-1].body)
         self.assertNotIn('000042', EmailVerification.objects.get().code_digest)
         result = self.write('/api/auth/register/', self.registration_payload(nonce))
@@ -2257,7 +2458,7 @@ class WebsiteAccounts(TestCase):
         self.assertNotIn('000042', response.content.decode())
         self.assertEqual(mail.outbox[-1].to, [email])
         self.assertIn('000042', mail.outbox[-1].body)
-        self.assertIn('密码重置', mail.outbox[-1].subject)
+        self.assertEqual(mail.outbox[-1].subject, 'FinAxis 密码重置验证码')
         self.assertNotIn('000042', EmailVerification.objects.get().code_digest)
 
         endpoint = '/api/auth/reset-password/'

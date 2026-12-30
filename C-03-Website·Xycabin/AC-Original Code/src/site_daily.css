@@ -57,7 +57,13 @@
  --day-shadow:0 24px 68px -16px #020b255e,0 2px 6px #020b251a;
  color:var(--ink);font-size:14px;line-height:1.55;letter-spacing:0;
 }
-.day-dock{position:fixed;bottom:max(22px,env(safe-area-inset-bottom));left:22px;z-index:38}
+.day-dock{z-index:38}
+#main > .day-dock{
+ position:sticky;bottom:max(22px,env(safe-area-inset-bottom));width:max-content;
+ margin:-61px 0 0 22px;padding-bottom:12px;pointer-events:none
+}
+#main > .day-dock > *{pointer-events:auto}
+#main > .day-dock #day-menu{bottom:calc(100% + 12px);max-height:max(100px,calc(100dvh - 260px))}
 .day-dock svg,.day-dialog svg{width:19px;height:19px;flex-shrink:0}
 :is(.day-dialog,.day-dock) button,.day-dish a{
  color:var(--ink);display:inline-flex;align-items:center;justify-content:center;
@@ -131,7 +137,7 @@
 .day-chips button[aria-pressed=true]{background:var(--day-faint);color:var(--word);border-color:var(--word)}
 .day-chips span,.day-dish b{font-size:13px}
 .day-dish .day-pair{margin-top:13px}
-@media(max-width:600px){
+@media(max-width:600px),(max-height:540px){
  .top .day-dock{position:static}
  .top .day-dock .day-trigger:focus:not(:focus-visible){outline:none}
  .top .day-dock .day-trigger{padding:0;width:32px;height:36px;min-height:36px;border:0;box-shadow:none;background:none;backdrop-filter:none}
@@ -139,6 +145,8 @@
  .top #day-menu{position:fixed;inset:calc(var(--header-height) + 6px) 12px auto auto;max-height:calc(100dvh - var(--header-height) - 18px);z-index:41}
  :root[data-page=welcome] .top:has(.day-dock) .brand {font-size:clamp(14px,calc(11vw - 21px),19px);gap:5px}
  .day-trigger span{position:absolute;clip-path:inset(50%);width:1px;height:1px;overflow:hidden}
+}
+@media(max-width:600px){
  .day-body{padding:0 12px 15px;gap:11px}
  .day-banner{padding:13px;min-height:115px}
  .day-pair button,.day-pair a{padding-inline:3px;font-size:13px}

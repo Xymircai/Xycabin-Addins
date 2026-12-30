@@ -53,10 +53,10 @@ class ProfileTests(TestCase):
                                      ('test-original', 'test-original', 'test-original'),
                                      ('test-original', 'new-test-password', 'other-text')]:
             self.assertEqual(self.post('password', current=current, password=new, confirm=repeat).status_code, 400)
-        self.assertEqual(self.post('password', current='test-original', password='next-password',
-                                   confirm='next-password').status_code, 200)
+        self.assertEqual(self.post('password', current='test-original', password='next-password1',
+                                   confirm='next-password1').status_code, 200)
         self.user.refresh_from_db()
-        self.assertTrue(self.user.check_password('next-password'))
+        self.assertTrue(self.user.check_password('next-password1'))
         self.assertFalse(self.user.check_password('test-original'))
         self.assertIsNone(other.get('/api/auth/session/').json()['user'])
         self.assertEqual(self.client.get('/api/auth/session/').json()['user']['id'], self.user.pk)
@@ -75,6 +75,12 @@ class ProfileTests(TestCase):
         code = self.send()
         other = Client()
         other.force_login(self.user)
+        preview = '/api/auth/verify-email-code/'
+        payload = dict(account=self.user.pk, email='new@example.test', code=code, purpose='profile')
+        self.assertFalse(other.post(preview, payload, content_type='application/json').json()['verified'])
+        self.assertEqual(self.client.post(preview, dict(payload, account=self.peer.pk), content_type='application/json').status_code, 403)
+        self.assertTrue(self.client.post(preview, payload, content_type='application/json').json()['verified'])
+        self.assertFalse(EmailVerification.objects.get().consumed)
         data = dict(current='test-original', email='new@example.test', code=code)
         self.assertEqual(self.post('email', other, **data).status_code, 400)
         self.assertEqual(self.post('email', **{**data, 'email':'else@example.test'}).status_code, 400)

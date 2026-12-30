@@ -1,6 +1,7 @@
 """Session-bound email codes. Only digests are persisted; SMTP is server-side."""
 import hashlib
 import logging
+import math
 import re
 import secrets
 from datetime import timedelta
@@ -9,6 +10,7 @@ from smtplib import SMTPException
 from django.core.exceptions import ValidationError
 from django.core.mail import EmailMessage
 from django.core.validators import validate_email
+from django.db import transaction
 from django.utils import timezone
 from django.utils.crypto import constant_time_compare, salted_hmac
 
@@ -17,6 +19,9 @@ from .models import EmailVerification, User
 from .services import check_captcha, system_settings, text, throttle, throttle_key
 
 logger = logging.getLogger(__name__)
+MAX_ATTEMPTS = 5
+LIFETIME = 600
+EXPIRED = '邮箱验证码未发送、已使用或已过期，请重新获取'
 
 
 class EmailCodeFailure(Exception):
@@ -68,7 +73,7 @@ def deliver_code(key, email, subject, use, connection, sender, account=None):
     now = timezone.now()
     hashed = code_digest(key, email, code, account)
     EmailVerification.objects.update_or_create(binding_hash=key, defaults={'email': email, 'code_digest': hashed,
-        'requested_at': now, 'sent_at': None, 'expires_at': now + timedelta(minutes=10), 'attempts': 0, 'consumed': False})
+        'requested_at': now, 'sent_at': None, 'expires_at': now + timedelta(seconds=LIFETIME), 'attempts': 0, 'consumed': False})
     try:
         body = '%s：%s\n\n验证码10分钟内有效，仅用于本次%s，请勿转发。若非本人操作，请忽略本邮件。' % (subject, code, use)
         with connection:
@@ -115,31 +120,60 @@ def send_reset_code(request, data):
     connection, sender = mail_connection()
     key = binding(request, create=True, purpose='reset')
     account = User.objects.filter(email_key=email, email_verified=True, is_active=True).first()
-    if account is None:
-        EmailVerification.objects.filter(binding_hash=key).update(consumed=True, code_digest='')
-    else:
+    if account is not None:
         try:
             deliver_code(key, email, system_settings()['site_title'] + ' 密码重置验证码', '密码重置', connection, sender, account)
         except EmailCodeFailure:
             logger.warning('Password reset email could not be delivered.')
+            account = None
+    if account is None:
+        # Wrong-code feedback and lockout must be indistinguishable for an
+        # unavailable recipient. This challenge cannot match any submitted code.
+        now = timezone.now()
+        EmailVerification.objects.update_or_create(binding_hash=key, defaults={
+            'email': email, 'code_digest': '', 'requested_at': now, 'sent_at': now,
+            'expires_at': now + timedelta(seconds=LIFETIME), 'attempts': 0, 'consumed': False})
     return {'message': '如果邮箱已验证并可用于找回密码，请查收验证码。验证码10分钟内有效。', 'retry_after': 60, 'expires_in': 600}
 
 
-def consume_code(request, email, code, account=None, *, purpose=None):
-    """Called in the account transaction; return errors so failed attempts commit."""
-    key = binding(request, purpose=purpose or ('reset' if account is not None else 'register'))
-    return consume_bound_code(key, email, code, account)
+def profile_binding(request, owner):
+    return salted_hmac('cabin-profile-email', f'{request.session.session_key}:{owner.pk}:{owner.email}',
+                       algorithm='sha256').hexdigest()
+
+
+def consume_code(request, email, code, account=None, *, purpose='register'):
+    """Called in the account transaction. Return errors so failed attempts commit."""
+    return consume_bound_code(binding(request, purpose=purpose), email, code, account)
 
 
 def consume_bound_code(key, email, code, account):
-    row = EmailVerification.objects.select_for_update().filter(binding_hash=key).first() if key else None
-    if not row or row.email != email or row.consumed or not row.sent_at or row.expires_at <= timezone.now():
-        return '邮箱验证码未发送、已使用或已过期，请重新获取'
-    row.attempts += 1
-    valid = isinstance(code, str) and bool(re.fullmatch(r'[0-9]{6}', code)) and constant_time_compare(row.code_digest, code_digest(key, email, code, account))
+    return check_bound_code(key, email, code, account, consume=True).get('message')
+
+
+@transaction.atomic
+def check_bound_code(key, email, code, account, *, consume=False):
+    """A successful preview is read-only. All other changes use the same attempt counter."""
+    row = EmailVerification.objects.select_for_update().filter(binding_hash=key, email=email,
+        consumed=False, sent_at__isnull=False, attempts__lt=MAX_ATTEMPTS).first() if key else None
+    now = timezone.now()
+    unavailable = {'verified': False, 'remaining': 0, 'message': EXPIRED}
+    if not row or row.expires_at <= now:
+        return unavailable
+    valid = (isinstance(code, str) and re.fullmatch(r'[0-9]{6}', code)
+             and constant_time_compare(row.code_digest, code_digest(key, email, code, account)))
+    if valid and not consume:
+        return {'verified': True, 'expires_in': math.ceil((row.expires_at - now).total_seconds())}
+    attempts = row.attempts + (0 if valid else 1)
+    remaining = MAX_ATTEMPTS - attempts
+    retire = bool(valid or not remaining)
+    # Also guard the write on databases where select_for_update is a no-op.
+    updated = EmailVerification.objects.filter(pk=row.pk, consumed=False, attempts=row.attempts,
+        code_digest=row.code_digest, requested_at=row.requested_at, expires_at__gt=timezone.now()).update(
+        attempts=attempts, consumed=retire, code_digest='' if retire else row.code_digest)
+    if not updated:
+        return unavailable
     if valid:
-        row.consumed, row.code_digest = True, ''
-    elif row.attempts >= 5:
-        row.consumed, row.code_digest = True, ''
-    row.save(update_fields=['attempts', 'consumed', 'code_digest'])
-    return None if valid else '邮箱验证码不正确，请重新输入；连续错误5次需重新获取'
+        return {'verified': True}
+    message = (f'验证码不正确，还可尝试 {remaining} 次' if remaining
+               else f'已连续输错 {MAX_ATTEMPTS} 次，请重新获取验证码')
+    return {'verified': False, 'remaining': remaining, 'message': message}

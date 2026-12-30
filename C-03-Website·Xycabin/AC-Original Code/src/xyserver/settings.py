@@ -34,7 +34,7 @@ if os.environ.get('XYCABIN_DB_ENGINE') == 'postgresql':
     DATABASES['default'] = {'ENGINE': 'django.db.backends.postgresql', 'NAME': os.environ['XYCABIN_DB_NAME'],
                            'USER': os.environ['XYCABIN_DB_USER'], 'PASSWORD': os.environ['XYCABIN_DB_PASSWORD'],
                            'HOST': os.environ.get('XYCABIN_DB_HOST', '127.0.0.1'), 'PORT': os.environ.get('XYCABIN_DB_PORT', '5432')}
-AUTH_PASSWORD_VALIDATORS = [{'NAME': 'django.contrib.auth.password_validation.MinimumLengthValidator', 'OPTIONS': {'min_length': 8}}]
+AUTH_PASSWORD_VALIDATORS = [{'NAME': 'xyserver.password_policy.NewPasswordValidator'}]
 SESSION_COOKIE_NAME = 'xycabin_session'
 SESSION_COOKIE_HTTPONLY = True
 SESSION_COOKIE_SAMESITE = 'Lax'

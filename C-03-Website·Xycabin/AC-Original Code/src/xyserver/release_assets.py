@@ -237,15 +237,19 @@ def replace_release(slug, upload, version, actor, notes='', target=''):
             for chunk in upload.chunks():
                 checksum.update(chunk)
                 stream.write(chunk)
-        published_at = datetime.now(PUBLICATION_ZONE).isoformat(timespec='seconds')
-        entry = {'tag': version, 'filename': filename, 'sha256': checksum.hexdigest(),
-                 'size': upload.size, 'source': 'local-upload', 'uploader': actor.get_username(), 'uploader_id': actor.pk,
-                 'published_on': published_at[:10], 'published_at': published_at}
-        publish_release(slug, entry, actor, notes=notes, staged=staged, target=target)
-        return entry
+        return publish_staged(slug, staged, filename, upload.size, checksum.hexdigest(), version, actor, notes, target)
     finally:
         if staged:
             staged.unlink(missing_ok=True)
+
+
+def publish_staged(slug, staged, filename, size, digest, version, actor, notes, target):
+    published_at = datetime.now(PUBLICATION_ZONE).isoformat(timespec='seconds')
+    entry = {'tag': version, 'filename': filename, 'sha256': digest,
+             'size': size, 'source': 'local-upload', 'uploader': actor.get_username(), 'uploader_id': actor.pk,
+             'published_on': published_at[:10], 'published_at': published_at}
+    publish_release(slug, entry, actor, notes=notes, staged=staged, target=target)
+    return entry
 
 
 def release_entries(current, data=None):

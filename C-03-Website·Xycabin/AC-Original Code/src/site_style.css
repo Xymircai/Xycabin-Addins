@@ -179,7 +179,12 @@ dialog[open]{animation:cabin-dialog-enter .22s ease-out}dialog[open]::backdrop{a
 .brand-mark svg,.brand-sample svg { display:block;width:100%;height:100%; }
 .fx-trace { opacity:.58; }
 @media screen and (prefers-reduced-motion:no-preference) {
- .fx-trace { animation:fx-pass 12s linear infinite; }
+ :is(a.brand,.footer-brand) .fx-trace {
+  animation:fx-pass 2.4s linear infinite;
+  filter:drop-shadow(0 0 2px #ffffff9e);transition:filter .25s;
+ }
+ :is(a.brand,.footer-brand) .fx-core { animation:fx-breathe 3.2s ease-in-out infinite;filter:drop-shadow(0 0 2px #ffffff80); }
+ .brand-choice:is(:hover,:focus-visible) .fx-trace { animation:fx-pass 1.8s linear infinite; }
  .fx-core { transform-origin:32px 32px;transition:transform .65s cubic-bezier(.18,.68,.22,1),filter .45s; }
  :is(.brand,.footer-brand,.brand-choice):is(:hover,:focus-visible) .fx-core {
   transform:rotate(24deg);filter:drop-shadow(0 0 5px #ffffffaa);
@@ -187,12 +192,13 @@ dialog[open]{animation:cabin-dialog-enter .22s ease-out}dialog[open]::backdrop{a
  :root[data-brand-icon="prism"] :is(.brand,.footer-brand):is(:hover,:focus-visible) .fx-core,
  .brand-choice[data-icon-choice="prism"]:is(:hover,:focus-visible) .fx-core { transform:rotate(45deg); }
  :is(.brand,.footer-brand,.brand-choice):is(:hover,:focus-visible) .fx-trace {
-  animation-duration:1.8s;filter:drop-shadow(0 0 3px white);
+  filter:drop-shadow(0 0 4px white);
  }
 }
+@keyframes fx-breathe { 0%,100% { opacity:.78; } 50% { opacity:1; } }
 @keyframes fx-pass {
- 0%,100% { opacity:.45; }
- 50% { opacity:.95; }
+ 0%,100% { opacity:.62; }
+ 50% { opacity:1; }
  to { stroke-dashoffset:-100; }
 }
 

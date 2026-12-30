@@ -2249,7 +2249,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   tools.append(period,dates);add(dates,'start','开始日期','date');add(dates,'end','结束日期','date');range();period.onchange=range;
   add(tools,'account','账号');add(tools,'ip','IP 地址');add(tools,'browser','浏览器');
   add(advanced,'system','设备或系统');
-  var roleFilter=choice('角色',[['','全部角色'],['superadmin','超级管理员'],['admin','管理员'],['user','普通用户'],['guest','游客'],['removed','已移除']]),
+  var roleFilter=choice('角色',[['','全部角色'],...(api.getUser()?.is_superuser?[['superadmin','超级管理员']]:[]),['admin','管理员'],['user','普通用户'],['guest','游客'],['removed','已移除']]),
       multiFilter=choice('多端状态',[['','全部访问记录'],['1','仅看多设备账号（≥2 台）'],['0','仅看单设备账号']]);
   fields.role=roleFilter;fields.multi_device=multiFilter;
   advanced.append(roleFilter,multiFilter);

@@ -94,6 +94,29 @@
  document.querySelectorAll(".brand-word").forEach(word=>{
   if(word.textContent==="FinAxis")word.replaceChildren("Fin",node("span","brand-axis","Axis"));
  });
+ // Keep the CSS timeline intact when the pointer or keyboard changes the speed.
+ function brandTrace(mark){
+  return mark.querySelector(".fx-trace")?.getAnimations?.().find(a=>a.animationName==="fx-pass");
+ }
+ document.querySelectorAll("a.brand,.footer-brand").forEach(link=>{
+  let frame;
+  function adjust(){
+   cancelAnimationFrame(frame);
+   const animation=brandTrace(link);
+   if(!animation?.updatePlaybackRate)return;
+   const from=animation.playbackRate,to=link.matches(":hover,:focus-visible")?1.6:1;
+   if(from===to)return;
+   const start=performance.now();
+   function tick(now){
+    if(!animation.effect?.target?.isConnected||animation.playState==="idle")return;
+    const t=Math.min(1,Math.max(0,(now-start)/240));
+    animation.updatePlaybackRate(from+(to-from)*t*t*(3-2*t));
+    if(t<1)frame=requestAnimationFrame(tick);
+   }
+   frame=requestAnimationFrame(tick);
+  }
+  ["pointerenter","pointerleave","focus","blur","animationstart"].forEach(type=>link.addEventListener(type,adjust));
+ });
  const brand={
   version:0,saving:false,
   apply(kind){
@@ -103,7 +126,13 @@
     D.site.brand_icon=kind;
     document.documentElement.dataset.brandIcon=kind;
     document.querySelectorAll(".brand-mark").forEach((mark,i)=>{
+     const previous=brandTrace(mark);
      mark.innerHTML=cabinBrandSVG(kind,"fx-"+i);
+     const next=brandTrace(mark);
+     if(next&&previous?.currentTime!=null){
+      next.currentTime=previous.currentTime;
+      next.updatePlaybackRate?.(previous.playbackRate);
+     }
     });
     cabinBrandFavicon(kind);
    }

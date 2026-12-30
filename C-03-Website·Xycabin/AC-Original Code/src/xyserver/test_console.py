@@ -45,6 +45,44 @@ class ConsoleTests(TestCase):
         self.assertEqual(planned.status_code, 200, planned.content)
         return {'token':planned.json()['token'], 'action':action}
 
+    def test_visit_visibility_before_filter_sort_activity_and_pagination(self):
+        url = '/api/admin/visits/'
+        now = timezone.now()
+        other = User.objects.create_superuser('Étoile')
+        for i, (account, name) in enumerate([(self.owner.pk, 'renamed'), (None, 'OwNeR'),
+                                             (None, 'ÉTOILE'), (other.pk, 'old-name')] +
+                                            [(self.member.pk, 'member')] * 31 + [(None, '游客')]):
+            SiteVisit.objects.create(day=timezone.localdate(now), interval=i, entered_at=now,
+                                     account_id=account, username=name, browser_key=f'{i:02x}', session_key=str(i),
+                                     device='private-platform' if i < 4 else 'common',
+                                     ip='192.0.2.1' if i < 4 else '192.0.2.2')
+        for params in ({}, {'sort':'activity'}, {'sort':'role'}, {'sort':'username', 'page':2}):
+            data = self.client.get(url, params).json()
+            self.assertEqual((data['total'], data['page_count']), (32, 2))
+            self.assertTrue(all(item['username'] in ('member', '游客') for item in data['items']))
+        for sort in ('activity', 'role', 'device'):
+            data = self.client.get(url, {'sort':sort, 'multi_device':1}).json()
+            self.assertEqual(data['total'], 31)
+            self.assertEqual(data['items'][0]['device_count'], 31)
+        empty = self.client.get(url, {'person':'7654321'}).json()
+        for params in ({'person':self.owner.pk}, {'person':'legacy','exact':'OwNeR'}, {'account':'owner'},
+                       {'ip':'192.0.2.1'}, {'system':'private-platform'}, {'browser_id':'00'},
+                       {'session_id':'0'}, {'role':'removed'}):
+            self.assertEqual(self.client.get(url, params).json(), empty)
+        a = self.client.get(url, {'role':'superadmin'})
+        self.assertEqual(a.status_code, 400)
+        self.assertEqual(a.json(), self.client.get(url, {'role':'bogus'}).json())
+        by_id, by_name = visits.activity_maps(visits.visible_entries(self.admin))
+        self.assertEqual(set(by_id), {self.member.pk})
+        self.assertEqual(set(by_name), {'游客'})
+        self.client.force_login(self.member)
+        self.assertEqual(self.client.get(url).status_code, 403)
+        self.client.force_login(self.owner)
+        self.assertEqual(self.client.get(url).json()['total'], 36)
+        self.assertEqual(self.client.get(url, {'role':'superadmin'}).json()['total'], 2)
+        self.assertEqual(self.client.get(url, {'person':self.owner.pk}).json()['total'], 1)
+        self.assertEqual(self.client.get(url, {'person':'legacy','exact':'OwNeR'}).json()['total'], 1)
+
     def test_stale_low_and_high_risk_lists(self):
         rows = [User(username='person'+str(i),username_key='person'+str(i)) for i in range(225)]
         User.objects.bulk_create(rows)

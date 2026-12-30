@@ -537,6 +537,26 @@ if ($LASTEXITCODE -ne 0) { throw '请复核已部署的文件和服务状态' }
 3. **交付记录**将脱敏日志和生产回执保存在本轮 `build` 目录。按 B1 第四章的格式更新现场基线表和最近十轮交付证据，记录时间、包名、字节、归档摘要、生产网页摘要、备份位置、检查结果和链接。告知用户已上线的功能和网址。下次换机按第 (1) 步交接本次原包与材料。
 4. **独立复验与恢复**。ops-v1 按第 (5) 步用同版原包执行 `verify`。已恢复流量后的数据库恢复需要独立授权、保全后续写入并核实恢复范围。以下命令仅适用于 site-v2，可用同版原包运行 `tools/lighthouse_ssh.py $Version $Digest --action verify`。仅在另获恢复授权时按版本逆序使用 `--action rollback`，核对备份回执、后续写入和 `PASS receipt rollback`，复验恢复后网站。恢复限于该版代码，保留业务数据库。
 
+### (7). 加载项网站附件发布
+
+使用独立命令发布已验收的 WordUpdater、Excel-Iterate。打包批处理、离线网页与网站代码发布互相独立。发布前在 C1 或 C2 中确认 INSTALLER_VERSION，在 C3 的 PRODUCTS 最新一项和 B1 对应产品版本表填写相同的编号摘要。在 B1 对应产品最近一轮交付证据标题中写明三段版本号，正文保留“退出码 0”和“安装包文件名 为 N 字节，SHA-256 为 64 位摘要”的记录。每款安装包均通过版本、摘要和实际字节校验后才发送。
+
+从仓库根目录用已安装 requirements-server.txt 依赖的 Python 运行。下例为当前设备的预检与双发命令。发布一款时只在脚本路径后追加 `word` 或 `excel`。
+
+```powershell
+$Python = Join-Path $env:LOCALAPPDATA 'AuditCabin/tests-r33/Scripts/python.exe'
+$Publisher = 'C-03-Website·Xycabin/AC-Original Code/src/tools/publish_addins.py'
+& $Python -B $Publisher --dry-run
+if ($LASTEXITCODE -ne 0) { throw '请核对本地交付记录与线上附件' }
+& $Python -B $Publisher
+```
+
+同版本默认跳过。确认需覆盖同版时，选择 `--replace` 替换文件和说明，或用 `--notes-only` 只改说明。两者互斥且均要求该版本在架。双发逐款提交，连接中断或部分成功时先运行 `--dry-run` 核对，再用默认模式补发。查询会登记一次性请求编号。复验 /update/manifest.json、/updates/word.json、/updates/excel.json 以及后台附件版本、时间、说明和上传人。总清单为旧版客户端追加末段 0。
+
+HTTPS 仅访问 www.gyrsmsj.com，使用本机 Publish 目录中的 website_ed25519 签名。服务器在 xyserver/addin_publish.py 的 DEVICES 中按设备登记 SSH 公钥。换机或撤销设备时，SSH 授权与这里的公钥清单都要分别更新，私钥留在原设备。服务端验证签名与 300 秒时间窗口，通过 Throttle 唯一键防重放，限制连续鉴权失败。登记到唯一在用且审核通过的超级管理员，无法唯一确定时停止写入。自动审计记录操作、资源、版本和公钥指纹。上传前先核对附件下载策略，和后台上传一样，附件取代原直链并保留最高三版。
+
+r45 沿用 0029 和 ops-v1 原包复验。访问明细基集由 xyserver/visits.py 的 visible_entries 生成，普通管理员的查询、分页和活跃度必须使用同一范围。站点顶栏与页脚仅在允许动画时持续运行 fx-pass。通过 updatePlaybackRate 调整流光速度，预览按钮只在悬停或键盘聚焦时播放。
+
 ## 6. 发票总览表头筛选与导出
 
 发票管理按账号授予的 invoice_* 权限显示标签，即使没有目录也保留已授权入口。服务端先按 permitted_learning 和会话下载密码限制可访问目录，再按功能授权。invoice_review、invoice_stats、invoice_original 控制两个列表页，待投稿审批还需 review。invoice_ocr、invoice_verify、invoice_cost 或 rules 与 review 的组合可见文件夹规则，只有前两项中的任一项可恢复继承。invoice_cost 开放百度凭证、连通性、费用及未验真补验。补验计数、清单和执行共用目录边界，单次最多列出 500 项。原件下载仍检查关联资源与目录。历史 grants 中的 publication 以及 folder_export 的单目录授权继续生效。

@@ -202,11 +202,23 @@ def _user_role(user_row):
     return 'user'
 
 
-def activity_maps(account_ids=None, legacy_names=None):
+def visible_entries(viewer):
+    rows = SiteVisit.objects.all()
+    if viewer.is_superuser:
+        return rows
+    owners = User.objects.filter(is_superuser=True)
+    # Match the account model's Unicode casefold, including on SQLite.
+    keys = {name.casefold() for name in owners.values_list('username', flat=True)}
+    legacy = rows.filter(account_id=None).values_list('username', flat=True).distinct()
+    hidden = [name for name in legacy if name.casefold() in keys]
+    return rows.exclude(account_id__in=owners.values('pk')).exclude(account_id=None, username__in=hidden)
+
+
+def activity_maps(scope, account_ids=None, legacy_names=None):
     if account_ids is None:
-        id_qs = SiteVisit.objects.filter(account_id__isnull=False)
+        id_qs = scope.filter(account_id__isnull=False)
     elif account_ids:
-        id_qs = SiteVisit.objects.filter(account_id__in=account_ids)
+        id_qs = scope.filter(account_id__in=account_ids)
     else:
         id_qs = None
     by_id = {
@@ -216,9 +228,9 @@ def activity_maps(account_ids=None, legacy_names=None):
         ) if id_qs is not None else ())
     }
     if legacy_names is None:
-        name_qs = SiteVisit.objects.filter(account_id__isnull=True)
+        name_qs = scope.filter(account_id__isnull=True)
     elif legacy_names:
-        name_qs = SiteVisit.objects.filter(account_id__isnull=True, username__in=legacy_names)
+        name_qs = scope.filter(account_id__isnull=True, username__in=legacy_names)
     else:
         name_qs = None
     by_name = {
@@ -230,14 +242,14 @@ def activity_maps(account_ids=None, legacy_names=None):
     return by_id, by_name
 
 
-def enrich_entries(entries, *, by_id=None, by_name=None):
+def enrich_entries(entries, *, scope, by_id=None, by_name=None):
     rows = list(entries)
     if not rows:
         return []
     acc_ids = {r.account_id for r in rows if r.account_id is not None}
     leg_names = {r.username for r in rows if r.account_id is None}
     if by_id is None or by_name is None:
-        by_id, by_name = activity_maps(acc_ids, leg_names)
+        by_id, by_name = activity_maps(scope, acc_ids, leg_names)
     user_map = {
         u['id']: u
         for u in (User.objects.filter(pk__in=acc_ids).values('id', 'is_superuser', 'is_staff', 'removed_at')

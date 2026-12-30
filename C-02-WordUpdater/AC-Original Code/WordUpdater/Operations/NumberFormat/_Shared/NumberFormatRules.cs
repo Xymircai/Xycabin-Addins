@@ -81,19 +81,19 @@ namespace WordUpdater
             // characters retain their exact appearance and their original font.
             if (operation == NumberOperation.AddPercent)
                 return unit == '%' || unit == '％' ? value : value + "%";
-            if (operation == NumberOperation.AddWan && (unit == '万' || unit == '萬')) return value;
+            if (operation == NumberOperation.AddWan)
+                return unit == '万' || unit == '萬' ? value : value + "万";
             string plain = value.Replace(",", "");
             int point = plain.IndexOf('.');
             if (point < 0) point = plain.Length;
-            if (operation == NumberOperation.AddThousands)
-                return Group(plain.Substring(0, point)) + plain.Substring(point);
             string digits = plain.Replace(".", "");
-            int places = operation == NumberOperation.Multiply100 ? 2 : -4;
+            int places = operation == NumberOperation.Multiply100 ? 2 :
+                operation == NumberOperation.Divide10000 ? -4 : 0;
             string fixedPoint = ToHundredths(digits, point + places + 2);
             string integer = fixedPoint.Substring(0, fixedPoint.Length - 2);
-            bool wan = operation == NumberOperation.AddWan;
-            if (wan || value.IndexOf(',') >= 0) integer = Group(integer);
-            return integer + "." + fixedPoint.Substring(fixedPoint.Length - 2) + (wan ? "万" : "");
+            if (operation == NumberOperation.AddThousands || value.IndexOf(',') >= 0)
+                integer = Group(integer);
+            return integer + "." + fixedPoint.Substring(fixedPoint.Length - 2);
         }
 
         // Shift the decimal point using digits only. This preserves arbitrary

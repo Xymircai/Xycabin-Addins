@@ -27,7 +27,7 @@ namespace WordUpdater
                     message += String.Format(" 已跳过 {0} 处日期、编号或不完整数值。", result.Ignored);
                 if (result.Protected != 0)
                     message += String.Format("\r\n已保护 {0} 处 LINK 等域的代码和结果。", result.Protected);
-                if (result.Changed == 0 || result.Protected != 0)
+                if (result.Changed == 0 || result.Protected != 0 || DialogPopups.ShouldShow(NumberCommandId(operation)))
                     UiDialog.Show(message, title, MessageBoxButtons.OK, MessageBoxIcon.Information);
                 else
                 {
@@ -42,6 +42,19 @@ namespace WordUpdater
                     result.Changed, ex.Message), title, MessageBoxButtons.OK, MessageBoxIcon.Warning);
             }
             finally { _busy = false; }
+        }
+
+        private static string NumberCommandId(NumberOperation operation)
+        {
+            switch (operation)
+            {
+                case NumberOperation.AddThousands: return "btnAddThousands";
+                case NumberOperation.Multiply100: return "btnMultiply100";
+                case NumberOperation.Divide10000: return "btnDivide10000";
+                case NumberOperation.AddPercent: return "btnAddPercent";
+                case NumberOperation.AddWan: return "btnAddWan";
+                default: return "";
+            }
         }
     }
 }

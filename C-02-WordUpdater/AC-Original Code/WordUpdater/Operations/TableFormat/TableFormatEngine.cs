@@ -151,6 +151,8 @@ namespace WordUpdater
                 catch (Exception) { /* StatusBar is optional on WPS. */ }
                 if (warnings.Count > 0) UiDialog.Show(message + "\r\n" + string.Join("\r\n", warnings), "表格格式",
                     MessageBoxButtons.OK, MessageBoxIcon.Warning);
+                else if (DialogPopups.ShouldShow("btnTableFormat"))
+                    UiDialog.Show(message, "表格格式", MessageBoxButtons.OK, MessageBoxIcon.Information);
             }
         }
 

@@ -635,12 +635,13 @@ namespace WpsUiChecks
         private static void CheckDialogSizeTable(Form form,float factor,bool minimum)
         {
             DataGridView grid=(DataGridView)Get(form,"Grid");
+            int lastCol=grid.Columns.Count-1;
             int available=grid.ClientSize.Width-SystemInformation.VerticalScrollBarWidth;
             int total=0;foreach(DataGridViewColumn column in grid.Columns)total+=column.Width;
             bool scroll=minimum||total>available;
             if(!scroll)
             {
-                Rectangle header=grid.GetCellDisplayRectangle(7,-1,false);
+                Rectangle header=grid.GetCellDisplayRectangle(lastCol,-1,false);
                 Check("last dialog header fully visible "+factor,header.Left>=0&&header.Right<=available);
             }
             else Check("narrow or screen-limited table keeps horizontal scrolling "+minimum+factor,grid.ScrollBars==ScrollBars.Both&&total>available);
@@ -650,13 +651,25 @@ namespace WpsUiChecks
             grid.CurrentCell=action.Cells[7];grid.FirstDisplayedScrollingRowIndex=action.Index;grid.HorizontalScrollingOffset=0;
             if(scroll)grid.FirstDisplayedScrollingColumnIndex=7;
             Application.DoEvents();Rectangle cell=grid.GetCellDisplayRectangle(7,action.Index,false);
-            Rectangle lastHeader=grid.GetCellDisplayRectangle(7,-1,false);
-            Check("last header reachable in available viewport "+minimum+factor,lastHeader.Left>=0&&lastHeader.Right<=available);
             var type=form.GetType().Assembly.GetType(form.GetType().Namespace+".RoundedAdjustmentCell");
             Rectangle pill=(Rectangle)type.GetMethod("ButtonBounds",All|BindingFlags.Static).Invoke(null,new object[]{cell,grid.DefaultCellStyle.Font,96f});
             Check("adjustment pill visible after scroll "+minimum+factor,pill.Left>=0&&pill.Right<=grid.ClientSize.Width&&pill.Top>=grid.ColumnHeadersHeight&&pill.Bottom<=grid.ClientSize.Height);
             using(var font=new Font(grid.DefaultCellStyle.Font,FontStyle.Bold))
                 Check("adjustment pill has full caption "+minimum+factor,pill.Width>=TextRenderer.MeasureText("自定调整",font).Width&&pill.Height>=28*factor);
+            DataGridViewRow popupRow=null;
+            foreach(DataGridViewRow row in grid.Rows)if(row.Cells[lastCol].GetType().Name=="RoundedPopupToggleCell"){popupRow=row;break;}
+            Check("rounded popup toggle cell exists "+factor,popupRow!=null);
+            grid.CurrentCell=popupRow.Cells[lastCol];grid.FirstDisplayedScrollingRowIndex=popupRow.Index;
+            if(scroll)grid.FirstDisplayedScrollingColumnIndex=lastCol;
+            Application.DoEvents();
+            Rectangle lastHeader=grid.GetCellDisplayRectangle(lastCol,-1,false);
+            Check("last header reachable in available viewport "+minimum+factor,lastHeader.Left>=0&&lastHeader.Right<=available);
+            Rectangle toggleCell=grid.GetCellDisplayRectangle(lastCol,popupRow.Index,false);
+            var toggleType=form.GetType().Assembly.GetType(form.GetType().Namespace+".RoundedPopupToggleCell");
+            Rectangle togglePill=(Rectangle)toggleType.GetMethod("ButtonBounds",All|BindingFlags.Static).Invoke(null,new object[]{toggleCell,grid.DefaultCellStyle.Font,96f});
+            Check("popup toggle pill visible after scroll "+minimum+factor,togglePill.Left>=0&&togglePill.Right<=grid.ClientSize.Width&&togglePill.Top>=grid.ColumnHeadersHeight&&togglePill.Bottom<=grid.ClientSize.Height);
+            using(var font=new Font(grid.DefaultCellStyle.Font,FontStyle.Bold))
+                Check("popup toggle pill has full caption "+minimum+factor,togglePill.Width>=TextRenderer.MeasureText("开启",font).Width&&togglePill.Height>=28*factor);
             grid.CurrentCell=grid.Rows[0].Cells[0];grid.FirstDisplayedScrollingRowIndex=0;grid.HorizontalScrollingOffset=0;
         }
 

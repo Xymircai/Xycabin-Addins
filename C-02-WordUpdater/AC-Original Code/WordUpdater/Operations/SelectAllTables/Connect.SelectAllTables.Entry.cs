@@ -57,7 +57,12 @@ namespace WordUpdater
                         total, selected, total - selected),
                         "全选表格", MessageBoxButtons.OK, MessageBoxIcon.Information);
                 }
-                // 全部选中时不弹窗：选区本身就是反馈，弹窗反而打断后续操作
+                else if (DialogPopups.ShouldShow("btnSelectAllTables"))
+                {
+                    UiDialog.Show(string.Format("已选中文档中全部 {0} 张表格。", selected),
+                        "全选表格", MessageBoxButtons.OK, MessageBoxIcon.Information);
+                }
+                // 默认全部选中时不弹窗：选区本身就是反馈，弹窗反而打断后续操作
             }
             catch (Exception ex)
             {

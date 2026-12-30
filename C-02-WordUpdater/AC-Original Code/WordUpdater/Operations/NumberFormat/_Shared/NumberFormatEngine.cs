@@ -36,21 +36,12 @@ namespace WordUpdater
                     for (int i = edits.Count - 1; i >= 0; i--)
                     {
                         NumberEdit edit = edits[i];
-                        if (operation == NumberOperation.AddThousands)
+                        if (operation == NumberOperation.AddPercent || operation == NumberOperation.AddWan)
                         {
-                            int point = edit.Original.IndexOf('.');
-                            if (point < 0) point = edit.Original.Length;
-                            for (int p = point - 3; p > 0; p -= 3)
-                            {
-                                string digit = edit.Original.Substring(p - 1, 1);
-                                Replace(cursor, edit.Start + p - 1, digit, digit + ",");
-                            }
-                        }
-                        else if (operation == NumberOperation.AddPercent)
-                        {
+                            string suffix = operation == NumberOperation.AddPercent ? "%" : "万";
                             int p = edit.Original.Length - 1;
                             string digit = edit.Original.Substring(p);
-                            Replace(cursor, edit.Start + p, digit, digit + "%");
+                            Replace(cursor, edit.Start + p, digit, digit + suffix);
                         }
                         else Replace(cursor, edit.Start, edit.Original, edit.Replacement);
                         result.Changed++;

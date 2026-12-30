@@ -24,6 +24,7 @@ namespace Excel_Iterate
         [DataMember] internal Dictionary<string,List<string>> Orders = new Dictionary<string,List<string>>();
         [DataMember] internal Dictionary<string,FormatRule> Formats = new Dictionary<string,FormatRule>();
         [DataMember(EmitDefaultValue=false)] internal Dictionary<string,int[]> WindowSizes;
+        [DataMember(EmitDefaultValue=false)] internal Dictionary<string,bool> SuccessPopups;
         internal CustomizationData Copy() { return LocalCustomization.Decode(LocalCustomization.Encode(this)); }
     }
     [DataContract] internal sealed class FormatRule

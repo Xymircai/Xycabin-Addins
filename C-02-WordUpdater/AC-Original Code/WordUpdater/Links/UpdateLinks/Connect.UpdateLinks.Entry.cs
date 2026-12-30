@@ -49,15 +49,27 @@ namespace WordUpdater
                 }
                 _flash = flash;
 
-                // ③ 模态结果框。这段时间内 2.5 秒计时【没有】在走——
-                //    用户点“确定”关掉弹窗的那一刻才开始（见下面的 finally）。
-                try
+                // ③ 模态结果框（默认开启，可在「交互弹窗」中关闭纯成功时的弹窗）。
+                //    有失败或非 Completed 状态时始终弹窗；弹窗期间 2.5 秒计时不走。
+                bool pureSuccess = result.Status == RunStatus.Completed && result.Failed == 0;
+                if (!pureSuccess || DialogPopups.ShouldShow("btnUpdateLinks"))
                 {
-                    UiDialog.Show(FormatResult(result), "更新链接",
-                        MessageBoxButtons.OK,
-                        result.Status == RunStatus.Error ? MessageBoxIcon.Error : MessageBoxIcon.Information);
+                    try
+                    {
+                        UiDialog.Show(FormatResult(result), "更新链接",
+                            MessageBoxButtons.OK,
+                            result.Status == RunStatus.Error ? MessageBoxIcon.Error
+                                : (pureSuccess ? MessageBoxIcon.Information : MessageBoxIcon.Warning));
+                    }
+                    catch { }
                 }
-                catch { }
+                else
+                {
+                    string status = string.Format("更新链接 · 共 {0} 个链接全部更新成功，数值变动 {1} 个。",
+                        result.Found, result.Changes.Count);
+                    try { ((dynamic)_app).StatusBar = status; }
+                    catch (Exception e) { Log("更新链接 状态栏不可用：" + e.Message); }
+                }
 
                 // ④ 弹窗已关闭：把视图滚到第一个变动处（不 Select、不 Activate，
                 //    不抢选区也不抢焦点），让用户视线正好落在黄开始闪的地方。

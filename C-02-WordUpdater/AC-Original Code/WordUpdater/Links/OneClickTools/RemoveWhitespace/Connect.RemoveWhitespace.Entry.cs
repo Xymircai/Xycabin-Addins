@@ -18,7 +18,8 @@ namespace WordUpdater
                 ClearPendingFlash();
                 WhitespaceReport result = WhitespaceEngine.Execute(_app, document, selection);
                 string message = result.Summary();
-                if (result.Changed && result.Failures == 0 && result.Protected == 0)
+                if (result.Changed && result.Failures == 0 && result.Protected == 0
+                    && !DialogPopups.ShouldShow("btnRemoveWhitespace"))
                 {
                     try { ((dynamic)_app).StatusBar = message; return; }
                     catch (Exception ex) { Log("StatusBar: " + ex.Message); }

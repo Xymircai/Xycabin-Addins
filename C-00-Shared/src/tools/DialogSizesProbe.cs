@@ -43,6 +43,93 @@ internal static class DialogSizesProbe
     static string RowId(DataGridViewRow row){return (string)Field(row.Tag,"DialogId");}
     static void Invoke(Form form,string method,params object[] args){form.GetType().GetMethod(method,All).Invoke(form,args);}
     static Dictionary<string,Size> Sizes(Type store){return (Dictionary<string,Size>)Field(Call(store,"Read"),"Values");}
+    static Dictionary<string,bool> Popups(Type store){return (Dictionary<string,bool>)Field(Call(store,"Read"),"Popups");}
+    static void VerifyPopupsCore(Assembly asm,string ns,Type store,Type settings)
+    {
+        bool isWord=ns.StartsWith("Word");
+        string path=(string)store.GetProperty("PathForUser",All).GetValue(null,null);
+        Type catalog=asm.GetType(ns+"PopupCatalog",true),prefs=asm.GetType(ns+"DialogPopups",true);
+        Array definitions=(Array)catalog.GetField("All",All).GetValue(null);
+        Check(definitions.Length==(isWord?10:2),"complete host-specific popup catalog count");
+        var seen=new HashSet<string>(StringComparer.Ordinal);
+        foreach(object d in definitions) Check(seen.Add((string)Field(d,"Id")),"unique popup command id");
+        Call(store,"SaveAll",Call(store,"Read"),new Dictionary<string,Size>(),new Dictionary<string,bool>{{"future.popup",true}});
+        if(isWord)
+        {
+            Check(!(bool)Call(prefs,"ShouldShow","btnLinkToExcel"),"LinkToExcel defaults to silent on pure success");
+            Check((bool)Call(prefs,"ShouldShow","btnUpdateLinks"),"UpdateLinks defaults to showing result popup");
+            foreach(string id in new[]{"btnRemoveWhitespace","btnSelectAllTables","btnTableFormat","btnAddThousands","btnMultiply100","btnDivide10000","btnAddPercent","btnAddWan"})
+                Check(!(bool)Call(prefs,"ShouldShow",id),"Word one-click command defaults to silent: "+id);
+        }
+        else
+        {
+            foreach(string id in new[]{"btnQuickAdvancedFilter","btnGenerateDirectory"})
+                Check(!(bool)Call(prefs,"ShouldShow",id),"Excel one-click command defaults to silent: "+id);
+        }
+        string targetId=isWord?"btnLinkToExcel":"btnQuickAdvancedFilter";
+        string childId=isWord?"btnAddWan":"btnQuickAdvancedFilter";
+        string parentId=isWord?"menuNumberFormat":"menuFilterEnhanced";
+        using(var editor=(Form)Make(settings))
+        {
+            Invoke(editor,"ExpandAll");
+            DataGridView grid=(DataGridView)Field(editor,"Grid");
+            Check(grid.Columns.Count==9&&grid.Columns[8].HeaderText=="成功弹窗","ninth column hosts success popup toggles");
+            int toggleCount=0;
+            foreach(DataGridViewRow r in grid.Rows)
+            {
+                string nodeId=(string)Field(r.Tag,"Id");
+                object popupDef=r.Tag.GetType().GetProperty("Popup",All).GetValue(r.Tag,null);
+                if(popupDef!=null)
+                {
+                    toggleCount++;
+                    Check(r.Cells[8].GetType().Name=="RoundedPopupToggleCell","popup toggle cell type "+nodeId);
+                    bool defOn=(bool)Field(popupDef,"DefaultEnabled");
+                    Check(Convert.ToString(r.Cells[8].Value)==(defOn?"开启":"关闭"),"initial popup toggle caption "+nodeId);
+                }
+                else Check(Convert.ToString(r.Cells[8].Value)=="—","non-configurable row shows dash "+nodeId);
+            }
+            Check(toggleCount==definitions.Length,"tree exposes every registered popup switch once");
+            Check(!(bool)editor.GetType().GetProperty("HasUnsavedDraft",All).GetValue(editor,null),"clean editor has no unsaved draft");
+            Check((bool)editor.GetType().GetMethod("TogglePopup",All).Invoke(editor,new object[]{targetId}),"toggle target popup draft");
+            Check((bool)editor.GetType().GetProperty("HasUnsavedDraft",All).GetValue(editor,null),"toggling popup marks draft unsaved");
+            Check(!(bool)Call(prefs,"ShouldShow",targetId),"unsaved popup toggle does not affect runtime yet");
+            Check((bool)settings.GetMethod("SaveEdits",All).Invoke(editor,null),"saving popup toggle persists to DialogSizes.xml");
+            Check(!(bool)editor.GetType().GetProperty("HasUnsavedDraft",All).GetValue(editor,null),"saving clears unsaved popup draft");
+            Check((bool)Call(prefs,"ShouldShow",targetId),"saved popup toggle takes effect immediately without restart");
+            Check(Popups(store).ContainsKey("future.popup")&&Popups(store)["future.popup"],"saving preserves future popup ids");
+            if(isWord)
+            {
+                Check((bool)editor.GetType().GetMethod("TogglePopup",All).Invoke(editor,new object[]{"btnUpdateLinks"}),"toggle UpdateLinks off");
+                Check((bool)editor.GetType().GetMethod("TogglePopup",All).Invoke(editor,new object[]{childId}),"toggle nested child popup on");
+                Check((bool)settings.GetMethod("SaveEdits",All).Invoke(editor,null),"save multiple popup overrides");
+                Check(!(bool)Call(prefs,"ShouldShow","btnUpdateLinks")&&(bool)Call(prefs,"ShouldShow",childId),"saved overrides reflect on runtime immediately");
+            }
+            // Parent restore reaches collapsed descendants for popups as well as sizes.
+            DataGridViewRow parentRow=null;
+            foreach(DataGridViewRow r in grid.Rows)if((string)Field(r.Tag,"Id")==parentId){parentRow=r;break;}
+            Check(parentRow!=null,"popup parent menu exists in tree: "+parentId);
+            Invoke(editor,"Toggle",parentRow.Tag);
+            foreach(DataGridViewRow r in grid.Rows)if((string)Field(r.Tag,"Id")==parentId){parentRow=r;break;}
+            grid.ClearSelection();parentRow.Selected=true;Invoke(editor,"RestoreSelected");
+            Check((bool)settings.GetMethod("SaveEdits",All).Invoke(editor,null),"save after parent restore");
+            Check(!(bool)Call(prefs,"ShouldShow",childId),"parent restore resets hidden descendant popup to default");
+            Invoke(editor,"RestoreAll");
+            Check((bool)settings.GetMethod("SaveEdits",All).Invoke(editor,null),"save after restore all defaults");
+            Check(!(bool)Call(prefs,"ShouldShow",targetId)&&(!isWord||(bool)Call(prefs,"ShouldShow","btnUpdateLinks")),"restore all resets every popup switch to default");
+            var remaining=Popups(store);
+            Check(remaining.Count==1&&remaining.ContainsKey("future.popup"),"restore all removes registered overrides while retaining future popup ids");
+        }
+        using(var discarded=(Form)Make(settings))
+        {
+            Check((bool)discarded.GetType().GetMethod("TogglePopup",All).Invoke(discarded,new object[]{targetId}),"stage discarded popup toggle");
+            Check((bool)discarded.GetType().GetProperty("HasUnsavedDraft",All).GetValue(discarded,null),"discarded editor tracks popup draft");
+        }
+        Check(!(bool)Call(prefs,"ShouldShow",targetId),"disposing editor discards unsaved popup draft");
+        File.WriteAllText(path,"<DialogSizes version=\"1\"><Popup id=\"bad\" enabled=\"maybe\"/><Popup id=\""+targetId+"\" enabled=\"true\"/></DialogSizes>");
+        var partial=Popups(store);
+        Check(partial.Count==1&&partial[targetId]&&(bool)Call(prefs,"ShouldShow",targetId),"invalid popup entry does not discard valid popup entry");
+        Call(store,"SaveAll",Call(store,"Read"),new Dictionary<string,Size>(),new Dictionary<string,bool>());
+    }
     static bool StageSize(Form editor,string id,Size size)
     {
         bool accepted=(bool)editor.GetType().GetMethod("PersistVisualSize",All).Invoke(editor,new object[]{id,size});
@@ -157,6 +244,7 @@ internal static class DialogSizesProbe
         Check(blocked is IOException&&waited<2500,"persistent destination lock fails inside the bounded retry window");
         Check(Application.OpenForms.Count==openForms,"core checks leave no open forms");
         Call(store,"Save",Call(store,"Read"),new Dictionary<string,Size>());
+        VerifyPopupsCore(asm,ns,store,settings);
     }
     [STAThread]static int Main(string[] args)
     {
@@ -230,7 +318,7 @@ internal static class DialogSizesProbe
                 Invoke(form,"ExpandAll");DataGridView grid=(DataGridView)Field(form,"Grid");
                 var listed=new HashSet<string>();foreach(DataGridViewRow r in grid.Rows)if(RowId(r)!=null)listed.Add(RowId(r));
                 Check(listed.Count==definitions.Length,"tree covers every registered window once");
-                Check(grid.Columns.Count==8&&grid.Columns[0].HeaderText=="选项卡归属"&&grid.Columns[7].HeaderText=="可视化调整","eight requested headers");
+                Check(grid.Columns.Count==9&&grid.Columns[0].HeaderText=="选项卡归属"&&grid.Columns[7].HeaderText=="可视化调整"&&grid.Columns[8].HeaderText=="成功弹窗","nine requested headers");
                 Check(grid.DefaultCellStyle.Alignment==DataGridViewContentAlignment.MiddleCenter&&grid.ColumnHeadersDefaultCellStyle.Alignment==DataGridViewContentAlignment.MiddleCenter,"headers and body centered");
                 foreach(DataGridViewRow r in grid.Rows)if(RowId(r)!=null)
                     Check(Convert.ToString(r.Cells[7].Value)=="自定调整"&&r.Cells[7].GetType().Name=="RoundedAdjustmentCell","rounded adjustment caption "+RowId(r));

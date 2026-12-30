@@ -75,7 +75,7 @@
 ### (2). 配置实际窗口与预览
 
 1. 新窗口依次登记 `DialogCatalog` 稳定 ID、96 DPI 默认和最小客户区、`DialogSizing.Prepare`、`DialogPreviewFactory`、`DialogTree` 对应 Ribbon 叶子及加载项退出清理。预览使用固定样例，在创建和加载阶段隔离宿主读写、业务、链接跳转和高亮。
-2. `DialogSizes.xml` 按程序集隔离。禁用 DTD，验证版本与范围，锁内比较摘要并原子替换；替换遇 Win32 32、33、1175 且临时文件仍在时最多尝试五次，间隔 50、100、200、400 毫秒，仍失败则保留原文件并报未保存。损坏值恢复默认，未来版本以只读方式呈现。使用 `ResizeBegin`、`ResizeEnd` 捕获用户尺寸，显式保存草稿。以实际文字宽度和缩进计算目录命令列，绘制与命中共享坐标。
+2. `DialogSizes.xml` 按程序集隔离，同时保存 `<Window>` 自定义尺寸与 `<Popup>` 一键操作成功弹窗开关（由 `PopupCatalog` 登记稳定按钮 ID 及默认值，仅持久化偏离默认值的项，并经 `FormatSession.Data.SuccessPopups` / `DialogPopups.ShouldShow` 按文件摘要热读取、保存即生效）。禁用 DTD，验证版本与范围，锁内比较摘要并原子替换；替换遇 Win32 32、33、1175 且临时文件仍在时最多尝试五次，间隔 50、100、200、400 毫秒，仍失败则保留原文件并报未保存。损坏值恢复默认，未来版本以只读方式呈现，未知窗口与弹窗开关 ID 均原样保留。使用 `ResizeBegin`、`ResizeEnd` 捕获用户尺寸，显式保存草稿；九列表格最右侧「成功弹窗」列采用 `RoundedPopupToggleCell` 与「恢复选中默认/恢复全部默认」联动。以实际文字宽度和缩进计算目录命令列，绘制与命中共享坐标。
 3. 在独立 STA 维护格式预览及字体寿命。隐藏源窗口初始化一次，依次应用样式、重排、捕获、同步选择矩形。`DrawToBitmap` 捕获控件，RichTextBox 通过 `EM_FORMATRANGE` 补绘并释放资源，文本框按实际样式补绘且保留密码遮罩。用相同裁剪快照处理命中与绘制。以实际可见的控件、默认尺寸和最小尺寸通过验收。
 
 ### (3). PDF 当前文档与后台转换
@@ -251,7 +251,7 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 
 ## 4. 选区编辑与清洁定稿
 
-1. 用 WordEdit 统一 COM 释放、选区拆分、域保护和可用时的 UndoRecord。正文与表格的结束位置不能按可见字符串长度盲写。定位前核对原文，逆序修改，数字格式只替换完整数字。去除空白另外保护单元格末尾、分页符、浮动对象锚点和英文单词间隔。
+1. 用 WordEdit 统一 COM 释放、选区拆分、域保护和可用时的 UndoRecord。正文与表格的结束位置不能按可见字符串长度盲写。定位前核对原文，逆序修改，数字格式只替换完整数字：其中「添千分位」统一按 `ToHundredths` 四舍五入保留两位小数并分组，「添加万字」与「添百分号」一致仅在末位追加「万」并跳过已有「万/萬」。去除空白另外保护单元格末尾、分页符、浮动对象锚点和英文单词间隔。
 2. 清洁定稿在宿主线程读取文档，确认窗口只接收统计快照。确认后复核活动文档。未修改的本地文件复制原件，有未保存修改时尝试 SaveCopyAs，备份失败则先停止。关闭修订后按 StoryRanges、NextStoryRange 与文本框遍历，保留显示结果，逐域断开外部数据与表格公式。接受修订和删除批注后重新获取范围、统一字色与底纹，再检查残余链接。
 3. NumberFormatProbe 和 OneClickToolsProbe 使用离线样本。现场测试需用副本核验含链接的跨单元格选区、图形、不同页眉、脚注、批注、修订、备份路径和撤销，逐项记录宿主不支持的接口。
 
@@ -483,7 +483,7 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 **含迁移的独立构建**。使用新名称 `YYYYMMDD-ops-修订号`，单包上限 8 MiB。以 r29b 的 `tools/catalog_release.py` 为实例，用实际基线和本轮探针校验允许修改的文件、增量补丁、受保护区以及唯一预期的迁移计划。先生成候选包并做只读预检，在隔离数据库演练成功、迁移中断恢复、重复发布和后续写入保护，再用 `--release` 固化候选包。核对两处原包、摘要、独立页与在线资源。`deploy/catalog_0026.py` 只适用于 0025 升至 0026 及复验 0026，新迁移需匹配自己的起止版本。
 
-**0027 现场基线**。r40c 从 0026 迁移到 0027_project_map，仅新建个人项目导图表。对应[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/probe.py>)只适用于这一组起止版本。现有 tools/deploy/probe.py 的 site-v2 迁移校验范围截至 0026，不能对 0027 继续使用。受限入口独立更新并核验之前，使用已授权的 ops-v1、当前版本原包及匹配实际数据库结构的探针。无迁移更新在各阶段检查 0027 表与索引，停服后确认没有待执行的迁移，保持业务数据不变。照常完成只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
+**0027 现场基线**。r40c 从 0026 迁移到 0027_project_map，仅新建个人项目导图表。对应迁移探针（`build/projects-40/probe.py`）只适用于这一组起止版本。现有 tools/deploy/probe.py 的 site-v2 迁移校验范围截至 0026，不能对 0027 继续使用。受限入口独立更新并核验之前，使用已授权的 ops-v1、当前版本原包及匹配实际数据库结构的探针。无迁移更新在各阶段检查 0027 表与索引，停服后确认没有待执行的迁移，保持业务数据不变。照常完成只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
 
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
@@ -554,7 +554,7 @@ invoice_pdf.py 由独立子进程读取字符坐标并重建行。invoice_ocr.py
 ## 9. 网站配置备份与恢复
 
 1. r29b 起，分类配置包含 show_in_nav。旧备份先验签，再忽略 resource_groups 和 group_id，缺少的 show_in_nav 默认为关闭。发布时的数据库备份与每日配置快照用途不同。生产服务器的定时任务与目录单独初始化。备份只含 13 个配置模块，账号密码、个人资料、用户权限、发票记录、上传内容、插件发布指针与二进制文件不在范围内。文件夹的策略和管理员权限模板属于配置。按现有常量读取 resource_recycle 和 invoice_baidu。自动、手动与应急快照由同一文件锁串行处理。数据库恢复使用事务，SQLite 写入前先取写锁。回归入口为 xyserver/test_config_backups.py。
-2. [Ubuntu 初始化材料](<../C-03-Website·Xycabin/AD-Temporary Space/build/config-28/ubuntu/>)按 r27a 回执中的短目录、解释器与服务用户准备。网站补丁上线后，由有权限的服务器管理员从可信副本执行下方命令。也可在已核准的上海实例管理员控制台一次执行[完整初始化命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/catalog-29/enable-config-backup.txt>)，脚本核对主机指纹、原材料摘要、定时器与同日幂等性。两种方式任选其一。安装脚本核对服务及已有同名文件，在 /var/backups/auditcabin-config 建立 0700 目录，写入服务 drop-in，先手动生成首份快照，再启用北京时间 00:05 的持久定时器。脚本不重启网站，默认目录立即适用，drop-in 在服务下次启动时生效。若服务另有写入限制，检查 ReadWritePaths 并在维护窗口重启后复核。任务需要运行中的 auditcabin.service，按同一用户从 /proc 读取其 XYCABIN_ 环境，密钥不写入单元文件。若出现权限、路径、数据库或密钥不匹配，先核对现场环境，禁止回落到测试库。
+2. Ubuntu 初始化材料（`build/config-28/ubuntu/`）按 r27a 回执中的短目录、解释器与服务用户准备。网站补丁上线后，由有权限的服务器管理员从可信副本执行下方命令。也可在已核准的上海实例管理员控制台一次执行完整初始化命令（`build/catalog-29/enable-config-backup.txt`），脚本核对主机指纹、原材料摘要、定时器与同日幂等性。两种方式任选其一。安装脚本核对服务及已有同名文件，在 /var/backups/auditcabin-config 建立 0700 目录，写入服务 drop-in，先手动生成首份快照，再启用北京时间 00:05 的持久定时器。脚本不重启网站，默认目录立即适用，drop-in 在服务下次启动时生效。若服务另有写入限制，检查 ReadWritePaths 并在维护窗口重启后复核。任务需要运行中的 auditcabin.service，按同一用户从 /proc 读取其 XYCABIN_ 环境，密钥不写入单元文件。若出现权限、路径、数据库或密钥不匹配，先核对现场环境，禁止回落到测试库。
 
 ```sh
 sha256sum -c SHA256SUMS
@@ -572,7 +572,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 本节仅适用于 cabinfiles 强制命令。网站文件服务、控制台初始化和归档计划见[第 11 节](#11-上海实例服务器文件整理方案与目录规范)。
 
 1. **范围**。上海实例的网站发布仍使用 site-v2 与 ops-v1。独立入口 `cabinfiles` 复用本机已登记的运维公钥，单独使用 SSH 强制命令。`tools/files_ssh.py` 是本机客户端，服务端代码和一次性安装模板位于 `tools/deploy/files_controller.py` 与 `tools/deploy/files_setup.sh.in`。服务端仅允许固定操作，禁止通用终端或任意文件下载。盘点读取本地磁盘目录元数据，跳过受保护的凭据目录和虚拟文件系统。跨挂载点需按卷分别核对，硬链接可能重复计入空间估算。`usage` 最多处理 30 万项或 35 秒，核对 partial 与 skipped。结果及日志含文件名，限本机保管。
-2. **安装状态**。2026 年 12 月 27 日上海实例已完成安装，复验通过。控制器摘要为 `3809054cee4c7b14a71398f8a0f9dcab73a2c6a0be286d68758a01f32b154e65`。日常操作从第 3 步开始，无需再次授权。保留[上海实例的一次性命令（修订版）](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/enable-cabinfiles-v2.txt>)。旧版遇到 `Check /var/log` 时在创建账号前即停止，改用修订版即可。保留系统日志目录原权限，审计目录使用独立的 `/var/lib/auditcabin-files`（root 所有，0700），文件权限为 0600。仅由现有服务器管理员在目标主机控制台执行，核对主机指纹、已登记运维公钥和控制器摘要。首次安装只在全新整理区测试样本文件的隔离、恢复和永久清除。看到 `PASS cabinfiles enrolled` 后再通过 SSH 核对，重复执行相同版本只复验。遇到冲突保留原路径、用户及授权。安装完成的依据为服务器回执和独立只读复验。
+2. **安装状态**。2026 年 12 月 27 日上海实例已完成安装，复验通过。控制器摘要为 `3809054cee4c7b14a71398f8a0f9dcab73a2c6a0be286d68758a01f32b154e65`。日常操作从第 3 步开始，无需再次授权。保留上海实例的一次性命令（修订版）（`build/files-30/enable-cabinfiles-v2.txt`）。旧版遇到 `Check /var/log` 时在创建账号前即停止，改用修订版即可。保留系统日志目录原权限，审计目录使用独立的 `/var/lib/auditcabin-files`（root 所有，0700），文件权限为 0600。仅由现有服务器管理员在目标主机控制台执行，核对主机指纹、已登记运维公钥和控制器摘要。首次安装只在全新整理区测试样本文件的隔离、恢复和永久清除。看到 `PASS cabinfiles enrolled` 后再通过 SSH 核对，重复执行相同版本只复验。遇到冲突保留原路径、用户及授权。安装完成的依据为服务器回执和独立只读复验。
 3. **只读复验**。沿用本章第 5 节的 `$Python` 与 `$Src`。从 src 运行下列命令。`list` 单页至多 500 项，传 `--offset` 接续 next。`services` 和 `packages` 分别提供服务状态和软件包版本。核对原网站运维通道状态，避免输出凭据、密钥和个人资料。
 
 ```powershell
@@ -590,7 +590,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 
 网站端的“站内资源索引”由 server_files.desk 校验超管和会话后调用 resource_index.py。查询仅使用业务目录和登记文件，按服务器端索引与文件状态复查选择。索引不依赖独立文件服务。发票原件、回收站与其他运行目录不在索引内。“专用整理区”和“高级运维视图”继续通过独立文件服务处理。切回简洁视图时收回临时写入授权。
 
-适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的[网站目录盘点](<../C-03-Website·Xycabin/AD-Temporary Space/build/files-30/inventory-20261227/网站目录摘要.md>)、本机 inventory.sqlite3 及当日 16 时的[安装包只读复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-check.log>)。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
+适用范围为上海轻量云实例。依据 12 月 27 日 13:53 至 14:27 的网站目录盘点（`build/files-30/inventory-20261227/网站目录摘要.md`）、本机 inventory.sqlite3 及当日 16 时的安装包只读复核（`build/server-31/installer-check.log`）。目录占用按普通文件分配块计算，父目录已包含子目录。安装包表列逻辑字节。下列留存周期为拟执行标准。此次只核查、发布网站和准备文件服务，未移动历史文件、修改系统留存策略或清除备份。
 
 ### (1). 规范生产目录和历史资料
 
@@ -609,7 +609,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 
 ### (2). 逐份核查历史安装包
 
-[10 条路径明细](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/installer-paths.json>)与复核日志按 1 至 10 对应。预览目录为网站根目录下 build/preview/downloads，下载目录为 /var/lib/auditcabin/release-downloads/产品/摘要，镜像为 /var/lib/auditcabin/release-mirror/assets/摘要。Word 文件名为 WordUpdater_Setup.exe，Excel 文件名为 Excel_Iterate_Setup.exe。
+10 条路径明细（`build/server-31/installer-paths.json`）与复核日志按 1 至 10 对应。预览目录为网站根目录下 build/preview/downloads，下载目录为 /var/lib/auditcabin/release-downloads/产品/摘要，镜像为 /var/lib/auditcabin/release-mirror/assets/摘要。Word 文件名为 WordUpdater_Setup.exe，Excel 文件名为 Excel_Iterate_Setup.exe。
 
 | 编号 | 文件与单份字节 | 位置 | 组内实测 SHA-256 前 12 位 | 建议 |
 | --- | --- | --- | --- | --- |
@@ -654,7 +654,7 @@ sudo sh -c 'stat -c "%U:%G %a %n" /var/backups/auditcabin-config/auto/*.json'
 | 大文件与重复候选 | 以至少 1 MiB 的同名同大小文件预选，最多列 1,000 项及另 100 个大文件。按第 2 步逐份查摘要和引用 |
 | 隔离区与未展开 | 核对原路径、属主、权限、时间和恢复目标。未展开最多显示 500 项，含受限路径、链接、特殊文件和其他卷 |
 
-**安装与验收**。网页和 Django 桥接模块随 ops-v1 发布。安装服务须由上海实例管理员使用[一次性控制台命令](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-31/enable-desk.txt>)，与 cabinfiles、配置备份和原发布通道相互独立。生成入口为 tools/desk_enroll.py，源码和模板分别为 tools/deploy/server_files_service.py、server_files_setup.sh.in。命令文件 SHA-256 为 ee82286b810d32467f576a1fc9985493138a8382e4cac5e2ecdfd66b6037a270，服务程序 SHA-256 为 60c6e4fc0b9176bcd94b4b58c27d739a531b88af0d06edc3d3a17a42623d7ea4。核实主机指纹、现有服务和文件冲突后，在临时目录做自测。以 PASS auditcabin-desk active 及本版原包 verify 的 PASS desk socket connected 为准。未安装时页面显示未连接，禁止回退到任意命令或网站进程直接操作系统目录。
+**安装与验收**。网页和 Django 桥接模块随 ops-v1 发布。安装服务须由上海实例管理员使用一次性控制台命令（`build/server-31/enable-desk.txt`），与 cabinfiles、配置备份和原发布通道相互独立。生成入口为 tools/desk_enroll.py，源码和模板分别为 tools/deploy/server_files_service.py、server_files_setup.sh.in。命令文件 SHA-256 为 ee82286b810d32467f576a1fc9985493138a8382e4cac5e2ecdfd66b6037a270，服务程序 SHA-256 为 60c6e4fc0b9176bcd94b4b58c27d739a531b88af0d06edc3d3a17a42623d7ea4。核实主机指纹、现有服务和文件冲突后，在临时目录做自测。以 PASS auditcabin-desk active 及本版原包 verify 的 PASS desk socket connected 为准。未安装时页面显示未连接，禁止回退到任意命令或网站进程直接操作系统目录。
 
 **权限与范围**。严格限网站超级管理员，使用同源 CSRF 校验。服务只监听 /run/auditcabin-desk/files.sock，核验本机进程身份。目录实时读取，后台汇总缓存到服务进程内，手动刷新时检查时间和部分盘点提示。对根盘以外文件系统、符号链接、多重硬链接、特殊文件、凭据、内核运行目录、维护账号私有目录、服务自身和内部隔离目录拒绝直接操作。专用整理区和经列明的业务子目录可直接整理。其他位置默认受保护，运行数据库和配置快照的内容读取也需解锁。高危写入需输入确认词，并由管理员运行下方命令取得一次性授权码。只在目标网站会话输入，不留在工单或日志中。
 

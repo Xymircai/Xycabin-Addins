@@ -1,4 +1,5 @@
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Runtime.CompilerServices;
@@ -25,7 +26,7 @@ namespace Excel_Iterate
                 string stamp=Digest(path)+"|"+Digest(DialogSizeStore.PathForUser);
                 if(path!=source||stamp!=fingerprint){
                     var store=new LocalCustomization(path);var sizes=DialogSizeStore.Read();
-                    if(store.IsReadable&&sizes.Writable){var next=store.Data.Copy();next.WindowSizes=sizes.Values.ToDictionary(p=>p.Key,p=>new[]{p.Value.Width,p.Value.Height});current=next;source=path;fingerprint=stamp;}
+                    if(store.IsReadable&&sizes.Writable){var next=store.Data.Copy();next.WindowSizes=sizes.Values.ToDictionary(p=>p.Key,p=>new[]{p.Value.Width,p.Value.Height});next.SuccessPopups=new Dictionary<string,bool>(sizes.Popups,StringComparer.Ordinal);current=next;source=path;fingerprint=stamp;}
                     else UiDiagnostics.Record("configuration-read",new InvalidDataException());
                 }
             }catch(Exception error){UiDiagnostics.Record("configuration-read",error);}
@@ -37,7 +38,7 @@ namespace Excel_Iterate
     internal static class LiveCustomization
     {
         private static Control dispatcher;private static FileSystemWatcher watcher;private static Timer debounce;private static string menuStamp;
-        private static string MenuStamp(){var data=FormatSession.Data;data.Formats.Clear();data.WindowSizes=null;return Convert.ToBase64String(LocalCustomization.Encode(data));}
+        private static string MenuStamp(){var data=FormatSession.Data;data.Formats.Clear();data.WindowSizes=null;data.SuccessPopups=null;return Convert.ToBase64String(LocalCustomization.Encode(data));}
         internal static void Start(){
             if(dispatcher!=null)return;dispatcher=new Control();var handle=dispatcher.Handle;menuStamp=MenuStamp();
             debounce=new Timer {Interval=150};debounce.Tick+=delegate{debounce.Stop();Refresh();};

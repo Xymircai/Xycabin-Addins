@@ -99,11 +99,53 @@ namespace Excel_Iterate
         internal static bool Valid(string id, Size size)
         { var item=Find(id); return size.Width>0 && size.Height>0 && (item==null || size.Width>=item.Minimum.Width && size.Height>=item.Minimum.Height); }
     }
+    internal sealed class PopupDefinition
+    {
+        internal readonly string Id, Name, Entry;
+        internal readonly bool DefaultEnabled;
+        internal PopupDefinition(string id, string name, string entry, bool defaultEnabled)
+        { Id=id; Name=name; Entry=entry; DefaultEnabled=defaultEnabled; }
+    }
+    // Stable Ribbon command identities for configurable success/completion popups.
+    internal static class PopupCatalog
+    {
+        internal static readonly PopupDefinition[] All = new PopupDefinition[] {
+#if WPS_WORD
+            new PopupDefinition("btnUpdateLinks", "更新链接", "链接 / 更新链接", true),
+            new PopupDefinition("btnLinkToExcel", "链接Excel", "链接 / 链接Excel", false),
+            new PopupDefinition("btnRemoveWhitespace", "去除空白", "链接 / 一键工具 / 去除空白", false),
+            new PopupDefinition("btnSelectAllTables", "全选表格", "操作 / 全选表格", false),
+            new PopupDefinition("btnTableFormat", "表格格式", "操作 / 表格格式", false),
+            new PopupDefinition("btnAddThousands", "添千分位", "操作 / 数字格式 / 添千分位", false),
+            new PopupDefinition("btnMultiply100", "乘以100", "操作 / 数字格式 / 乘以100", false),
+            new PopupDefinition("btnDivide10000", "除以1万", "操作 / 数字格式 / 除以1万", false),
+            new PopupDefinition("btnAddPercent", "添百分号", "操作 / 数字格式 / 添百分号", false),
+            new PopupDefinition("btnAddWan", "添加万字", "操作 / 数字格式 / 添加万字", false),
+#else
+            new PopupDefinition("btnQuickAdvancedFilter", "快捷高筛", "数据 / 筛选增强 / 快捷高筛", false),
+            new PopupDefinition("btnGenerateDirectory", "生成目录", "操作 / 簿表工具 / 生成目录", false),
+#endif
+        };
+        internal static PopupDefinition Find(string id)
+        { foreach(var item in All) if(item.Id==id)return item; return null; }
+    }
+    internal static class DialogPopups
+    {
+        internal static bool ShouldShow(string commandId)
+        {
+            var def=PopupCatalog.Find(commandId);
+            bool fallback=def!=null&&def.DefaultEnabled;
+            var overrides=FormatSession.Data.SuccessPopups;
+            bool configured;
+            return overrides!=null&&overrides.TryGetValue(commandId,out configured)?configured:fallback;
+        }
+    }
     internal sealed class DialogSizeSnapshot
     {
         internal string Fingerprint="missing", Warning="";
         internal bool Writable=true;
         internal readonly Dictionary<string,Size> Values=new Dictionary<string,Size>(StringComparer.Ordinal);
+        internal readonly Dictionary<string,bool> Popups=new Dictionary<string,bool>(StringComparer.Ordinal);
     }
     internal static class DialogSizeStore
     {
@@ -135,10 +177,17 @@ namespace Excel_Iterate
                     { result.Warning="部分无效尺寸已采用程序默认。";continue; }
                     result.Values.Add(id,new Size(w,h));
                 }
+                foreach(XmlElement node in xml.DocumentElement.SelectNodes("Popup"))
+                {
+                    string id=node.GetAttribute("id"),raw=node.GetAttribute("enabled");
+                    if(id.Length==0 || id.Length>100 || result.Popups.ContainsKey(id) || (raw!="true" && raw!="false"))
+                    { result.Warning="部分无效弹窗开关已采用程序默认。";continue; }
+                    result.Popups.Add(id,raw=="true");
+                }
             }
             catch(Exception ex)
             {
-                result.Values.Clear(); result.Warning="采用程序默认："+ex.Message;
+                result.Values.Clear(); result.Popups.Clear(); result.Warning="采用程序默认："+ex.Message;
                 if(result.Fingerprint=="missing")result.Writable=false;
             }
             return result;
@@ -164,9 +213,12 @@ namespace Excel_Iterate
             }
         }
         internal static void Save(DialogSizeSnapshot original, Dictionary<string,Size> values)
+        { SaveAll(original, values, original != null ? original.Popups : null); }
+        internal static void SaveAll(DialogSizeSnapshot original, Dictionary<string,Size> values, Dictionary<string,bool> popups)
         {
             if(!original.Writable)throw new InvalidOperationException(original.Warning);
             foreach(var pair in values)if(!DialogCatalog.Valid(pair.Key,pair.Value))throw new InvalidDataException("无效尺寸："+pair.Key);
+            if(popups!=null)foreach(var pair in popups)if(string.IsNullOrEmpty(pair.Key)||pair.Key.Length>100)throw new InvalidDataException("无效弹窗开关："+pair.Key);
             string path=PathForUser;Directory.CreateDirectory(Path.GetDirectoryName(path));
             using(var guard=new FileStream(path+".lock",FileMode.OpenOrCreate,FileAccess.ReadWrite,FileShare.None))
             {
@@ -179,6 +231,11 @@ namespace Excel_Iterate
                         writer.WriteStartElement("DialogSizes");writer.WriteAttributeString("version","1");
                         var keys=new List<string>(values.Keys);keys.Sort(StringComparer.Ordinal);
                         foreach(string key in keys) {writer.WriteStartElement("Window");writer.WriteAttributeString("id",key);writer.WriteAttributeString("width",values[key].Width.ToString(CultureInfo.InvariantCulture));writer.WriteAttributeString("height",values[key].Height.ToString(CultureInfo.InvariantCulture));writer.WriteEndElement();}
+                        if(popups!=null)
+                        {
+                            var popupKeys=new List<string>(popups.Keys);popupKeys.Sort(StringComparer.Ordinal);
+                            foreach(string key in popupKeys) {writer.WriteStartElement("Popup");writer.WriteAttributeString("id",key);writer.WriteAttributeString("enabled",popups[key]?"true":"false");writer.WriteEndElement();}
+                        }
                         writer.WriteEndElement();
                     }
                     Commit(temp,path);

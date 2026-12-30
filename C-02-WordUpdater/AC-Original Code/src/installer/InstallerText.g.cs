@@ -4,7 +4,7 @@
 //   改安装器顶部的功能说明、署名和操作栏版本前缀 -> 编辑 配置器脚本
 //   的「安装程序界面配置区」，然后重跑配置脚本并重新打包安装器。
 //
-// 生成时间：2026-12-30 02:26:32
+// 生成时间：2026-12-30 13:57:16
 // =====================================================================
 
 namespace WordUpdaterSetup
@@ -25,7 +25,7 @@ namespace WordUpdaterSetup
         internal const string FeatureText = "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n「链接Excel」将 WPS 表格区域逐格粘贴为表格链接；\r\n「更新/查看链接」批量更新、总览全文链接并定位；「操作」批量套用表格模板、格式化所选数字。\r\n「一键工具」清洁定稿或去除空白。";
 
         /// <summary>底部操作栏左侧的产品名和显示版本。</summary>
-        internal const string VersionLabel = "WordUpdater Version: 1.0.6";
+        internal const string VersionLabel = "WordUpdater Version: 1.0.7";
 
         /// <summary>顶部功能说明左侧的署名，留空即隐藏。</summary>
         internal const string Copyright = "Xymircai Initial Development";

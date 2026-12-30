@@ -19,6 +19,7 @@ namespace Excel_Iterate
         internal DialogTreeNode Parent;
         internal readonly List<DialogTreeNode> Children=new List<DialogTreeNode>();
         internal DialogDefinition Definition {get{return DialogCatalog.Find(DialogId);}}
+        internal PopupDefinition Popup {get{return PopupCatalog.Find(Id);}}
     }
     internal static class DialogTree
     {
@@ -139,6 +140,49 @@ namespace Excel_Iterate
         protected override void OnMouseUp(DataGridViewCellMouseEventArgs e){pressed=false;base.OnMouseUp(e);DataGridView.InvalidateCell(this);}
         protected override void OnMouseLeave(int row){pressed=false;base.OnMouseLeave(row);DataGridView.InvalidateCell(this);}
     }
+    internal sealed class RoundedPopupToggleCell : DataGridViewButtonCell
+    {
+        private bool pressed;
+        internal static Rectangle ButtonBounds(Rectangle cell,Font font,float dpi)
+        {
+            float scale=dpi/96f*font.SizeInPoints/10f;
+            int w=Math.Min((int)Math.Round(96*scale),Math.Max(1,cell.Width-(int)Math.Round(12*scale)));
+            int h=Math.Min((int)Math.Round(34*scale),Math.Max(1,cell.Height-(int)Math.Round(10*scale)));
+            return new Rectangle(cell.Left+(cell.Width-w)/2,cell.Top+(cell.Height-h)/2,w,h);
+        }
+        protected override void Paint(Graphics g,Rectangle clip,Rectangle bounds,int row,DataGridViewElementStates state,object value,object formatted,string error,DataGridViewCellStyle style,DataGridViewAdvancedBorderStyle border,DataGridViewPaintParts parts)
+        {
+            base.Paint(g,clip,bounds,row,state,value,formatted,error,style,border,parts&~(DataGridViewPaintParts.ContentBackground|DataGridViewPaintParts.ContentForeground|DataGridViewPaintParts.Focus));
+            Font body=style.Font??DataGridView.Font;Rectangle rect=ButtonBounds(bounds,body,g.DpiX);
+            var owner=DataGridView.FindForm() as DialogSizesForm;bool enabled=DataGridView.Enabled&&owner!=null&&owner.CanPreview;
+            Point mouse=DataGridView.PointToClient(Control.MousePosition);bool hover=enabled&&rect.Contains(mouse);
+            string caption=Convert.ToString(value);bool on=caption=="开启";
+            Color fill,frame,ink;
+            if(on)
+            {
+                fill=!enabled?Color.FromArgb(170,198,240):pressed?Color.FromArgb(25,84,194):hover?Color.FromArgb(46,114,232):Ui.Blue;
+                frame=!enabled?Color.FromArgb(148,178,224):Ui.Blue;
+                ink=Color.White;
+            }
+            else
+            {
+                fill=!enabled?Color.FromArgb(241,244,249):pressed?Color.FromArgb(224,231,242):hover?Color.FromArgb(236,241,248):Color.FromArgb(246,248,252);
+                frame=!enabled?Ui.GridFrame:Color.FromArgb(198,209,224);
+                ink=!enabled?Color.FromArgb(148,159,176):Color.FromArgb(92,106,128);
+            }
+            var smoothing=g.SmoothingMode;g.SmoothingMode=System.Drawing.Drawing2D.SmoothingMode.AntiAlias;
+            using(var path=Ui.RoundRect(new RectangleF(rect.X+.5f,rect.Y+.5f,rect.Width-1,rect.Height-1),rect.Height/2f))
+            using(var brush=new SolidBrush(fill))using(var pen=new Pen(frame)){g.FillPath(brush,path);g.DrawPath(pen,path);}
+            if(enabled&&DataGridView.ContainsFocus&&DataGridView.CurrentCell==this)
+                using(var path=Ui.RoundRect(new RectangleF(rect.X+2,rect.Y+2,rect.Width-4,rect.Height-4),Math.Max(2,rect.Height/2f-2)))
+                using(var pen=new Pen(on?Color.White:Ui.Blue,2)){g.DrawPath(pen,path);}
+            using(var font=new Font(body,FontStyle.Bold))TextRenderer.DrawText(g,caption,font,rect,ink,TextFormatFlags.HorizontalCenter|TextFormatFlags.VerticalCenter|TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix);
+            g.SmoothingMode=smoothing;
+        }
+        protected override void OnMouseDown(DataGridViewCellMouseEventArgs e){pressed=e.Button==MouseButtons.Left;base.OnMouseDown(e);DataGridView.InvalidateCell(this);}
+        protected override void OnMouseUp(DataGridViewCellMouseEventArgs e){pressed=false;base.OnMouseUp(e);DataGridView.InvalidateCell(this);}
+        protected override void OnMouseLeave(int row){pressed=false;base.OnMouseLeave(row);DataGridView.InvalidateCell(this);}
+    }
     internal sealed class PreviewResizeCapture : NativeWindow, IDisposable
     {
         internal bool UserSized;
@@ -162,12 +206,13 @@ namespace Excel_Iterate
         internal readonly Label Status=Ui.Label("",9,false);
         internal readonly List<DialogTreeNode> Nodes=DialogTree.Build();
         private readonly Dictionary<string,DialogSizeDraft> drafts=new Dictionary<string,DialogSizeDraft>(StringComparer.Ordinal);
+        private readonly Dictionary<string,bool> popupDrafts=new Dictionary<string,bool>(StringComparer.Ordinal);
         private DialogSizeSnapshot snapshot;
         private readonly bool previewOnly;
         private readonly FlowLayoutPanel actions=Ui.ActionBar();
         internal Form ActivePreview;
         private bool rebuilding, fitting;
-        internal bool HasUnsavedDraft {get {CommitRows();foreach(var item in DialogCatalog.All){Size previous;bool has=snapshot.Values.TryGetValue(item.Id,out previous);var value=drafts[item.Id];if(value.Width.Length==0&&value.Height.Length==0){if(has)return true;}else if(!has||value.Width!=previous.Width.ToString()||value.Height!=previous.Height.ToString())return true;}return false;}}
+        internal bool HasUnsavedDraft {get {CommitRows();foreach(var item in DialogCatalog.All){Size previous;bool has=snapshot.Values.TryGetValue(item.Id,out previous);var value=drafts[item.Id];if(value.Width.Length==0&&value.Height.Length==0){if(has)return true;}else if(!has||value.Width!=previous.Width.ToString()||value.Height!=previous.Height.ToString())return true;}foreach(var item in PopupCatalog.All){bool previous;bool effective=snapshot.Popups.TryGetValue(item.Id,out previous)?previous:item.DefaultEnabled;if(popupDrafts[item.Id]!=effective)return true;}return false;}}
         internal bool CanPreview {get {return !previewOnly&&ActivePreview==null;}}
         internal static void Open()
         {if(window!=null&&!window.IsDisposed){Ui.Raise(window);return;}window=new DialogSizesForm();window.FormClosed+=delegate {window.Dispose();window=null;};Connect.ShowCustomizationWindow(window);}
@@ -180,17 +225,17 @@ namespace Excel_Iterate
             var root=new TableLayoutPanel {Dock=DockStyle.Fill,Padding=new Padding(16),ColumnCount=1,RowCount=4};root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.Percent,100));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var note=Ui.Label("宽高为96 DPI客户区逻辑像素，不含标题栏；同时留空使用程序默认。手填后保存；“自定调整”续用该行尺寸。"+
-"拖动后关闭只更新草稿，请点击保存设置。"+
+"拖动后关闭只更新草稿；“成功弹窗”控制一键操作成功时是否弹窗（失败仍弹窗），修改后均请点击保存设置。"+
                 "屏幕限制不改写设置；系统选择窗口与安装器不在清单中。",9,false);note.AutoSize=true;note.AutoEllipsis=false;note.Margin=new Padding(0,0,0,12);
             Ui.StyleGrid(Grid);Grid.RowHeadersVisible=false;Grid.DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;Grid.ColumnHeadersDefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleCenter;
             Grid.ColumnHeadersDefaultCellStyle.WrapMode=DataGridViewTriState.False;Grid.DefaultCellStyle.WrapMode=DataGridViewTriState.False;
-            string[] labels={"选项卡归属","分组情况","命令按钮","程序默认尺寸","最小尺寸","自定宽度","自定高度","可视化调整"};
+            string[] labels={"选项卡归属","分组情况","命令按钮","程序默认尺寸","最小尺寸","自定宽度","自定高度","可视化调整","成功弹窗"};
             for(int i=0;i<labels.Length;i++)
-            {DataGridViewColumn col=i==7?(DataGridViewColumn)new DataGridViewButtonColumn {CellTemplate=new RoundedAdjustmentCell(),FlatStyle=FlatStyle.Flat} :new DataGridViewTextBoxColumn();col.Name="c"+i;col.HeaderText=labels[i];col.ReadOnly=i!=5&&i!=6;col.SortMode=DataGridViewColumnSortMode.NotSortable;Grid.Columns.Add(col);}
+            {DataGridViewColumn col=i==7?(DataGridViewColumn)new DataGridViewButtonColumn {CellTemplate=new RoundedAdjustmentCell(),FlatStyle=FlatStyle.Flat}:i==8?(DataGridViewColumn)new DataGridViewButtonColumn {CellTemplate=new RoundedPopupToggleCell(),FlatStyle=FlatStyle.Flat}:new DataGridViewTextBoxColumn();col.Name="c"+i;col.HeaderText=labels[i];col.ReadOnly=i!=5&&i!=6;col.SortMode=DataGridViewColumnSortMode.NotSortable;Grid.Columns.Add(col);}
             Grid.Columns[2].DefaultCellStyle.Alignment=DataGridViewContentAlignment.MiddleLeft;
             Grid.CellEndEdit+=delegate {CommitRows();FitColumns();};
             Grid.CellPainting+=PaintTree;
-            Grid.CellMouseClick+=delegate(object sender,DataGridViewCellMouseEventArgs e){if(e.RowIndex<0||previewOnly||e.Button!=MouseButtons.Left)return;var n=(DialogTreeNode)Grid.Rows[e.RowIndex].Tag;if(e.ColumnIndex==2&&n.Children.Count>0&&e.X<=GlyphLeft(n)+Ui.Px(this,18))Toggle(n);else if(e.ColumnIndex==7&&n.Definition!=null){using(var g=Grid.CreateGraphics())if(RoundedAdjustmentCell.ButtonBounds(new Rectangle(0,0,Grid.Columns[7].Width,Grid.Rows[e.RowIndex].Height),Grid.DefaultCellStyle.Font??Grid.Font,g.DpiX).Contains(e.X,e.Y))OpenPreview(n.DialogId);}};
+            Grid.CellMouseClick+=delegate(object sender,DataGridViewCellMouseEventArgs e){if(e.RowIndex<0||previewOnly||e.Button!=MouseButtons.Left)return;var n=(DialogTreeNode)Grid.Rows[e.RowIndex].Tag;if(e.ColumnIndex==2&&n.Children.Count>0&&e.X<=GlyphLeft(n)+Ui.Px(this,18))Toggle(n);else if(e.ColumnIndex==7&&n.Definition!=null){using(var g=Grid.CreateGraphics())if(RoundedAdjustmentCell.ButtonBounds(new Rectangle(0,0,Grid.Columns[7].Width,Grid.Rows[e.RowIndex].Height),Grid.DefaultCellStyle.Font??Grid.Font,g.DpiX).Contains(e.X,e.Y))OpenPreview(n.DialogId);}else if(e.ColumnIndex==8&&n.Popup!=null){using(var g=Grid.CreateGraphics())if(RoundedPopupToggleCell.ButtonBounds(new Rectangle(0,0,Grid.Columns[8].Width,Grid.Rows[e.RowIndex].Height),Grid.DefaultCellStyle.Font??Grid.Font,g.DpiX).Contains(e.X,e.Y))TogglePopup(n.Id);}};
             Grid.KeyDown+=TreeKeys;
             Grid.DataError+=delegate(object sender,DataGridViewDataErrorEventArgs e){e.ThrowException=false;Status.Text="请输入正整数宽高，或同时留空。";};
             Grid.Resize+=delegate {if(Grid.IsHandleCreated)FitColumns();};Grid.FontChanged+=delegate {if(Grid.IsHandleCreated)FitColumns();};
@@ -198,8 +243,8 @@ namespace Excel_Iterate
             var save=Ui.Button("保存设置",110);Ui.StylePrimary(save);save.Click+=delegate {if(SaveEdits()) {
 CustomizationSaving.AfterSave(this);
             }};
-            var selected=Ui.Button("恢复选中默认",140);selected.Click+=delegate {CommitRows();foreach(DataGridViewRow row in Grid.SelectedRows)RestoreNode((DialogTreeNode)row.Tag);RebuildRows();Status.Text="已恢复所选及其窗口后代，点击保存后生效。";};
-            var all=Ui.Button("恢复全部默认",140);all.Click+=delegate {CommitRows();foreach(var value in drafts.Values){value.Width="";value.Height="";}RebuildRows();Status.Text="已恢复全部默认，点击保存后生效。";};
+            var selected=Ui.Button("恢复选中默认",140);selected.Click+=delegate {RestoreSelected();};
+            var all=Ui.Button("恢复全部默认",140);all.Click+=delegate {RestoreAll();};
             var reload=Ui.Button("重新加载",110);reload.Click+=delegate {LoadSettings();};Ui.CloseOnEscape(this);
             actions.Controls.AddRange(new Control[]{save,selected,all,reload});root.Controls.Add(note,0,0);root.Controls.Add(Ui.Card(Grid,null),0,1);root.Controls.Add(Status,0,2);root.Controls.Add(actions,0,3);Controls.Add(root);
             root.Resize+=delegate {note.MaximumSize=new Size(Math.Max(100,root.ClientSize.Width-root.Padding.Horizontal),0);Status.MaximumSize=note.MaximumSize;actions.MaximumSize=note.MaximumSize;};
@@ -208,9 +253,10 @@ CustomizationSaving.AfterSave(this);
         }
         internal void LoadSettings()
         {
-            snapshot=DialogSizeStore.Read();drafts.Clear();
+            snapshot=DialogSizeStore.Read();drafts.Clear();popupDrafts.Clear();
             foreach(var d in DialogCatalog.All){Size s;bool set=snapshot.Values.TryGetValue(d.Id,out s);drafts[d.Id]=new DialogSizeDraft {Width=set?s.Width.ToString():"",Height=set?s.Height.ToString():""};}
-            RebuildRows();Status.Text=snapshot.Warning.Length>0?snapshot.Warning:"共 "+DialogCatalog.All.Length+" 类可自定弹窗；三角展开菜单，手填修改需保存。";
+            foreach(var p in PopupCatalog.All){bool enabled;popupDrafts[p.Id]=snapshot.Popups.TryGetValue(p.Id,out enabled)?enabled:p.DefaultEnabled;}
+            RebuildRows();Status.Text=snapshot.Warning.Length>0?snapshot.Warning:"共 "+DialogCatalog.All.Length+" 类可自定弹窗、"+PopupCatalog.All.Length+" 项成功弹窗开关；三角展开菜单，修改需保存。";
         }
         private void CommitRows()
         {if(rebuilding)return;Grid.EndEdit();foreach(DataGridViewRow row in Grid.Rows){var n=(DialogTreeNode)row.Tag;if(n.Definition!=null){drafts[n.DialogId].Width=Convert.ToString(row.Cells[5].Value).Trim();drafts[n.DialogId].Height=Convert.ToString(row.Cells[6].Value).Trim();}}}
@@ -221,12 +267,27 @@ CustomizationSaving.AfterSave(this);
         private void AddRow(DialogTreeNode n)
         {
             var d=n.Definition;var value=d==null?null:drafts[d.Id];
-            int i=Grid.Rows.Add(n.Tab,n.Group,n.Label,d==null?"—":d.Default.Width+" × "+d.Default.Height,d==null?"—":d.Minimum.Width+" × "+d.Minimum.Height,d==null?"—":value.Width,d==null?"—":value.Height,d==null?"—":"自定调整");
+            var p=n.Popup;bool popupOn=p!=null&&popupDrafts[p.Id];
+            int i=Grid.Rows.Add(n.Tab,n.Group,n.Label,d==null?"—":d.Default.Width+" × "+d.Default.Height,d==null?"—":d.Minimum.Width+" × "+d.Minimum.Height,d==null?"—":value.Width,d==null?"—":value.Height,d==null?"—":"自定调整",p==null?"—":(popupOn?"开启":"关闭"));
             var row=Grid.Rows[i];row.Tag=n;row.Cells[2].ToolTipText=n.Children.Count>0?"三角展开/折叠；左右方向键浏览":n.Label;
             row.Cells[2].Style.Alignment=DataGridViewContentAlignment.MiddleLeft;row.Cells[2].ToolTipText=n.Label+(n.Children.Count>0?"；三角展开/折叠；左右方向键浏览":"");
             row.Cells[2].Style.Padding=new Padding(GlyphLeft(n)+Ui.Px(this,20),0,Ui.Px(this,8),0);
             if(d==null){row.Cells[5].ReadOnly=row.Cells[6].ReadOnly=true;row.Cells[7]=new DataGridViewTextBoxCell {Value="—"};}
+            if(p==null){row.Cells[8]=new DataGridViewTextBoxCell {Value="—"};}
             if(n.Expanded)foreach(var child in n.Children)AddRow(child);
+        }
+        internal bool TogglePopup(string id)
+        {
+            if(previewOnly||ActivePreview!=null)return false;
+            var p=PopupCatalog.Find(id);if(p==null)return false;
+            CommitRows();bool next=!popupDrafts[id];popupDrafts[id]=next;
+            foreach(DataGridViewRow row in Grid.Rows)
+            {
+                var node=row.Tag as DialogTreeNode;
+                if(node!=null&&node.Id==id){row.Cells[8].Value=next?"开启":"关闭";Grid.InvalidateCell(row.Cells[8]);}
+            }
+            Status.Text=p.Name+"：成功弹窗已"+(next?"开启":"关闭")+"（草稿），点击保存设置后生效。";
+            return true;
         }
         internal void ExpandAll(){CommitRows();foreach(var n in DialogTree.All(Nodes))n.Expanded=true;RebuildRows();}
         internal void Toggle(DialogTreeNode n){CommitRows();n.Expanded=!n.Expanded;RebuildRows();SelectNode(n);}
@@ -237,6 +298,7 @@ CustomizationSaving.AfterSave(this);
             if(e.KeyCode==Keys.Right){if(n.Children.Count>0){if(!n.Expanded)Toggle(n);else SelectNode(n.Children[0]);}e.Handled=true;e.SuppressKeyPress=true;}
             else if(e.KeyCode==Keys.Left){if(n.Expanded)Toggle(n);else if(n.Parent!=null)SelectNode(n.Parent);e.Handled=true;e.SuppressKeyPress=true;}
             else if((e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)&&Grid.CurrentCell.ColumnIndex==7){if(n.Definition!=null)OpenPreview(n.DialogId);e.Handled=true;e.SuppressKeyPress=true;}
+            else if((e.KeyCode==Keys.Enter||e.KeyCode==Keys.Space)&&Grid.CurrentCell.ColumnIndex==8){if(n.Popup!=null)TogglePopup(n.Id);e.Handled=true;e.SuppressKeyPress=true;}
         }
         private int GlyphLeft(DialogTreeNode n){return Ui.Px(this,8+n.Depth*12);}
         private void PaintTree(object sender,DataGridViewCellPaintingEventArgs e)
@@ -248,29 +310,43 @@ CustomizationSaving.AfterSave(this);
         }
         internal void FitColumns()
         {
-            if(fitting||Grid.Columns.Count!=8)return;fitting=true;try{
+            if(fitting||Grid.Columns.Count!=9)return;fitting=true;try{
                 Ui.EnsureGridHeaders(Grid);
                 Font body=Grid.DefaultCellStyle.Font??Grid.Font;float factor=DialogSizing.Scale(this)*body.SizeInPoints/10f;
                 int headerPadding=Math.Max((int)Math.Round(26*factor),Grid.ColumnHeadersDefaultCellStyle.Padding.Horizontal+10);
                 int bodyPadding=Math.Max((int)Math.Round(26*factor),Grid.DefaultCellStyle.Padding.Horizontal+10);
-                var widths=new int[8];using(var g=Grid.CreateGraphics())using(var bold=new Font(body,FontStyle.Bold))
+                var widths=new int[9];using(var g=Grid.CreateGraphics())using(var bold=new Font(body,FontStyle.Bold))
                 {
-                    for(int i=0;i<8;i++)widths[i]=Math.Max(Grid.Columns[i].MinimumWidth,TextRenderer.MeasureText(g,Grid.Columns[i].HeaderText,Grid.Columns[i].HeaderCell.InheritedStyle.Font??Grid.Font,Size.Empty,TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width+headerPadding);
+                    for(int i=0;i<9;i++)widths[i]=Math.Max(Grid.Columns[i].MinimumWidth,TextRenderer.MeasureText(g,Grid.Columns[i].HeaderText,Grid.Columns[i].HeaderCell.InheritedStyle.Font??Grid.Font,Size.Empty,TextFormatFlags.SingleLine|TextFormatFlags.NoPrefix).Width+headerPadding);
                     var measured=new Dictionary<string,int>();
                     int offset=Ui.Px(this,28);
                     foreach(var n in DialogTree.All(Nodes))
-                    {var d=n.Definition;DialogSizeDraft draft;drafts.TryGetValue(n.DialogId??"",out draft);string[] texts={n.Tab,n.Group,n.Label,d==null?"—":d.Default.Width+" × "+d.Default.Height,d==null?"—":d.Minimum.Width+" × "+d.Minimum.Height,draft==null?"—":draft.Width,draft==null?"—":draft.Height,DialogFormatting.AdjustmentCaption(this)};for(int i=0;i<8;i++) {
-                        string key=(i==7?"B":"N")+texts[i]; int length;
-                        if(!measured.TryGetValue(key,out length)) measured[key]=length=TextRenderer.MeasureText(g,texts[i],i==7?bold:body).Width;
+                    {var d=n.Definition;DialogSizeDraft draft;drafts.TryGetValue(n.DialogId??"",out draft);string[] texts={n.Tab,n.Group,n.Label,d==null?"—":d.Default.Width+" × "+d.Default.Height,d==null?"—":d.Minimum.Width+" × "+d.Minimum.Height,draft==null?"—":draft.Width,draft==null?"—":draft.Height,DialogFormatting.AdjustmentCaption(this),n.Popup==null?"—":"开启"};for(int i=0;i<9;i++) {
+                        string key=((i==7||i==8)?"B":"N")+texts[i]; int length;
+                        if(!measured.TryGetValue(key,out length)) measured[key]=length=TextRenderer.MeasureText(g,texts[i],(i==7||i==8)?bold:body).Width;
                         widths[i]=Math.Max(widths[i],length+(i==2?GlyphLeft(n)+offset:bodyPadding));
                     }}
                 }
                 widths[7]=Math.Max(widths[7],(int)Math.Round(136*factor));
-                for(int i=0;i<8;i++){Grid.Columns[i].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;Grid.Columns[i].MinimumWidth=widths[i];Grid.Columns[i].Width=widths[i];}
+                widths[8]=Math.Max(widths[8],(int)Math.Round(112*factor));
+                for(int i=0;i<9;i++){Grid.Columns[i].AutoSizeMode=DataGridViewAutoSizeColumnMode.None;Grid.Columns[i].MinimumWidth=widths[i];Grid.Columns[i].Width=widths[i];}
                 Grid.RowTemplate.Height=(int)Math.Round(46*factor);foreach(DataGridViewRow row in Grid.Rows){row.Height=Grid.RowTemplate.Height;var n=row.Tag as DialogTreeNode;if(n!=null)row.Cells[2].Style.Padding=new Padding(GlyphLeft(n)+Ui.Px(this,20),0,Ui.Px(this,8),0);}
             }finally{fitting=false;}
         }
-        private void RestoreNode(DialogTreeNode n){if(n.Definition!=null){drafts[n.DialogId].Width="";drafts[n.DialogId].Height="";}foreach(var child in n.Children)RestoreNode(child);}
+        internal void RestoreSelected()
+        {
+            if(previewOnly||ActivePreview!=null)return;
+            CommitRows();foreach(DataGridViewRow row in Grid.SelectedRows)RestoreNode((DialogTreeNode)row.Tag);
+            RebuildRows();Status.Text="已恢复所选及其后代的默认尺寸与成功弹窗，点击保存后生效。";
+        }
+        internal void RestoreAll()
+        {
+            if(previewOnly||ActivePreview!=null)return;
+            CommitRows();foreach(var value in drafts.Values){value.Width="";value.Height="";}
+            foreach(var item in PopupCatalog.All)popupDrafts[item.Id]=item.DefaultEnabled;
+            RebuildRows();Status.Text="已恢复全部默认，点击保存后生效。";
+        }
+        private void RestoreNode(DialogTreeNode n){if(n.Definition!=null){drafts[n.DialogId].Width="";drafts[n.DialogId].Height="";}if(n.Popup!=null)popupDrafts[n.Id]=n.Popup.DefaultEnabled;foreach(var child in n.Children)RestoreNode(child);}
         private Size Requested(string id)
         {
             var value=drafts[id];int w,h;
@@ -281,8 +357,8 @@ CustomizationSaving.AfterSave(this);
         internal bool SaveEdits()
         {
             if(previewOnly||ActivePreview!=null)return false;
-            try{CommitRows();var values=new Dictionary<string,Size>(snapshot.Values,StringComparer.Ordinal);foreach(var d in DialogCatalog.All){var value=drafts[d.Id];if(value.Width.Length==0&&value.Height.Length==0)values.Remove(d.Id);else values[d.Id]=Requested(d.Id);}DialogSizeStore.Save(snapshot,values);snapshot=DialogSizeStore.Read();Status.Text=
-"已保存，下次打开对应弹窗时生效。";
+            try{CommitRows();var values=new Dictionary<string,Size>(snapshot.Values,StringComparer.Ordinal);foreach(var d in DialogCatalog.All){var value=drafts[d.Id];if(value.Width.Length==0&&value.Height.Length==0)values.Remove(d.Id);else values[d.Id]=Requested(d.Id);}var popups=new Dictionary<string,bool>(snapshot.Popups,StringComparer.Ordinal);foreach(var p in PopupCatalog.All){bool enabled=popupDrafts[p.Id];if(enabled==p.DefaultEnabled)popups.Remove(p.Id);else popups[p.Id]=enabled;}DialogSizeStore.SaveAll(snapshot,values,popups);snapshot=DialogSizeStore.Read();Status.Text=
+"已保存，下次执行对应操作或打开弹窗时生效。";
                 return true;}
             catch(Exception ex){Status.Text="未保存："+ex.Message;return false;}
         }

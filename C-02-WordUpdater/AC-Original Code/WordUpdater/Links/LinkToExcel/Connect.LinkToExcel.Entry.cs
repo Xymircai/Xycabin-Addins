@@ -31,12 +31,23 @@ namespace WordUpdater
                 Log(string.Format("OnLinkToExcel -> {0} linked={1} refreshed={2} rolledBack={3} src={4}",
                     result.Status, result.CellsLinked, result.Refreshed, result.RolledBack,
                     result.SourceDesc));
-                MessageBoxIcon icon = result.Status == LinkPasteStatus.Error
-                    ? MessageBoxIcon.Error
-                    : (result.Status == LinkPasteStatus.Completed
-                        ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
-                UiDialog.Show(FormatLinkResult(result), "链接Excel",
-                    MessageBoxButtons.OK, icon);
+                bool pureSuccess = result.Status == LinkPasteStatus.Completed && result.Failures.Count == 0;
+                if (!pureSuccess || DialogPopups.ShouldShow("btnLinkToExcel"))
+                {
+                    MessageBoxIcon icon = result.Status == LinkPasteStatus.Error
+                        ? MessageBoxIcon.Error
+                        : (pureSuccess ? MessageBoxIcon.Information : MessageBoxIcon.Warning);
+                    UiDialog.Show(FormatLinkResult(result), "链接Excel",
+                        MessageBoxButtons.OK, icon);
+                }
+                else
+                {
+                    string status = string.Format("链接Excel · 已建立 {0} 个链接并全部刷新。", result.CellsLinked);
+                    if (result.CleanedHiddenHosts > 0)
+                        status += string.Format("（已释放 {0} 个后台表格进程）", result.CleanedHiddenHosts);
+                    try { ((dynamic)_app).StatusBar = status; }
+                    catch (Exception e) { Log("链接Excel 状态栏不可用：" + e.Message); }
+                }
             }
             catch (Exception ex)
             {

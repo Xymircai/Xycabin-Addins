@@ -80,27 +80,41 @@ namespace Excel_Iterate
         {
             return EliminationCancellation.Run(token,delegate {
                 var result=new EliminationPrepared {Request=request,Headers=headers,Options=options};
-                if(request.Kind==EliminationKind.Receivable)
+                bool hierarchyMode=EliminationEngine.IsHierarchyMode(request.Columns);
+                bool receivable=request.Kind==EliminationKind.Receivable;
+                if(hierarchyMode)
                 {
-                    bool hierarchyMode=EliminationEngine.IsHierarchyMode(request.Columns);
-                    if(hierarchyMode)
+                    EliminationScopeSet set=receivable
+                        ?EliminationDiffBuilder.BuildScopes(rows,request.Columns,options)
+                        :EliminationRevenueDiffBuilder.BuildScopes(rows,request.Columns,options);
+                    result.ScopeSet=set;
+                    if(set.Scopes.Count>0)
                     {
-                        EliminationScopeSet set=EliminationDiffBuilder.BuildScopes(rows,request.Columns,options);
-                        result.ScopeSet=set;
-                        if(set.Scopes.Count>0)
-                        {
-                            EliminationScopeResult first=set.Scopes[0];
-                            result.Diff=first.Diff;result.Matrix=first.Matrix;result.Options=first.Options;
-                        }
-                        else {result.Diff=new EliminationDiffTable();result.Matrix=new EliminationMatrix();}
+                        EliminationScopeResult first=set.Scopes[0];
+                        result.Diff=first.Diff;result.Matrix=first.Matrix;result.Options=first.Options;
                     }
-                    else EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
-                    if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
+                    else
+                    {
+                        result.Diff=new EliminationDiffTable {Kind=request.Kind};
+                        result.Matrix=new EliminationMatrix();
+                    }
+                }
+                else if(receivable)
+                    EliminationDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
+                else
+                    EliminationRevenueDiffBuilder.Build(rows,request.Columns,options,out result.Diff,out result.Matrix);
+
+                if(EliminationEngine.HasRole(request.Columns,EliminationRole.MergedOffsetAmount))
+                {
+                    if(receivable)
                         result.RowOffsets=hierarchyMode
                             ?EliminationDiffBuilder.ComputeHierarchyRowOffsets(rows,request.Columns,options)
                             :EliminationDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
+                    else
+                        result.RowOffsets=hierarchyMode
+                            ?EliminationRevenueDiffBuilder.ComputeHierarchyRowOffsets(rows,request.Columns,options)
+                            :EliminationRevenueDiffBuilder.ComputeRowOffsets(rows,request.Columns,options);
                 }
-                else result.Matrix=EliminationMatrixBuilder.Build(rows,request.Columns,options);
                 token.ThrowIfCancellationRequested();
                 if(!request.StaticValues)result.FormulaRows=rows;
                 return result;

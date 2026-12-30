@@ -253,8 +253,8 @@ def _build_single_model():
                 if key not in values: die("未知 default_parameter：" + str(key))
                 item["label"] = "默认" + {"add": "加", "subtract": "减", "multiply": "乘", "divide": "除"}[key] + values[key]
             kind = item.get("type", "button")
-            if kind not in ("button", "menu", "toggleButton"):
-                die("type 只能是 button/menu/toggleButton")
+            if kind not in ("button", "menu", "toggleButton", "splitButton"):
+                die("type 只能是 button/menu/toggleButton/splitButton")
             if parent is not None and "size" in item:
                 die("嵌套菜单项不允许 size；图标统一为 16 个逻辑像素")
             if parent is not None and "group" in item:
@@ -276,6 +276,15 @@ def _build_single_model():
                 item["action"] = None
             elif "children" in item:
                 die("只有 type=menu 可以有 children")
+            if kind == "splitButton":
+                choices = item.get("choices")
+                if (parent is not None or item.get("action") != "feature" or not isinstance(choices, dict)
+                        or not _ID_RE.fullmatch(str(choices.get("prefix", "")))
+                        or type(choices.get("limit")) is not int or not 1 <= choices["limit"] <= 998
+                        or not isinstance(choices.get("manage_label"), str) or not choices["manage_label"].strip()):
+                    die("splitButton 必须是根层 feature 并指定 choices 的 prefix、limit 和 manage_label")
+            elif "choices" in item:
+                die("只有 splitButton 可以配置 choices")
             if kind == "toggleButton":
                 if parent is not None or item.get("action") != "feature" or not item.get("get_pressed"):
                     die("toggleButton 必须是根层 feature，并指定 get_pressed")
@@ -307,6 +316,9 @@ def _build_single_model():
                     connect_src):
                 die(tag + " 的回调 " + b["callback"] + " 在 Connect.cs 里找不到，"
                     "请先在 Connect.cs 实现该回调，并生成对应包装方法")
+        if b["type"] == "splitButton" and connect_src:
+            require_callback(connect_src, b["callback"], "void")
+            require_callback(connect_src, "OnManage" + b["choices"]["prefix"], "void")
         if b["type"] == "toggleButton" and connect_src:
             require_callback(connect_src, b["callback"], "void", True)
             require_callback(connect_src, b["get_pressed"], "bool")
@@ -392,7 +404,7 @@ def _build_single_model():
 
         model.append({
             "id": bid, "gid": group_id, "glabel": glabel,
-            "type": b["type"], "parent": b["parent"], "children": [], "column": b.get("column"),
+            "type": b["type"], "choices": b.get("choices"), "parent": b["parent"], "children": [], "column": b.get("column"),
             "label": b["label"], "size": b["size"], "px": px,
             "screentip": screentip,
             "supertip": supertip,
@@ -709,7 +721,14 @@ def build_model():
     def reserve_tab(tab_id, gs, ms):
         reserve(tab_id)
         for gid, label, items in gs: reserve(gid)
-        for m in ms: reserve(m["id"])
+        for m in ms:
+            reserve(m["id"])
+            if m["type"] == "splitButton":
+                prefix = m["choices"]["prefix"]
+                for part in ("split", "choices", "btnManage"):
+                    reserve(part + prefix)
+                for i in range(m["choices"]["limit"]):
+                    reserve(prefix + str(i))
         for col in {m["column"] for m in ms if m["column"]}: reserve(col)
     reserve_tab(tab[1], groups, model)
     try:
@@ -738,12 +757,27 @@ def build_xml(groups, tab):
     def emit(m, indent):
         if m["hidden"]: return
         attrs = ['id="%s"' % m["id"], 'label="%s"' % xml_escape(m["label"])]
-        if m["parent"] is None: attrs.append('size="%s"' % m["size"])
+        if m["parent"] is None and m["type"] != "splitButton": attrs.append('size="%s"' % m["size"])
         attrs.append('getImage="GetImage_%s"' % m["id"])
         if not m.get('enabled',True): attrs.append('enabled="false"')
         for key in ("screentip", "supertip"):
             if m[key]: attrs.append('%s="%s"' % (key, tip_attr(m[key])))
-        if m["type"] == "menu":
+        if m["type"] == "splitButton":
+            # RibbonX requires a regular menu here. Dedicated callbacks also work
+            # when a WPS proxy cannot return IRibbonControl.Id for network files.
+            choices = m["choices"]
+            prefix = choices["prefix"]
+            lines.append(indent + '<splitButton id="split%s" size="%s">' % (prefix, m["size"]))
+            lines.append(indent + '  <button ' + ' '.join(attrs) + ' onAction="%s" />' % m["callback"])
+            lines.append(indent + '  <menu id="choices%s" itemSize="normal">' % prefix)
+            for i in range(choices["limit"]):
+                name = prefix + str(i)
+                lines.append(indent + f'    <button id="{name}" getVisible="Show{name}" getLabel="Label{name}" onAction="Choose{name}" />')
+            lines.append(indent + '    <menuSeparator />')
+            lines.append(indent + f'    <button id="btnManage{prefix}" getLabel="Manage{prefix}Label" getImage="GetImage_btnManage{prefix}" onAction="OnManage{prefix}" />')
+            lines.append(indent + '  </menu>')
+            lines.append(indent + '</splitButton>')
+        elif m["type"] == "menu":
             attrs.append('itemSize="normal"')
             lines.append(indent + '<menu ' + ' '.join(attrs) + '>')
             for child in m["children"]: emit(child, indent + '  ')
@@ -853,7 +887,7 @@ namespace %(namespace)s
 {
     internal static class RibbonConfig
     {
-        // 内置图标代号（Connect.cs 分发到功能区专用绘图与共享 OLE 尺寸转换）
+%(choice_limits)s        // 内置图标代号（Connect.cs 分发到功能区专用绘图与共享 OLE 尺寸转换）
         public const string BuiltinUpdate = "update";
         public const string BuiltinPaste = "paste";
         public const string BuiltinMail = "mail";
@@ -1079,6 +1113,10 @@ def main():
                 % (IND, m["id"],
                    {"update": "Update", "paste": "Paste", "mail": "Mail", "view": "View",
                     "table": "Table", "formula": "Formula", "filter": "Filter", "link": "Link", "directory": "Directory", "agent": "Agent", "web": "Web", "document": "Document", "settings": "Settings"}[m["builtin"]]))
+        if m["type"] == "splitButton":
+            manage = "btnManage" + m["choices"]["prefix"]
+            size_lines.append('%sd["%s"] = 16;' % (IND, manage))
+            builtin_lines.append('%sd["%s"] = BuiltinSettings;' % (IND, manage))
         if m["action"] == "url":
             url_lines.append('%sd["%s"] = %s;' % (IND, m["id"], cs_verbatim(m["url"])))
     # 结果弹窗模板按回调名入表（键值已在 build_model 里校验过）
@@ -1099,6 +1137,8 @@ def main():
     stamp = datetime.datetime.now().strftime("%Y-%m-%d %H:%M:%S")
     body = HEADER % {
         "stamp": stamp,
+        "choice_limits": "".join("        public const int %sLimit = %d;\n" % (m["choices"]["prefix"], m["choices"]["limit"])
+                                           for m in model if m["type"] == "splitButton"),
         "arithmetic": "\n".join('            if (key == "%s") return "%s";' % (key,value) for key,value in arithmetic_defaults().items()),
         "xml": cs_verbatim(build_xml(groups, tab)),
         "plate": ICON_BACKGROUND if ICON_BACKGROUND.startswith("#") else "#" + ICON_BACKGROUND,
@@ -1117,6 +1157,18 @@ def main():
     callbacks = ['// Generated; canonical command identities are never renamed.', 'namespace ' + __import__('json').loads(Path(os.path.join(ROOT, 'AC-Original Code', 'project.json')).read_text(encoding='utf-8-sig'))['namespace'], '{', '    public partial class Connect', '    {']
     for command in model:
         callbacks.append('        public string GetLabel_%s(object control) { return RibbonCustomization.Label("%s"); }' % (command['id'], command['id']))
+        if command['type'] == 'splitButton':
+            choices = command['choices']
+            prefix = choices['prefix']
+            callbacks.append('        public string Manage%sLabel(object control) { return %s; }' %
+                             (prefix, cs_string_literal(choices['manage_label'])))
+            for i in range(choices['limit']):
+                slot = prefix + str(i)
+                callbacks.extend([
+                    '        public bool Show%s(object control) { return %sVisible(%d); }' % (slot, prefix, i),
+                    '        public string Label%s(object control) { return %sLabel(%d); }' % (slot, prefix, i),
+                    '        public void Choose%s(object control) { Choose%s(%d); }' % (slot, prefix, i),
+                ])
         if command['type'] == 'menu' and command['parent'] is None:
             callbacks.append('        public string GetContent_%s(object control) { return RibbonCustomization.Content("%s"); }' % (command['id'], command['id']))
     callbacks.extend(['    }', '}', ''])

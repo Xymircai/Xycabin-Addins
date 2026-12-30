@@ -46,12 +46,15 @@ def main():
     document = ET.fromstring(core.build_xml(groups, tab))
     check(xml_shape(serialize_xml(groups, tab)) == xml_shape(document),
           'actual serialization preserves all controls, ordered attributes and children')
-    check(len(model) == len(document.findall('.//{*}button')) + len(document.findall('.//{*}menu')) + len(document.findall('.//{*}toggleButton')), 'actual control count')
-    check(len(document.findall('.//{*}menu')) == sum(1 for item in model if item['type']=='menu' and not item['hidden']), 'actual native menus')
+    splits = document.findall('.//{*}splitButton')
+    choice_nodes = {node for split in splits for node in split.find('{*}menu').iter()}
+    commands = [n for n in document.iter() if n not in choice_nodes and n.tag.split('}')[-1] in ('menu','button','toggleButton')]
+    check([n.get('id') for n in commands] == [item['id'] for item in model if not item['hidden']], 'actual ordered command identities')
+    check(len(document.findall('.//{*}menu')) == len(splits) + sum(1 for item in model if item['type']=='menu' and not item['hidden']), 'actual native menus')
     boxes = document.findall('.//{*}box')
     check(not boxes, 'controls are direct group children')
     excel = any(item['id'] == 'menuOneClickFormula' for item in model)
-    check([group[1] for group in groups] == (['数据','操作'] if excel else ['链接','操作','反馈']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
+    check([group[1] for group in groups] == (['数据','操作'] if excel else ['链接','操作']) + ['扩展','详情','操作'], 'primary and Agent-Evo detail/operation groups')
     # Exercise three-segment presentation, CLR 4-part projection, and R-16 +0.0.1 base-10 carry.
     setup = load_configure()._core
     setup.INSTALLER_VERSION_LINE_PREFIX = 'Excel-Iterate' if excel else 'WordUpdater'
@@ -92,13 +95,18 @@ def main():
                ('btnTraceDependents', 'large'), ('menuAuditToolbox', 'large')], 'large data controls and order')
     else:
         check([(item['id'], item['size']) for item in groups[0][2]] ==
-              [('btnUpdateLinks', 'large'), ('btnLinkToExcel', 'large'), ('btnViewLinks', 'large')],
+              [('menuOneClickTools', 'large'), ('btnUpdateLinks', 'large'), ('btnLinkToExcel', 'large'), ('btnViewLinks', 'large')],
               'Word link commands have separate large icons in order')
+        check(len(splits)==1 and [n.tag.split('}')[-1] for n in splits[0]]==['button','menu'], 'native split structure')
+        check(splits[0][0].get('id')=='btnTableFormat' and splits[0][0].get('size') is None and
+              splits[0][0].get('onAction')=='OnTableFormat' and splits[0][-1][-1].get('onAction')=='OnManageTableTemplate',
+              'table default and management commands')
+        check([b['id'] for b in groups[1][2]]==['btnSelectAllTables','btnTableFormat','menuNumberFormat','menuFileOperations'], 'Word operation order')
     check(all(item['size']=='large' for group in groups[1:] for item in group[2]), 'action and feedback use large roots')
     for group_id, _, items in groups:
         group = next(node for node in document.findall('.//{*}group') if node.get('id') == group_id)
         entrances = [row for node in group for row in (list(node) if node.tag.endswith('}box') else [node])]
-        check([node.get('id') for node in entrances] == [item['id'] for item in items if not item['hidden']],
+        check([node[0].get('id') if node.tag.endswith('}splitButton') else node.get('id') for node in entrances] == [item['id'] for item in items if not item['hidden']],
               'configured root order: ' + group_id)
     # Every submenu follows the editable children list, independently of labels or function names.
     for entry in model:
@@ -161,6 +169,16 @@ def main():
             check([node.get('id') for node in menu] == [child['id'] for child in permutation], 'custom sibling order preserved')
             check(all(node.get('onAction') == 'Fake' for node in doc.findall('.//{*}button')),
                   'reordering preserves leaf callbacks')
+        split = dict(leaf, type='splitButton', group=('testGroup','test'), choices=dict(prefix='Test', limit=2, manage_label='编辑'))
+        doc, _ = generate([split])
+        check(len(doc.findall('.//{*}splitButton/{*}menu/{*}button')) == 3, 'choice rows and manager')
+        for invalid in [dict(split, choices={}), dict(split, children=[leaf]), dict(split, choices=dict(split['choices'], limit=0)),
+                        dict(split, action='url'), dict(split, type='button')]:
+            rejected = False
+            with contextlib.redirect_stderr(io.StringIO()):
+                try: generate([invalid])
+                except SystemExit: rejected = True
+            check(rejected, 'reject invalid split configuration')
         # Hide all children of one submenu; the empty submenu disappears rather than emitting invalid XML.
         hidden = copy.deepcopy(tree); hidden[0]['children'][0]['children'][0]['hidden'] = True
         doc, _ = generate(hidden)

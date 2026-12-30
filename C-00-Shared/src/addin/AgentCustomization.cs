@@ -118,7 +118,11 @@ namespace Excel_Iterate
         internal static XmlDocument Canonical {
             get {if(canonical==null){canonical=new XmlDocument {XmlResolver=null};canonical.LoadXml(RibbonConfig.RibbonXml);}return canonical;}
         }
-        internal static IEnumerable<XmlElement> Commands {get {return Canonical.SelectNodes("//*[local-name()='button' or local-name()='toggleButton' or local-name()='menu']").Cast<XmlElement>();}}
+        // Only the main action is a customizable command. Saved choices belong
+        // to its own editor, never to the generic menu order/name registry.
+        private const string CommandsPath = "//*[local-name()='button' or local-name()='toggleButton' or local-name()='menu']" +
+            "[not(ancestor::*[local-name()='splitButton']) or parent::*[local-name()='splitButton'] and local-name()='button']";
+        internal static IEnumerable<XmlElement> Commands {get {return Canonical.SelectNodes(CommandsPath).Cast<XmlElement>();}}
         internal static XmlElement Find(string id) {return Commands.FirstOrDefault(e=>e.GetAttribute("id")==id);}
         internal static CustomizationData DataForProbe;
         internal static CustomizationData SessionData {get {
@@ -131,18 +135,18 @@ return DataForProbe??FormatSession.Data;
         internal static XmlDocument Effective(bool dynamic)
         {
             var doc=(XmlDocument)Canonical.CloneNode(true);
-            foreach(XmlElement menu in doc.SelectNodes("//*[local-name()='menu']")) {
+            foreach(XmlElement menu in doc.SelectNodes("//*[local-name()='menu' and not(ancestor::*[local-name()='splitButton'])]")) {
                 List<string> order;
                 if(SessionData.Orders.TryGetValue(menu.GetAttribute("id"),out order)) {
                     var children=menu.ChildNodes.OfType<XmlElement>().ToList();
                     foreach(var child in children.OrderBy(c=>{int n=order.IndexOf(c.GetAttribute("id"));return n<0?int.MaxValue:n;}))menu.AppendChild(child);
                 }
             }
-            foreach(XmlElement node in doc.SelectNodes("//*[local-name()='button' or local-name()='toggleButton' or local-name()='menu']")) {
+            foreach(XmlElement node in doc.SelectNodes(CommandsPath)) {
                 string id=node.GetAttribute("id");node.SetAttribute("label",Label(id));
                 if(dynamic) {node.RemoveAttribute("label");node.SetAttribute("getLabel","GetLabel_"+id);}
             }
-            if(dynamic)foreach(XmlElement menu in doc.SelectNodes("//*[local-name()='menu' and not(ancestor::*[local-name()='menu'])]").Cast<XmlElement>().ToList()) {
+            if(dynamic)foreach(XmlElement menu in doc.SelectNodes("//*[local-name()='menu' and not(ancestor::*[local-name()='menu' or local-name()='splitButton'])]").Cast<XmlElement>().ToList()) {
                 var root=doc.CreateElement("dynamicMenu",menu.NamespaceURI);
                 foreach(XmlAttribute attr in menu.Attributes)if(attr.Name!="itemSize")root.SetAttribute(attr.Name,attr.Value);
                 root.SetAttribute("getContent","GetContent_"+menu.GetAttribute("id"));root.SetAttribute("invalidateContentOnDrop","true");
@@ -151,7 +155,7 @@ return DataForProbe??FormatSession.Data;
             return doc;
         }
         internal static string Content(string id) {
-            var doc=Effective(false);var source=doc.SelectNodes("//*[local-name()='menu']").Cast<XmlElement>().First(e=>e.GetAttribute("id")==id);
+            var doc=Effective(false);var source=doc.SelectNodes("//*[local-name()='menu' and not(ancestor::*[local-name()='splitButton'])]").Cast<XmlElement>().First(e=>e.GetAttribute("id")==id);
             var result=new XmlDocument {XmlResolver=null};var menu=result.CreateElement("menu",source.NamespaceURI);result.AppendChild(menu);
             foreach(XmlNode child in source.ChildNodes) {var copy=result.ImportNode(child,true);RemoveRootSize(copy);menu.AppendChild(copy);}
             return result.OuterXml;

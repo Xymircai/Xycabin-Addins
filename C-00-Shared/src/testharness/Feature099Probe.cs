@@ -147,6 +147,26 @@ partial class Feature099Probe
             Check(dynamic.SelectNodes("//*[local-name()='button' and @label]").Count==0,"root buttons use dynamic labels");Check(RibbonCustomization.Find("btnAgentOcrPlaceholder").GetAttribute("enabled")=="false","experimental OCR remains disabled");
             foreach(XmlElement node in dynamic.SelectNodes("//*[@getLabel]"))Check(typeof(Connect).GetMethod(node.GetAttribute("getLabel"))!=null,"dedicated label callback "+node.GetAttribute("id"));
             foreach(XmlElement node in dynamic.SelectNodes("//*[@getContent]"))Check(typeof(Connect).GetMethod(node.GetAttribute("getContent"))!=null,"dedicated content callback "+node.GetAttribute("id"));
+#if WPS_WORD
+            var split = dynamic.SelectSingleNode("//*[local-name()='splitButton' and @id='splitTableTemplate']");
+            Check(split != null && split.LastChild.LocalName == "menu" && split.FirstChild.Attributes["id"].Value == "btnTableFormat",
+                "native split keeps its primary command and regular menu");
+            Check(RibbonCustomization.Find("btnTableFormat") != null && RibbonCustomization.Find("TableTemplate0") == null &&
+                RibbonCustomization.Find("choicesTableTemplate") == null, "template choices are managed separately");
+            var rows = split.LastChild.SelectNodes("*[@getVisible]");
+            Check(rows.Count == RibbonConfig.TableTemplateLimit, "all template slots registered");
+            foreach(XmlElement row in rows) {
+                Check(typeof(Connect).GetMethod(row.GetAttribute("getVisible")).ReturnType == typeof(bool) &&
+                    typeof(Connect).GetMethod(row.GetAttribute("onAction")).ReturnType == typeof(void), "choice dispatch "+row.GetAttribute("id"));
+            }
+            RibbonCustomization.Store.Data.Names["btnTableFormat"]="试用表格模板";
+            var allNodes = DialogTree.All(DialogTree.Build()).ToList();
+            Check(allNodes.Count(n=>n.DialogId=="word.tableFormat" && n.Label=="试用表格模板")==1 &&
+                allNodes.Count(n=>n.DialogId=="word.cleanFinalize")==1 &&
+                !allNodes.Any(n=>n.Id=="TableTemplate0"), "dialog tree uses renamed split and cleanup actions");
+            Check(RibbonConfig.GetUrl("btnAboutAuthor")=="https://www.gyrsmsj.com" &&
+                RibbonConfig.GetUrl("btnFeedback")=="https://wx.mail.qq.com", "Word author and feedback URLs");
+#endif
             var ribbon=new FakeRibbon();RibbonCustomization.Register(ribbon);RibbonCustomization.Refresh();Check(ribbon.Count==1,"saving refreshes registered ribbon");RibbonCustomization.Clear();
             Check(DialogTree.All(DialogTree.Build()).Any(n=>n.DialogId=="agent.notes"),"notes stays in dialog tree after dynamic menu conversion");
         }finally {RibbonCustomization.Store.Data=saved;RibbonCustomization.DataForProbe=null;RibbonCustomization.Clear();}

@@ -50,7 +50,11 @@ for (const p of data.products) {
   }
   totals[p.id] = [p.guides.length, steps];
 }
-assert.deepEqual(totals, {word:[10,31], excel:[26,84]});
+assert.deepEqual(totals, {word:[13,38], excel:[26,84]});
+const word = data.products.find(p=>p.id==='word');
+const wan = word.guides.find(g=>g.id==='07');
+assert.match(JSON.stringify(scope.stepScene(word,wan,1,'100170')), /10\.02万/);
+assert.match(JSON.stringify(scope.stepScene(word,wan,1,'12345678')), /1,234\.57万/);
 for (const p of data.catalog) {
   for (const g of p.guides) {
     g.steps.forEach((text, index) => {
@@ -65,5 +69,5 @@ assert.equal(scope.caseMedia({tutorials:[first, second]}, 1), second);
 const sparse = {tutorials:[{kind:'image', step:3}]};
 assert.equal(scope.caseMedia(sparse, 0), undefined);
 assert.equal(scope.caseMedia(sparse, 2), sparse.tutorials[0]);
-console.log('GuideProbe: 36 guides, 115 distinct steps within guides, ' + editable +
+console.log('GuideProbe: 39 guides, 122 distinct steps within guides, ' + editable +
             ' editable examples, catalog fallback and media order PASS');

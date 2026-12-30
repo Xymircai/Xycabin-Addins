@@ -75,6 +75,15 @@ namespace Excel_Iterate
         public MatrixAmount DebtorLiability;
         /// <summary>坏账准备抵消额：债权方被抵消的资产科目对应的坏账准备（全额，AM 列）。</summary>
         public decimal BadDebt;
+        /// <summary>收入成本抵消差异表：未对外销售比例展示文本（如 20% 或 —）。</summary>
+        public string RatioDisplay = "—";
+        /// <summary>收入成本抵消差异表：未实现内部交易损益 U。</summary>
+        public MatrixAmount Unrealized;
+        /// <summary>收入成本抵消差异表：抵消营业成本（= 抵消金额 − U）。</summary>
+        public MatrixAmount OffsetCost;
+        /// <summary>收入成本抵消结果表引用的未实现损益跨表地址与抵消成本跨表地址。</summary>
+        public string UnrealizedReference;
+        public string OffsetCostReference;
         public string Note = "";
         /// <summary>
         /// 供「结果表」使用的跨表引用公式：='差异表'!M&lt;本行号&gt;（M 列即差异表的抵消金额列）。
@@ -87,7 +96,7 @@ namespace Excel_Iterate
         public int GroupIndex;
     }
 
-    /// <summary>「往来抵消差异」表。</summary>
+    /// <summary>「往来抵消差异 / 收入抵消差异」表。</summary>
     public sealed class EliminationDiffTable
     {
         public static readonly string[] Headers = new string[]
@@ -98,19 +107,32 @@ namespace Excel_Iterate
             "抵消金额(以小抵大)", "差额(资产-负债)", "备注"
         };
 
+        public static readonly string[] RevenueHeaders = new string[]
+        {
+            "序号", "年度", "核算主体(销售方)", "对方单位(采购方)",
+            "销售方收入", "采购方成本", "抵消金额(以小抵大)", "差额(收入-成本)",
+            "未对外销售比例", "未实现内部交易损益", "抵消营业成本", "备注"
+        };
+
+        public static readonly int[] ReceivableMoneyColumns = new int[] { 6, 7, 8, 9, 10, 11, 12, 13 };
+        public static readonly int[] RevenueMoneyColumns = new int[] { 4, 5, 6, 7, 9, 10 };
+
+        public EliminationKind Kind = EliminationKind.Receivable;
         public List<string> Years = new List<string>();
         public List<EliminationDiffRow> Rows = new List<EliminationDiffRow>();
         public List<string> Warnings = new List<string>();
         public List<string> Errors = new List<string>();
         public int GroupCount;
-        /// <summary>每个 (主体对 × 年度) 的行数 = 科目对数量。</summary>
+        /// <summary>每个 (主体对 × 年度) 的行数 = 科目对数量（收入成本抵消为 1）。</summary>
         public int RowsPerYear = 3;
         public int GapRows;
         public int MatchedRows;
         public int FilteredRows;
         public int SkippedRows;
 
-        public int ColumnCount { get { return Headers.Length; } }
+        public string[] ActiveHeaders { get { return Kind == EliminationKind.RevenueCost ? RevenueHeaders : Headers; } }
+        public int[] MoneyColumns { get { return Kind == EliminationKind.RevenueCost ? RevenueMoneyColumns : ReceivableMoneyColumns; } }
+        public int ColumnCount { get { return ActiveHeaders.Length; } }
         public int RowCount { get { return Rows.Count; } }
     }
 
@@ -508,11 +530,15 @@ namespace Excel_Iterate
             return;
         }
 
+        internal delegate void ScopeBuilderDelegate(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options,
+            out EliminationDiffTable diff, out EliminationMatrix result);
+
         /// <summary>
         /// 统一采集「核算主体层级」与「客商主体层级」：仅处理通过条件列过滤的参与行。
         /// 两列可任选映射或同时映射，解析后的节点统一进入 byEntity；留空、非法、同主体不一致、前缀不一致均按行记录错误。
         /// </summary>
-        private sealed class HierarchyCollector
+        internal sealed class HierarchyCollector
         {
             internal readonly Dictionary<string, EliminationHierarchyNode> ByEntity =
                 new Dictionary<string, EliminationHierarchyNode>(StringComparer.Ordinal);
@@ -599,6 +625,14 @@ namespace Excel_Iterate
         /// </summary>
         internal static EliminationScopeSet BuildScopes(IList<EliminationRow> rows,
             IList<EliminationColumn> columns, MatrixOptions options)
+        {
+            return BuildScopesCore(rows, columns, options, Build,
+                "该合并主体范围内没有符合条件的内部往来行。", "集团往来差异汇总表");
+        }
+
+        internal static EliminationScopeSet BuildScopesCore(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options,
+            ScopeBuilderDelegate builder, string emptyScopeWarning, string summaryTitle)
         {
             EliminationScopeSet set = new EliminationScopeSet();
             if (rows == null || columns == null) return set;
@@ -709,11 +743,11 @@ namespace Excel_Iterate
                 MatrixOptions scopeOptions = CloneOptions(options);
                 EliminationDiffTable diff;
                 EliminationMatrix matrix;
-                Build(scopeRows, columns, scopeOptions, out diff, out matrix);
+                builder(scopeRows, columns, scopeOptions, out diff, out matrix);
                 if (scopeRows.Count == 0 || diff.MatchedRows == 0)
                 {
                     diff.Errors.Clear();
-                    diff.Warnings.Add("该合并主体范围内没有符合条件的内部往来行。");
+                    diff.Warnings.Add(emptyScopeWarning);
                 }
                 EliminationScopeResult scope = new EliminationScopeResult();
                 scope.ScopeEntity = parent.Entity;
@@ -732,15 +766,15 @@ namespace Excel_Iterate
                     set.Warnings.Add("[" + scope.ReportName + "] " + warning);
             }
 
-            // 集团往来差异汇总表：全部有效原始主体两两组合，只输出差异表（无结果表）。
+            // 集团差异汇总表：全部有效原始主体组合，只输出差异表（无结果表）。
             EliminationDiffTable summaryDiff;
             EliminationMatrix summaryMatrix;
-            Build(set.FilteredRows, columns, CloneOptions(options), out summaryDiff, out summaryMatrix);
+            builder(set.FilteredRows, columns, CloneOptions(options), out summaryDiff, out summaryMatrix);
             set.GroupSummaryDiff = summaryDiff;
             foreach (string error in summaryDiff.Errors)
-                set.Errors.Add("[集团往来差异汇总表] " + error);
+                set.Errors.Add("[" + summaryTitle + "] " + error);
             foreach (string warning in summaryDiff.Warnings)
-                set.Warnings.Add("[集团往来差异汇总表] " + warning);
+                set.Warnings.Add("[" + summaryTitle + "] " + warning);
 
             List<string> reportAliases = new List<string>();
             foreach (EliminationScopeResult scope in set.Scopes)
@@ -829,10 +863,66 @@ namespace Excel_Iterate
             internal decimal Amount;
         }
 
-        private sealed class HierarchyOffsetPartition
+        internal sealed class HierarchyOffsetPartition
         {
             internal int[] Prefix = new int[0];
             internal List<EliminationRow> Rows = new List<EliminationRow>();
+        }
+
+        internal static List<HierarchyOffsetPartition> PartitionHierarchyRows(IList<EliminationRow> rows,
+            IList<EliminationColumn> columns, MatrixOptions options)
+        {
+            List<EliminationRow> filteredRows = new List<EliminationRow>();
+            foreach (EliminationRow row in rows)
+            {
+                EliminationCancellation.Check();
+                if (options.HasConditionColumn)
+                {
+                    string actual = Text(row, EliminationRole.Condition).Trim();
+                    if (!EliminationEngine.IsConditionIncluded(actual)) continue;
+                }
+                filteredRows.Add(row);
+            }
+
+            HierarchyCollector collector = new HierarchyCollector(columns, new List<string>());
+            foreach (EliminationRow row in filteredRows)
+            {
+                EliminationCancellation.Check();
+                collector.AddRow(row);
+            }
+            Dictionary<string, EliminationHierarchyNode> byEntity = collector.ByEntity;
+
+            Dictionary<string, HierarchyOffsetPartition> partitions =
+                new Dictionary<string, HierarchyOffsetPartition>(StringComparer.Ordinal);
+            foreach (EliminationRow row in filteredRows)
+            {
+                EliminationCancellation.Check();
+                string entity = Text(row, EliminationRole.Entity);
+                string party = Text(row, EliminationRole.Counterparty);
+                if (entity.Length == 0 || party.Length == 0 || entity == party) continue;
+                EliminationHierarchyNode entityNode, partyNode;
+                if (!byEntity.TryGetValue(entity, out entityNode)) continue;
+                if (!byEntity.TryGetValue(party, out partyNode)) continue;
+                int common = EliminationHierarchy.CommonPrefixLength(entityNode.Tokens, partyNode.Tokens);
+                int[] prefix = new int[common];
+                if (common > 0) Array.Copy(entityNode.Tokens, prefix, common);
+                string key = EliminationHierarchy.KeyOf(prefix);
+                HierarchyOffsetPartition partition;
+                if (!partitions.TryGetValue(key, out partition))
+                {
+                    partition = new HierarchyOffsetPartition { Prefix = prefix };
+                    partitions[key] = partition;
+                }
+                partition.Rows.Add(row);
+            }
+
+            List<HierarchyOffsetPartition> ordered = new List<HierarchyOffsetPartition>(partitions.Values);
+            ordered.Sort(delegate(HierarchyOffsetPartition a, HierarchyOffsetPartition b)
+            {
+                int c = b.Prefix.Length.CompareTo(a.Prefix.Length);
+                return c != 0 ? c : EliminationHierarchy.CompareTokens(a.Prefix, b.Prefix);
+            });
+            return ordered;
         }
 
         /// <summary>
@@ -977,56 +1067,7 @@ namespace Excel_Iterate
             foreach (EliminationRow row in rows)
                 if (!result.ContainsKey(row.SourceRow)) result[row.SourceRow] = 0m;
 
-            List<EliminationRow> filteredRows = new List<EliminationRow>();
-            foreach (EliminationRow row in rows)
-            {
-                EliminationCancellation.Check();
-                if (options.HasConditionColumn)
-                {
-                    string actual = Text(row, EliminationRole.Condition).Trim();
-                    if (!EliminationEngine.IsConditionIncluded(actual)) continue;
-                }
-                filteredRows.Add(row);
-            }
-
-            HierarchyCollector collector = new HierarchyCollector(columns, new List<string>());
-            foreach (EliminationRow row in filteredRows)
-            {
-                EliminationCancellation.Check();
-                collector.AddRow(row);
-            }
-            Dictionary<string, EliminationHierarchyNode> byEntity = collector.ByEntity;
-
-            Dictionary<string, HierarchyOffsetPartition> partitions =
-                new Dictionary<string, HierarchyOffsetPartition>(StringComparer.Ordinal);
-            foreach (EliminationRow row in filteredRows)
-            {
-                EliminationCancellation.Check();
-                string entity = Text(row, EliminationRole.Entity);
-                string party = Text(row, EliminationRole.Counterparty);
-                if (entity.Length == 0 || party.Length == 0 || entity == party) continue;
-                EliminationHierarchyNode entityNode, partyNode;
-                if (!byEntity.TryGetValue(entity, out entityNode)) continue;
-                if (!byEntity.TryGetValue(party, out partyNode)) continue;
-                int common = EliminationHierarchy.CommonPrefixLength(entityNode.Tokens, partyNode.Tokens);
-                int[] prefix = new int[common];
-                if (common > 0) Array.Copy(entityNode.Tokens, prefix, common);
-                string key = EliminationHierarchy.KeyOf(prefix);
-                HierarchyOffsetPartition partition;
-                if (!partitions.TryGetValue(key, out partition))
-                {
-                    partition = new HierarchyOffsetPartition { Prefix = prefix };
-                    partitions[key] = partition;
-                }
-                partition.Rows.Add(row);
-            }
-
-            List<HierarchyOffsetPartition> ordered = new List<HierarchyOffsetPartition>(partitions.Values);
-            ordered.Sort(delegate(HierarchyOffsetPartition a, HierarchyOffsetPartition b)
-            {
-                int c = b.Prefix.Length.CompareTo(a.Prefix.Length);
-                return c != 0 ? c : EliminationHierarchy.CompareTokens(a.Prefix, b.Prefix);
-            });
+            List<HierarchyOffsetPartition> ordered = PartitionHierarchyRows(rows, columns, options);
             foreach (HierarchyOffsetPartition partition in ordered)
             {
                 EliminationCancellation.Check();

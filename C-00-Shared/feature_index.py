@@ -164,6 +164,12 @@ def _verify_product(root, project=None):
         image = r'\bpublic\s+IPictureDisp\s+GetImage_' + re.escape(bid) + r'\s*\('
         if len(re.findall(image, texts[entry])) != 1 or len(re.findall(image, combined)) != 1:
             raise ValueError('按钮图标回调必须唯一且存在于实际入口：' + bid)
+        if leaf.get('type') == 'splitButton':
+            prefix = leaf['choices']['prefix']
+            for method in ('OnManage' + prefix, 'GetImage_btnManage' + prefix):
+                declaration = r'\bpublic\s+(?:void|IPictureDisp)\s+' + re.escape(method) + r'\s*\('
+                if len(re.findall(declaration, texts[entry])) != 1 or len(re.findall(declaration, combined)) != 1:
+                    raise ValueError('拆分按钮的管理入口必须唯一且属于同一功能：' + bid + '/' + method)
         if len(feature.get('implementation', [])) != len(set(feature.get('implementation', []))):
             raise ValueError('功能实现依赖重复：' + bid)
         for reference in feature.get('implementation', []):

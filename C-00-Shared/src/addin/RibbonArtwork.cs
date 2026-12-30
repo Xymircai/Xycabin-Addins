@@ -315,11 +315,43 @@ namespace Excel_Iterate
                         Book(Blue); Line(Blue,23,5,28,5); Line(Blue,24,27,28,27); Line(Blue,28,5,28,27); break;
                     case "btnSaveSheetsAs": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"next"); break;
                     case "btnRenameSheets": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"pen"); break;
+#endif
                     case "btnAboutAuthor":
                         if (kind!="web") return false;
                         Ring(Iris,16,16,13); Ring(Iris,16,12,3.5f);
                         Line(Iris,10,23,10,21); Line(Iris,10,21,14,18); Line(Iris,14,18,18,18);
                         Line(Iris,18,18,22,21); Line(Iris,22,21,22,23); break;
+#if WPS_WORD
+                    case "menuOneClickTools":
+                        if (kind!="settings") return false;
+                        Line(Iris,5,27,3,25,19,9,23,13,7,29,5,27); Line(Iris,15,13,19,17);
+                        Line(Iris,6,4,6,12); Line(Iris,2,8,10,8);
+                        Line(Iris,24,20,24,28); Line(Iris,20,24,28,24);
+                        Line(Iris,26,3,26,7); Line(Iris,24,5,28,5); break;
+                    case "btnCleanFinalize": if (kind!="document") return false; Page(Teal); Mark(Teal,"check"); break;
+                    case "btnRemoveWhitespace":
+                        if (kind!="document") return false;
+                        Line(Lake,3,6,3,26); Line(Lake,29,6,29,26); Line(Lake,6,16,26,16);
+                        Line(Lake,12,10,6,16,12,22); Line(Lake,20,10,26,16,20,22); break;
+                    case "btnTableFormat": if (kind!="table") return false; Sheet(Teal); Mark(Teal,"pen"); break;
+                    case "btnManageTableTemplate": if (kind!="settings") return false; Sheet(Iris); Mark(Iris,"+"); break;
+                    case "menuNumberFormat":
+                        if (kind!="formula") return false;
+                        Symbol("123",Blue,16,13,29,19); Line(Blue,4,25,28,25); break;
+                    case "btnAddThousands":
+                        if (kind!="formula") return false;
+                        Symbol("1,0",Lake,16,16,30,24); break;
+                    case "btnMultiply100":
+                        if (kind!="formula") return false;
+                        Line(Teal,5,4,14,13); Line(Teal,14,4,5,13); Symbol("100",Teal,17,23,28,12); break;
+                    case "btnDivide10000":
+                        if (kind!="formula") return false;
+                        Symbol("÷",Blue,16,9,22,15); Symbol("10k",Blue,16,23,29,13); break;
+                    case "btnAddPercent": if (kind!="formula") return false; Symbol("%",Iris,16,16,26,26); break;
+                    case "btnAddWan":
+                        if (kind!="formula") return false;
+                        Line(Royal,3,5,29,5); Line(Royal,14,6,13,15,10,23,4,29);
+                        Line(Royal,14,14,26,14,24,26,22,29,16,28); break;
 #endif
                     case "btnGenerateDirectory":
                         if (kind!="directory") return false;

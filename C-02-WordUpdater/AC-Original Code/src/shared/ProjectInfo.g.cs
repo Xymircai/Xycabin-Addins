@@ -10,7 +10,7 @@ namespace WpsShared
         internal const string HostDisplayName = @"WPS 文字";
         internal const string AddinName = @"WordUpdater";
         internal const string FriendlyName = @"WordUpdater";
-        internal const string Description = @"Excel 区域一键粘贴为表格链接；选中范围链接一键批量更新";
+        internal const string Description = @"Excel 链接粘贴与更新、表格模板、数字格式和文档定稿";
         internal const string AddinKeyPath = @"Software\Microsoft\Office\Word\Addins\WordUpdater";
         internal const string SetupKeyPath = @"Software\WordUpdaterSetup";
         internal const string AddinsWlKeyPath = @"Software\Kingsoft\Office\WPS\AddinsWL";

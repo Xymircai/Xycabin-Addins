@@ -39,6 +39,7 @@ namespace Excel_Iterate
             {"btnCompanyWorkbooks","company.workbooks"},{"btnConsolidatedWorkbooks","company.consolidated"},{"btnNotesLinks","notes.links"},{"btnSingleSummary","summary.single"},
             {"btnUpdateCheck","extension.updateCheck"},
             {"btnCurrentPdf","file.pdf.current"},{"btnConvertPdf","file.pdf.convert"},{"btnWatermarkPdf","file.pdf.watermark"},{"btnSplitPdf","file.pdf.split"},{"btnMergePdf","file.pdf.merge"},
+            {"btnTableFormat","word.tableFormat"},{"btnCleanFinalize","word.cleanFinalize"},
             {"btnViewLinks","word.links"},{"btnAgentReadme","agent.developer"},{"btnAgentUserGuide","agent.user"},
             {"btnAgentSort","agent.sort"},{"btnAgentNames","agent.name"},{"btnAgentFormats","agent.format"},{"btnAgentRequirements","agent.notes"},{"btnFileNames","file.names"},{"btnAgentDialogSizes","agent.dialogsizes"}
         };
@@ -59,6 +60,9 @@ namespace Excel_Iterate
             foreach(XmlNode child in element.ChildNodes)
             {
                 var item=child as XmlElement;if(item==null)continue;
+                // The template picker is managed by its own editor. Expose the
+                // primary action once, without listing the generated choices.
+                if(item.LocalName=="splitButton") item=(XmlElement)item.FirstChild;
                 if(item.LocalName=="button"||item.LocalName=="toggleButton"||item.LocalName=="menu")
                 {
                     string id=item.GetAttribute("id"),window;Windows.TryGetValue(id,out window);

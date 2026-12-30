@@ -68,16 +68,32 @@ namespace Excel_Iterate
         internal const string MatrixDefaultSheetName = "收入抵消结果";
         /// <summary>矩阵式底稿的表头层数：第 1 层年度、第 2 层借/贷。</summary>
         internal const int MatrixHeaderRows = 2;
-        /// <summary>往来抵消「差异表」的默认名（固定新建，不提供下拉选择）。</summary>
+        /// <summary>往来抵消「差异表」的默认名。</summary>
         internal const string DiffDefaultSheetName = "往来抵消差异";
-        /// <summary>层级模式集团全部主体差异汇总表固定名。</summary>
+        /// <summary>收入成本抵消「差异表」的默认名。</summary>
+        internal const string RevenueDiffDefaultSheetName = "收入抵消差异";
+        /// <summary>层级模式集团全部主体往来差异汇总表固定名。</summary>
         internal const string GroupSummaryDefaultSheetName = "集团往来差异汇总表";
+        /// <summary>层级模式集团全部主体收入差异汇总表固定名。</summary>
+        internal const string RevenueGroupSummaryDefaultSheetName = "集团收入差异汇总表";
         /// <summary>往来抵消「结果表」的默认名。</summary>
         internal const string ReceivableDefaultSheetName = "往来抵消结果";
 
         /// <summary>矩阵式底稿默认表名按业务取。</summary>
         internal static string MatrixSheetNameFor(EliminationKind kind)
         { return kind == EliminationKind.RevenueCost ? MatrixDefaultSheetName : ReceivableDefaultSheetName; }
+
+        /// <summary>差异表默认表名按业务取。</summary>
+        internal static string DiffSheetNameFor(EliminationKind kind)
+        { return kind == EliminationKind.RevenueCost ? RevenueDiffDefaultSheetName : DiffDefaultSheetName; }
+
+        /// <summary>层级模式集团差异汇总表默认表名按业务取。</summary>
+        internal static string GroupSummarySheetNameFor(EliminationKind kind)
+        { return kind == EliminationKind.RevenueCost ? RevenueGroupSummaryDefaultSheetName : GroupSummaryDefaultSheetName; }
+
+        /// <summary>层级模式输出工作簿默认文件名中缀。</summary>
+        internal static string HierarchyFileTagFor(EliminationKind kind)
+        { return kind == EliminationKind.RevenueCost ? "_收入成本抵消_" : "_往来抵消_"; }
 
         /// <summary>分录区表头（预览网格与写入表头共用，避免两处不一致）。</summary>
         internal static readonly string[] EntryHeaders = new[]
@@ -502,7 +518,7 @@ namespace Excel_Iterate
         }
 
         /// <summary>
-        /// 「往来抵消差异」表 → 写入计划：第 1 行表头 + 数据行（每个主体对之间空 GroupGap 行）。
+        /// 「往来抵消差异 / 收入抵消差异」表 → 写入计划：第 1 行表头 + 数据行（每个主体对之间空 GroupGap 行）。
         /// 与矩阵底稿不同，差异表只有一层表头、没有 SUBTOTAL 行。
         /// </summary>
         internal static MergeWritePlan BuildDiffPlan(EliminationDiffTable diff, MatrixOptions options)
@@ -524,31 +540,51 @@ namespace Excel_Iterate
             block.RowCount = rowCount;
             block.Cells = new object[rowCount, diff.ColumnCount];
 
+            string[] headers = diff.ActiveHeaders;
             int r = 0;
-            for (int c = 0; c < diff.ColumnCount; c++) block.Cells[r, c] = EliminationDiffTable.Headers[c];
+            for (int c = 0; c < diff.ColumnCount; c++) block.Cells[r, c] = headers[c];
             r++;
 
             int lastGroup = -1;
+            bool revenueKind = diff.Kind == EliminationKind.RevenueCost;
             for (int i = 0; i < diff.Rows.Count; i++)
             {
                 EliminationDiffRow row = diff.Rows[i];
                 if (lastGroup >= 0 && row.GroupIndex != lastGroup) r += gap;
                 lastGroup = row.GroupIndex;
-                block.Cells[r, 0] = row.Index;
-                block.Cells[r, 1] = YearCell(row.Year);
-                block.Cells[r, 2] = row.Creditor;
-                block.Cells[r, 3] = row.Debtor;
-                block.Cells[r, 4] = row.AssetAccount;
-                block.Cells[r, 5] = row.LiabilityAccount;
-                block.Cells[r, 6] = MatrixAmount.Cell(row.CreditorAsset, options.StaticValues);
-                block.Cells[r, 7] = MatrixAmount.Cell(row.CreditorLiability, options.StaticValues);
-                block.Cells[r, 8] = MatrixAmount.Cell(row.Asset, options.StaticValues);
-                block.Cells[r, 9] = MatrixAmount.Cell(row.DebtorAsset, options.StaticValues);
-                block.Cells[r, 10] = MatrixAmount.Cell(row.DebtorLiability, options.StaticValues);
-                block.Cells[r, 11] = MatrixAmount.Cell(row.Liability, options.StaticValues);
-                block.Cells[r, 12] = MatrixAmount.Cell(row.Offset, options.StaticValues);
-                block.Cells[r, 13] = MatrixAmount.Cell(row.Difference, options.StaticValues);
-                block.Cells[r, 14] = row.Note;
+                if (revenueKind)
+                {
+                    block.Cells[r, 0] = row.Index;
+                    block.Cells[r, 1] = YearCell(row.Year);
+                    block.Cells[r, 2] = row.Creditor;
+                    block.Cells[r, 3] = row.Debtor;
+                    block.Cells[r, 4] = MatrixAmount.Cell(row.Asset, options.StaticValues);
+                    block.Cells[r, 5] = MatrixAmount.Cell(row.Liability, options.StaticValues);
+                    block.Cells[r, 6] = MatrixAmount.Cell(row.Offset, options.StaticValues);
+                    block.Cells[r, 7] = MatrixAmount.Cell(row.Difference, options.StaticValues);
+                    block.Cells[r, 8] = row.RatioDisplay;
+                    block.Cells[r, 9] = MatrixAmount.Cell(row.Unrealized, options.StaticValues);
+                    block.Cells[r, 10] = MatrixAmount.Cell(row.OffsetCost, options.StaticValues);
+                    block.Cells[r, 11] = row.Note;
+                }
+                else
+                {
+                    block.Cells[r, 0] = row.Index;
+                    block.Cells[r, 1] = YearCell(row.Year);
+                    block.Cells[r, 2] = row.Creditor;
+                    block.Cells[r, 3] = row.Debtor;
+                    block.Cells[r, 4] = row.AssetAccount;
+                    block.Cells[r, 5] = row.LiabilityAccount;
+                    block.Cells[r, 6] = MatrixAmount.Cell(row.CreditorAsset, options.StaticValues);
+                    block.Cells[r, 7] = MatrixAmount.Cell(row.CreditorLiability, options.StaticValues);
+                    block.Cells[r, 8] = MatrixAmount.Cell(row.Asset, options.StaticValues);
+                    block.Cells[r, 9] = MatrixAmount.Cell(row.DebtorAsset, options.StaticValues);
+                    block.Cells[r, 10] = MatrixAmount.Cell(row.DebtorLiability, options.StaticValues);
+                    block.Cells[r, 11] = MatrixAmount.Cell(row.Liability, options.StaticValues);
+                    block.Cells[r, 12] = MatrixAmount.Cell(row.Offset, options.StaticValues);
+                    block.Cells[r, 13] = MatrixAmount.Cell(row.Difference, options.StaticValues);
+                    block.Cells[r, 14] = row.Note;
+                }
                 r++;
             }
 
@@ -771,14 +807,16 @@ namespace Excel_Iterate
         }
 
         /// <summary>
-        /// 往来抵消差异表需要水平居中的列：除金额列 G–N（索引 6–13）以外的全部列（序号、年度、主体、科目、备注）。
+        /// 差异表需要水平居中的列：除金额列（diff.MoneyColumns）以外的全部列（序号、年度、主体、科目/比例、备注）。
         /// </summary>
         internal static int[] CenterColumnIndicesFor(EliminationDiffTable diff)
         {
             if (diff == null || diff.ColumnCount <= 0) return new int[0];
+            int[] money = diff.MoneyColumns;
+            HashSet<int> moneySet = new HashSet<int>(money ?? new int[0]);
             List<int> list = new List<int>();
             for (int i = 0; i < diff.ColumnCount; i++)
-                if (i < 6 || i > 13) list.Add(i);
+                if (!moneySet.Contains(i)) list.Add(i);
             return list.ToArray();
         }
 

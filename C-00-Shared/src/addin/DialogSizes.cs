@@ -31,6 +31,8 @@ namespace Excel_Iterate
 #endif
         internal static readonly DialogDefinition[] All = new DialogDefinition[] {
 #if WPS_WORD
+            new DialogDefinition("word.tableFormat", "表格格式", "操作 / 表格格式", 1180,720,900,540),
+            new DialogDefinition("word.cleanFinalize", "清洁定稿", "链接 / 一键工具 / 清洁定稿", 620,410,550,370),
             new DialogDefinition("word.links", "查看链接", "查看链接", 1180,720,820,560),
 #else
             new DialogDefinition("trace.precedents", "追踪引用", "数据 / 追踪引用",1240,680,760,500),

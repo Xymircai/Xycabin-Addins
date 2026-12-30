@@ -4,7 +4,7 @@
   "host": "Word",
   "display_name": "WordUpdater",
   "friendly_name": "WordUpdater",
-  "description": "Excel 区域一键粘贴为表格链接；选中范围链接一键批量更新",
+  "description": "Excel 链接粘贴与更新、表格模板、数字格式和文档定稿",
   "addin_key": "WordUpdater",
   "whitelist_host": "WPS",
   "host_display_name": "WPS 文字",
@@ -52,7 +52,7 @@
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/Connect.FileConversion.Entry.cs",
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/CurrentPdf/Connect.CurrentPdf.Entry.cs",
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
-    "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
+    "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
     "AC-Original Code/AgentEvo/Details/AgentApi/Connect.AgentApi.Entry.cs",
@@ -92,12 +92,35 @@
     "AC-Original Code/WordUpdater/Links/ViewLinks/LinkViewForm.cs",
     "AC-Original Code/WordUpdater/Operations/SelectAllTables/TableSelectEngine.cs",
     "AC-Original Code/WordUpdater/Links/_Shared/EtCleanup.cs",
-    "AC-Original Code/WordUpdater/Links/_Shared/WordHostStateScope.cs",
+    "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
     "AC-Original Code/WordUpdater/Links/LinkToExcel/Connect.LinkPasteResult.cs",
     "AC-Original Code/WordUpdater/Links/UpdateLinks/Connect.UpdateResult.cs",
     "@shared/src/addin/CellAddress.cs",
     "AC-Original Code/WordUpdater/Links/_Shared/LinkFieldCode.cs",
-    "AC-Original Code/WordUpdater/Links/_Shared/WordComCollection.cs"
+    "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/Connect.OneClickTools.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/Connect.NumberFormat.Entry.cs",
+    "AC-Original Code/WordUpdater/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/TableFormat/Connect.TableFormat.Entry.cs",
+    "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+    "AC-Original Code/WordUpdater/Operations/TableFormat/TableTemplate.cs",
+    "AC-Original Code/WordUpdater/Operations/TableFormat/TableFormatEngine.cs",
+    "AC-Original Code/WordUpdater/Operations/TableFormat/TableFormatForm.cs",
+    "AC-Original Code/WordUpdater/Operations/TableFormat/TablePreview.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/Connect.CleanFinalize.Entry.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/_Shared/WordStories.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/CleanFinalizeEngine.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/CleanFinalizeForm.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/RemoveWhitespace/Connect.RemoveWhitespace.Entry.cs",
+    "AC-Original Code/WordUpdater/Links/OneClickTools/RemoveWhitespace/WhitespaceEngine.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/AddThousands/Connect.AddThousands.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/Multiply100/Connect.Multiply100.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/Divide10000/Connect.Divide10000.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/AddPercent/Connect.AddPercent.Entry.cs",
+    "AC-Original Code/WordUpdater/Operations/NumberFormat/AddWan/Connect.AddWan.Entry.cs"
   ],
   "tools": [
     {
@@ -297,10 +320,76 @@
         "System.Drawing.dll",
         "lib/Interop.Microsoft.Office.Core.dll"
       ]
+    },
+    {
+      "name": "TableFormatProbe",
+      "source": "src/tools/TableFormatProbe.cs",
+      "references": [
+        "@addin",
+        "System.Windows.Forms.dll",
+        "System.Drawing.dll",
+        "Microsoft.CSharp.dll"
+      ],
+      "offline": true,
+      "background": []
+    },
+    {
+      "name": "OneClickToolsProbe",
+      "source": "src/tools/OneClickToolsProbe.cs",
+      "references": [
+        "@addin",
+        "System.Windows.Forms.dll",
+        "System.Drawing.dll",
+        "Microsoft.CSharp.dll"
+      ],
+      "offline": true,
+      "background": []
+    },
+    {
+      "name": "NumberFormatProbe",
+      "source": "src/tools/NumberFormatProbe.cs",
+      "references": [],
+      "offline": true,
+      "background": [],
+      "additional_sources": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ]
     }
   ],
   "pdf_worker": true,
   "features": {
+    "btnCleanFinalize": {
+      "directory": "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize",
+      "entry": "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/Connect.CleanFinalize.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/Links/OneClickTools/_Shared/WordStories.cs",
+        "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/CleanFinalizeEngine.cs",
+        "AC-Original Code/WordUpdater/Links/OneClickTools/CleanFinalize/CleanFinalizeForm.cs"
+      ],
+      "tests": [
+        "src/tools/OneClickToolsProbe.cs"
+      ]
+    },
+    "btnRemoveWhitespace": {
+      "directory": "AC-Original Code/WordUpdater/Links/OneClickTools/RemoveWhitespace",
+      "entry": "AC-Original Code/WordUpdater/Links/OneClickTools/RemoveWhitespace/Connect.RemoveWhitespace.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/Links/OneClickTools/_Shared/WordStories.cs",
+        "AC-Original Code/WordUpdater/Links/OneClickTools/RemoveWhitespace/WhitespaceEngine.cs"
+      ],
+      "tests": [
+        "src/tools/OneClickToolsProbe.cs"
+      ]
+    },
     "btnUpdateLinks": {
       "directory": "AC-Original Code/WordUpdater/Links/UpdateLinks",
       "entry": "AC-Original Code/WordUpdater/Links/UpdateLinks/Connect.UpdateLinks.Entry.cs",
@@ -310,10 +399,10 @@
         "AC-Original Code/WordUpdater/Links/_Shared/UpdateEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkPasteEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkViewEngine.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/EtCleanup.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkFieldCode.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordComCollection.cs"
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
       ],
       "tests": [
         "src/tools/UpdateProbe.cs"
@@ -329,10 +418,10 @@
         "AC-Original Code/WordUpdater/Links/_Shared/UpdateEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkPasteEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkViewEngine.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/EtCleanup.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkFieldCode.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordComCollection.cs"
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
       ],
       "tests": [
         "src/testharness/EtSelectionReaderProbe.cs",
@@ -347,10 +436,10 @@
         "AC-Original Code/WordUpdater/Links/_Shared/UpdateEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkPasteEngine.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkViewEngine.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/EtCleanup.cs",
         "AC-Original Code/WordUpdater/Links/_Shared/LinkFieldCode.cs",
-        "AC-Original Code/WordUpdater/Links/_Shared/WordComCollection.cs"
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
       ],
       "tests": [
         "src/tools/LinkViewProbe.cs",
@@ -364,6 +453,92 @@
         "AC-Original Code/WordUpdater/Operations/SelectAllTables/TableSelectEngine.cs"
       ],
       "tests": []
+    },
+    "btnTableFormat": {
+      "directory": "AC-Original Code/WordUpdater/Operations/TableFormat",
+      "entry": "AC-Original Code/WordUpdater/Operations/TableFormat/Connect.TableFormat.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs",
+        "AC-Original Code/WordUpdater/Operations/TableFormat/TableTemplate.cs",
+        "AC-Original Code/WordUpdater/Operations/TableFormat/TableFormatEngine.cs",
+        "AC-Original Code/WordUpdater/Operations/TableFormat/TableFormatForm.cs",
+        "AC-Original Code/WordUpdater/Operations/TableFormat/TablePreview.cs"
+      ],
+      "tests": [
+        "src/tools/TableFormatProbe.cs"
+      ]
+    },
+    "btnAddThousands": {
+      "directory": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddThousands",
+      "entry": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddThousands/Connect.AddThousands.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ],
+      "tests": [
+        "src/tools/NumberFormatProbe.cs"
+      ]
+    },
+    "btnMultiply100": {
+      "directory": "AC-Original Code/WordUpdater/Operations/NumberFormat/Multiply100",
+      "entry": "AC-Original Code/WordUpdater/Operations/NumberFormat/Multiply100/Connect.Multiply100.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ],
+      "tests": [
+        "src/tools/NumberFormatProbe.cs"
+      ]
+    },
+    "btnDivide10000": {
+      "directory": "AC-Original Code/WordUpdater/Operations/NumberFormat/Divide10000",
+      "entry": "AC-Original Code/WordUpdater/Operations/NumberFormat/Divide10000/Connect.Divide10000.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ],
+      "tests": [
+        "src/tools/NumberFormatProbe.cs"
+      ]
+    },
+    "btnAddPercent": {
+      "directory": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddPercent",
+      "entry": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddPercent/Connect.AddPercent.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ],
+      "tests": [
+        "src/tools/NumberFormatProbe.cs"
+      ]
+    },
+    "btnAddWan": {
+      "directory": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddWan",
+      "entry": "AC-Original Code/WordUpdater/Operations/NumberFormat/AddWan/Connect.AddWan.Entry.cs",
+      "implementation": [
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatRules.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/NumberFormatEngine.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordEdit.cs",
+        "AC-Original Code/WordUpdater/Operations/NumberFormat/_Shared/Connect.NumberFormat.cs",
+        "AC-Original Code/WordUpdater/_Shared/WordComCollection.cs"
+      ],
+      "tests": [
+        "src/tools/NumberFormatProbe.cs"
+      ]
     },
     "btnCurrentPdf": {
       "directory": "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/CurrentPdf",
@@ -399,12 +574,6 @@
         "@shared/src/testharness/PdfWorkerHostProbe.cs"
       ]
     },
-    "btnFeedback": {
-      "directory": "AC-Original Code/WordUpdater/Feedback/Feedback",
-      "entry": "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
-      "implementation": [],
-      "tests": []
-    },
     "btnAgentExtension": {
       "directory": "AC-Original Code/WordUpdater/Extensions/AgentExtension",
       "entry": "AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
@@ -427,6 +596,12 @@
       "tests": [
         "@shared/src/testharness/UpdateCheckProbe.cs"
       ]
+    },
+    "btnAboutAuthor": {
+      "directory": "AC-Original Code/WordUpdater/Extensions/AboutAuthor",
+      "entry": "AC-Original Code/WordUpdater/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
+      "implementation": [],
+      "tests": []
     },
     "btnAgentBaidu": {
       "directory": "AC-Original Code/AgentEvo/Details/AgentApi/AgentCloud/AgentBaidu",
@@ -661,6 +836,12 @@
         "@shared/src/testharness/Feature099Probe.cs",
         "@shared/src/testharness/HostDialogProbe.cs"
       ]
+    },
+    "btnFeedback": {
+      "directory": "AC-Original Code/AgentEvo/Operations/Feedback",
+      "entry": "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
+      "implementation": [],
+      "tests": []
     }
   },
   "source_aliases": {
@@ -670,7 +851,7 @@
       "AC-Original Code/WordUpdater/Links/LinkToExcel/Connect.LinkToExcel.Entry.cs",
       "AC-Original Code/WordUpdater/Links/ViewLinks/Connect.ViewLinks.Entry.cs",
       "AC-Original Code/WordUpdater/Operations/SelectAllTables/Connect.SelectAllTables.Entry.cs",
-      "AC-Original Code/WordUpdater/Feedback/Feedback/Connect.Feedback.Entry.cs",
+      "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
       "AC-Original Code/WordUpdater/Links/LinkToExcel/Connect.LinkPasteResult.cs",
       "AC-Original Code/WordUpdater/Links/UpdateLinks/Connect.UpdateResult.cs"
     ],
@@ -702,26 +883,35 @@
       "AC-Original Code/WordUpdater/Links/_Shared/EtCleanup.cs"
     ],
     "WordHostStateScope.cs": [
-      "AC-Original Code/WordUpdater/Links/_Shared/WordHostStateScope.cs"
+      "AC-Original Code/WordUpdater/_Shared/WordHostStateScope.cs"
     ]
   },
   "code_layout": {
     "tabWordUpdater": "WordUpdater",
     "grpLink": "Links",
+    "menuOneClickTools": "OneClickTools",
+    "btnCleanFinalize": "CleanFinalize",
+    "btnRemoveWhitespace": "RemoveWhitespace",
     "btnUpdateLinks": "UpdateLinks",
     "btnLinkToExcel": "LinkToExcel",
     "btnViewLinks": "ViewLinks",
     "grpAction": "Operations",
     "btnSelectAllTables": "SelectAllTables",
+    "btnTableFormat": "TableFormat",
+    "menuNumberFormat": "NumberFormat",
+    "btnAddThousands": "AddThousands",
+    "btnMultiply100": "Multiply100",
+    "btnDivide10000": "Divide10000",
+    "btnAddPercent": "AddPercent",
+    "btnAddWan": "AddWan",
     "menuFileOperations": "FileOperations",
     "menuFileConversion": "FileConversion",
     "btnCurrentPdf": "CurrentPdf",
     "btnWatermarkPdf": "WatermarkPdf",
-    "grpFeedback": "Feedback",
-    "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
     "btnUpdateCheck": "UpdateCheck",
+    "btnAboutAuthor": "AboutAuthor",
     "tabAgentEvo": "AgentEvo",
     "grpAgentResources": "Details",
     "menuAgentApi": "AgentApi",
@@ -752,6 +942,7 @@
     "btnAgentDialogSizes": "AgentDialogSizes",
     "menuAgentExperiments": "AgentExperiments",
     "btnAgentOcrPlaceholder": "AgentOcrPlaceholder",
-    "btnAgentRequirements": "AgentRequirements"
+    "btnAgentRequirements": "AgentRequirements",
+    "btnFeedback": "Feedback"
   }
 }

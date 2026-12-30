@@ -47,6 +47,8 @@ namespace Excel_Iterate
                 switch(id)
                 {
 #if WPS_WORD
+                    case "word.tableFormat":form=new TableFormatForm(null);break;
+                    case "word.cleanFinalize":form=new CleanFinalizeForm();break;
                     case "word.links":form=new LinkViewForm(null);break;
 #else
                     case "trace.precedents":form=new TrackerForm(null,TrackerMode.Precedents);break;

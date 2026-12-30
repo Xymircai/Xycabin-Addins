@@ -224,7 +224,7 @@ namespace WpsShared.Tools
             XmlNodeList groups = document.SelectNodes("//r:group", ns);
             bool excelHost = Id.AssemblyName == "Excel_Iterate";
             string[] groupLabels = excelHost ? new[] { "数据", "操作", "扩展", "详情", "操作" } :
-                new[] { "链接", "操作", "反馈", "扩展", "详情", "操作" };
+                new[] { "链接", "操作", "扩展", "详情", "操作" };
             Assert(groups.Count == groupLabels.Length, "Product primary groups and two Agent-Evo groups");
             for (int i = 0; i < groupLabels.Length; i++)
                 Assert(((XmlElement)groups[i]).GetAttribute("label") == groupLabels[i], "Group label/order " + groupLabels[i]);
@@ -232,27 +232,30 @@ namespace WpsShared.Tools
             XmlElement extra = (XmlElement)document.SelectSingleNode("//r:tab[@id='tabAgentEvo']", ns);
             Assert(extra.GetAttribute("label") == "Agent-Evo" && extra.GetAttribute("getVisible") == "GetAgentTabVisible", "Extra tab visibility");
             XmlElement group = (XmlElement)groups[0];
-            string[] rowIds = excelHost ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
+            string[] rowIds = excelHost ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "menuOneClickTools", "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
             Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
             for (int i = 0; i < rowIds.Length; i++)
             {
                 XmlElement item = (XmlElement)group.ChildNodes[i];
                 Assert(item.GetAttribute("id") == rowIds[i] && item.GetAttribute("size") == "large", "Large primary command " + rowIds[i]);
             }
-            Assert(groups[1].ChildNodes.Count == (excelHost ? 5 : 2), "Action group command count");
+            Assert(groups[1].ChildNodes.Count == (excelHost ? 5 : 4), "Action group command count");
             foreach (XmlElement item in groups[1].ChildNodes) Assert(item.GetAttribute("size") == "large", "Large action command");
             if (!excelHost)
             {
-                Assert(groups[2].ChildNodes.Count == 1 && ((XmlElement)groups[2].FirstChild).GetAttribute("size") == "large",
-                    "Word primary feedback command");
-                Assert(((XmlElement)group.ChildNodes[1]).GetAttribute("label") == "链接Excel", "Word new label");
+                Assert(document.SelectSingleNode("//*[@id='grpFeedback']") == null &&
+                    document.SelectSingleNode("//r:group[@id='grpAgentOperations']/r:menu[@id='menuAgentExperiments']/following-sibling::*[1][@id='btnFeedback']", ns) != null, "Feedback follows experiments");
+                Assert(document.SelectSingleNode("//r:group[@id='grpExtension']/r:button[@id='btnUpdateCheck']/following-sibling::*[1][@id='btnAboutAuthor']", ns) != null, "Author follows check for updates");
+                Assert(document.SelectNodes("//*[@screentip or @supertip]").Count == 1 &&
+                    document.SelectSingleNode("//*[@id='btnFeedback' and @screentip='开发者邮箱：2783935558@qq.com；若有建议，欢迎来信']") != null, "Only feedback displays a tip");
+                Assert(((XmlElement)group.ChildNodes[2]).GetAttribute("label") == "链接Excel", "Word link label");
             }
             foreach (XmlElement menu in document.SelectNodes("//r:menu", ns))
             {
                 Assert(menu.GetAttribute("itemSize") == "normal" && !menu.HasAttribute("onAction"), "Native menu contract");
                 Assert(menu.ChildNodes.Count > 0, "Empty menu");
                 foreach (XmlElement child in menu.ChildNodes)
-                    Assert((child.LocalName == "menu" || child.LocalName == "button") && !child.HasAttribute("size"), "Unsized nested control");
+                    Assert((child.LocalName == "menu" || child.LocalName == "button" || child.LocalName == "menuSeparator") && !child.HasAttribute("size"), "Unsized nested control");
             }
             // Excel 还包括文件批量处理，Word 使用同一组 PDF 入口。
             XmlElement files=(XmlElement)document.SelectSingleNode("//r:menu[@id='menuFileOperations']",ns);
@@ -319,7 +322,14 @@ namespace WpsShared.Tools
             else
             {
                 XmlElement action=(XmlElement)groups[1];
-                Assert(action.ChildNodes.Count==2&&((XmlElement)action.ChildNodes[0]).GetAttribute("id")=="btnSelectAllTables"&&((XmlElement)action.ChildNodes[1]).GetAttribute("id")=="menuFileOperations","Word action group keeps select-all and file operations");
+                string[] idsExpected = {"btnSelectAllTables","splitTableTemplate","menuNumberFormat","menuFileOperations"};
+                for (int i=0;i<idsExpected.Length;i++)
+                    Assert(((XmlElement)action.ChildNodes[i]).GetAttribute("id")==idsExpected[i], "Word operations order");
+                var split = (XmlElement)action.ChildNodes[1];
+                Assert(split.LocalName=="splitButton" && split.ChildNodes.Count==2 && split.FirstChild.LocalName=="button" &&
+                    split.LastChild.LocalName=="menu" && ((XmlElement)split.FirstChild).GetAttribute("onAction")=="OnTableFormat" &&
+                    ((XmlElement)split.LastChild.LastChild).GetAttribute("onAction")=="OnManageTableTemplate", "Native table split actions");
+                Assert(action.ChildNodes[2].ChildNodes.Count==5 && group.FirstChild.ChildNodes.Count==2, "Five number and two cleanup operations");
             }
             Console.WriteLine("Native Ribbon tree and unsized nested attributes passed");
         }
@@ -346,7 +356,7 @@ namespace WpsShared.Tools
                 string xml = (string)cfg.GetProperty("RibbonXml", StaticAll).GetValue(null, null);
                 XmlDocument document = new XmlDocument(); document.LoadXml(xml);
                 XmlNamespaceManager ns = new XmlNamespaceManager(document.NameTable); ns.AddNamespace("r", document.DocumentElement.NamespaceURI);
-                XmlNodeList buttons = document.SelectNodes("//r:button | //r:menu | //r:toggleButton", ns);
+                XmlNodeList buttons = document.SelectNodes("//r:button[not(ancestor::r:splitButton and @getVisible)] | //r:menu[not(parent::r:splitButton)] | //r:toggleButton", ns);
                 Assert(buttons.Count > 0, "No Ribbon controls");
                 ValidateTree(document, ns);
                 IDictionary sizes = (IDictionary)cfg.GetField("Sizes", StaticAll).GetValue(null);
@@ -374,8 +384,10 @@ namespace WpsShared.Tools
                     }
                     Assert(!button.HasAttribute("imageWidth") && !button.HasAttribute("imageHeight"), "Unsupported Ribbon image attributes");
                     bool nested = button.ParentNode.LocalName == "menu";
-                    Assert(nested ? !button.HasAttribute("size") : button.GetAttribute("size") == "large" || button.GetAttribute("size") == "normal", "Invalid size");
-                    int configuredSize = nested || button.GetAttribute("size") == "normal" ? 16 : 32;
+                    bool split = button.ParentNode.LocalName == "splitButton";
+                    string size = (split ? (XmlElement)button.ParentNode : button).GetAttribute("size");
+                    Assert((!split || !button.HasAttribute("size")) && (nested ? !button.HasAttribute("size") : size=="large" || size=="normal"), "Invalid size");
+                    int configuredSize = nested || size == "normal" ? 16 : 32;
                     Assert(Convert.ToInt32(sizes[id]) == configuredSize, "Generated image size " + id);
                     object configuredPicture = callback.Invoke(connect, new object[] { null });
                     try { CheckSize(configuredPicture, configuredSize, mode + " configured " + id); } finally { ReleasePicture(configuredPicture); }

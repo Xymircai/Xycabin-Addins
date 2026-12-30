@@ -82,7 +82,7 @@ def verify_tool_catalog(root, check):
     common = ['AgentDocumentCoreProbe', 'GripProbe', 'LiveProbeSafetyFixture', 'InstallFlowProbe', 'RibbonProbe', 'ValidateManifest', 'DialogSizesProbe']
     expected = [tool['name'] for tool in project['tools'] if tool.get('offline')]
     check([name for name, _ in background] == expected + common, 'all previous mandatory background tools retain their order')
-    check(len(background) + 8 == (32 if project['host'] == 'Excel' else 25), 'background regression count is unchanged')
+    check(len(background) + 8 == (32 if project['host'] == 'Excel' else 28), 'background regression count is unchanged')
     check(cacheable == set(expected), 'only previously cacheable product probes use validation receipts')
     check(all(not tool.get('background') and 'background' not in tool for tool in project['tools'] if not tool.get('offline')), 'live tools cannot enter background validation')
     arguments = dict(background)

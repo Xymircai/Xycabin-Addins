@@ -67,7 +67,8 @@ namespace Excel_Iterate
         private readonly RichTextBox log = new RichTextBox { Dock = DockStyle.Fill, ReadOnly = true, BackColor = Color.White, BorderStyle = BorderStyle.None };
         private readonly RoundedButton preview = BatchFormStyle.ActionButton("读取 Lead 并预检", 152), execute = BatchFormStyle.ActionButton("执行", 92), undo = BatchFormStyle.ActionButton("撤销", 92), confirm = BatchFormStyle.ActionButton("确认", 92);
         private readonly Label state = new Label { Dock = DockStyle.Top, AutoSize = true, ForeColor = ApplePalette.InkSecondary, BackColor = Color.White, Margin = Padding.Empty };
-        private readonly AppleBanner banner = new AppleBanner("单体汇总链接", "框选已编排模板区域与 Lead 名单，按公司与期间自动铺展跨表外链", "summary", "区域框选", "名单预检", "确认交付");
+        private readonly AuditWorkbenchBanner banner = new AuditWorkbenchBanner("单体汇总链接", "框选已编排模板区域与 Lead 名单，按公司与期间自动铺展跨表外链。", "summary", "区域框选", "名单预检", "确认交付");
+        private readonly AuditWorkbenchTabs tabs = new AuditWorkbenchTabs("单体汇总链接工作台视图");
         private readonly TableLayoutPanel parameters;
         private readonly RoundedButton expandHeaders;
         private readonly Action<bool> showLog;
@@ -77,14 +78,12 @@ namespace Excel_Iterate
             Dock = DockStyle.Fill;
             BackColor = ApplePalette.Canvas;
             BatchFormStyle.StyleLog(log);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 6, Padding = new Padding(14, 10, 14, 10), BackColor = ApplePalette.Canvas };
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(14, 10, 14, 10), BackColor = ApplePalette.Canvas };
             root.SuspendLayout();
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 60));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 40));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             root.Controls.Add(banner, 0, 0);
             parameters = new TableLayoutPanel { AutoSize = true, Dock = DockStyle.Top, ColumnCount = 1, BackColor = Color.White };
@@ -145,19 +144,12 @@ namespace Excel_Iterate
             var card = new AppleSurface { Dock = DockStyle.Top,
                 Padding = new Padding(12, 10, 12, 8), Margin = Padding.Empty };
             card.Controls.Add(parameters);
-            var parameterScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ApplePalette.Canvas, Margin = new Padding(0, 0, 0, 6) };
+            var parameterScroll = new Panel { Dock = DockStyle.Fill, AutoScroll = true, BackColor = ApplePalette.Canvas, Margin = Padding.Empty };
             parameterScroll.Controls.Add(card);
-            root.Controls.Add(parameterScroll, 0, 1);
-            var parameterHeight = root.RowStyles[1];
-            parameterHeight.SizeType = SizeType.Absolute;
             Action fitHeight = delegate
             {
-                if (root.Visible && !parameterScroll.Visible) return;
-                // Measure the laid-out rows, not the wider preferred size of the wrapping options bar.
                 int content = parameters.Height + card.Padding.Vertical;
                 if (card.Height != content) card.Height = content;
-                int height = Math.Min(content + parameterScroll.Margin.Vertical, Math.Max(160, (int)(ClientSize.Height * .48)));
-                if (parameterHeight.Height != height) parameterHeight.Height = height;
             };
             parameterScroll.VisibleChanged += delegate { if (parameterScroll.Visible) fitHeight(); };
             expandHeaders.Click += delegate
@@ -174,32 +166,55 @@ namespace Excel_Iterate
                 if (CheckFiles.MaximumSize != wrap) CheckFiles.MaximumSize = wrap;
             };
             fitHeight();
+
             var stateCard = new AppleSurface { Dock = DockStyle.Top, AutoSize = true, Padding = new Padding(12, 6, 12, 6), Margin = new Padding(0, 0, 0, 6) };
             stateCard.Controls.Add(state);
             stateCard.ClientSizeChanged += delegate { state.MaximumSize = new Size(Math.Max(140, stateCard.ClientSize.Width - stateCard.Padding.Horizontal - 4), 0); };
-            root.Controls.Add(stateCard, 0, 2);
+
             Companies.Columns.Add(new DataGridViewCheckBoxColumn { Name = "selected", HeaderText = "选用", Width = 70 });
             Companies.Columns.Add(new DataGridViewTextBoxColumn { Name = "row", HeaderText = "Lead 行", ReadOnly = true, Width = 95 });
             Companies.Columns.Add(new DataGridViewTextBoxColumn { Name = "code", HeaderText = "公司编码及简称", Visible=false, ReadOnly = true, Width = 230 });
             Companies.Columns.Add(new DataGridViewTextBoxColumn { Name = "company", HeaderText = "公司名称 / 文件名", ReadOnly = true, AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill });
-            Ui.StyleGrid(Companies);
-            AppleGridEnhancer.Attach(Companies);
-            var companiesCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6) };
+            AuditGridHelper.CenterNonMoneyColumns(Companies);
+            AuditGridHelper.StyleGrid(Companies, "读取 Lead 后，在这里勾选参与汇总的公司。");
+
+            var companiesCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = Padding.Empty };
             companiesCard.Controls.Add(Companies);
-            ExcelTaskUi.EmptyGrid(Companies, "读取 Lead 后，在这里勾选参与汇总的公司。");
-            BatchFormStyle.ResultHeader(companiesCard, "公司名单", BatchFormStyle.FocusList(root, parameterScroll));
-            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 0, 0, 6), BackColor = Color.White };
-            logCard.Controls.Add(log);
-            root.Controls.Add(companiesCard, 0, 3); root.Controls.Add(logCard, 0, 4);
+            BatchFormStyle.ResultHeader(companiesCard, "参与汇总的公司名单");
+
+            var logCard = AuditWorkbenchCards.SectionCard("单体汇总预检与写入日志", log, Ui.Indigo);
+
+            Panel pageHost;
+            AuditWorkbenchTabs.CreatePageHost(out pageHost, parameterScroll, companiesCard, logCard);
+            tabs.AddTab("区域与参数配置", parameterScroll);
+            tabs.AddTab("公司名单核对", companiesCard);
+            tabs.AddTab("运行日志", logCard);
+
+            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 0, 0, 6), BackColor = ApplePalette.Canvas };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            workspace.Controls.Add(tabs, 0, 0);
+            workspace.Controls.Add(pageHost, 0, 1);
+
+            root.Controls.Add(workspace, 0, 1);
+            root.Controls.Add(stateCard, 0, 2);
+
             Companies.CurrentCellDirtyStateChanged += delegate { if (Companies.IsCurrentCellDirty) Companies.CommitEdit(DataGridViewDataErrorContexts.Commit); };
             Companies.CellValueChanged += delegate(object sender, DataGridViewCellEventArgs e) { if (e.ColumnIndex == 0) InvalidatePlan(); };
+            Companies.RowsAdded += delegate { tabs.SetBadge(1, Companies.Rows.Count > 0 ? Companies.Rows.Count : -1); };
+            Companies.RowsRemoved += delegate { tabs.SetBadge(1, Companies.Rows.Count > 0 ? Companies.Rows.Count : -1); };
+
             var batchFiles = BatchFormStyle.Button("多文件批量链接", 165); inputs.Add(batchFiles);
             batchFiles.Click += delegate { if (BatchFilesRequested != null) BatchFilesRequested(); };
+            var copyLogBtn = BatchFormStyle.ActionButton("复制日志", 102);
+            copyLogBtn.Click += delegate { try { Clipboard.SetDataObject(log.Text, true); } catch { } };
             var bar = Ui.ActionBar();
             bar.Controls.Add(batchFiles);
+            bar.Controls.Add(copyLogBtn);
             BatchFormStyle.Paths(this, Folder);
-            showLog = BatchFormStyle.LogToggle(root, 4, logCard, bar);
-            root.Controls.Add(BatchFormStyle.Footer(bar, preview, execute, confirm, undo), 0, 5);
+            showLog = delegate(bool open) { if (open) tabs.SelectedIndex = 2; };
+            root.Controls.Add(BatchFormStyle.Footer(bar, preview, execute, confirm, undo), 0, 3);
             execute.EnabledChanged += delegate { BatchFormStyle.Highlight(preview, execute, execute.Enabled); };
             preview.Click += delegate { if (PreviewRequested != null) PreviewRequested(); };
             execute.Click += delegate { if (ExecuteRequested != null) ExecuteRequested(); }; undo.Click += delegate { if (UndoRequested != null) UndoRequested(); }; confirm.Click += delegate { if (ConfirmRequested != null) ConfirmRequested(); };
@@ -360,7 +375,11 @@ namespace Excel_Iterate
             banner.Steps.ActiveIndex = running || pending ? 2 : (ready ? 1 : 0);
             if (running) banner.Status.SetStatus("正在写入", AppleTone.Active);
             else if (pending) banner.Status.SetStatus("待确认交付", AppleTone.Warning);
-            else if (ready) banner.Status.SetStatus("预检通过", AppleTone.Ready);
+            else if (ready)
+            {
+                banner.Status.SetStatus("预检通过", AppleTone.Ready);
+                if (!DialogPreviewFactory.IsConstructing && Companies.Rows.Count > 0) tabs.SelectedIndex = 1;
+            }
             else banner.Status.SetStatus("待预检", AppleTone.Neutral);
         }
     }

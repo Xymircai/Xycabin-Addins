@@ -211,13 +211,18 @@ namespace Excel_Iterate
 
             if (kind == EliminationKind.RevenueCost)
             {
+                if (h.Contains("合并抵消金额")) return EliminationRole.MergedOffsetAmount;
+                if (h.Contains("层级") && (h.Contains("客商") || h.Contains("客户") || h.Contains("对方")))
+                    return EliminationRole.CounterpartyHierarchy;
+                if (h.Contains("层级")) return EliminationRole.Hierarchy;
                 if (h.Contains("未实现") && h.Contains("损益")) return EliminationRole.UnrealizedProfit;
                 if (h.Contains("内部交易损益")) return EliminationRole.UnrealizedProfit;
                 if (h.Contains("核算主体") || h.Contains("报表主体")
                     || (h.Contains("主体") && !h.Contains("客商"))) return EliminationRole.Entity;
                 if (h.Contains("客商") || h.Contains("客户名称") || h.Contains("对方单位")
                     || h.Contains("交易对方") || h.Contains("二级明细")) return EliminationRole.Counterparty;
-                if (h.Contains("年份") || h.Contains("年度") || h.Contains("会计期间")) return EliminationRole.Year;
+                if (h.Contains("年份") || h.Contains("年度") || h.Contains("会计期间")
+                    || h.Contains("截止日") || h.Contains("基准日")) return EliminationRole.Year;
                 if (h.Contains("合并内关联方")) return EliminationRole.Condition;
                 if (h.Contains("未对外销售") || h.Contains("销售比例")) return EliminationRole.UnsoldRatio;
                 if (h.Contains("单体收入")) return EliminationRole.Revenue;
@@ -294,17 +299,12 @@ namespace Excel_Iterate
         }
 
         /// <summary>
-        /// 矩阵式底稿的补充校验：未实现内部交易损益必须有来源——
-        /// 映射「未实现内部交易损益」列，或映射「未对外销售比例」列由程序现算，二者至少其一。
+        /// 矩阵式底稿的补充校验：未实现内部交易损益与未对外销售比例均已改为可选列——
+        /// 均未映射时按 U=0 直接双向以小抵大对冲营业收入与营业成本，不再阻断预检。
         /// </summary>
         public static string ValidateMatrixMapping(EliminationKind kind, IList<EliminationColumn> columns)
         {
-            // 往来抵消不涉及收入成本口径，无需校验损益来源
-            if (kind == EliminationKind.Receivable) return null;
-            if (HasRole(columns, EliminationRole.UnrealizedProfit)) return null;
-            if (HasRole(columns, EliminationRole.UnsoldRatio)) return null;
-            return "未实现内部交易损益无法计算：请映射「未实现内部交易损益」列，"
-                + "或映射「未对外销售比例」列（二者至少其一）。";
+            return null;
         }
 
         /// <summary>校验列映射：缺必填角色或同一角色指定两列时返回错误文本，否则 null。</summary>

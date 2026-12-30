@@ -166,6 +166,7 @@ namespace Excel_Iterate
     public sealed class MatrixRow
     {
         public int RowNumber;
+        public int GroupIndex = -1;
         public string Entity = "";
         public string Customer = "";
         public string Note = "";
@@ -213,12 +214,41 @@ namespace Excel_Iterate
             return null;
         }
 
-        /// <summary>每组每年 Σ借 == Σ贷（容差 0.005，吸收分位舍入）。</summary>
+        /// <summary>每组每年 Σ借 == Σ贷（容差 0.005，吸收分位舍入；支持 2/3/4 可变行组）。</summary>
         public bool Balanced
         {
             get
             {
-                if (GroupCount == 0 || Rows.Count == 0 || TemplateCount == 0) return true;
+                if (Rows.Count == 0) return true;
+                bool hasExplicitGroups = false;
+                for (int i = 0; i < Rows.Count; i++)
+                    if (Rows[i].GroupIndex >= 0) { hasExplicitGroups = true; break; }
+                if (hasExplicitGroups)
+                {
+                    HashSet<int> groupIds = new HashSet<int>();
+                    for (int i = 0; i < Rows.Count; i++)
+                        if (Rows[i].GroupIndex >= 0) groupIds.Add(Rows[i].GroupIndex);
+                    foreach (int gid in groupIds)
+                    {
+                        EliminationCancellation.Check();
+                        for (int y = 0; y < Years.Count; y++)
+                        {
+                            EliminationCancellation.Check();
+                            decimal debit = 0m, credit = 0m;
+                            for (int r = 0; r < Rows.Count; r++)
+                            {
+                                MatrixRow row = Rows[r];
+                                if (row.GroupIndex != gid) continue;
+                                MatrixAmount amount;
+                                if (row.Debit.TryGetValue(Years[y], out amount)) debit += amount.Value;
+                                if (row.Credit.TryGetValue(Years[y], out amount)) credit += amount.Value;
+                            }
+                            if (Math.Abs(debit - credit) > 0.005m) return false;
+                        }
+                    }
+                    return true;
+                }
+                if (GroupCount == 0 || TemplateCount == 0) return true;
                 int dataTop = Rows[0].RowNumber;
                 int stride = GroupStride > 0 ? GroupStride : TemplateCount;
                 for (int g = 0; g < GroupCount; g++)

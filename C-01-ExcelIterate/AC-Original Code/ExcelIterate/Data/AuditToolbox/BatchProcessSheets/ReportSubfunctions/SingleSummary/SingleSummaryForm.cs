@@ -44,6 +44,8 @@ namespace Excel_Iterate
         private readonly TableLayoutPanel annualOptions = new TableLayoutPanel { AutoSize = true, ColumnCount = 1, RowCount = 2, Dock = DockStyle.Top, Visible = false };
         private readonly Label hostLabel = Ui.Label("", 9, false);
         private readonly Label hint = Ui.Label("", 9, true);
+        private readonly AuditWorkbenchBanner banner;
+        private readonly AuditWorkbenchTabs tabs;
         private readonly RichTextBox logView = new RichTextBox
         { ReadOnly = true, WordWrap = true, ScrollBars = RichTextBoxScrollBars.Vertical, Dock = DockStyle.Fill, BorderStyle = BorderStyle.None, BackColor = Color.White };
         private readonly FlowLayoutPanel actions = Ui.ActionBar();
@@ -79,15 +81,18 @@ namespace Excel_Iterate
             Disposed += delegate { if (ProgressSession != null) ProgressSession.Close(); };
             DialogSizing.Prepare(this, "summary.single", "table", Ui.Blue);
             BatchFormStyle.ApplyCanvas(this);
+            BatchFormStyle.StyleLog(logView);
             KeyPreview = true;
 
-            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(16) };
+            banner = new AuditWorkbenchBanner("单体汇总链接", "按 Lead 名单与模板列批量展开公司列并自动替换为跨表外链。", "summary", "参数配置", "名单预检", "执行确认");
+            banner.Status.SetStatus("待选工作簿", AppleTone.Neutral);
+
+            root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(14, 10, 14, 10), BackColor = ApplePalette.Canvas };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 50));    // 0 可滚动参数区
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 1 提示
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 26));   // 2 名单
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 24));   // 3 日志
-            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 4 按钮
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));      // 0 Banner
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));   // 1 Tabs + Pages
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 2 Hint strip
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));       // 3 Split footer
 
             // ---- 参数区 ----
             BrowseWorkbook = Ui.Button("浏览文件…", 108);
@@ -130,7 +135,8 @@ namespace Excel_Iterate
             presets = new BatchPresetActions(this, "summary", CapturePreset,
                 delegate(BatchPreset value) { if (PresetRequested != null) PresetRequested(value); else ApplyPreset(value); },
                 delegate { return !busy && !canUndo; }, AppendLog);
-            paramsPanel.Controls.Add(presets.Header(picker), 0, 0);
+            banner.AttachAccessory(presets.Gear);
+            paramsPanel.Controls.Add(picker, 0, 0);
             paramsPanel.Controls.Add(row2, 0, 1);
             paramsPanel.Controls.Add(rowA, 0, 2);
             paramsPanel.Controls.Add(rowB, 0, 3);
@@ -145,42 +151,57 @@ namespace Excel_Iterate
             annualOptions.Controls.Add(years, 0, 0); annualOptions.Controls.Add(paths, 0, 1); paramsPanel.Controls.Add(annualOptions, 0, 5);
             // 参数区按内容高度撑开：Dock=Fill 放在 AutoSize 行里会把这一行压扁，
             // 表现就是参数行被裁掉半截（渲染截图实测）。改为 Dock=Top + AutoSize。
-            UiCard paramCard = new UiCard
+            AppleSurface paramCard = new AppleSurface
             {
                 Dock = DockStyle.Fill, AutoSize = false, AutoScroll = true,
-                Padding = new Padding(12), Margin = new Padding(0, 0, 0, 8)
+                Padding = new Padding(12), Margin = Padding.Empty
             };
             paramCard.Controls.Add(paramsPanel);
 
-            hint.Margin = new Padding(0, 4, 0, 8);
+            hint.Margin = new Padding(2, 2, 2, 6);
+            hint.ForeColor = ApplePalette.InkSecondary;
             hint.MaximumSize = new Size(4096, TextRenderer.MeasureText("测", hint.Font, Size.Empty,
-                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Height + 2);
-            hint.Text = "Lead 表两列都非空的行是候选公司，默认全勾；勾选状态会回写「选用」列。模板列自身就是第 1 家公司，向右按勾选顺序各占一列。";
+                TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding).Height + 4);
+            hint.Text = "Lead 表两列都非空的行是候选公司，默认全勾；勾选状态会回写「选用」列。模板列自身为第 1 家公司，向右按勾选顺序铺展。";
 
             // ---- 名单 ----
             BuildGrid();
-            UiCard gridCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12), Margin = new Padding(0, 0, 0, 8) };
-            gridCard.Controls.Add(Companies);
+            AppleSurface gridCard = AuditWorkbenchCards.SectionCard("候选公司名单与来源映射核对", Companies, Ui.Blue);
 
             // ---- 日志 ----
-            UiCard logCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12), Margin = new Padding(0, 0, 0, 8) };
-            logCard.Controls.Add(logView);
+            AppleSurface logCard = AuditWorkbenchCards.SectionCard("预检诊断与执行日志", logView, Ui.Indigo);
+
+            tabs = new AuditWorkbenchTabs("单体汇总链接工作台视图");
+            Panel pageHost;
+            AuditWorkbenchTabs.CreatePageHost(out pageHost, paramCard, gridCard, logCard);
+            tabs.AddTab("参数配置", paramCard);
+            tabs.AddTab("候选公司名单", gridCard);
+            tabs.AddTab("运行日志", logCard);
+
+            TableLayoutPanel workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 0, 0, 4), BackColor = ApplePalette.Canvas };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            workspace.Controls.Add(tabs, 0, 0);
+            workspace.Controls.Add(pageHost, 0, 1);
 
             // ---- 按钮 ----
-            Refresh = Ui.Button("刷新工作表", 112);
-            Preview = Ui.Button("读取 Lead 并预检", 150); Ui.StylePrimary(Preview);
-            Execute = Ui.Button("执行链接", 108);
-            Undo = Ui.Button("取消操作", 104);
-            Confirm = Ui.Button("确认操作", 104);
-            CopyLog = Ui.Button("复制日志", 100);
-            CloseButton = Ui.Button("关闭", 88);
-            actions.Controls.AddRange(new Control[] { Refresh, Preview, Execute, Undo, Confirm, CopyLog, CloseButton });
+            Refresh = BatchFormStyle.ActionButton("刷新工作表", 112);
+            Preview = BatchFormStyle.ActionButton("读取 Lead 并预检", 150);
+            Execute = BatchFormStyle.ActionButton("执行链接", 108);
+            Undo = BatchFormStyle.ActionButton("取消操作", 104);
+            Confirm = BatchFormStyle.ActionButton("确认操作", 104);
+            CopyLog = BatchFormStyle.ActionButton("复制日志", 100);
+            CloseButton = BatchFormStyle.ActionButton("关闭", 88);
+            actions.BackColor = ApplePalette.Canvas;
+            actions.Controls.AddRange(new Control[] { Refresh, CopyLog });
             ToolTip tip = new ToolTip();
             tip.SetToolTip(Refresh, "重新读取已选择工作簿的工作表清单，不跟随活动工作簿切换");
             tip.SetToolTip(Preview, "读 Lead 名单与模板列体检，不写入任何单元格（Ctrl+Shift+P）");
             tip.SetToolTip(Execute, "按勾选铺列并逐列换链；执行前自动备份工作表（Ctrl+Shift+W）");
             tip.SetToolTip(Undo, "按备份表还原本次写入的目标区间");
             tip.SetToolTip(Confirm, "确认本次结果，结束可还原状态（备份表保留）");
+            Disposed += delegate { tip.Dispose(); };
 
             Refresh.Click += delegate { if (!busy && SheetsRequested != null) SheetsRequested(); };
             Preview.Click += delegate { if (!busy && PreviewRequested != null) PreviewRequested(); };
@@ -200,11 +221,10 @@ namespace Excel_Iterate
             { try { Clipboard.SetDataObject(logView.Text, true); } catch (Exception ex) { AppendLog("复制失败：" + ex.Message); } };
             CloseButton.Click += delegate { Close(); };
 
-            root.Controls.Add(paramCard, 0, 0);
-            root.Controls.Add(hint, 0, 1);
-            root.Controls.Add(gridCard, 0, 2);
-            root.Controls.Add(logCard, 0, 3);
-            root.Controls.Add(actions, 0, 4);
+            root.Controls.Add(banner, 0, 0);
+            root.Controls.Add(workspace, 0, 1);
+            root.Controls.Add(hint, 0, 2);
+            root.Controls.Add(BatchFormStyle.Footer(actions, Undo, Confirm, Preview, Execute, CloseButton), 0, 3);
             Controls.Add(root);
 
             // 预检后改任何参数都要重新预检，避免拿旧体检结果去写新列
@@ -306,7 +326,8 @@ namespace Excel_Iterate
             MakeColumn("prior", "原选用值", 100, 0);
             Companies.Columns[Companies.Columns.Count - 1].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             Companies.DataError += delegate(object sender, DataGridViewDataErrorEventArgs e) { e.ThrowException = false; };
-            Ui.StyleGrid(Companies);
+            AuditGridHelper.CenterNonMoneyColumns(Companies);
+            AuditGridHelper.StyleGrid(Companies, "选择工作簿并点击“读取 Lead 并预检”后，在此勾选参与汇总的公司。");
         }
 
         private void MakeColumn(string name, string header, int width, int cap)
@@ -418,7 +439,7 @@ namespace Excel_Iterate
         internal void SetCompanies(List<SummaryCompany> list)
         {
             Companies.Rows.Clear();
-            if (list == null) { RefreshActions(); return; }
+            if (list == null) { if (tabs != null) tabs.SetBadge(1, -1); RefreshActions(); return; }
             foreach (SummaryCompany company in list)
             {
                 int index = Companies.Rows.Add(company.Selected, company.Code, company.Name,
@@ -428,6 +449,7 @@ namespace Excel_Iterate
                 Companies.Rows[index].Tag = company;
             }
             Ui.AutoFitColumns(Companies);
+            if (tabs != null) tabs.SetBadge(1, Companies.Rows.Count > 0 ? Companies.Rows.Count : -1);
             RefreshActions();
         }
 
@@ -440,6 +462,7 @@ namespace Excel_Iterate
             finally { suspendInvalidate = false; }
             previewOk = ok;
             SetLog(text);
+            if (tabs != null) tabs.SelectedIndex = ok && Companies.Rows.Count > 0 ? 1 : 2;
             RefreshActions();
         }
 
@@ -556,6 +579,26 @@ namespace Excel_Iterate
             Undo.Enabled = canUndo;
             Confirm.Enabled = !busy && canUndo;
             CopyLog.Enabled = CloseButton.Enabled = true;
+            if (banner != null)
+            {
+                if (busy) { banner.Steps.ActiveIndex = 2; banner.Status.SetStatus("正在处理", AppleTone.Active); }
+                else if (canUndo) { banner.Steps.ActiveIndex = 2; banner.Status.SetStatus("已执行 · 可还原", AppleTone.Warning); }
+                else if (Execute.Enabled) { banner.Steps.ActiveIndex = 1; banner.Status.SetStatus("预检通过", AppleTone.Ready); }
+                else { banner.Steps.ActiveIndex = 0; banner.Status.SetStatus(workbookPath.Length == 0 ? "待选工作簿" : "待预检", AppleTone.Neutral); }
+            }
+            if (canUndo && !busy)
+            {
+                BatchFormStyle.Primary(Confirm);
+                BatchFormStyle.DangerSoft(Undo);
+                BatchFormStyle.Secondary(Preview);
+                BatchFormStyle.Secondary(Execute);
+            }
+            else
+            {
+                BatchFormStyle.Secondary(Confirm);
+                BatchFormStyle.Secondary(Undo);
+                BatchFormStyle.Highlight(Preview, Execute, Execute.Enabled);
+            }
         }
 
         public Size MeasureDefaultClient()

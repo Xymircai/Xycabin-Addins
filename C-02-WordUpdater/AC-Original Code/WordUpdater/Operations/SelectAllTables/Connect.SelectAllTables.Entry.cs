@@ -36,6 +36,7 @@ namespace WordUpdater
                 }
                 int total, selected;
                 string err = TableSelectEngine.SelectAllTables(_app, out total, out selected);
+                TableFormatService.RememberSelected(_app, err == null && total == selected ? selected : 0);
                 Log(string.Format("OnSelectAllTables -> total={0} selected={1} err={2}",
                     total, selected, err ?? "(null)"));
                 if (err != null)

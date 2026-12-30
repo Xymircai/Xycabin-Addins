@@ -208,7 +208,7 @@ namespace Excel_Iterate.TestHarness
             noProfitSource.Add(new EliminationColumn { Number = 5, Letter = "E", Header = "年份", Role = EliminationRole.Year });
             noProfitSource.Add(new EliminationColumn { Number = 15, Letter = "O", Header = "单体收入（未审）", Role = EliminationRole.Revenue });
             noProfitSource.Add(new EliminationColumn { Number = 16, Letter = "P", Header = "单体成本（未审）", Role = EliminationRole.Cost });
-            Assert("损益列与比例列全缺被拒绝", EliminationEngine.ValidateMatrixMapping(EliminationKind.RevenueCost, noProfitSource) != null, "");
+            Assert("损益列与比例列全缺时放行（按 U=0 处理）", EliminationEngine.ValidateMatrixMapping(EliminationKind.RevenueCost, noProfitSource) == null, "");
             Console.WriteLine();
 
             // ===== 5. 往来抵消 =====
@@ -393,212 +393,182 @@ namespace Excel_Iterate.TestHarness
             List<EliminationColumn> matrixMap = MatrixMap(true);
             List<EliminationRow> matrixRows = new List<EliminationRow>();
 
-            // 组1 · 销售主体A→客户A · 2024：无损益列值 → 现算 (O−P)×V = 73714.038
-            matrixRows.Add(Row(3, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2024",
-                EliminationRole.Counterparty, "客户A", EliminationRole.Condition, "是",
-                EliminationRole.Revenue, "2217860.59", EliminationRole.Cost, "1849290.40",
+            // 组1 · 双向拆行填报：销售主体A → 采购主体B
+            //   2025：销售主体A 报收入 1,000,000（损益列 50,000），采购主体B 反向行报成本 950,000 → 以小抵大 = 950,000，U = 50,000，抵消成本 = 900,000
+            matrixRows.Add(Row(3, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2025",
+                EliminationRole.Counterparty, "采购主体B", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "1000000", EliminationRole.Cost, "0",
+                EliminationRole.UnsoldRatio, "10%", EliminationRole.UnrealizedProfit, "50000"));
+            matrixRows.Add(Row(4, EliminationRole.Entity, "采购主体B", EliminationRole.Year, "2025",
+                EliminationRole.Counterparty, "销售主体A", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "0", EliminationRole.Cost, "950000"));
+            //   2024：销售主体A 报收入 800,000（比例 20%，无损益列），采购主体B 反向行报成本 800,000 → 以小抵大 = 800,000，U = 800,000×20% = 160,000
+            matrixRows.Add(Row(5, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2024",
+                EliminationRole.Counterparty, "采购主体B", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "800000", EliminationRole.Cost, "0",
                 EliminationRole.UnsoldRatio, "20%"));
-            // 组1 · 2025：有损益列 → 直接 ΣW（负值，验证 U<0 时恒等式仍成立）
-            matrixRows.Add(Row(4, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2025",
-                EliminationRole.Counterparty, "客户A", EliminationRole.Condition, "是",
-                EliminationRole.Revenue, "1998483.64", EliminationRole.Cost, "2258286.52",
-                EliminationRole.UnsoldRatio, "0%", EliminationRole.UnrealizedProfit, "-46492.5225"));
-            // 组2 · 销售主体B→客户B · 2024：V=0% → 现算 U=0
-            matrixRows.Add(Row(5, EliminationRole.Entity, "销售主体B", EliminationRole.Year, "2024",
-                EliminationRole.Counterparty, "客户B", EliminationRole.Condition, "是",
-                EliminationRole.Revenue, "151503.00", EliminationRole.Cost, "147503.00",
+            matrixRows.Add(Row(6, EliminationRole.Entity, "采购主体B", EliminationRole.Year, "2024",
+                EliminationRole.Counterparty, "销售主体A", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "0", EliminationRole.Cost, "800000"));
+
+            // 组2 · 反向独立销售（互有销售绝不对冲）：采购主体B → 销售主体A（2025 卖 300,000，A 买 320,000，U=0 → 2 行分录）
+            matrixRows.Add(Row(7, EliminationRole.Entity, "采购主体B", EliminationRole.Year, "2025",
+                EliminationRole.Counterparty, "销售主体A", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "300000", EliminationRole.Cost, "0",
                 EliminationRole.UnsoldRatio, "0%"));
+            matrixRows.Add(Row(8, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2025",
+                EliminationRole.Counterparty, "采购主体B", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "0", EliminationRole.Cost, "320000"));
+
+            // 组3 · 单行同时填收入与成本回退（无反向采购行）：销售主体D → 客户E（2024 收入 150,000，同行成本 120,000，比例 10% → 以小抵大 120,000，U=(150000-120000)×10%=3,000）
+            matrixRows.Add(Row(9, EliminationRole.Entity, "销售主体D", EliminationRole.Year, "2024",
+                EliminationRole.Counterparty, "客户E", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "150000", EliminationRole.Cost, "120000",
+                EliminationRole.UnsoldRatio, "10%"));
+
             // 干扰行：条件列为「否」，必须被筛掉
-            matrixRows.Add(Row(6, EliminationRole.Entity, "销售主体C", EliminationRole.Year, "2025",
+            matrixRows.Add(Row(10, EliminationRole.Entity, "销售主体C", EliminationRole.Year, "2025",
                 EliminationRole.Counterparty, "客户C", EliminationRole.Condition, "否",
                 EliminationRole.Revenue, "999999", EliminationRole.Cost, "1",
                 EliminationRole.UnsoldRatio, "50%"));
 
-            EliminationMatrix matrix = EliminationMatrixBuilder.Build(matrixRows, matrixMap, MatrixOpt(true));
+            EliminationDiffTable revDiff = null;
+            EliminationMatrix matrix = null;
+            MatrixOptions revOpt = MatrixOpt(true);
+            revOpt.GroupGap = 0;
+            EliminationRevenueDiffBuilder.Build(matrixRows, matrixMap, revOpt, out revDiff, out matrix);
 
+            Assert("收入差异表：12 列规范表头 & 金额列索引 4,5,6,7,9,10",
+                revDiff != null && revDiff.ColumnCount == 12
+                && string.Join(",", revDiff.MoneyColumns) == "4,5,6,7,9,10"
+                && string.Join(",", EliminationGateway.CenterColumnIndicesFor(revDiff)) == "0,1,2,3,8,11",
+                revDiff == null ? "null" : string.Join(",", revDiff.MoneyColumns));
             Assert("年度降序 [2025,2024]",
                 matrix.Years.Count == 2 && matrix.Years[0] == "2025" && matrix.Years[1] == "2024",
                 string.Join(",", matrix.Years.ToArray()));
-            Assert("2 组交易对", matrix.GroupCount == 2, "实际 " + matrix.GroupCount);
-            Assert("每组 4 行 → 共 8 行", matrix.Rows.Count == 8, "实际 " + matrix.Rows.Count);
+            Assert("3 个有向交易对（A→B 与 B→A 独立不互抵 + D→E 单行回退）",
+                matrix.GroupCount == 3 && revDiff.GroupCount == 3 && revDiff.Rows.Count == 4,
+                "组 " + matrix.GroupCount + " / 差异行 " + (revDiff == null ? -1 : revDiff.Rows.Count));
+            Assert("U=0 输出 2 行、U≠0 输出 3 行 → 共 8 行",
+                matrix.Rows.Count == 8, "实际 " + matrix.Rows.Count);
             Assert("列数 = 5 + 3×2 = 11", matrix.ColumnCount == 11, "实际 " + matrix.ColumnCount);
-            Assert("2025 借/贷列在 G/H",
+            Assert("2025 借/贷列在 G/H 且 2024 借/贷列在 J/K",
                 matrix.DebitColumn("2025") != null && matrix.DebitColumn("2025").Letter == "G"
-                && matrix.CreditColumn("2025").Letter == "H", "");
-            Assert("2024 借/贷列在 J/K",
-                matrix.DebitColumn("2024").Letter == "J" && matrix.CreditColumn("2024").Letter == "K", "");
-            Assert("条件列筛掉 1 行", matrix.FilteredRows == 1, "实际 " + matrix.FilteredRows);
-            Assert("无跳过行", matrix.SkippedRows == 0, "实际 " + matrix.SkippedRows);
+                && matrix.CreditColumn("2025").Letter == "H"
+                && matrix.DebitColumn("2024").Letter == "J"
+                && matrix.CreditColumn("2024").Letter == "K", "");
+            Assert("条件列筛掉 1 行且无跳过行",
+                matrix.FilteredRows == 1 && matrix.SkippedRows == 0,
+                matrix.FilteredRows + "/" + matrix.SkippedRows);
 
-            Assert("组1·2024 收入 R = 2217860.59",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Revenue", "2024").Value, 2217860.59m),
-                MatrixCell(matrix, "销售主体A", "客户A", "Revenue", "2024").Value.ToString());
-            Assert("组1·2024 成本 C = 1849290.40",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Cost", "2024").Value, 1849290.40m), "");
-            Assert("组1·2024 存货 U = 73714.04（现算分支）",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Unrealized", "2024").Value, 73714.04m),
-                MatrixCell(matrix, "销售主体A", "客户A", "Unrealized", "2024").Value.ToString());
-            Assert("组1·2024 成本还原 = 294856.15",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Restore", "2024").Value, 294856.15m),
-                MatrixCell(matrix, "销售主体A", "客户A", "Restore", "2024").Value.ToString());
+            Assert("A→B·2025 销售方借营业收入 = 以小抵大 950,000",
+                Near(MatrixCell(matrix, "销售主体A", "采购主体B", "Revenue", "2025").Value, 950000m),
+                MatrixCell(matrix, "销售主体A", "采购主体B", "Revenue", "2025").Value.ToString());
+            Assert("A→B·2025 采购方贷营业成本 = 950,000 − 50,000 = 900,000",
+                Near(MatrixCell(matrix, "采购主体B", "销售主体A", "Cost", "2025").Value, 900000m),
+                MatrixCell(matrix, "采购主体B", "销售主体A", "Cost", "2025").Value.ToString());
+            Assert("A→B·2025 采购方贷存货 = 50,000（优先取损益列）",
+                Near(MatrixCell(matrix, "采购主体B", "销售主体A", "Unrealized", "2025").Value, 50000m),
+                MatrixCell(matrix, "采购主体B", "销售主体A", "Unrealized", "2025").Value.ToString());
+            Assert("A→B·2024 销售方借营业收入 = 800,000、贷成本 = 640,000、贷存货 = 160,000（抵消额×比例）",
+                Near(MatrixCell(matrix, "销售主体A", "采购主体B", "Revenue", "2024").Value, 800000m)
+                && Near(MatrixCell(matrix, "采购主体B", "销售主体A", "Cost", "2024").Value, 640000m)
+                && Near(MatrixCell(matrix, "采购主体B", "销售主体A", "Unrealized", "2024").Value, 160000m), "");
 
-            Assert("组1·2025 收入 R = 1998483.64",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Revenue", "2025").Value, 1998483.64m), "");
-            Assert("组1·2025 成本 C = 2258286.52",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Cost", "2025").Value, 2258286.52m), "");
-            Assert("组1·2025 存货 U = −46492.52（损益列分支，负值）",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Unrealized", "2025").Value, -46492.52m),
-                MatrixCell(matrix, "销售主体A", "客户A", "Unrealized", "2025").Value.ToString());
-            Assert("组1·2025 成本还原 = −213310.36",
-                Near(MatrixCell(matrix, "销售主体A", "客户A", "Restore", "2025").Value, -213310.36m),
-                MatrixCell(matrix, "销售主体A", "客户A", "Restore", "2025").Value.ToString());
+            Assert("B→A·2025 独立以小抵大 MIN(300000,320000) = 300,000 且无存货行",
+                Near(MatrixCell(matrix, "采购主体B", "销售主体A", "Revenue", "2025").Value, 300000m)
+                && Near(MatrixCell(matrix, "销售主体A", "采购主体B", "Cost", "2025").Value, 300000m)
+                && Near(MatrixCell(matrix, "销售主体A", "采购主体B", "Unrealized", "2025").Value, 0m), "");
 
-            Assert("组2·2024 收入 R = 151503.00",
-                Near(MatrixCell(matrix, "销售主体B", "客户B", "Revenue", "2024").Value, 151503.00m), "");
-            Assert("组2·2024 成本还原 = 4000.00（U=0）",
-                Near(MatrixCell(matrix, "销售主体B", "客户B", "Restore", "2024").Value, 4000.00m), "");
+            Assert("D→E·2024 单行回退：以小抵大 120,000、存货 3,000、贷成本 117,000",
+                Near(MatrixCell(matrix, "销售主体D", "客户E", "Revenue", "2024").Value, 120000m)
+                && Near(MatrixCell(matrix, "客户E", "销售主体D", "Unrealized", "2024").Value, 3000m)
+                && Near(MatrixCell(matrix, "客户E", "销售主体D", "Cost", "2024").Value, 117000m), "");
 
-            Assert("恒等式成立（每组每年借贷平衡）", matrix.Balanced, "");
+            Assert("可变行数（2行/3行）每组每年严格借贷平衡", matrix.Balanced, "");
             Assert("无阻断错误", matrix.Errors.Count == 0, string.Join("；", matrix.Errors.ToArray()));
 
-            // U 的两个来源：不映射损益列时，2025 也应改由现算得出（V=0% → 0）
-            EliminationMatrix noProfit = EliminationMatrixBuilder.Build(matrixRows, MatrixMap(false), MatrixOpt(true));
+            EliminationMatrix noProfit = EliminationMatrixBuilder.Build(matrixRows, MatrixMap(false), revOpt);
+            Assert("无损益列：A→B·2025 U 改由 Offset×10% = 95,000 且借贷平衡",
+                Near(MatrixCell(noProfit, "采购主体B", "销售主体A", "Unrealized", "2025").Value, 95000m)
+                && Near(MatrixCell(noProfit, "采购主体B", "销售主体A", "Cost", "2025").Value, 855000m)
+                && noProfit.Balanced, "");
 
-            // ---- 公式文本（整列引用，锚点：主体/客商列绝对行相对，年度表头列相对行绝对）----
-            string revenue2025 = MatrixCell(matrix, "销售主体A", "客户A", "Revenue", "2025").Formula;
-            string expectRevenue2025 = "=SUMIFS(内部交易明细!$O:$O,内部交易明细!$A:$A,$A4,"
-                + "内部交易明细!$J:$J,$B4,内部交易明细!$E:$E,G$2,内部交易明细!$N:$N,\"是\")"
-                + "+SUMIFS(内部交易明细!$O:$O,内部交易明细!$A:$A,$A4,"
-                + "内部交易明细!$J:$J,$B4,内部交易明细!$E:$E,G$2,内部交易明细!$N:$N,\"Y\")"
-                + "+SUMIFS(内部交易明细!$O:$O,内部交易明细!$A:$A,$A4,"
-                + "内部交易明细!$J:$J,$B4,内部交易明细!$E:$E,G$2,内部交易明细!$N:$N,\"1\")";
-            Assert("收入行公式 = SUMIFS(整列 O，条件列匹配 是/Y/1 之和)",
-                revenue2025 == expectRevenue2025, revenue2025 ?? "null");
-            string cost2025 = MatrixCell(matrix, "销售主体A", "客户A", "Cost", "2025").Formula;
-            Assert("成本行公式引用整列 P 且锚点为自身行 $A5",
-                cost2025 != null && cost2025.Contains("$P:$P") && cost2025.Contains("$A5"),
-                cost2025 ?? "null");
-            string restore2025 = MatrixCell(matrix, "销售主体A", "客户A", "Restore", "2025").Formula;
-            Assert("成本还原行引用本组单元格 =(G4-H5)-H7", restore2025 == "=(G4-H5)-H7", restore2025 ?? "null");
-            string unrealized2025 = MatrixCell(matrix, "销售主体A", "客户A", "Unrealized", "2025").Formula;
-            Assert("存货行有损益列时走 SUMIFS(W)",
-                unrealized2025 != null && unrealized2025.StartsWith("=SUMIFS(内部交易明细!$W:$W"),
-                unrealized2025 ?? "null");
-            string revenue2024 = MatrixCell(matrix, "销售主体A", "客户A", "Revenue", "2024").Formula;
-            Assert("2024 年度锚点切到 J$2", revenue2024 != null && revenue2024.Contains(",J$2,"), revenue2024 ?? "null");
-            string revenueNoProfit2024 = MatrixCell(noProfit, "销售主体A", "客户A", "Unrealized", "2024").Formula;
-            // 实机验收教训：①整列引用会把源表头/汇总行文本卷入乘法，且 WPS 对 SUMPRODUCT 内
-            // IFERROR 的数组语义支持不完整拦不住传染（#VALUE!）；②更要命的是**维度必须一致**——
-            // 条件数组用整列（1048576 行）而因子用区间（2693 行）会直接返回 #N/A。
-            // 因此现算分支的条件数组与金额因子必须同区间，且不得残留任何整列引用（detects ":$"）。
-            Assert("未实现损益现算：SUMPRODUCT 条件数组与因子同区间、无整列引用",
-                revenueNoProfit2024 != null && revenueNoProfit2024.StartsWith("=SUMPRODUCT(")
-                && revenueNoProfit2024.Contains("IFERROR(")
-                && revenueNoProfit2024.Contains("$A$3:") && revenueNoProfit2024.Contains("$J$3:")
-                && revenueNoProfit2024.Contains("$E$3:") && revenueNoProfit2024.Contains("$N$3:")
-                && revenueNoProfit2024.Contains("$O$3:") && revenueNoProfit2024.Contains("$P$3:")
-                && revenueNoProfit2024.Contains("$V$3:")
-                // 整列引用形如 $A:$A；区间引用 $A$3:$A$1048576 不匹配（冒号前是数字）
-                && !Regex.IsMatch(revenueNoProfit2024, @"\$[A-Z]{1,3}:\$[A-Z]{1,3}"),
-                revenueNoProfit2024 ?? "null");
-            // 区间须到第 3 行起、工作表末尾止：第 1/2 行的汇总行与表头文本会 #VALUE!，
-            // 末行必须是工作表最大行才能随源表向下扩展自动纳入新增行。
-            Assert("现算区间 = 数据首行 → 工作表末尾（新增行自动纳入）",
-                revenueNoProfit2024 != null && revenueNoProfit2024.Contains("$A$3:$A$1048576")
-                && revenueNoProfit2024.Contains("$O$3:$O$1048576")
-                && revenueNoProfit2024.Contains("$V$3:$V$1048576"),
-                revenueNoProfit2024 ?? "null");
-            MatrixOptions limited = MatrixOpt(true);
-            limited.LimitComputedRange = true;
-            EliminationMatrix limitedMatrix = EliminationMatrixBuilder.Build(matrixRows, MatrixMap(false), limited);
-            string limitedFormula = MatrixCell(limitedMatrix, "销售主体A", "客户A", "Unrealized", "2024").Formula;
-            Assert("限定当前数据区时退回 $O$3:$O$200（性能优先）",
-                limitedFormula != null && limitedFormula.Contains("$O$3:$O$200"), limitedFormula ?? "null");
+            Dictionary<int, decimal> revRowOffsets = EliminationRevenueDiffBuilder.ComputeRowOffsets(matrixRows, matrixMap, revOpt);
+            Assert("收入成本回写分摊：A→B 卖方行3=950000 & 买方行4=950000；B→A 卖方行7=300000 & 买方行8=300000；单行回退行9=120000；条件筛除行10=0",
+                Near(OffsetAt(revRowOffsets, 3), 950000m)
+                && Near(OffsetAt(revRowOffsets, 4), 950000m)
+                && Near(OffsetAt(revRowOffsets, 7), 300000m)
+                && Near(OffsetAt(revRowOffsets, 8), 300000m)
+                && Near(OffsetAt(revRowOffsets, 9), 120000m)
+                && Near(OffsetAt(revRowOffsets, 10), 0m), "");
 
-            Assert("无损益列：组1·2025 U 改由现算 = 0（V=0%）",
-                Near(MatrixCell(noProfit, "销售主体A", "客户A", "Unrealized", "2025").Value, 0m),
-                MatrixCell(noProfit, "销售主体A", "客户A", "Unrealized", "2025").Value.ToString());
-            Assert("无损益列：组1·2024 U 仍为 73714.04",
-                Near(MatrixCell(noProfit, "销售主体A", "客户A", "Unrealized", "2024").Value, 73714.04m), "");
-            Assert("无损益列仍然平衡", noProfit.Balanced, "");
+            List<EliminationColumn> revHierMap = MatrixMap(false);
+            revHierMap.Add(new EliminationColumn { Number = 25, Letter = "Y", Header = "核算主体层级", Role = EliminationRole.Hierarchy });
+            List<EliminationRow> revHierRows = new List<EliminationRow>();
+            revHierRows.Add(Row(3, EliminationRole.Entity, "子A1", EliminationRole.Counterparty, "子A2",
+                EliminationRole.Year, "2025", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "500000", EliminationRole.Cost, "0",
+                EliminationRole.UnsoldRatio, "10%", EliminationRole.Hierarchy, "！01-01-"));
+            revHierRows.Add(Row(4, EliminationRole.Entity, "子A2", EliminationRole.Counterparty, "子A1",
+                EliminationRole.Year, "2025", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "0", EliminationRole.Cost, "480000",
+                EliminationRole.Hierarchy, "！01-02-"));
+            revHierRows.Add(Row(5, EliminationRole.Entity, "子A1", EliminationRole.Counterparty, "子B1",
+                EliminationRole.Year, "2025", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "200000", EliminationRole.Cost, "0",
+                EliminationRole.UnsoldRatio, "0%", EliminationRole.Hierarchy, "！01-01-"));
+            revHierRows.Add(Row(6, EliminationRole.Entity, "子B1", EliminationRole.Counterparty, "子A1",
+                EliminationRole.Year, "2025", EliminationRole.Condition, "是",
+                EliminationRole.Revenue, "0", EliminationRole.Cost, "200000",
+                EliminationRole.Hierarchy, "！02-"));
+            EliminationScopeSet revScopeSet = EliminationRevenueDiffBuilder.BuildScopes(revHierRows, revHierMap, revOpt);
+            Assert("收入成本层级合并：生成集团与 01 子集团 2 个作用域，表名映射集团收入差异汇总表与收入抵消结果/差异",
+                revScopeSet != null && revScopeSet.Errors.Count == 0 && revScopeSet.Scopes.Count == 2
+                && EliminationGateway.GroupSummarySheetNameFor(EliminationKind.RevenueCost) == "集团收入差异汇总表"
+                && EliminationGateway.MatrixSheetNameFor(EliminationKind.RevenueCost) == "收入抵消结果"
+                && EliminationGateway.DiffSheetNameFor(EliminationKind.RevenueCost) == "收入抵消差异"
+                && revScopeSet.GroupSummaryDiff != null && revScopeSet.GroupSummaryDiff.Rows.Count == 2,
+                revScopeSet == null ? "null" : string.Join("|", revScopeSet.Errors.ToArray()));
 
-            // ===== 11. 矩阵写入计划 =====
-            Console.WriteLine("--- 11. BuildMatrixPlan ---");
-            MergeWritePlan matrixPlan = EliminationGateway.BuildMatrixPlan(matrix, MatrixOpt(true));
-            Assert("1 个写入块", matrixPlan.Blocks.Count == 1, "实际 " + matrixPlan.Blocks.Count);
-            MergeWriteBlock mb = matrixPlan.Blocks.Count > 0 ? matrixPlan.Blocks[0] : null;
-            // 1 行 SUBTOTAL + 2 行表头 + 8 行数据 = 11 行；5 固定列 + 2 年度×3 = 11 列
-            Assert("11 行 × 11 列",
-                mb != null && mb.RowCount == 11 && mb.ColumnCount == 11,
-                mb == null ? "无块" : mb.RowCount + "×" + mb.ColumnCount);
-            if (mb != null)
+            using (EliminationForm revForm = new EliminationForm(EliminationKind.RevenueCost))
             {
-                object[,] c = mb.Cells;
-                Assert("G1 = SUBTOTAL(9,G4:G1048576)",
-                    Convert.ToString(c[0, 6]) == "=SUBTOTAL(9,G4:G1048576)", Convert.ToString(c[0, 6]));
-                Assert("分隔列 F1 留空", c[0, 5] == null, Convert.ToString(c[0, 5]));
-                Assert("G2 = 2025 / J2 = 2024",
-                    Convert.ToString(c[1, 6]) == "2025" && Convert.ToString(c[1, 9]) == "2024",
-                    Convert.ToString(c[1, 6]) + "/" + Convert.ToString(c[1, 9]));
-                Assert("G3 = 借方 / H3 = 贷方",
-                    Convert.ToString(c[2, 6]) == "借方" && Convert.ToString(c[2, 7]) == "贷方", "");
-                Assert("A2 = 核算主体 且 A3 留空（纵向合并）",
-                    Convert.ToString(c[1, 0]) == "核算主体" && c[2, 0] == null, Convert.ToString(c[2, 0]));
-                Assert("数据首行：主体/客商/备注/调整事项/科目",
-                    Convert.ToString(c[3, 0]) == "销售主体A" && Convert.ToString(c[3, 1]) == "客户A"
-                    && Convert.ToString(c[3, 2]) == "销售主体A → 客户A：收入抵消"
-                    && Convert.ToString(c[3, 3]) == "收入成本抵消"
-                    && Convert.ToString(c[3, 4]) == "营业收入", Convert.ToString(c[3, 2]));
-                Assert("收入行写借列 G（年度 2025）",
-                    Convert.ToString(c[3, 6]).StartsWith("=SUMIFS(内部交易明细!$O:$O"), Convert.ToString(c[3, 6]));
-                Assert("成本行写贷列 H",
-                    Convert.ToString(c[4, 7]).StartsWith("=SUMIFS(内部交易明细!$P:$P"), Convert.ToString(c[4, 7]));
-                Assert("成本还原行 =(G4-H5)-H7",
-                    Convert.ToString(c[5, 7]) == "=(G4-H5)-H7", Convert.ToString(c[5, 7]));
-                Assert("存货行（有损益列）走 SUMIFS(W)",
-                    Convert.ToString(c[6, 7]).StartsWith("=SUMIFS(内部交易明细!$W:$W"), Convert.ToString(c[6, 7]));
-                Assert("第二组从第 8 行起且 2025 列留空",
-                    Convert.ToString(c[7, 0]) == "销售主体B" && c[7, 6] == null, Convert.ToString(c[7, 6]));
-                Assert("第二组 2024 收入写在 J 列",
-                    Convert.ToString(c[7, 9]).StartsWith("=SUMIFS(内部交易明细!$O:$O"), Convert.ToString(c[7, 9]));
+                revForm.SetPreviewDiff(revDiff);
+                revForm.SetPreviewMatrix(matrix);
+                Assert("收入成本工作台：差异预览 12 列灌入 4 行、结果底稿预览灌入 8 行且可写入",
+                    revForm.DiffEntries.Columns.Count == 12 && revForm.DiffEntries.Rows.Count == 4
+                    && revForm.Entries.Rows.Count == 8,
+                    revForm.DiffEntries.Columns.Count + "/" + revForm.DiffEntries.Rows.Count + "/" + revForm.Entries.Rows.Count);
             }
-            Assert("计划总量 121 格", matrixPlan.TotalCells == 121, "实际 " + matrixPlan.TotalCells);
 
-            // ---- 写入空行（GroupGap）：每个交易对之间空 N 行 ----
-            // gap=1 时：组1 行 4-7、空行 8、组2 行 9-12（与用户手动插入第 8 行的效果一致）
+            // ===== 11. 矩阵与差异写入计划 =====
+            Console.WriteLine("--- 11. BuildDiffPlan & BuildMatrixPlan ---");
+            MergeWritePlan revDiffPlan = EliminationGateway.BuildDiffPlan(revDiff, revOpt);
+            Assert("收入差异表写入块：5 行（1 表头 + 4 数据）× 12 列",
+                revDiffPlan.Blocks.Count == 1 && revDiffPlan.Blocks[0].RowCount == 5 && revDiffPlan.Blocks[0].ColumnCount == 12,
+                revDiffPlan.Blocks.Count == 0 ? "无块" : revDiffPlan.Blocks[0].RowCount + "×" + revDiffPlan.Blocks[0].ColumnCount);
+
+            MergeWritePlan matrixPlan = EliminationGateway.BuildMatrixPlan(matrix, revOpt);
+            MergeWriteBlock mb = matrixPlan.Blocks.Count > 0 ? matrixPlan.Blocks[0] : null;
+            Assert("结果矩阵写入块：11 行（1 合计 + 2 表头 + 8 数据）× 11 列",
+                mb != null && mb.RowCount == 11 && mb.ColumnCount == 11 && MergePlanner.Guard(matrixPlan) == null,
+                mb == null ? "无块" : mb.RowCount + "×" + mb.ColumnCount);
+
             MatrixOptions gapOpt = MatrixOpt(true);
             gapOpt.GroupGap = 1;
-            EliminationMatrix gapMatrix = EliminationMatrixBuilder.Build(matrixRows, matrixMap, gapOpt);
-            Assert("空行：组间距 = 模板高 + gap，第二组从第 9 行起",
-                gapMatrix.Rows.Count == 8 && gapMatrix.GroupStride == 5
-                && gapMatrix.Rows[4].RowNumber == 9,
-                "行数 " + gapMatrix.Rows.Count + " 跨行 " + gapMatrix.GroupStride
-                + " 第二组首行 " + (gapMatrix.Rows.Count > 4 ? gapMatrix.Rows[4].RowNumber.ToString() : "无"));
-            Assert("空行：组内引用随行号平移 =(J9-K10)-K12",
-                MatrixCell(gapMatrix, "销售主体B", "客户B", "Restore", "2024").Formula == "=(J9-K10)-K12",
-                MatrixCell(gapMatrix, "销售主体B", "客户B", "Restore", "2024").Formula ?? "null");
-            Assert("空行：仍满足借贷恒等式", gapMatrix.Balanced, "");
+            EliminationDiffTable revGapDiff = null;
+            EliminationMatrix gapMatrix = null;
+            EliminationRevenueDiffBuilder.Build(matrixRows, matrixMap, gapOpt, out revGapDiff, out gapMatrix);
             MergeWritePlan gapPlan = EliminationGateway.BuildMatrixPlan(gapMatrix, gapOpt);
             MergeWriteBlock gb = gapPlan.Blocks.Count > 0 ? gapPlan.Blocks[0] : null;
-            Assert("空行：块高 12（8 数据行 + 1 空行）",
-                gb != null && gb.RowCount == 12, gb == null ? "无块" : gb.RowCount.ToString());
-            if (gb != null)
-            {
-                Assert("空行：第 8 行（索引 7）整行留空", gb.Cells[7, 0] == null && gb.Cells[7, 10] == null,
-                    Convert.ToString(gb.Cells[7, 0]));
-                Assert("空行：索引 8 对应工作第 9 行 = 销售主体B",
-                    Convert.ToString(gb.Cells[8, 0]) == "销售主体B", Convert.ToString(gb.Cells[8, 0]));
-                Assert("空行：组内引用写入 =(J9-K10)-K12",
-                    Convert.ToString(gb.Cells[10, 10]) == "=(J9-K10)-K12", Convert.ToString(gb.Cells[10, 10]));
-            }
-            Assert("空行：Guard 仍通过", MergePlanner.Guard(gapPlan) == null, MergePlanner.Guard(gapPlan) ?? "");
-            Assert("含公式格", matrixPlan.FormulaCells > 0, "实际 " + matrixPlan.FormulaCells);
-            Assert("Guard 通过", MergePlanner.Guard(matrixPlan) == null, MergePlanner.Guard(matrixPlan) ?? "");
+            Assert("空行：3 组数据 8 行 + 2 空行 + 3 表头合计 = 13 行且平衡",
+                gapMatrix.Balanced && gb != null && gb.RowCount == 13 && MergePlanner.Guard(gapPlan) == null,
+                gb == null ? "无块" : gb.RowCount.ToString());
             Assert("空矩阵 → 空计划",
-                EliminationGateway.BuildMatrixPlan(new EliminationMatrix(), MatrixOpt(true)).Blocks.Count == 0, "");
+                EliminationGateway.BuildMatrixPlan(new EliminationMatrix(), revOpt).Blocks.Count == 0, "");
 
-            // 偏移到 B5 起始：起始位置由 options 决定，重新构建后所有锚点须同步平移
             MatrixOptions shiftedOpt = MatrixOpt(true);
+            shiftedOpt.GroupGap = 0;
             shiftedOpt.StartColumn = 2;
             shiftedOpt.StartRow = 5;
             EliminationMatrix shiftedMatrix = EliminationMatrixBuilder.Build(matrixRows, matrixMap, shiftedOpt);
@@ -608,8 +578,6 @@ namespace Excel_Iterate.TestHarness
             {
                 Assert("偏移后 SUBTOTAL 从第 8 行起",
                     Convert.ToString(sb2.Cells[0, 6]).Contains("H8:H1048576"), Convert.ToString(sb2.Cells[0, 6]));
-                Assert("偏移后成本还原 =(H8-I9)-I11",
-                    Convert.ToString(sb2.Cells[5, 7]) == "=(H8-I9)-I11", Convert.ToString(sb2.Cells[5, 7]));
             }
 
             // ===== 12. 往来抵消：差异表 + 结果表 =====
@@ -1388,8 +1356,8 @@ namespace Excel_Iterate.TestHarness
                 if (role == EliminationRole.Hierarchy) entityHRequired = true;
                 if (role == EliminationRole.CounterpartyHierarchy) partyHRequired = true;
             }
-            Assert("层级角色：往来下拉含两层级角色、收入成本不含、均非必填",
-                entityHInReceivable && partyHInReceivable && !entityHInCost && !partyHInCost
+            Assert("层级角色：往来与收入成本下拉均含两层级角色、均非必填",
+                entityHInReceivable && partyHInReceivable && entityHInCost && partyHInCost
                 && !entityHRequired && !partyHRequired, "");
             List<EliminationColumn> bothHierarchyMap = DiffMapWithHierarchies();
             Assert("层级角色：核算主体层级与客商主体层级可同时映射且任一层级触发层级模式",
@@ -1539,8 +1507,8 @@ namespace Excel_Iterate.TestHarness
                 if (role == EliminationRole.MergedOffsetAmount) offsetRoleInRevenueCost = true;
             foreach (EliminationRole role in EliminationEngine.RequiredRoles(EliminationKind.Receivable))
                 if (role == EliminationRole.MergedOffsetAmount) offsetRoleRequired = true;
-            Assert("合并抵消金额角色：往来下拉含、收入成本不含、非必填",
-                offsetRoleInReceivable && !offsetRoleInRevenueCost && !offsetRoleRequired, "");
+            Assert("合并抵消金额角色：往来与收入成本下拉均含、非必填",
+                offsetRoleInReceivable && offsetRoleInRevenueCost && !offsetRoleRequired, "");
             List<EliminationColumn> offsetMap = DiffMapWithHierarchy();
             offsetMap.Add(new EliminationColumn { Number = 5, Letter = "E", Header = "合并抵消金额", Role = EliminationRole.MergedOffsetAmount });
             Assert("合并抵消金额角色：映射校验通过且角色存在",

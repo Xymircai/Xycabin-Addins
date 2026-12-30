@@ -103,7 +103,7 @@ TIP_WRAP_WIDTH = None
 #   只移动完整条目，保留 id/callback；修改后需重新构建、签名、打包并手动重装。
 #
 # 字段说明
-#   type        默认 button；menu 配 children，不配置执行回调。
+#   type        默认 button；menu 配 children；splitButton 配主回调及 choices（模板菜单）。
 #               嵌套项继承根分组，不填 group/size，图标为 16 个逻辑像素。
 #   id          唯一标识，只含字母数字下划线，改了不影响功能，但别重名
 #   group       二元组 (分组id, 分组显示名)；相同分组 id 的按钮排在同一组
@@ -123,13 +123,16 @@ TIP_WRAP_WIDTH = None
 #   tip_width   只对本按钮生效的"悬停提示每行宽度"（半角字符数，中文按 2 计），
 #               留 None 用全局 TIP_WRAP_WIDTH；两边都没配 = 不自动换行
 #   action      "feature"=调用已有功能；"url"=用默认浏览器打开网址
-#   callback    action="feature" 时要调用的方法名（必须是 Connect.cs 里的方法，
-#               目前只有 OnUpdateLinks / OnLinkToExcel / OnViewLinks /
-#               OnSelectAllTables / OnOpenUrl 五个，别乱填）
+#   callback    action="feature" 时调用的 Connect 分部方法名
 #   url         action="url" 时的目标地址（http/https/mailto 均可）
 #   hidden      True 则整条按钮不写进功能区（临时下线用，留着配置不丢）
 #
 BUTTONS = [
+    {"type": "menu", "id": "menuOneClickTools", "label": "一键工具", "group": ("grpLink", "链接"),
+     "size": "large", "builtin_icon": "settings", "children": [
+        {"id": "btnCleanFinalize", "label": "清洁定稿", "builtin_icon": "document", "action": "feature", "callback": "OnCleanFinalize"},
+        {"id": "btnRemoveWhitespace", "label": "去除空白", "builtin_icon": "document", "action": "feature", "callback": "OnRemoveWhitespace"},
+    ]},
     {
         "id": "btnUpdateLinks",
         "group": ("grpLink", "链接"),
@@ -182,21 +185,19 @@ BUTTONS = [
         "url": None,
         "hidden": False,
     },
+    {"type": "splitButton", "id": "btnTableFormat", "label": "表格格式", "group": ("grpAction", "操作"),
+     "size": "large", "builtin_icon": "table", "action": "feature", "callback": "OnTableFormat",
+     "choices": {"prefix": "TableTemplate", "limit": 128, "manage_label": "管理与配置表格模板…"}},
+    {"type": "menu", "id": "menuNumberFormat", "label": "数字格式", "group": ("grpAction", "操作"),
+     "size": "large", "builtin_icon": "formula", "children": [
+        {"id": "btnAddThousands", "label": "添千分位", "builtin_icon": "formula", "action": "feature", "callback": "OnAddThousands"},
+        {"id": "btnMultiply100", "label": "乘以100", "builtin_icon": "formula", "action": "feature", "callback": "OnMultiply100"},
+        {"id": "btnDivide10000", "label": "除以1万", "builtin_icon": "formula", "action": "feature", "callback": "OnDivide10000"},
+        {"id": "btnAddPercent", "label": "添百分号", "builtin_icon": "formula", "action": "feature", "callback": "OnAddPercent"},
+        {"id": "btnAddWan", "label": "添加万字", "builtin_icon": "formula", "action": "feature", "callback": "OnAddWan"},
+    ]},
     {'type': 'menu', 'id': 'menuFileOperations', 'label': '文件操作', 'group': ('grpAction', '操作'), 'size': 'large', 'builtin_icon': 'document', 'children': [{'type': 'menu', 'id': 'menuFileConversion', 'label': 'PDF 工具', 'builtin_icon': 'document', 'children': [{'id': 'btnCurrentPdf', 'label': '转为 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnCurrentPdf'}, {'id': 'btnWatermarkPdf', 'label': '编辑 PDF', 'builtin_icon': 'document', 'action': 'feature', 'callback': 'OnWatermarkPdf'}]}]},
-    {
-        "id": "btnFeedback",
-        "group": ("grpFeedback", "反馈"),
-        "label": "问题反馈",
-        "size": "large",
 
-        "icon": None,
-        "builtin_icon": "mail",
-        "screentip": "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信",
-        "action": "url",
-        "callback": None,
-        "url": "https://wx.mail.qq.com",
-        "hidden": False,
-    },
 ]
 
 # --- 操作完成后弹窗文案的自定义模板 ---
@@ -248,6 +249,9 @@ BUTTONS.append({"id": "btnAgentExtension", "group": ("grpExtension", "扩展"),
 BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
     "label": "检查更新", "size": "large", "builtin_icon": "update",
     "action": "feature", "callback": "OnCheckForUpdates"})
+BUTTONS.append({"id": "btnAboutAuthor", "group": ("grpExtension", "扩展"),
+    "label": "关于作者", "size": "large", "action": "url", "builtin_icon": "web",
+    "url": "https://www.gyrsmsj.com"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -279,6 +283,9 @@ EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAge
         {"id":"btnAgentOcrPlaceholder","label":"OCR识别","action":"feature","callback":"OnAgentOcrPlaceholder","builtin_icon":"document","enabled":False},
         {"id":"btnAgentRequirements","label":"需求记录","action":"feature","callback":"OnAgentRequirements","builtin_icon":"document"},
     ]},
+    {"id": "btnFeedback", "group": ("grpAgentOperations", "操作"), "label": "问题反馈",
+     "size": "large", "builtin_icon": "mail", "action": "url", "url": "https://wx.mail.qq.com",
+     "screentip": "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"},
 ]}]
 
 RESULT_TEMPLATES = {
@@ -320,9 +327,10 @@ INSTALLER_FEATURE_TEXT = (
     "扩展：Agent扩展切换 Agent-Evo，提供 AI 网站与离线文档阅读。\n"
     "「链接Excel」将 WPS 表格区域逐格粘贴为表格链接；\r\n"
     "「更新/查看链接」批量更新、总览全文链接并定位；"
-    "「其他」全选表格、问题反馈等。"
+    "「操作」批量套用表格模板、格式化所选数字。\r\n"
+    "「一键工具」清洁定稿或去除空白。"
 )
-INSTALLER_VERSION = "1.0.5"
+INSTALLER_VERSION = "1.0.6"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

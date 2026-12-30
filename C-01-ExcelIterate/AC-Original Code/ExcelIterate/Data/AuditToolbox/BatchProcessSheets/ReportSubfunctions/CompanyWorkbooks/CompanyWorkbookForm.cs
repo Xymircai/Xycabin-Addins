@@ -24,7 +24,8 @@ namespace Excel_Iterate
         internal readonly Label ProgressTiming = new Label { AutoSize = true, Dock = DockStyle.Top, Name = "companyProgressTiming", ForeColor = ApplePalette.InkSecondary };
         internal readonly Label CurrentTask = new Label { AutoSize = true, MinimumSize = new Size(0, 20), Dock = DockStyle.Top, Name = "companyCurrentTask", AutoEllipsis = true, ForeColor = ApplePalette.InkTertiary, Margin = new Padding(0, 2, 0, 0) };
         private readonly TableLayoutPanel progressArea = new TableLayoutPanel { Dock = DockStyle.Top, AutoSize = true, ColumnCount = 1, RowCount = 4, Padding = Padding.Empty, BackColor = Color.White };
-        private readonly AppleBanner banner = new AppleBanner("单体模板生成", "按公司名单生成工作簿，逐份回填 Lead。", "template", "参数配置", "预览核对", "批量生成");
+        private readonly AuditWorkbenchBanner banner = new AuditWorkbenchBanner("单体模板生成", "按公司名单批量生成单体工作簿，自动逐份回填 Lead 字段。", "template", "参数配置", "预览核对", "批量生成");
+        private readonly AuditWorkbenchTabs tabs = new AuditWorkbenchTabs("单体模板生成工作台视图");
         private readonly CompanyWorkbookProgress taskProgress = new CompanyWorkbookProgress();
         private readonly Stopwatch elapsed = new Stopwatch();
         private readonly FlowLayoutPanel inputs = new BufferedFlowLayoutPanel { Dock = DockStyle.Fill, AutoScroll = true, FlowDirection = FlowDirection.TopDown, WrapContents = false, BackColor = Color.White };
@@ -81,14 +82,13 @@ namespace Excel_Iterate
             BatchFormStyle.Paths(this, template, output, parentWorkbook);
             BatchFormStyle.StyleLog(log);
             BatchFormStyle.DangerSoft(cancel);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14, 12, 14, 10), ColumnCount = 1, RowCount = 5 };
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, Padding = new Padding(14, 10, 14, 10), ColumnCount = 1, RowCount = 4 };
             root.SuspendLayout();
             inputs.SuspendLayout();
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 62));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 38));
             root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             var browse = BatchFormStyle.Button("选择模板…", 115); browse.Click += delegate { PickTemplate(); };
             var current = BatchFormStyle.Button("使用当前工作簿", 145);
@@ -135,33 +135,52 @@ namespace Excel_Iterate
             NamePreview.Columns.Add("row", "来源行"); NamePreview.Columns.Add("company", "公司名称");
             NamePreview.Columns.Add("raw", "原命名字段"); NamePreview.Columns.Add("file", "将生成的文件名");
             NamePreview.Columns["company"].AutoSizeMode = NamePreview.Columns["raw"].AutoSizeMode = NamePreview.Columns["file"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
-            Ui.StyleGrid(NamePreview);
+            AuditGridHelper.CenterNonMoneyColumns(NamePreview);
+            AuditGridHelper.StyleGrid(NamePreview, "选好模板和命名字段后，点击“预览文件名”核对输出文件。");
             BatchFormStyle.PathColumn(NamePreview.Columns["file"]);
-            AppleGridEnhancer.Attach(NamePreview);
-            var previewCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = Padding.Empty };
-            previewCard.Controls.Add(NamePreview);
-            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = new Padding(0, 8, 0, 0) };
-            logCard.Controls.Add(log);
-            var details = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 2, ColumnCount = 1, Margin = new Padding(0, 0, 0, 6) };
-            details.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            details.RowStyles.Add(new RowStyle(SizeType.Percent, 68)); details.RowStyles.Add(new RowStyle(SizeType.Absolute, 0));
-            details.Controls.Add(previewCard, 0, 0); details.Controls.Add(logCard, 0, 1);
-            var parameterCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 0, 0, 8) };
+
+            var parameterCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = Padding.Empty };
             var sections = new BatchSections(inputs);
             sections.AddSection("模板与输出", browse, template, output, current, chooseOutput, parentWorkbook, browseParent);
             sections.AddSection("任务来源", StructureMode, structureSettings);
             namingJump = sections.AddSection("名单与命名", source, header, first, last, naming, RemoveTailCharacters);
             leadJump = sections.AddSection("Lead 写入", target, code, full, targetCode, targetName, leadHeader, leadRow);
             parameterCard.Controls.Add(sections);
-            root.Controls.Add(banner, 0, 0); root.Controls.Add(parameterCard, 0, 1); root.Controls.Add(progressCard, 0, 2); root.Controls.Add(details, 0, 3);
+
+            var previewCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = Padding.Empty };
+            previewCard.Controls.Add(NamePreview);
+            var caption = BatchFormStyle.ResultHeader(previewCard, "将生成的单体文件名清单");
+
+            var logCard = AuditWorkbenchCards.SectionCard("批量生成与校验日志", log, Ui.Indigo);
+
+            Panel pageHost;
+            AuditWorkbenchTabs.CreatePageHost(out pageHost, parameterCard, previewCard, logCard);
+            tabs.AddTab("参数配置", parameterCard);
+            tabs.AddTab("文件名预览", previewCard);
+            tabs.AddTab("运行日志", logCard);
+
+            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 0, 0, 6), BackColor = ApplePalette.Canvas };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            workspace.Controls.Add(tabs, 0, 0);
+            workspace.Controls.Add(pageHost, 0, 1);
+
+            root.Controls.Add(banner, 0, 0);
+            root.Controls.Add(workspace, 0, 1);
+            root.Controls.Add(progressCard, 0, 2);
+
             var actions = Ui.ActionBar(); actions.BackColor = ApplePalette.Canvas;
-            showLog = BatchFormStyle.LogToggle(details, 1, logCard, actions);
-            var caption = BatchFormStyle.ResultHeader(previewCard, "文件名预览", BatchFormStyle.FocusList(root, parameterCard));
-            ExcelTaskUi.EmptyGrid(NamePreview, "选好模板和命名字段后，点击“预览文件名”核对输出文件。");
+            var copyLogBtn = BatchFormStyle.ActionButton("复制日志", 102);
+            copyLogBtn.Click += delegate { try { Clipboard.SetDataObject(log.Text, true); } catch { } };
+            actions.Controls.Add(copyLogBtn);
+            showLog = delegate(bool open) { if (open) tabs.SelectedIndex = 2; };
+
             Action syncButtons = delegate
             {
                 bool ready = NamePreview.Rows.Count > 0;
-                caption.Text = ready ? "文件名预览   ·   " + NamePreview.Rows.Count + " 家" : "文件名预览";
+                caption.Text = ready ? "将生成的单体文件名清单   ·   " + NamePreview.Rows.Count + " 家" : "将生成的单体文件名清单";
+                tabs.SetBadge(1, ready ? NamePreview.Rows.Count : -1);
                 BatchFormStyle.Highlight(PreviewNames, start, ready);
                 if (!Running && !ticking && !preparing)
                 {
@@ -172,7 +191,9 @@ namespace Excel_Iterate
             };
             NamePreview.RowsAdded += delegate { syncButtons(); };
             NamePreview.RowsRemoved += delegate { syncButtons(); };
-            BatchFormStyle.Highlight(PreviewNames, start, false); root.Controls.Add(BatchFormStyle.Footer(actions, cancel, PreviewNames, start), 0, 4); Controls.Add(root);
+            BatchFormStyle.Highlight(PreviewNames, start, false);
+            root.Controls.Add(BatchFormStyle.Footer(actions, cancel, PreviewNames, start), 0, 3);
+            Controls.Add(root);
             PreviewNames.Click += delegate { PreviewFileNames(); };
             start.Click += delegate { Start(); }; cancel.Click += delegate { RequestCancel(); };
             cancel.Enabled = false;
@@ -434,7 +455,8 @@ namespace Excel_Iterate
                 var previewRequest = BuildRequest(true);
                 preparing = true; SetBusy(true); cancel.Enabled = false; NamePreview.Rows.Clear();
                 var preview = PreviewRecords(previewRequest,true);
-                ShowNamePreview(preview); showLog(false);
+                ShowNamePreview(preview);
+                tabs.SelectedIndex = 1;
                 elapsed.Reset(); taskProgress.Reset(preview.Count); CurrentTask.Text = "尚未开始生成。"; RenderProgress("文件名已预览，等待生成", false);
                 Append("文件名预览完成，共 " + preview.Count + " 项；未生成工作簿。生成前还会校验 Lead 配置和数据。");
             }

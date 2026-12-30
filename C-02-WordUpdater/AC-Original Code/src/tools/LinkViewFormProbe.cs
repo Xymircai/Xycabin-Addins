@@ -97,21 +97,24 @@ namespace WordUpdater.Tools
                     dir = Path.GetDirectoryName(dir);
                 }
                 if (addin == null) throw new DirectoryNotFoundException("找不到产品源码根目录，无法执行弹窗样式扫描");
-                string file = Path.Combine(addin, "LinkViewForm.cs");
-                Check(ref failed, "LinkViewForm.cs 存在", WpsShared.SourcePaths.Exists(file));
-                if (!WpsShared.SourcePaths.Exists(file)) return;
-                var code = new StringBuilder();
-                foreach (string line in WpsShared.SourcePaths.ReadAllLines(file))
+                foreach (string name in new[] { "LinkViewForm.cs", "TableFormatForm.cs", "CleanFinalizeForm.cs" })
                 {
-                    string t = line.TrimStart();
-                    if (t.StartsWith("//") || t.StartsWith("*") || t.StartsWith("/*")) continue;
-                    code.AppendLine(line);
+                    string file = Path.Combine(addin, name);
+                    Check(ref failed, name + " 存在", WpsShared.SourcePaths.Exists(file));
+                    if (!WpsShared.SourcePaths.Exists(file)) continue;
+                    var code = new StringBuilder();
+                    foreach (string line in WpsShared.SourcePaths.ReadAllLines(file))
+                    {
+                        string t = line.TrimStart();
+                        if (t.StartsWith("//") || t.StartsWith("*") || t.StartsWith("/*")) continue;
+                        code.AppendLine(line);
+                    }
+                    string text = code.ToString();
+                    Check(ref failed, name + " 无 TopMost=true 赋值",
+                        !Regex.IsMatch(text, @"^\s*(?:this\.)?TopMost\s*=\s*true\s*;", RegexOptions.Multiline));
+                    Check(ref failed, name + " 无工具窗样式赋值",
+                        !Regex.IsMatch(text, @"^\s*(?:this\.)?(ShowInTaskbar|MinimizeBox)\s*=\s*false\s*;", RegexOptions.Multiline));
                 }
-                string text = code.ToString();
-                Check(ref failed, "LinkViewForm 无 TopMost=true 赋值",
-                    !Regex.IsMatch(text, @"^\s*(?:this\.)?TopMost\s*=\s*true\s*;", RegexOptions.Multiline));
-                Check(ref failed, "LinkViewForm 无工具窗样式赋值",
-                    !Regex.IsMatch(text, @"^\s*(?:this\.)?(ShowInTaskbar|MinimizeBox)\s*=\s*false\s*;", RegexOptions.Multiline));
             }
             catch (Exception ex)
             {

@@ -47,10 +47,11 @@ namespace Excel_Iterate
         private readonly Label progressCount = Ui.Label("", 9.5f, true);
         private readonly RoundedButton preview=BatchFormStyle.Button("预检任务",112),start=BatchFormStyle.ActionButton("开始生成",114),stop=BatchFormStyle.ActionButton("停止",90);
         private readonly bool oneClick;
-        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 6, ColumnCount = 1, Padding = new Padding(12, 10, 12, 10) };
+        private readonly TableLayoutPanel layout = new TableLayoutPanel { Dock = DockStyle.Fill, RowCount = 4, ColumnCount = 1, Padding = new Padding(14, 10, 14, 10) };
         private readonly AppleInsetScrollPanel settingsPane = new AppleInsetScrollPanel { Dock = DockStyle.Fill };
-        private readonly AppleSurface gridCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = new Padding(0, 0, 0, 6) };
-        private readonly AppleBanner banner;
+        private readonly AppleSurface gridCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(10, 8, 10, 8), Margin = Padding.Empty };
+        private readonly AuditWorkbenchBanner banner;
+        private readonly AuditWorkbenchTabs tabs = new AuditWorkbenchTabs("报表模板生成工作台视图");
         private readonly Label resultTitle;
         private readonly AppleSurface parameters;
         private readonly RoundedButton back = BatchFormStyle.ActionButton("返回修改", 108);
@@ -150,8 +151,8 @@ namespace Excel_Iterate
             BatchFormStyle.Primary(start);
             BatchFormStyle.DangerSoft(stop);
             banner = oneClick
-                ? new AppleBanner("报表生成并链接", "先生成单体，再合并报表并写入两类链接。", "workflow", "文件与预设", "预检公司与输出", "执行结果")
-                : new AppleBanner("报表模板生成", "按股权架构生成单体、合并报表和 Lead 名单。", "consolidated", "架构与模板", "预检队列", "批量生成");
+                ? new AuditWorkbenchBanner("报表生成并链接", "按股权架构一键生成单体与合并报表，并自动写入汇总与 Notes 外链。", "workflow", "文件与预设", "预检公司与输出", "执行结果")
+                : new AuditWorkbenchBanner("报表模板生成", "按股权架构批量生成单体、合并报表并自动回填各级 Lead 名单。", "consolidated", "架构与模板", "预检队列", "批量生成");
             banner.Steps.CanClickStep = delegate(int idx) { return oneClick && !running && idx == 0 && step > 0; };
             banner.Steps.StepClicked = delegate(int idx) { if (oneClick && !running && idx == 0 && step > 0) { frozen = null; start.Enabled = false; SetStep(0); } };
             int leftColW = Math.Max(122, (int)Math.Round(122 * ApplePalette.DeviceScale(this)));
@@ -186,7 +187,8 @@ namespace Excel_Iterate
                 grid.Columns.Add("notes", "Notes 链接");
                 AddWorkflowSettings();
             }
-            AppleGridEnhancer.Attach(grid, "kind", "status", "summary", "notes");
+            AuditGridHelper.CenterNonMoneyColumns(grid);
+            AuditGridHelper.StyleGrid(grid, "选择架构、单体和合并模板，预检后在此核对公司及同名文件。", "kind", "status", "summary", "notes");
             BatchFormStyle.PathColumn(grid.Columns["path"]);
             grid.Columns["path"].AutoSizeMode = DataGridViewAutoSizeColumnMode.Fill;
             grid.Columns["company"].Width = 245;
@@ -194,14 +196,16 @@ namespace Excel_Iterate
             settingsPane.Controls.Add(settings);
             settingsPane.TrackRows(settings);
             gridCard.Controls.Add(grid);
-            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent,100));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.Percent,58));
-            layout.RowStyles.Add(new RowStyle(SizeType.Percent,42)); layout.RowStyles.Add(new RowStyle(SizeType.Absolute,0));
-            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            var logCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8), Margin = new Padding(0, 6, 0, 0), BackColor = Color.White };
-            logCard.Controls.Add(log);
+
+            layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+
+            var logCard = AuditWorkbenchCards.SectionCard("报表任务预检与执行日志", log, Ui.Indigo);
             log.AccessibleName = "运行日志";
-            parameters = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8) };
+            parameters = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(8), Margin = Padding.Empty };
             var sections = new BatchSections(settingsPane);
             sections.AddSection("股权架构", structure, sheet, columns);
             sections.AddSection("单体模板", single, singleSheet, singleMap);
@@ -214,14 +218,32 @@ namespace Excel_Iterate
             }
             settingsPane.Margin = Padding.Empty;
             parameters.Controls.Add(sections);
-            layout.Controls.Add(banner,0,0); layout.Controls.Add(parameters,0,1); layout.Controls.Add(gridCard,0,2); layout.Controls.Add(logCard,0,3);
+
+            resultTitle = BatchFormStyle.ResultHeader(gridCard, oneClick ? "公司与输出" : "生成队列");
+
+            Panel pageHost;
+            AuditWorkbenchTabs.CreatePageHost(out pageHost, parameters, gridCard, logCard);
+            tabs.AddTab("参数配置", parameters);
+            tabs.AddTab(oneClick ? "公司与输出队列" : "生成队列预览", gridCard);
+            tabs.AddTab("运行日志", logCard);
+
+            var workspace = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = new Padding(0, 0, 0, 6), BackColor = ApplePalette.Canvas };
+            workspace.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100f));
+            workspace.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            workspace.RowStyles.Add(new RowStyle(SizeType.Percent, 100f));
+            workspace.Controls.Add(tabs, 0, 0);
+            workspace.Controls.Add(pageHost, 0, 1);
+
+            layout.Controls.Add(banner, 0, 0);
+            layout.Controls.Add(workspace, 0, 1);
             AddProgressCard();
             var actions = Ui.ActionBar();
-            showLog = BatchFormStyle.LogToggle(layout, 3, logCard, actions);
-            layout.Controls.Add(BatchFormStyle.Footer(actions, back, stop, preview, start), 0, 5);
-            resultTitle = oneClick ? BatchFormStyle.ResultHeader(gridCard, "公司与输出")
-                : BatchFormStyle.ResultHeader(gridCard, "生成队列", BatchFormStyle.FocusList(layout, parameters));
-            ExcelTaskUi.EmptyGrid(grid, "选择架构、单体和合并模板，预检后在此核对公司及同名文件。");
+            actions.BackColor = ApplePalette.Canvas;
+            var copyLogBtn = BatchFormStyle.ActionButton("复制日志", 102);
+            copyLogBtn.Click += delegate { try { Clipboard.SetDataObject(log.Text, true); } catch { } };
+            actions.Controls.Add(copyLogBtn);
+            showLog = delegate(bool open) { if (open) tabs.SelectedIndex = 2; };
+            layout.Controls.Add(BatchFormStyle.Footer(actions, back, stop, preview, start), 0, 3);
             Controls.Add(layout); start.Enabled=stop.Enabled=false;
             start.EnabledChanged += delegate
             {
@@ -276,7 +298,7 @@ namespace Excel_Iterate
             content.SetColumnSpan(progress, 2);
             progressCard.Height = Math.Max(52, (int)Math.Round(52 * ApplePalette.DeviceScale(this)));
             progressCard.Controls.Add(content);
-            layout.Controls.Add(progressCard, 0, 4);
+            layout.Controls.Add(progressCard, 0, 2);
             progressCard.Visible = false;
         }
         private void SetStep(int next)
@@ -297,16 +319,13 @@ namespace Excel_Iterate
             if (step == 0) banner.Status.SetStatus("配置参数", AppleTone.Neutral);
             else if (step == 1) banner.Status.SetStatus(start.Enabled ? "预检通过" : "请核对阻断项", start.Enabled ? AppleTone.Ready : AppleTone.Warning);
             else banner.Status.SetStatus(running ? "正在交付" : "执行结果", running ? AppleTone.Active : AppleTone.Ready);
-            layout.RowStyles[1].SizeType = edit ? SizeType.Percent : SizeType.Absolute;
-            layout.RowStyles[1].Height = edit ? 100 : 0;
-            layout.RowStyles[2].SizeType = edit ? SizeType.Absolute : SizeType.Percent;
-            layout.RowStyles[2].Height = edit ? 0 : 100;
-            parameters.Visible = edit; gridCard.Visible = !edit; grid.Visible = !edit;
+            tabs.SelectedIndex = edit ? 0 : 1;
+            grid.Visible = true;
             back.Visible = !edit; back.Enabled = !running;
             preview.Visible = step != 2; preview.Text = edit ? "读取并预检" : "重新预检";
             start.Visible = step == 1; stop.Visible = step == 2;
             progressCard.Visible = step == 2;
-            showLog(false); layout.ResumeLayout(true);
+            layout.ResumeLayout(true);
         }
 
         private IEnumerable<Control> Fields()
@@ -562,6 +581,8 @@ namespace Excel_Iterate
                 }
             }
             resultTitle.Text = "生成队列" + QueueSummary();
+            tabs.SetBadge(1, grid.Rows.Count > 0 ? grid.Rows.Count : -1);
+            if (!oneClick) tabs.SelectedIndex = 1;
             frozen = duplicates.Count == 0 ? Key() : null;
             start.Enabled = frozen != null && jobs.Any(job => job.Blocked == null) && (oneClick || jobs.All(job => job.Blocked == null));
             if (!oneClick && !start.Enabled) banner.Status.SetStatus("请核对队列", AppleTone.Warning);

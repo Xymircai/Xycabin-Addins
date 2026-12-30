@@ -232,6 +232,7 @@
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/BatchPresets.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/BatchPresetUi.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/_Shared/BatchAppleUi.cs",
+    "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
     "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/PresetManagerView.cs",
     "AC-Original Code/ExcelIterate/Operations/OneClickConversion/BatchInsertTrimDelete/BatchTextEditEngine.cs",
     "AC-Original Code/ExcelIterate/Operations/OneClickConversion/BatchInsertTrimDelete/ComConversionHost.BatchTextEdit.cs",
@@ -449,7 +450,8 @@
       "name": "EliminationProbe",
       "source": "src/testharness/EliminationProbe.cs",
       "references": [
-        "@addin"
+        "@addin",
+        "System.Windows.Forms.dll"
       ],
       "offline": true,
       "background": []
@@ -758,6 +760,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/MergeHeaders",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/MergeHeaders/Connect.MergeHeaders.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/MergeHeaders/Connect.MergeHeaders.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/MergeHeaders/MergeHeadersForm.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/MergeHeaders/MergeHeadersEngine.cs",
@@ -778,6 +781,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/Receivable",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/Receivable/Connect.EliminationReceivable.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/Receivable/EliminationEngine.BuildReceivable.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/Receivable/EliminationDiff.cs",
         "AC-Original Code/ExcelIterate/Data/_Shared/MergeWorkbookGateway.cs",
@@ -808,6 +812,8 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/RevenueCost",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/RevenueCost/Connect.EliminationRevenueCost.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/Receivable/EliminationDiff.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/RevenueCost/EliminationEngine.BuildRevenueCost.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/Elimination/RevenueCost/EliminationRevenueCost.cs",
         "AC-Original Code/ExcelIterate/Data/_Shared/MergeWorkbookGateway.cs",
@@ -838,6 +844,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/Connect.SingleSummary.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/Connect.SingleSummary.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/SingleSummary/SingleSummaryForm.cs",
@@ -1420,6 +1427,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/Connect.DataMigration.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationEngine.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/DataMigration/DataMigrationForm.cs",
@@ -1464,6 +1472,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/Connect.CompanyWorkbooks.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookEngine.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookHost.cs",
@@ -1657,6 +1666,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/ConsolidatedWorkbooks",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/ConsolidatedWorkbooks/Connect.ConsolidatedWorkbooks.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookEngine.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/CompanyWorkbooks/CompanyWorkbookHost.cs",
@@ -1677,6 +1687,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/Connect.NotesLinks.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesLinkModel.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/NotesLinks/NotesSheetFacts.cs",
@@ -1706,6 +1717,7 @@
       "directory": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow",
       "entry": "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/Connect.ReportWorkflow.Entry.cs",
       "implementation": [
+        "AC-Original Code/ExcelIterate/Data/AuditToolbox/_Shared/AuditWorkbenchUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportSubfunctions/ConsolidatedWorkbooks/ConsolidatedWorkbookForm.cs",
         "AC-Original Code/ExcelIterate/_Shared/ExcelTaskUi.cs",
         "AC-Original Code/ExcelIterate/Data/AuditToolbox/BatchProcessSheets/ReportWorkflow/ReportWorkflow.cs",

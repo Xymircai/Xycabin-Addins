@@ -790,49 +790,66 @@ namespace Excel_Iterate
         protected override void OnHandleCreated(EventArgs e) { base.OnHandleCreated(e); using (var g = CreateGraphics()) Height = font.Height + P(22, g); }
         private List<Rectangle> Tabs(Graphics g)
         {
-            var result = new List<Rectangle>(); int x = 0;
+            var result = new List<Rectangle>();
+            int pad = P(4, g), x = pad, itemH = Math.Max(18, Height - pad * 2);
             for (int i = 0; i < titles.Count; i++)
             {
-                int width = TextRenderer.MeasureText(g, titles[i], bold, Size.Empty, TextFormatFlags.NoPadding).Width + P(28, g);
-                if (counts[i] >= 0) width += TextRenderer.MeasureText(g, counts[i].ToString(CultureInfo.InvariantCulture), small, Size.Empty, TextFormatFlags.NoPadding).Width + P(18, g);
-                result.Add(new Rectangle(x, 0, width, Height)); x += width + P(2, g);
+                int width = TextRenderer.MeasureText(g, titles[i], bold, Size.Empty, TextFormatFlags.NoPadding).Width + P(26, g);
+                if (counts[i] >= 0)
+                {
+                    int bw = TextRenderer.MeasureText(g, counts[i].ToString(CultureInfo.InvariantCulture), small, Size.Empty, TextFormatFlags.NoPadding).Width + P(12, g);
+                    width += Math.Max(bw, small.Height + P(4, g)) + P(6, g);
+                }
+                result.Add(new Rectangle(x, pad, width, itemH));
+                x += width + P(4, g);
             }
             return result;
         }
         protected override void OnPaint(PaintEventArgs e)
         {
             var g = e.Graphics; g.Clear(BackColor);
+            if (titles.Count == 0) return;
             g.SmoothingMode = SmoothingMode.AntiAlias;
             var tabs = Tabs(g);
+            int trackRight = tabs[tabs.Count - 1].Right + P(4, g);
+            var trackRect = new RectangleF(0.5f, 0.5f, Math.Min(Width - 1f, trackRight), Math.Max(10f, Height - 1.5f));
+            using (var trackPath = Ui.RoundRect(trackRect, P(9, g)))
+            using (var trackFill = new SolidBrush(Color.FromArgb(229, 238, 253)))
+            using (var trackPen = new Pen(Color.FromArgb(197, 215, 244), 1f))
+            {
+                g.FillPath(trackFill, trackPath);
+                g.DrawPath(trackPen, trackPath);
+            }
             for (int i = 0; i < tabs.Count; i++)
             {
                 var tab = tabs[i]; bool on = i == selected, hot = i == hover && !on;
                 var label = on ? bold : font;
-                var bounds = Rectangle.Inflate(tab, -P(2, g), -P(2, g));
-                g.SmoothingMode = SmoothingMode.AntiAlias;
-                using (var path = Ui.RoundRect(bounds, P(8, g)))
-                using (var fill = new SolidBrush(on ? ExcelTaskUi.Header : hot ? ExcelTaskUi.Ice : Color.White))
-                using (var border = new Pen(on ? ExcelTaskUi.Header : ExcelTaskUi.Ice))
+                if (on || hot)
                 {
-                    g.FillPath(fill, path);
-                    g.DrawPath(border, path);
+                    g.SmoothingMode = SmoothingMode.AntiAlias;
+                    using (var path = Ui.RoundRect(tab, P(7, g)))
+                    using (var fill = new SolidBrush(on ? ApplePalette.Header : Color.FromArgb(244, 248, 255)))
+                    {
+                        g.FillPath(fill, path);
+                        if (!on) using (var border = new Pen(Color.FromArgb(204, 221, 248))) g.DrawPath(border, path);
+                    }
                 }
                 int textWidth = TextRenderer.MeasureText(g, titles[i], bold, Size.Empty, TextFormatFlags.NoPadding).Width;
-                int x = tab.Left + P(14, g);
-                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, 0, textWidth + P(4, g), Height - P(3, g)), on ? Color.White : hot ? ExcelTaskUi.Accent : ExcelTaskUi.Muted,
+                int x = tab.Left + P(13, g);
+                TextRenderer.DrawText(g, titles[i], label, new Rectangle(x, tab.Top, textWidth + P(4, g), tab.Height), on ? Color.White : hot ? ApplePalette.Accent : ApplePalette.Ink,
                     TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPrefix | TextFormatFlags.NoPadding);
                 if (counts[i] >= 0)
                 {
                     string count = counts[i].ToString(CultureInfo.InvariantCulture);
-                    int cw = TextRenderer.MeasureText(g, count, small, Size.Empty, TextFormatFlags.NoPadding).Width + P(12, g), ch = small.Height + P(4, g);
-                    var badge = new Rectangle(x + textWidth + P(6, g), (Height - P(3, g) - ch) / 2, Math.Max(cw, ch), ch);
+                    int cw = TextRenderer.MeasureText(g, count, small, Size.Empty, TextFormatFlags.NoPadding).Width + P(11, g), ch = small.Height + P(3, g);
+                    var badge = new Rectangle(x + textWidth + P(6, g), tab.Top + (tab.Height - ch) / 2, Math.Max(cw, ch), ch);
                     g.SmoothingMode = SmoothingMode.AntiAlias;
-                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Color.White : ExcelTaskUi.Tint)) g.FillPath(brush, path);
+                    using (var path = Ui.RoundRect(badge, ch / 2f)) using (var brush = new SolidBrush(on ? Color.White : Color.FromArgb(211, 226, 251))) g.FillPath(brush, path);
                     g.SmoothingMode = SmoothingMode.Default;
-                    TextRenderer.DrawText(g, count, small, badge, on ? Ui.Blue : Ui.InkDim, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
+                    TextRenderer.DrawText(g, count, small, badge, on ? Ui.Blue : ApplePalette.Ink, TextFormatFlags.HorizontalCenter | TextFormatFlags.VerticalCenter | TextFormatFlags.SingleLine | TextFormatFlags.NoPadding);
                 }
                 if (on && Focused && ShowFocusCues)
-                    ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(bounds, -4, -4), Color.White, ExcelTaskUi.Header);
+                    ControlPaint.DrawFocusRectangle(g, Rectangle.Inflate(tab, -3, -3), Color.White, ApplePalette.Header);
             }
         }
         protected override bool IsInputKey(Keys key)
@@ -1056,14 +1073,24 @@ namespace Excel_Iterate
         // Pick a range in the real workbook (opened read-only by the host):
         // target side?, workbook path, sheet, current range, callback with the
         // chosen address (not called when cancelled).
+        private readonly AuditWorkbenchBanner banner = new AuditWorkbenchBanner(
+            "批量复制数据",
+            "跨工作簿选区配对迁移，智能平移公式、保留合并样式并支持一键备份还原。",
+            "migration", "框选源与目标", "映射与预检", "执行与还原");
         internal event Action<bool, string, string, string, Action<string>> RangePickRequested;
 
         internal DataMigrationForm()
         {
             Text = "批量复制数据"; DialogSizing.Prepare(this, "migration.data", "table", Ui.Blue);
-            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 4, Padding = new Padding(16) };
+            BatchFormStyle.ApplyCanvas(this);
+            banner.Status.SetStatus("待选区域", AppleTone.Neutral);
+            var root = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 5, Padding = new Padding(14, 10, 14, 10), BackColor = ApplePalette.Canvas };
             root.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
-            root.RowStyles.Add(new RowStyle(SizeType.Percent, 74)); root.RowStyles.Add(new RowStyle(SizeType.Percent, 26)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize)); root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 72));
+            root.RowStyles.Add(new RowStyle(SizeType.Percent, 28));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
+            root.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             SetupSideGrid(Sources, false); SetupSideGrid(Targets, true); SetupMappingBoard();
             foreach (var grid in new[] { Sources, Targets })
             {
@@ -1098,8 +1125,9 @@ namespace Excel_Iterate
             rail.Controls.Add(gear, 0, 0); rail.Controls.Add(edge, 0, 1);
             main.Controls.Add(split, 0, 0); main.Controls.Add(rail, 1, 0);
             main.HandleCreated += delegate { main.ColumnStyles[1].Width = Ui.Px(main, 30); };
-            root.Controls.Add(main, 0, 0);
-            var detailCard = new UiCard { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8),
+            root.Controls.Add(banner, 0, 0);
+            root.Controls.Add(main, 0, 1);
+            var detailCard = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(12, 8, 12, 8),
                 Margin = new Padding(0, 8, 0, 6) };
             details.BorderStyle = BorderStyle.None;
             details.ForeColor = ExcelTaskUi.Header;
@@ -1114,7 +1142,7 @@ namespace Excel_Iterate
             replaceTargets.ForeColor = allowEmpty.ForeColor = ExcelTaskUi.Header;
             detailCard.Controls.Add(details);
             detailCard.Controls.Add(ExcelTaskUi.SplitBar(heading, options));
-            root.Controls.Add(detailCard, 0, 1);
+            root.Controls.Add(detailCard, 0, 2);
             details.MouseClick += delegate(object sender, MouseEventArgs e) { if (e.Button == MouseButtons.Left) ShowTriggerChoices(e.Location); };
             details.MouseMove += delegate(object sender, MouseEventArgs e) { int at = DetailLineAt(e.Location); var cursor = detailLinks.ContainsKey(at) || unusedLinks.ContainsKey(at) ? Cursors.Hand : Cursors.IBeam; if (details.Cursor != cursor) details.Cursor = cursor; };
             status.ForeColor = Ui.Blue; status.AutoSize = true; status.AutoEllipsis = false;
@@ -1127,10 +1155,10 @@ namespace Excel_Iterate
             statusRow.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize)); statusRow.RowStyles.Add(new RowStyle(SizeType.AutoSize));
             statusRow.Controls.Add(status, 0, 0); statusRow.Controls.Add(progressCard, 0, 1);
-            statusRow.BackColor = progressCard.BackColor = Ui.Canvas;
-            progressCaption.BackColor = progressTiming.BackColor = Ui.Canvas;
+            statusRow.BackColor = progressCard.BackColor = ApplePalette.Canvas;
+            progressCaption.BackColor = progressTiming.BackColor = ApplePalette.Canvas;
             progressCaption.Font = new Font(progressCaption.Font, FontStyle.Bold);
-            root.Controls.Add(statusRow, 0, 2);
+            root.Controls.Add(statusRow, 0, 3);
             root.SizeChanged += delegate
             {
                 int width = Math.Max(100, root.ClientSize.Width - root.Padding.Horizontal);
@@ -1169,8 +1197,14 @@ namespace Excel_Iterate
             {
                 ExcelTaskUi.Emphasize(preview, !execute.Enabled);
                 ExcelTaskUi.Emphasize(execute, execute.Enabled);
+                if (!Running)
+                {
+                    banner.Steps.ActiveIndex = execute.Enabled ? 1 : (tabs.SelectedIndex == 2 ? 1 : 0);
+                    banner.Status.SetStatus(execute.Enabled ? "预检就绪" : (pairs.Count > 0 ? "待预检" : "待选区域"),
+                        execute.Enabled ? AppleTone.Ready : AppleTone.Neutral);
+                }
             };
-            root.Controls.Add(ExcelTaskUi.SplitBar(tools, actions), 0, 3);
+            root.Controls.Add(ExcelTaskUi.SplitBar(tools, actions), 0, 4);
             Controls.Add(root);
             inputs.AddRange(new Control[] { allowEmpty, replaceTargets });
             allowEmpty.CheckedChanged += delegate { Changed(); };
@@ -1188,14 +1222,15 @@ namespace Excel_Iterate
         }
         private static Panel Page(Control content, string addText, Action add, string booksText, Action books, Action importPaths = null)
         {
-            var page = new Panel { Dock = DockStyle.Fill, BackColor = Ui.Canvas, Padding = new Padding(0, 8, 0, 0), Visible = false };
-            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, BackColor = Ui.Canvas };
+            var page = new Panel { Dock = DockStyle.Fill, BackColor = ApplePalette.Canvas, Padding = new Padding(0, 6, 0, 0), Visible = false };
+            var layout = new TableLayoutPanel { Dock = DockStyle.Fill, ColumnCount = 1, RowCount = 2, Margin = Padding.Empty, BackColor = ApplePalette.Canvas };
             layout.ColumnStyles.Add(new ColumnStyle(SizeType.Percent, 100));
             layout.RowStyles.Add(new RowStyle(SizeType.Percent, 100)); layout.RowStyles.Add(new RowStyle(SizeType.AutoSize));
-            content.Margin = Padding.Empty; layout.Controls.Add(content, 0, 0);
+            var card = new AppleSurface { Dock = DockStyle.Fill, Padding = new Padding(6), Margin = Padding.Empty };
+            content.Margin = Padding.Empty; card.Controls.Add(content); layout.Controls.Add(card, 0, 0);
             if (addText != null)
             {
-                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = Ui.Canvas };
+                var bar = new FlowLayoutPanel { AutoSize = true, WrapContents = true, Margin = new Padding(0, 8, 0, 0), Padding = Padding.Empty, BackColor = ApplePalette.Canvas };
                 if (booksText != null)
                 {
                     var pick = Ui.Button(booksText, 150); ExcelTaskUi.Emphasize(pick, false); pick.Margin = new Padding(0, 0, 8, 0); pick.Click += delegate { books(); };
@@ -1224,6 +1259,8 @@ namespace Excel_Iterate
             bool mapping = current == mappingsPage;
             if (mapping && split != null && !split.Panel2Collapsed) ShowSidebar(false);
             edge.Visible = !mapping; sidebarAvailable = !mapping;
+            if (!Running && banner != null)
+                banner.Steps.ActiveIndex = execute.Enabled ? 1 : (mapping ? 1 : 0);
             current.BringToFront(); ClosePopups(); UpdatePreview(); ShowPairDetails();
         }
         private void UpdateTabTitles()
@@ -1231,6 +1268,8 @@ namespace Excel_Iterate
             tabs.SetCount(0, DistinctSides(false).Count);
             tabs.SetCount(1, DistinctSides(true).Count);
             tabs.SetCount(2, pairs.Count);
+            if (!Running && banner != null && !execute.Enabled)
+                banner.Status.SetStatus(pairs.Count > 0 ? "已配对 " + pairs.Count + " 组" : "待选区域", AppleTone.Neutral);
         }
 
         // ---------------- right-hand range panel ----------------

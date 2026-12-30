@@ -125,42 +125,73 @@ internal static class LiveVerify
         cols.Add(C(23, "W", "未实现内部交易损益（存货）", EliminationRole.UnrealizedProfit));
 
         List<EliminationRow> rows = new List<EliminationRow>();
-        rows.Add(R(3, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2024",
+        rows.Add(R(3, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2025",
             EliminationRole.Counterparty, "客户A", EliminationRole.Condition, "是",
-            EliminationRole.Revenue, "2217860.59", EliminationRole.Cost, "1849290.40",
+            EliminationRole.Revenue, "1000000", EliminationRole.Cost, "0",
+            EliminationRole.UnsoldRatio, "10%", EliminationRole.UnrealizedProfit, "50000"));
+        rows.Add(R(4, EliminationRole.Entity, "客户A", EliminationRole.Year, "2025",
+            EliminationRole.Counterparty, "销售主体A", EliminationRole.Condition, "是",
+            EliminationRole.Revenue, "0", EliminationRole.Cost, "950000"));
+        rows.Add(R(5, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2024",
+            EliminationRole.Counterparty, "客户A", EliminationRole.Condition, "是",
+            EliminationRole.Revenue, "800000", EliminationRole.Cost, "0",
             EliminationRole.UnsoldRatio, "20%"));
-        rows.Add(R(4, EliminationRole.Entity, "销售主体A", EliminationRole.Year, "2025",
-            EliminationRole.Counterparty, "客户A", EliminationRole.Condition, "是",
-            EliminationRole.Revenue, "1998483.64", EliminationRole.Cost, "2258286.52",
-            EliminationRole.UnsoldRatio, "20%", EliminationRole.UnrealizedProfit, "-46492.5225"));
-        rows.Add(R(5, EliminationRole.Entity, "销售主体B", EliminationRole.Year, "2024",
+        rows.Add(R(6, EliminationRole.Entity, "客户A", EliminationRole.Year, "2024",
+            EliminationRole.Counterparty, "销售主体A", EliminationRole.Condition, "是",
+            EliminationRole.Revenue, "0", EliminationRole.Cost, "800000"));
+        rows.Add(R(7, EliminationRole.Entity, "销售主体B", EliminationRole.Year, "2024",
             EliminationRole.Counterparty, "客户B", EliminationRole.Condition, "是",
-            EliminationRole.Revenue, "151503.00", EliminationRole.Cost, "147503.00",
-            EliminationRole.UnsoldRatio, "10%"));
-        rows.Add(R(6, EliminationRole.Entity, "销售主体C", EliminationRole.Year, "2025",
+            EliminationRole.Revenue, "150000", EliminationRole.Cost, "0",
+            EliminationRole.UnsoldRatio, "0%"));
+        rows.Add(R(8, EliminationRole.Entity, "客户B", EliminationRole.Year, "2024",
+            EliminationRole.Counterparty, "销售主体B", EliminationRole.Condition, "是",
+            EliminationRole.Revenue, "0", EliminationRole.Cost, "150000"));
+        rows.Add(R(9, EliminationRole.Entity, "销售主体C", EliminationRole.Year, "2025",
             EliminationRole.Counterparty, "客户C", EliminationRole.Condition, "否",
             EliminationRole.Revenue, "999999", EliminationRole.Cost, "1",
             EliminationRole.UnsoldRatio, "50%"));
 
         MatrixOptions opt = new MatrixOptions();
         opt.SourceSheetName = "内部交易明细";
+        opt.DiffSheetName = "收入抵消差异";
         opt.HasConditionColumn = true;
-        opt.TotalRow = false;      // 验证表从第 1 行写表头，简化
+        opt.TotalRow = false;
         opt.FullColumnRefs = true;
         opt.SourceFirstRow = 3;
         opt.SourceLastRow = 1000;
         opt.StartRow = 1;
         opt.StartColumn = 1;
+        opt.GroupGap = 0;
 
         fixture.Seed(opt.SourceSheetName, rows, cols);
-        EliminationMatrix m = EliminationMatrixBuilder.Build(rows, cols, opt);
-        Check("构建：2 组 / 2 年度 / 8 行", m.GroupCount == 2 && m.Years.Count == 2 && m.Rows.Count == 8,
+        EliminationDiffTable revDiff = null;
+        EliminationMatrix m = null;
+        EliminationRevenueDiffBuilder.Build(rows, cols, opt, out revDiff, out m);
+        Check("构建：2 组 / 2 年度 / 5 行（组A 3行 + 组B 2行）",
+            m.GroupCount == 2 && m.Years.Count == 2 && m.Rows.Count == 5 && revDiff.Rows.Count == 3,
             m.GroupCount + "/" + m.Years.Count + "/" + m.Rows.Count);
 
-        // 写入验证表（手工复刻 BuildMatrixPlan 布局：表头 2 行 + 数据）
+        object diffSheet = fixture.Sheet("收入抵消差异");
+        for (int c = 0; c < EliminationDiffTable.RevenueHeaders.Length; c++)
+            fixture.Put(diffSheet, ((char)('A' + c)).ToString() + "1", EliminationDiffTable.RevenueHeaders[c]);
+        foreach (EliminationDiffRow row in revDiff.Rows)
+        {
+            int r = row.RowNumber;
+            fixture.Put(diffSheet, "A" + r, row.Index);
+            fixture.Put(diffSheet, "B" + r, row.Year);
+            fixture.Put(diffSheet, "C" + r, row.Creditor);
+            fixture.Put(diffSheet, "D" + r, row.Debtor);
+            fixture.Put(diffSheet, "E" + r, MatrixAmount.Cell(row.Asset, false), true);
+            fixture.Put(diffSheet, "F" + r, MatrixAmount.Cell(row.Liability, false), true);
+            fixture.Put(diffSheet, "G" + r, MatrixAmount.Cell(row.Offset, false), true);
+            fixture.Put(diffSheet, "H" + r, MatrixAmount.Cell(row.Difference, false), true);
+            fixture.Put(diffSheet, "I" + r, row.RatioDisplay);
+            fixture.Put(diffSheet, "J" + r, MatrixAmount.Cell(row.Unrealized, false), true);
+            fixture.Put(diffSheet, "K" + r, MatrixAmount.Cell(row.OffsetCost, false), true);
+            fixture.Put(diffSheet, "L" + r, row.Note);
+        }
+
         object sheet = fixture.Sheet("验证-收入抵消");
-        // 第 1 层表头：年度（公式锚点 G$2 / J$2 用第 2 行，故这里数据从第 4 行起需保持一致）
-        // 为与插件一致，仍按 TotalRow=false → 表头在第 1、2 行，数据从第 3 行起
         fixture.Put(sheet, "G1", "2025");
         fixture.Put(sheet, "J1", "2024");
         foreach (MatrixRow row in m.Rows)
@@ -171,42 +202,27 @@ internal static class LiveVerify
             {
                 MatrixColumn d = m.DebitColumn(year), c = m.CreditColumn(year);
                 MatrixAmount a;
-                if (d != null && row.Debit.TryGetValue(year, out a)) fixture.Put(sheet, d.Letter + row.RowNumber, a.Formula, true);
-                if (c != null && row.Credit.TryGetValue(year, out a)) fixture.Put(sheet, c.Letter + row.RowNumber, a.Formula, true);
+                if (d != null && row.Debit.TryGetValue(year, out a)) fixture.Put(sheet, d.Letter + row.RowNumber, a.Value, false);
+                if (c != null && row.Credit.TryGetValue(year, out a)) fixture.Put(sheet, c.Letter + row.RowNumber, a.Value, false);
             }
         }
 
+        ((dynamic)diffSheet).Calculate();
         ((dynamic)sheet).Calculate();
 
         Func<string, double> val = address => Number(fixture, sheet, address);
         Func<string, string> txt = address => Text(fixture, sheet, address);
 
-        // 组1 起始行：TotalRow=false → 表头 2 行 → 数据从第 3 行起；年度锚点为 G$1 / J$1
-        // 但插件公式里的年度锚点用的是 firstHeaderRow（= StartRow + TotalRow?1:0 = 1），
-        // 且数据 dataTop = 1 + 2 = 3 ✓ 与上面写入一致
-        Console.WriteLine("  组1首行 RowNumber=" + m.Rows[0].RowNumber);
-        int t1 = m.Rows[0].RowNumber;   // 组1 首行
-        int t2 = t1 + 4;                 // 组2 首行（gap=0）
-        Check("销售主体A·2025 收入 = 1,998,483.64", Math.Abs(val("G" + t1) - 1998483.64) < 0.01,
-            txt("G" + t1));
-        Check("销售主体A·2025 成本 = 2,258,286.52", Math.Abs(val("H" + (t1 + 1)) - 2258286.52) < 0.01,
-            txt("H" + (t1 + 1)));
-        Check("销售主体A·2024 收入 = 2,217,860.59", Math.Abs(val("J" + t1) - 2217860.59) < 0.01,
-            txt("J" + t1));
-        Check("销售主体A·2024 成本 = 1,849,290.40", Math.Abs(val("K" + (t1 + 1)) - 1849290.40) < 0.01,
-            txt("K" + (t1 + 1)));
-        // 存货行：2025 走 SUMIFS(W) = -46492.5225；2024 走 SUMPRODUCT 现算 = (R-C)*20% = 73714.038
-        Check("销售主体A·2025 存货 = -46,492.52（SUMIFS 损益列）",
-            Math.Abs(val("H" + (t1 + 3)) - (-46492.5225)) < 0.01, txt("H" + (t1 + 3)));
-        Check("销售主体A·2024 存货 = 73,714.04（SUMPRODUCT 现算，关键）",
-            Math.Abs(val("K" + (t1 + 3)) - 73714.038) < 0.05, txt("K" + (t1 + 3)));
-        // 成本还原 =(G-H)-K
-        Check("销售主体A·2024 成本还原 = 294,856.15",
-            Math.Abs(val("K" + (t1 + 2)) - 294856.15) < 0.05, txt("K" + (t1 + 2)));
-        Check("销售主体B·2024 收入 = 151,503.00", Math.Abs(val("J" + t2) - 151503.00) < 0.01,
-            txt("J" + t2));
-        Check("销售主体B·2024 存货 = 400.00（(151503-147503)*10%）",
-            Math.Abs(val("K" + (t2 + 3)) - 400.0) < 0.01, txt("K" + (t2 + 3)));
+        int t1 = m.Rows[0].RowNumber;
+        int t2 = t1 + 3;
+        Check("销售主体A·2025 借收入 = 950,000（以小抵大）", Math.Abs(val("G" + t1) - 950000.0) < 0.01, txt("G" + t1));
+        Check("客户A·2025 贷成本 = 900,000（950000-50000）", Math.Abs(val("H" + (t1 + 1)) - 900000.0) < 0.01, txt("H" + (t1 + 1)));
+        Check("客户A·2025 贷存货 = 50,000", Math.Abs(val("H" + (t1 + 2)) - 50000.0) < 0.01, txt("H" + (t1 + 2)));
+        Check("销售主体A·2024 借收入 = 800,000", Math.Abs(val("J" + t1) - 800000.0) < 0.01, txt("J" + t1));
+        Check("客户A·2024 贷成本 = 640,000", Math.Abs(val("K" + (t1 + 1)) - 640000.0) < 0.01, txt("K" + (t1 + 1)));
+        Check("客户A·2024 贷存货 = 160,000", Math.Abs(val("K" + (t1 + 2)) - 160000.0) < 0.01, txt("K" + (t1 + 2)));
+        Check("销售主体B·2024 借收入 = 150,000（U=0 仅两行）", Math.Abs(val("J" + t2) - 150000.0) < 0.01, txt("J" + t2));
+        Check("客户B·2024 贷成本 = 150,000", Math.Abs(val("K" + (t2 + 1)) - 150000.0) < 0.01, txt("K" + (t2 + 1)));
     }
 
     // ---------------- 往来抵消 ----------------

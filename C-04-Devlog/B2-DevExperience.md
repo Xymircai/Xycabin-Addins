@@ -491,7 +491,9 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 **0028 历史基线**。r41 从 0027_project_map 升至 0028_project_files_and_order。为导图新增 position，按账号以更新时间倒序和主键回填，并新增 ProjectFile。对应[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/probe.py>)仅用于此次迁移和已安装版本复验。发布前应确认无运行中的导图，核对原有账号、站点设置、资源与导图内容，验证文档处理进程可用。现有 tools/deploy/probe.py 的 site-v2 迁移检查仅覆盖至 0026。使用经授权的 ops-v1 和当前版本原包复验。无迁移更新须按 0028 的表、字段、索引检查各阶段，停服后确认没有待执行的迁移。保留只读预检、隔离恢复演练、生产归档核对及上线后独立复验。
 
-**0029 现场基线**。r44 从 0028_project_files_and_order 升至 0029_project_model_presets。仅替换已保存的 project_models，未自定义的站点继续读取内置值。发布前备份文件和 SQLite，核对项目未运行，并按[本轮探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/probe.py>)比较迁移前后的账号、邮件、其他设置、资源、导图与文件记录。仅在迁移时核对预设与内置清单相等，后续复验允许超管再次修改。恢复旧清单需从备份取回，禁止在已开放写入后直接覆盖数据库。后续更新按 0029 检查迁移状态，已上线版本用 ops-v1 原包 verify。
+**0029 历史基线**。r44 从 0028_project_files_and_order 升至 0029_project_model_presets。仅替换已保存的 project_models，未自定义的站点继续读取内置值。发布前备份文件和 SQLite，核对项目未运行，并按[本轮探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/probe.py>)比较迁移前后的账号、邮件、其他设置、资源、导图与文件记录。仅在迁移时核对预设与内置清单相等，后续复验允许超管再次修改。恢复旧清单需从备份取回，禁止在已开放写入后直接覆盖数据库。r45 沿用 0029。
+
+**0030 现场基线**。r46 增加 0030_user_project_access。使用 ops-v1 和当前原包执行 verify，后续更新按 0030 核对账号字段与导图索引。停服前确认没有运行中的导图，参考[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/probe.py>)核对未改动的数据。仅首次迁移确认所有账号的 project_access 均为假，后续复验允许超管按人授权。
 
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
@@ -557,7 +559,11 @@ HTTPS 仅访问 www.gyrsmsj.com，使用本机 Publish 目录中的 website_ed25
 
 r45 沿用 0029 和 ops-v1 原包复验。访问明细基集由 xyserver/visits.py 的 visible_entries 生成，普通管理员的查询、分页和活跃度必须使用同一范围。站点顶栏与页脚仅在允许动画时持续运行 fx-pass。通过 updatePlaybackRate 调整流光速度，预览按钮只在悬停或键盘聚焦时播放。
 
+**项目集成管理（内测中）**。由 User.can_use_projects 汇总账号状态、管理员身份与普通用户的独立授权。该授权不进入管理员权限模板。账号状态正常且通过审核的管理员默认可以使用，只有超管能单独授权普通用户。前端侧栏、资源入口、搜索、直达路由与会话刷新共用提示，后端每个导图与文件接口均检查访问资格。撤权时中断任务，保留个人导图和文件。回归同时测试访客、普通用户、管理员和超管，覆盖授权、撤销及正在运行的任务。
+
 ## 6. 发票总览表头筛选与导出
+
+批量导出由 site_invoices.js 和 xyserver/folder_export.py 共同默认选择标准明细式。A 至 U 为固定业务列，目录和额外字段追加在右侧。首行 G、H 使用 SUBTOTAL，第二行筛选，冻结至 B3。按同目录内可见的匹配记录标识关联主票和附件，保留附件票面金额，附件及已关联行的价税合计和不含税金额留空。核对时应包含票号前导零、同额多票、无可见主票、空目录、附加字段、撤权和层级分组式回归。
 
 发票管理按账号授予的 invoice_* 权限显示标签，即使没有目录也保留已授权入口。服务端先按 permitted_learning 和会话下载密码限制可访问目录，再按功能授权。invoice_review、invoice_stats、invoice_original 控制两个列表页，待投稿审批还需 review。invoice_ocr、invoice_verify、invoice_cost 或 rules 与 review 的组合可见文件夹规则，只有前两项中的任一项可恢复继承。invoice_cost 开放百度凭证、连通性、费用及未验真补验。补验计数、清单和执行共用目录边界，单次最多列出 500 项。原件下载仍检查关联资源与目录。历史 grants 中的 publication 以及 folder_export 的单目录授权继续生效。
 

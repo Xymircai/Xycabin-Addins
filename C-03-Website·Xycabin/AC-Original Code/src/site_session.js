@@ -5,7 +5,7 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic,brand){
  function schedule(){
   win.clearTimeout(timer);
   if(doc.hidden||!api.getUser())return;
-  timer=win.setTimeout(check,doc.documentElement.dataset.page==="admin"?10000:30000);
+  timer=win.setTimeout(check,doc.documentElement.dataset.projects!==undefined?5000:doc.documentElement.dataset.page==="admin"?10000:30000);
  }
  async function check(){
   const old=api.getUser();
@@ -18,9 +18,9 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic,brand){
    const data=await api.request("/api/auth/session/"+(music?"?music=1":""));
    const current=data.user;
    if(!current||old.id!==current.id||old.is_admin!==current.is_admin||
-      old.is_superuser!==current.is_superuser||JSON.stringify(old.permissions)!==JSON.stringify(current.permissions)){
-    leaveEditor();
-    win.location.reload();
+      old.is_superuser!==current.is_superuser||old.can_use_projects!==current.can_use_projects||
+      JSON.stringify(old.permissions)!==JSON.stringify(current.permissions)){
+    try{leaveEditor()}finally{win.location.reload()}
     return;
    }
    if(brand&&!brand.saving&&iconVersion===brand.version&&data.brand_icon)brand.apply(data.brand_icon);
@@ -42,7 +42,7 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic,brand){
  doc.addEventListener("visibilitychange",resume);
  win.addEventListener("pageshow",event=>{if(event.persisted)resume()});
  win.addEventListener("hashchange",()=>{
-  if(doc.documentElement.dataset.page==="admin")check();
+  if(doc.documentElement.dataset.page==="admin"||doc.documentElement.dataset.projects!==undefined)check();
  });
  win.addEventListener("storage",event=>{if(event.key==="xy-music-revision")resume()});
  win.addEventListener("cabin-auth-stale",check);
@@ -51,5 +51,6 @@ function createCabinSession(doc,win,api,leaveEditor,syncMusic,brand){
   channel.onmessage=check;
   win.addEventListener("pagehide",event=>{if(!event.persisted)channel.close()});
  }catch(error){/* The timer also works without cross-tab messaging. */}
- schedule();
+ if(/^(?:#tools|#category\/tools)\/projects(?:\/|$)/.test(win.location?.hash||""))check();
+ else schedule();
 }

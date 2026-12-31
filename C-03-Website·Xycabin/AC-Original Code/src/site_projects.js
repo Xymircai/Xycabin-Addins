@@ -128,7 +128,7 @@ function createFinProjects(doc,win,api,library){
  function mount(user,stamp){
   const alive=()=>stamp===epoch;
   const online=!!user&&api.isOnline();
-  const root=el("section","pm-desk");root.id="project-desk";root.setAttribute("aria-label","项目集成管理");
+  const root=el("section","pm-desk");root.id="project-desk";root.setAttribute("aria-label","项目集成管理（内测中）");
   library.before(root);area=root;
   let current=null,config={maps:[],providers:{deepseek:{name:"DeepSeek",model:"deepseek-flash"}},shortcuts:{child:"Tab",parallel:"Enter",join:"Ctrl+R"}},
       selected=[],inspect=false,dirty=false,conflict=false,busy=false,saving=null,saveTimer=0,change=0,pollTimer=0,toastTimer=0,
@@ -1837,7 +1837,7 @@ function createFinProjects(doc,win,api,library){
    if(e.key==="Escape"&&!e.isComposing){e.preventDefault();inspect=false;render();stage.focus({preventScroll:true})}
   });
 
-  const back=link("效率工具","#tools"),pageName=el("span","pm-heading","项目集成管理"),titleButton=btn("我的导图",null,maps,"pm-map-name"),
+  const back=link("效率工具","#tools"),pageName=el("span","pm-heading","项目集成管理（内测中）"),titleButton=btn("我的导图",null,maps,"pm-map-name"),
     mode=select([["review","逐项确认"],["auto","自动执行"]],"review"),historyButton=btn("撤销","undo",()=>undo(),"",true),
     redoButton=btn("重做","redo",()=>undo(true),"",true),addButton=btn("新任务","plus",()=>add("root")),
     selectButton=btn("多选","pin",()=>{moreSelect=!moreSelect;inspect=false;render();stage.focus({preventScroll:true})}),
@@ -1851,7 +1851,7 @@ function createFinProjects(doc,win,api,library){
     },"pm-sync-btn",true);
   back.prepend(icon("back"));back.classList.add("pm-back");
   titleButton.append(icon("down"));stateButton.append(status);
-  pageName.title="A-1 · 项目集成管理";
+  pageName.title="A-1 · 项目集成管理（内测中）";
   mode.setAttribute("aria-label","执行方式");
   mode.addEventListener("change",()=>{
    if(!editable())return;

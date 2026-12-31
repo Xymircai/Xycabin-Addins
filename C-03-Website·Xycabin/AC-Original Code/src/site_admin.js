@@ -162,6 +162,10 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    if(!matrix||user?.is_superuser||user?.needs_activation)return;
    var role=field('角色','role',user?.role||'user',{options:[['user','普通用户'],['admin','管理员']]}),
        panel=n('section','ac-grants'),tools=n('div','ac-tools'),grid=n('div','ac-grid'),checks={},templates=matrix.templates;
+   var projects=field('允许使用项目集成管理（内测中）','project_access',user?.project_access,{
+    type:'checkbox',hint:'管理员默认可用。单独授权普通用户不会授予后台管理权限。'
+   }),individual=projects.checked;
+   projects.onchange=()=>{individual=projects.checked};
    var select=choice('权限模板',[['','自定义权限']].concat(Object.keys(matrix.presets).map(k=>['preset:'+k,k]),Object.keys(templates).map(k=>['saved:'+k,'我的模板 · '+k])));
    function use(keys){Object.keys(checks).forEach(k=>checks[k].checked=keys.includes(k))}
    Object.entries(matrix.labels).forEach(function(pair){
@@ -193,10 +197,15 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
     }catch(e){win.alert(e.message)}
    }));
    panel.append(tools,note('账号相关权限需同时勾选查看账号。批量导入还需批量操作及对应字段权限。删除曲目需同时允许编辑音乐盒。'),grid);
-   fields.append(panel);role.onchange=function(){panel.hidden=role.value!=='admin'};role.onchange()
+   fields.append(panel);role.onchange=function(){
+    panel.hidden=role.value!=='admin';
+    projects.disabled=!panel.hidden;
+    projects.checked=projects.disabled||individual;
+   };role.onchange()
   },async function(data){
    if(data.role==='admin'&&!win.confirm('确认授予所选管理员权限？'))throw new Error('请核对权限后重新保存');
    var payload=Object.assign(data,grantData());
+   if(payload.role==='admin'||payload.project_access===!!user?.project_access)delete payload.project_access;
    if(payload.clear_password)payload.password='';
    await api.request('/api/admin/users/'+(user?user.id+'/':''),{method:user?'PATCH':'POST',data:payload});
    if(user&&user.id===api.getUser().id)await api.refreshSession();
@@ -716,13 +725,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    limitLabel.append(limit);limitBox.append(limitLabel);controls.push(limit);
    const limitHint="范围 1–"+limit.max+" MiB。每节点最多 5 份，每份正文最多 3 万字。仅影响新上传的原件，产出文件上限仍为 10 MiB。";
    limitNote.textContent=limitHint;
-   group("项目集成管理 · 节点附件",limitBox,limitNote,()=>{
+   group("项目集成管理（内测中） · 节点附件",limitBox,limitNote,()=>{
     limit.value=String(data.attachment_default);limitNote.textContent="已载入默认值，请保存后生效。";
    },async()=>{
     if(!limit.reportValidity())return;
     await persist({attachment_mib:limit.valueAsNumber},limitNote);
    },"保存附件上限");
-   group("项目集成管理 · 导图快捷键",list,status,()=>{fill(data.defaults);status.textContent="已载入默认值，请保存后生效。"},submitKeys,"保存快捷键");
+   group("项目集成管理（内测中） · 导图快捷键",list,status,()=>{fill(data.defaults);status.textContent="已载入默认值，请保存后生效。"},submitKeys,"保存快捷键");
    for(const title of ["操作","主快捷键","备用快捷键"])list.append(n("strong","",title));
    for(const [key,label] of Object.entries(data.labels)){
     list.append(n("span","",label));fields[key]=[];

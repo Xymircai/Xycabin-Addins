@@ -15,6 +15,7 @@ from django.utils.crypto import salted_hmac
 
 from .authority import CAPS, can, checked, rights
 from .models import AuditEvent, SiteSettings, User
+from .project_jobs import interrupt_owner
 from .services import read_json, text, user_data
 
 
@@ -136,6 +137,7 @@ def listed(request):
         if not actor.is_superuser:
             detail.pop('permissions', None)
         else:
+            detail['project_access'] = row.project_access
             if row.is_staff and not row.is_superuser:
                 detail['permissions'] = sorted(rights_for_history(row))
             detail.update(source=row.grant_source, previous=row.previous_grant)
@@ -166,10 +168,13 @@ def assign(user, data):
     else:
         user.grant_source = {}
     user.grants = keys
+    user.project_access = False
 
 
 def archive(user):
+    user.project_access = False
     if user.is_staff:
+        interrupt_owner(user)
         user.previous_grant = {'permissions': sorted(rights_for_history(user)), 'source': user.grant_source,
                                'at': timezone.now().isoformat()}
         user.grant_source, user.grants = {}, []
@@ -180,6 +185,7 @@ def rights_for_history(user):
 
 
 def disable(user):
+    interrupt_owner(user)
     user.is_active = False
     user.session_epoch += 1
 
@@ -209,7 +215,7 @@ def unpack(actor, token):
 def fingerprint(row):
     values = (row.pk, row.username, row.email, row.is_staff, row.is_superuser, row.is_active,
               row.registration_status, row.removed_at, row.session_epoch, row.password,
-              row.grants, row.grant_source, row.activation_due)
+              row.grants, row.grant_source, row.activation_due, row.project_access)
     return salted_hmac('account-version', repr(values), algorithm='sha256').hexdigest()[:32]
 
 

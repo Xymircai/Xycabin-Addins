@@ -37,7 +37,7 @@ def payload(request):
 
 
 def available(request):
-    if not Category.objects.filter(slug='tools', visible=True).exists():
+    if not request.user.can_use_projects or not Category.objects.filter(slug='tools', visible=True).exists():
         raise PermissionDenied
 
 

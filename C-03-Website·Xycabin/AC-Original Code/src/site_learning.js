@@ -552,11 +552,11 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   mark.setAttribute("aria-hidden","true");
   mark.innerHTML='<svg viewBox="0 0 24 24" width="21" height="21" fill="none" stroke="currentColor" stroke-width="1.7"><rect x="2" y="9" width="6" height="6" rx="1.5"/><rect x="16" y="3" width="6" height="6" rx="1.5"/><rect x="16" y="15" width="6" height="6" rx="1.5"/><path d="M8 12h4m4-6h-4v12h4"/></svg>';
   const title=node("div"),href="#tools/projects";
-  title.append(link("项目集成管理",href,"learning-title-link"),node("small","任务导图 · AI 工作流","upload-hint"));
+  title.append(link("项目集成管理（内测中）",href,"learning-title-link"),node("small","任务导图 · AI 工作流","upload-hint"));
   wrap.append(mark,title);name.append(wrap);
   const open=node("td");open.append(link("打开导图",href,"text-link learning-link"));
   // Release metadata for the two dedicated, uncompressed UTF-8 interface files.
-  const updated="2026-12-30T16:14:32+08:00",bytes=130705;
+  const updated="2027-01-01T01:41:37+08:00",bytes=130750;
   const date=node("td","","learning-col-modified"),time=node("time",new Date(updated).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"}));
   time.dateTime=updated;date.append(time);
   const size=node("td",cabinFileSize(bytes),"learning-col-size"),author=node("td");
@@ -573,7 +573,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   (data.group_counts||[]).forEach(function(group){counts.set(JSON.stringify(group.path),group.count)});
   selection.reset(true);
   if(library==="tools"&&!folder&&page===1&&chosenGroup===null&&
-    "a-1 项目集成管理 任务导图 ai 工作流 在线工具 finaxis 向宇".includes(search.value.trim().toLowerCase()))rows.push(projectEntry(data.project_author));
+    "a-1 项目集成管理（内测中） 任务导图 ai 工作流 在线工具 finaxis 向宇".includes(search.value.trim().toLowerCase()))rows.push(projectEntry(data.project_author));
   items.forEach(function(item){
    var path=item.group_path||[], shared=0;
    while(shared<path.length&&path[shared]===previousPath[shared])shared++;
@@ -713,12 +713,12 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
  let railLookup="";
  function sync(user,visible,scope,id,title,routePrefix,lookup){
   var identity=user?user.id:api.isGuest?.()?"guest":null, destination=id===undefined?folder:id, nextLibrary=scope||library;
-  const inProjects=visible&&nextLibrary==="tools"&&destination==="projects";
+  const inProjects=visible&&nextLibrary==="tools"&&destination==="projects"&&user?.can_use_projects===true;
   if(inProjects){
    if(!projectDesk)projectDesk=createFinProjects(doc,win,api,$("workspace"));
    projectDesk.open(user);
    visible=false;
-  }else projectDesk?.close(identity);
+  }else projectDesk?.close(user?.can_use_projects?identity:null);
   var switched=nextLibrary!==library;
   const signingIn=userId==="guest"&&!!user&&visible&&!switched;
   const previousSearch=search.value;

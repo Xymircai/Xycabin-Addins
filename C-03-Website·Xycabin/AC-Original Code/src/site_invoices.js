@@ -121,7 +121,9 @@ function cabinInvoiceDesk(doc,win,api){
   function exportDialog(){
    const d=popup('批量导出'),left=box(),right=box(),panels=row(left,right);
    panels.className='iv-grid';d.append(panels);
-   const mode=field(left,'工作表排版','tree',{tree:'层级分组式 · 可折叠',flat:'标准明细式 · 可筛选'});
+   const mode=field(left,'工作表排版','flat',{flat:'标准明细式 · 可筛选',tree:'层级分组式 · 可折叠'});
+   const layoutHint=msg('首行合计随筛选更新。关联附件排在主票下方，金额不重复计入。');
+   left.append(layoutHint);
    const empty=field(left,'保留空文件夹',true,null,'checkbox'),list=el('div','','iv-list');
    const counter=el('strong'),preview=el('div'),status=msg('');
    let options=null,seq=0,current=null;
@@ -141,7 +143,8 @@ function cabinInvoiceDesk(doc,win,api){
     list.replaceChildren();
     selected.forEach((v,k)=>list.append(row(el('span',v.path||v.name),btn('移除',()=>{selected.delete(k);refresh()}))));
    }
-   mode.onchange=empty.onchange=invalidate;
+   mode.onchange=()=>{layoutHint.hidden=mode.value!=='flat';invalidate()};
+   empty.onchange=invalidate;
    left.append(row(btn('添加本页目录',()=>{folders(true);refresh()}),btn('全选筛选结果',async()=>{
     const r=await post('select',info);if(!d.open)return;
     for(const item of r.items)selected.set(item.id,item);refresh();

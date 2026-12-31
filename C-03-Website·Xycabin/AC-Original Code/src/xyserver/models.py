@@ -21,12 +21,19 @@ class User(AbstractUser):
     approval_email_sent_at = models.DateTimeField(null=True, blank=True)
 
     grants = models.JSONField(null=True, blank=True)
+    project_access = models.BooleanField(default=False)
     grant_source = models.JSONField(default=dict, blank=True)
     previous_grant = models.JSONField(default=dict, blank=True)
     removed_at = models.DateTimeField(null=True, blank=True, db_index=True)
     removed_by = models.CharField(max_length=150, blank=True)
     activation_due = models.DateTimeField(blank=True, null=True)
     session_epoch = models.PositiveIntegerField(default=0)
+
+    @property
+    def can_use_projects(self):
+        return bool(self.is_active and not self.removed_at and not self.activation_due
+                    and self.registration_status == self.RegistrationStatus.APPROVED
+                    and (self.is_staff or self.is_superuser or self.project_access))
 
     def _get_session_auth_hash(self, secret=None):
         original = super()._get_session_auth_hash(secret)

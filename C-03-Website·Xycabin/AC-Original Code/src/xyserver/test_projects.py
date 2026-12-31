@@ -34,8 +34,8 @@ def completion(text, tokens=11):
 class ProjectTests(TestCase):
     @classmethod
     def setUpTestData(cls):
-        cls.owner = User.objects.create_user('planner')
-        cls.other = User.objects.create_user('reviewer')
+        cls.owner = User.objects.create_user('planner', project_access=True)
+        cls.other = User.objects.create_user('reviewer', project_access=True)
         cls.staff = User.objects.create_user('editor', is_staff=True, grants=['welcome'])
         cls.admin = User.objects.create_user('administrator', is_staff=True, is_superuser=True)
         Category.objects.update_or_create(slug='tools', defaults={'name': '效率工具', 'visible': True})
@@ -157,6 +157,78 @@ class ProjectTests(TestCase):
         self.assertEqual(result['reasoning'], '生成说明')
         self.assertEqual(result['text'], '成果')
         self.assertEqual(result['files'][0]['name'], 'test.txt')
+
+    def test_closed_beta_checks_every_entry_before_processing(self):
+        self.create(task('na'))
+        blocked = User.objects.create_user('ordinary')
+        for user, expected in [(None, 401), (blocked, 403)]:
+            if user:
+                self.client.force_login(user)
+            else:
+                self.client.logout()
+            for path in (MAPS, self.url, self.url+'bundle/', self.url+'files/abc/'):
+                self.assertEqual(self.client.get(path).status_code, expected, path)
+            for path in (MAPS, self.url, MAPS+'order/', FILES, TEST, MAPS+'models/'):
+                self.post(path, {'action': 'start', 'project_access': True}, expected)
+        self.request.assert_not_called()
+        for user in (self.owner, self.staff, self.admin, User.objects.create_user('empty', is_staff=True, grants=[])):
+            self.client.force_login(user)
+            self.assertTrue(self.client.get('/api/auth/session/').json()['user']['can_use_projects'])
+            self.assertEqual(self.client.get(MAPS).status_code, 200)
+
+    def test_only_superuser_can_grant_and_revoke_without_promoting(self):
+        from .models import AuditEvent
+        member = User.objects.create_user('beta')
+        endpoint = f'/api/admin/users/{member.pk}/'
+        editor = Client()
+        def update(access, **fields):
+            return editor.patch(endpoint, {'active': True, 'username': member.username,
+                                'project_access': access, **fields}, content_type='application/json')
+        editor.force_login(User.objects.create_user('account_admin', is_staff=True, grants=['users','state']))
+        self.assertEqual(update(True).status_code, 403)
+        self.client.force_login(member)
+        self.assertEqual(self.client.get(MAPS).status_code, 403)
+        editor.force_login(self.admin)
+        for invalid in ('false', 1, None):
+            self.assertEqual(update(invalid).status_code, 400)
+        self.assertEqual(update(True).status_code, 200)
+        member.refresh_from_db()
+        self.assertTrue(member.project_access)
+        self.assertFalse(member.is_staff or member.grants)
+        self.assertEqual(self.client.get('/api/admin/users/').status_code, 403)
+        self.private_storage()
+        self.create(task('na'))
+        self.attach('test.txt', b'private')
+        self.act('start', keys={'deepseek': KEY})
+        current = self.rows.get()
+        self.assertTrue(current.run)
+        self.assertEqual(update(False).status_code, 200)
+        self.assertIsNone(self.rows.get().run)
+        self.assertIsNone(jobs.cycle(current.pk, current.run, '', [], 1))
+        self.assertEqual(self.client.get(self.url).status_code, 403)
+        self.assertFalse(self.client.get('/api/auth/session/').json()['user']['can_use_projects'])
+        self.assertEqual(update(True).status_code, 200)
+        self.assertEqual(self.get()['graph']['nodes'][0]['files'][0]['text'], 'private')
+        self.assertEqual(AuditEvent.objects.filter(action='project.revoke', target=str(member.pk)).count(), 1)
+        self.request.assert_not_called()
+
+    def test_project_grant_cleared_by_promotion_demotion_and_removal(self):
+        from . import console
+        self.client.force_login(self.admin)
+        path = f'/api/admin/users/{self.owner.pk}/'
+        def role(value):
+            response = self.client.patch(path, {'username':self.owner.username, 'role':value,
+                                         'permissions':[]},content_type='application/json')
+            self.assertEqual(response.status_code,200,response.content)
+            self.owner.refresh_from_db()
+        role('admin')
+        self.assertFalse(self.owner.project_access)
+        self.assertTrue(self.owner.can_use_projects)
+        role('user')
+        self.assertFalse(self.owner.can_use_projects)
+        console.remove(self.other, self.admin)
+        self.assertFalse(self.other.project_access)
+        self.assertFalse(self.other.can_use_projects)
 
     def test_private_even_from_administrators(self):
         original = self.create(task('n1', prompt='仅创建者可见'))

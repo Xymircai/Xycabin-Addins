@@ -429,7 +429,7 @@
    const taskLink=link("","#tools/projects","resource-name pm-side-link");
    const glyph=badge({id:"projects",category:"tools"});
    glyph.setAttribute("aria-hidden","true");
-   taskLink.append(glyph,node("span","sidebar-caption-text","项目集成管理"));
+   taskLink.append(glyph,node("span","sidebar-caption-text","项目集成管理（内测中）"));
    group.append(taskLink);
   }
   items.forEach(function(p,resourceIndex){
@@ -481,7 +481,7 @@
   const learning=routeBase==="#learning";
   if(!category&&!learning)return [];
   const choices=learning?[]:[[a.getAttribute('aria-label'),routeBase]];
-  if(category==="tools")choices.push(["项目集成管理","#tools/projects",1]);
+  if(category==="tools")choices.push(["项目集成管理（内测中）","#tools/projects",1]);
   const listing=category?resources.filter(p=>p.category===category):[];
   const titles=items=>items.map(p=>[p.name,route(p.id),1]);
   if(!api.isOnline()||category==="addins")return choices.concat(titles(listing));
@@ -2004,7 +2004,7 @@
   $("category-caption").hidden=!category.caption;
   list.replaceChildren();
   var cards=items.filter(function(p){return !showProjects||!D.products.some(function(project){return project.id===p.id})});
-  if(id==="tools")list.append(link("项目集成管理","#tools/projects","button btn pm-offline"));
+  if(id==="tools")list.append(link("项目集成管理（内测中）","#tools/projects","button btn pm-offline"));
   cards.forEach(function(p){list.append(resourceCard(p))});
   if(!items.length&&id!=="tools")list.appendChild(node("p","empty-state",T.guide_no_resources));
   renderMedia($("category-media"),pageMedia[id]||[],T.media_title);
@@ -2564,7 +2564,7 @@
   }else sidebarLinks.forEach(function(a){a.classList.remove("active");a.removeAttribute("aria-current")});
   if(currentPage==="category")renderCategory(category);
   syncNavigation(currentPage,category);
-  var pageTitles={welcome:T.nav_welcome,feedback:T.nav_feedback,upload:T.nav_upload,learning:next.projects?"项目集成管理":libraryName,team:T.nav_team,links:T.nav_links,admin:T.admin_page};
+  var pageTitles={welcome:T.nav_welcome,feedback:T.nav_feedback,upload:T.nav_upload,learning:next.projects?"项目集成管理（内测中）":libraryName,team:T.nav_team,links:T.nav_links,admin:T.admin_page};
   document.title=(currentPage==="guide"?activeResource.name+" · "+T.nav_guide:currentPage==="category"?$("category-heading").textContent:pageTitles[currentPage])+" · "+D.site.title;
   closeSidebar();if(downloads)downloads.close();
   var anchor=welcome?welcomeAnchor(hash):null;
@@ -2573,6 +2573,31 @@
   if(currentPage==="team"&&["workflow","future"].includes(parts[1]))anchor=$(parts[1]);
   if(welcome)requestAnimationFrame(drawDemo);
   if(anchor)anchor.scrollIntoView({block:"start"});else window.scrollTo({top:0,behavior:"instant"});
+ }
+ function projectNotice(){
+  const previous=document.querySelector("dialog#pm-access-notice");
+  if(previous){
+   if(!previous.open)previous.showModal();
+   return;
+  }
+  const box=node("dialog","pm-dialog"),head=node("div","pm-dialog-head"),
+        body=node("div","pm-dialog-body"),foot=node("div","pm-line pm-dialog-foot");
+  box.id="pm-access-notice";
+  box.setAttribute("aria-labelledby","pm-access-title");
+  box.setAttribute("aria-describedby","pm-access-message");
+  const title=node("h2","","项目集成管理（内测中）"),message=node("p","","此项目功能内测中，现仅对权限内用户开放。");
+  title.id="pm-access-title";message.id="pm-access-message";
+  head.append(title);body.append(message);
+  foot.append(button("知道了","button primary",()=>box.close()));
+  box.append(head,body,foot);document.body.append(box);
+  box.addEventListener("close",()=>{if(!box.open)box.remove()});
+  box.showModal();
+ }
+ function blockedProjectLink(href){
+  if(currentUser?.can_use_projects===true||!resolveRoute(href.slice(1)).projects)return false;
+  projectNotice();
+  if(currentUser)window.dispatchEvent(new Event("cabin-auth-stale"));
+  return true;
  }
  function showRoute(){
   var hash=location.hash.slice(1);
@@ -2588,7 +2613,12 @@
   if(currentPage&&sectionAnchors.includes(hash)){
    var target=$(hash);if(target)target.scrollIntoView({block:"start"});return;
   }
-  var next=resolveRoute(hash),tab=navigationTab(next.view,next.category);
+  var next=resolveRoute(hash);
+  const blocked=next.projects&&currentUser?.can_use_projects!==true;
+  if(blocked){
+   hash="tools";history.replaceState(history.state,"","#tools");next=resolveRoute(hash);
+  }
+  var tab=navigationTab(next.view,next.category);
   var wasInitial=!currentPage&&(root.hasAttribute("data-initial-route")||root.hasAttribute("data-soft-reload"));
   // Several tabs share the learning view. Compare destinations, not DOM containers.
   var changed=!!currentPage&&tab!==currentTab, direction=1;
@@ -2606,6 +2636,7 @@
   motion.cancel($("resource-title"));
   motion.cancel(document.querySelector(".admin-main"));
   renderRoute(hash,next);
+  if(blocked)projectNotice();
   if(restore&&currentPage==="welcome"){
    window.scrollTo({top:restore.top,behavior:"instant"});
    const focus=restore.trigger.isConnected?restore.trigger:
@@ -2626,6 +2657,7 @@
   const href=a.dataset.route;
   if(!href.startsWith('#'))return;
   e.preventDefault();
+  if(blockedProjectLink(href))return;
   const section=a.closest('#article-toc')?href.slice(1):'';
   if(e.ctrlKey||e.metaKey||e.button===1||a.target==='_blank'){
    const target=new URL(location.href);
@@ -2655,7 +2687,7 @@
  });
 
  var searchItems=[],openGuideFinder;
- if(categoryIndex.has("tools"))searchItems.push({kind:"资源",p:{id:"projects",category:"tools"},title:"项目集成管理",detail:"A-1 · 任务导图与 AI 工作流",scope:"效率工具",keywords:"导图 并行 汇总 Agent DeepSeek",href:"#tools/projects"});
+ if(categoryIndex.has("tools"))searchItems.push({kind:"资源",p:{id:"projects",category:"tools"},title:"项目集成管理（内测中）",detail:"A-1 · 任务导图与 AI 工作流",scope:"效率工具",keywords:"导图 并行 汇总 Agent DeepSeek",href:"#tools/projects"});
  resources.forEach(function(p){
   const category=categoryIndex.get(p.category);
   searchItems.push({kind:"资源",title:p.name,detail:p.summary||p.tagline,scope:category?categoryName(category):"",href:route(p.id),p});
@@ -2721,7 +2753,7 @@
   count.textContent=matches.length+" 项";clear.hidden=!finder.value;
   results.replaceChildren();results.scrollTop=0;searchSelection=0;
   for(const {item:r} of matches){
-   const b=button("","search-result",()=>{searchBox.close();if(location.hash===r.href)showRoute();else location.hash=r.href});
+   const b=button("","search-result",()=>{searchBox.close();if(blockedProjectLink(r.href))return;if(location.hash===r.href)showRoute();else location.hash=r.href});
    const text=node("span","result-content"),title=node("strong"),detail=node("span");
    marked(title,r.title,words);marked(detail,r.detail||r.scope,words);
    text.append(title,detail);
@@ -3014,7 +3046,7 @@
  // activating event (mouse down, touch/pen up or key), before navigation handlers.
  for(const type of ['pointerdown','pointerup','keydown'])document.addEventListener(type,activateAudio,true);
  if(bootstrap){
-  createCabinSession(document,window,api,()=>adminUI.leaveRoute(),previewMode?null:defaults=>{
+  createCabinSession(document,window,api,()=>{adminUI.leaveRoute();learningUI.sync(null,false)},previewMode?null:defaults=>{
    cabinAudio.syncCatalog(null,defaults);
   },brand);
  }

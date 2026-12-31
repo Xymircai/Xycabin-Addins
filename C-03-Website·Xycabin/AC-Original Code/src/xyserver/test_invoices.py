@@ -240,6 +240,69 @@ class FileCenter(TestCase):
         self.assertIn(values['inv'],[v for row in book.active.values for v in row])
         book.close()
 
+    def test_standard_export_matches_reference_and_preserves_pairs(self):
+        from decimal import Decimal
+        from uuid import UUID
+        num = '00000000000012345678'
+        def entry(order, name, amount, parent=None):
+            doc=InvoiceDocument.objects.create(pk=UUID(int=order),folder=self.leaf,owner=self.user,
+                 original=name,filename=name,stage='released',digest=str(order),
+                 schema=[{'label':'发票号','key':'ref','field_type':'text'}])
+            fields={'number':num, 'total':amount}
+            if parent:
+                fields.update(matched_invoice_id='rec:'+str(parent.pk))
+            else:
+                fields.update(net='100.00',tax='6.00',seller='卖方',seller_tax='000123456789012345',
+                              buyer='买方',buyer_tax='000123456789012346',date='20260102')
+            return InvoiceRecord.objects.create(document=doc,page=1,state='accepted',fields=fields,
+                kind='attachment' if parent else 'invoice',amount=Decimal(amount),values={'ref':'00012'},
+                reason='=2+2' if parent else '已核对')
+        a=entry(3,'第一张.pdf','106.00')
+        b=entry(4,'第二张.pdf','106.00')
+        x=entry(1,'第二附件.pdf','106.00',b)
+        entry(2,'第一附件.pdf','106.00',a)
+        params={'ids':[str(self.leaf.pk)]}
+        preview,_=export.collect(self.admin,params)
+        self.assertEqual(preview['rows'],4)
+        dest=self.root/'standard.xlsx'
+        export.generate(self.admin,{**params,'stamp':preview['stamp']},dest)
+        with self.enterContext(dest.open('rb')) as f:
+            wb=load_workbook(f)
+        ws=wb.active
+        self.assertEqual(ws.dimensions,'A1:U6')
+        self.assertFalse(ws.merged_cells.ranges)
+        self.assertEqual(ws.freeze_panes,'B3')
+        self.assertEqual(ws.sheet_view.zoomScale,85)
+        self.assertFalse(ws.sheet_view.showGridLines)
+        self.assertEqual(ws.auto_filter.ref,'A2:U6')
+        self.assertEqual([c.value for c in ws[2]],'文件名称 原始文件名 上传人 发票号 发票号码 开票日期 价税合计 不含税金额 购买方名称 购买方税号 销售方名称 页码 销售方税号 税额 票种 核验状态 说明 票面金额 初次入库金额 当前有效金额 最近查验时间'.split())
+        self.assertEqual([c.value for c in ws['A'][2:]],['第一张.pdf','第一附件.pdf','第二张.pdf','第二附件.pdf'])
+        self.assertEqual([c.value for c in ws['G'][2:]],[106,None,106,None])
+        self.assertEqual([c.value for c in ws['H'][2:]],[100,None,100,None])
+        self.assertEqual((ws['D3'].value,ws['E3'].value,ws['M3'].value),('00012',num,'000123456789012345'))
+        self.assertEqual((ws['K4'].value,ws['N4'].value,ws['P4'].value,ws['R4'].value),(None,None,'关联附件',106))
+        self.assertEqual(ws['Q4'].data_type,'s')
+        self.assertEqual(ws['H1'].value,'=SUBTOTAL(9,H3:H1048576)')
+        self.assertEqual(ws['G3'].number_format,'#,##0.00_);[Red](#,##0.00)')
+        self.assertEqual(ws['B2'].fill.fgColor.rgb[-6:],'255D93')
+        self.assertTrue(ws['K3'].font.bold)
+        self.assertEqual(ws['K3'].font.name,'宋体')
+        self.assertEqual([ws.row_dimensions[n].height for n in [2,3]],[22,19])
+        wb.close()
+        x.fields['matched_invoice_id']='rec:'+str(a.pk)
+        x.save()
+        with self.assertRaises(ValidationError):
+            export.collect(self.admin,{**params,'stamp':preview['stamp']})
+        y=entry(5,'独立附件.pdf','106.00',b)
+        b.state='rejected';b.save()
+        z=entry(6,'关联留档.pdf','106.00')
+        z.state='linked';z.save()
+        export.generate(self.admin,params,dest)
+        wb=load_workbook(dest)
+        self.assertEqual([c.value for c in wb.active['A'][2:]],['第一张.pdf','第二附件.pdf','第一附件.pdf',y.document.filename,z.document.filename])
+        self.assertEqual(sum(c.value or 0 for c in wb.active['G'][2:]),106)
+        wb.close()
+
     def test_default_manual_invoice_and_automatic_duplicate_link(self):
         d,pages=self.bills()
         f=d.folder
@@ -538,8 +601,8 @@ class FileCenter(TestCase):
         header=list(rows[1])
         name_col=header.index('姓名')
         type_col=header.index('票种')
-        parsed_names=[r[name_col] for r in rows[2:-1] if any(r)]
-        parsed_types=[r[type_col] for r in rows[2:-1] if any(r)]
+        parsed_names=[r[name_col] for r in rows[2:] if any(r)]
+        parsed_types=[r[type_col] for r in rows[2:] if any(r)]
         self.assertEqual(parsed_names,['向宇']*11)
         self.assertEqual(parsed_types,['数电普通发票']*11)
         for row_idx in range(2,ws.max_row+1):
@@ -807,7 +870,13 @@ class FileCenter(TestCase):
         export.generate(self.admin,{'ids':[str(self.parent.pk)],'flat':True,'stamp':summary['stamp']},dest)
         wb=load_workbook(dest)
         ws=wb.active
-        self.assertEqual(float(ws.cell(ws.max_row,2).value),224.90)
+        self.assertEqual(ws['G1'].value,'=SUBTOTAL(9,G3:G1048576)')
+        self.assertAlmostEqual(sum(c.value or 0 for c in ws['G'][2:]),224.90)
+        att_row=next(c.row for c in ws['P'] if c.value=='关联附件')
+        self.assertEqual(ws.cell(att_row-1,5).value,'26347000000309816944')
+        self.assertIsNone(ws.cell(att_row,7).value)
+        self.assertIsNone(ws.cell(att_row,8).value)
+        self.assertEqual(ws.cell(att_row,18).value,154.70)
         wb.close()
 
         # 3. Ambiguous match: add another 154.70 invoice -> amount-only returns ambiguous (2 candidates); amount+seller narrows to unique

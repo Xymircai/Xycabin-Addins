@@ -244,7 +244,8 @@ def attach_people(items):
 
 
 def personal_data(user, saved=None):
-    return {**user_data(user), 'avatar': avatar_url(user.pk, saved)}
+    return {**user_data(user), 'avatar': avatar_url(user.pk, saved),
+            'can_use_projects': user.can_use_projects}
 
 
 def user_data(user):

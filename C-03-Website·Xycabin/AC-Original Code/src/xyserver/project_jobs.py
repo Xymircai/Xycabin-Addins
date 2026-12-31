@@ -50,6 +50,15 @@ def recover(owner):
                 save(row)
 
 
+def interrupt_owner(owner):
+    """Fence pending provider work in the same transaction as access revocation."""
+    if owner.pk:
+        row = locked(ProjectMap.objects.filter(owner=owner, run__isnull=False))
+        if row:
+            pause(row, 'interrupted')
+            save(row)
+
+
 def schedule(row, credentials, single=''):
     nodes = row.graph['nodes']
     require(nodes, '请先添加任务。')
@@ -113,7 +122,7 @@ def cycle(identity, token, single, results, limit):
         row = locked(ProjectMap.objects.filter(pk=identity, run=token))
         if not row:
             return None
-        if (not row.owner.is_active or row.owner.removed_at or row.owner.registration_status != 'approved'
+        if (not row.owner.can_use_projects
                 or not Category.objects.filter(slug='tools', visible=True).exists()):
             pause(row, 'interrupted')
             save(row)

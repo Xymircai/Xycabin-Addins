@@ -1789,6 +1789,11 @@ def save_user(request, identity=None):
         return JsonResponse({'message': '只有超级管理员可以设置用户角色'}, status=403)
     active = flag(data, 'active')
     staff = role in ('admin', 'superadmin')
+    if 'project_access' in data:
+        if not actor.is_superuser:
+            raise PermissionDenied
+        if staff or user.activation_due or type(data['project_access']) is not bool:
+            raise ValidationError('内测授权仅适用于已激活的普通用户，请检查授权选项。')
     if identity and user.pk == request.user.pk and (not staff or not active):
         raise ValidationError('不能停用当前账号或移除自己的管理员权限')
     if identity and user.is_staff and user.is_active and (not staff or not active) and len(admins) <= 1:
@@ -1810,6 +1815,11 @@ def save_user(request, identity=None):
         audit(request, 'user.grant', user.pk or username)
     if not staff and user.is_staff:
         console.archive(user)
+    if 'project_access' in data and data['project_access'] != user.project_access:
+        user.project_access = data['project_access']
+        if not user.project_access:
+            console.interrupt_owner(user)
+        audit(request, 'project.grant' if user.project_access else 'project.revoke', user.pk or username)
     if not active and user.is_active:
         console.disable(user)
     if not isinstance(password, str):

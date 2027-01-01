@@ -11,7 +11,7 @@ from django.db.models.signals import post_delete
 from django.dispatch import receiver
 from django.http import FileResponse, JsonResponse, Http404
 
-from . import project_graph as graph
+from . import project_graph as graph, expense_spec
 from .models import ProjectMap, ProjectFile
 from .project_files import extract_document, process
 
@@ -110,6 +110,7 @@ def upload(request, file, limit_mib):
             return error('导图已更新，请重新选择文件。', 409)
         node = next((n for n in row.graph['nodes'] if n['id'] == data.get('node') and n['kind'] == 'task'), None)
         graph.require(node, '请先选择任务节点。')
+        graph.require(not expense_spec.special(node), '专项任务请按用途选择 .xlsx 原件。')
         key = node['id']
         if output:
             state = row.progress.get('nodes', {}).get(key, {})
@@ -159,6 +160,10 @@ def download(request, identity, file_id):
         raise Http404
     kind = Path(file.name).suffix[1:].lower()
     if request.GET.get('preview') == '1':
+        if kind == 'xlsx' and any(n['id'] == file.node and expense_spec.special(n)
+                                  for n in file.project.graph['nodes']):
+            from .project_expenses import preview
+            return private(JsonResponse(preview(path, file.name)))
         if kind == 'pdf':
             response = FileResponse(path.open('rb'), filename=file.name, content_type='application/pdf')
             response['X-Frame-Options'] = 'SAMEORIGIN'
@@ -173,21 +178,67 @@ def archive(request, identity):
     row = ProjectMap.objects.filter(pk=identity, owner=request.user).first()
     if row is None:
         raise Http404
-    files = ProjectFile.objects.filter(project=row, output=True).defer('text').in_bulk()
-    if not files:
+    only = request.GET.get('node', '')
+    selected = [n for n in row.graph['nodes'] if not only or n['id'] == only]
+    files = {f.pk.hex: f for f in ProjectFile.objects.filter(project=row).defer('text')}
+    states = row.progress.get('nodes', {})
+    if not any(states.get(n['id'], {}).get('files') for n in selected):
         raise Http404
-    files = {f.pk.hex: f for f in files.values()}
+
+    # Deliver a two-step audit as one folder. In a larger graph each linked Word
+    # report travels with its parent's workbook, so there is only one copy to edit.
+    nodes = {n['id']: n for n in row.graph['nodes']}
+    linked = {n['id']: sources[0]['id'] for n in nodes.values()
+              if n.get('provider') == expense_spec.WORD and len(sources := expense_spec.source_for(n, nodes)) == 1}
+    flat = not only and (len(nodes) == 1 and expense_spec.special(selected[0]) or
+                         len(nodes) == 2 and len(linked) == 1)
+    folders = {}
+    for i, n in enumerate(nodes.values(), 1):
+        label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', n['name']).strip('. ')[:60]
+        folders[n['id']] = '' if flat or only else f'{i:02d}-{label}/'
+
+    def add_file(archive, item, name):
+        path = location(row.pk, item.pk)
+        if not path.is_file():
+            raise Http404
+        archive.write(path, name)
     stream = SpooledTemporaryFile(max_size=4*1024**2)
     try:
         with ZipFile(stream, 'w') as archive:
             for i, node in enumerate(row.graph['nodes'], 1):
-                state = row.progress.get('nodes', {}).get(node['id'], {})
-                folder = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', node['name']).strip('. ')[:60]
+                if only and node['id'] != only:
+                    continue
+                state = states.get(node['id'], {})
+                prefix = folders[node['id']]
+                parent = linked.get(node['id'])
+                together = parent and not only
+                if together:
+                    prefix = folders[parent] + ('' if flat else '过程表/')
+                word = node.get('provider') == expense_spec.WORD
+                if word:
+                    # The exact workbook basename is embedded in Word's LINK fields.
+                    for link in state.get('audit', {}).get('rows', []):
+                        source = files.get(link['source'])
+                        if not source or source.name != link['file'] or not expense_spec.safe_xlsx(source.name):
+                            raise Http404
+                        if together:
+                            if not source.output or source.node != parent or not any(
+                                    f['id'] == link['source'] for f in states.get(parent, {}).get('files', [])):
+                                raise Http404
+                        else:
+                            add_file(archive, source, prefix + source.name)
                 for j, ref in enumerate(state.get('files', []), 1):
                     item = files.get(ref['id'])
-                    if not item:
+                    if not item or not item.output or item.node != node['id']:
                         raise Http404
-                    archive.write(location(row.pk, item.pk), f'{i:02d}-{folder}/{j}-{item.name}')
+                    if expense_spec.special(node):
+                        sub = '过程表/' if not flat and not word and j > 1 and item.name.lower().endswith('.xlsx') else ''
+                        name = sub + item.name
+                        if together and not flat and list(linked.values()).count(parent) > 1:
+                            name = f'{i:02d}-' + name
+                    else:
+                        name = f'{j}-{item.name}'
+                    add_file(archive, item, prefix + name)
         stream.seek(0)
         return private(FileResponse(stream, as_attachment=True, filename='项目产出.zip', content_type='application/zip'))
     except Exception:

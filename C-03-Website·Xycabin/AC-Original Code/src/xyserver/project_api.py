@@ -12,7 +12,7 @@ from .authority import can
 from .models import Category, ProjectMap, SiteSettings, User
 from .project_files import DEFAULT_MIB, MAX_INPUT_MIB, extract_document, validate_limit
 from .services import PROJECT_LIMIT_KEY as LIMIT
-from . import project_store as store
+from . import project_store as store, expense_spec, project_expenses
 from .services import PROJECT_SHORTCUTS_KEY as SHORTCUTS, PROJECT_MODELS_KEY as MODELS, read_json, throttle_key
 from .views import audit, endpoint
 
@@ -152,12 +152,25 @@ def attachment(request):
     if limited(request, 'files', 20):
         return error('附件处理次数过多，请稍后重试。', 429)
     files = request.FILES.getlist('file')
-    graph.require(len(files) == 1, '请每次上传一份文档。')
     limit = SiteSettings.objects.filter(key=LIMIT).values_list('data', flat=True).first()
     limit = DEFAULT_MIB if limit is None else validate_limit(limit)
+    if 'role' in request.POST:
+        return project_expenses.upload(request, files, limit)
+    graph.require(len(files) == 1, '请每次上传一份文档。')
     if 'project' not in request.POST:
         return JsonResponse({'file': extract_document(files[0], limit_mib=limit)})  # legacy text extraction
     return store.upload(request, files[0], limit)
+
+
+@endpoint(['GET'], authenticated=True)
+def expense_rules(request):
+    available(request)
+    expense_spec.office_runtime()
+    from .expense_rules import rulebook
+    from io import BytesIO
+    from django.http import FileResponse
+    return store.private(FileResponse(BytesIO(rulebook()), as_attachment=True, filename='主体对应与分类规则.xlsx',
+            content_type='application/vnd.openxmlformats-officedocument.spreadsheetml.sheet'))
 
 
 @endpoint(['GET'], authenticated=True)
@@ -255,10 +268,11 @@ def detail(request, identity):
             graph.require(node and state.get('status') in ('review', 'manual'), '该节点当前无需确认。')
             text = graph.string(data.get('text'), graph.MAX_RESULT).strip()
             graph.transition(row.progress, node, 'done', text=text, confirmed=True, files=state.get('files', []),
-                             **({'reasoning': state['reasoning']} if 'reasoning' in state else {}))
+                             **{field: state[field] for field in ('reasoning', 'audit') if field in state})
             graph.settle(row.graph, row.progress)
             jobs.save(row)
         elif op == 'remove_output':
+            graph.require(node and not expense_spec.special(node), '专项任务的结果成套生成，请修改原始输入后重跑。')
             graph.require(node and state.get('status') in ('review', 'manual'))
             files = state.get('files', [])
             state['files'] = [f for f in files if f['id'] != data.get('file')]

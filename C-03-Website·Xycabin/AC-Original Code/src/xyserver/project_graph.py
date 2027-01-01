@@ -5,6 +5,7 @@ from datetime import datetime, timezone
 
 from django.core.exceptions import ValidationError
 
+from . import expense_spec as special
 from .project_files import INPUT_CEILING
 from .project_agents import AgentError, MAX_RESULT, PRESETS, PROVIDERS, valid_id, validate_options
 
@@ -85,9 +86,11 @@ def definition(data):
         fields = {'name', 'kind', 'id', 'x', 'y', 'after'}
         if node['kind'] == 'task':
             fields |= {'prompt', 'files', 'provider', 'model', 'review'}
-            if node.get('provider') != 'manual':
+            if special.special(node):
+                fields.add('options')
+            elif node.get('provider') != 'manual':
                 fields.update(node.keys() & {'thinking', 'max_tokens'})
-            if 'delivery' in node:
+            if 'delivery' in node and not special.special(node):
                 fields.add('delivery')
                 value = node['delivery']
                 require(isinstance(value, str) and (value in ('auto', 'text', *FORMATS)
@@ -103,6 +106,10 @@ def definition(data):
         require(len(set(deps)) == len(deps) and key not in deps, '不能重复依赖或连接自身。')
         if node['kind'] == 'join':
             require(len(deps) >= 2, '汇总框至少要连接两个前置节点。')
+            continue
+        if special.special(node):
+            require(node['review'] in ('inherit', 'review', 'auto'), '请选择确认模式。')
+            special.validate(node, require, INPUT_CEILING)
             continue
         string(node['prompt'], 12000, blank=True)
         provider = node['provider']
@@ -205,7 +212,8 @@ def prompt_for(node, nodes, states, files=None, refs=None):
                 visit(dep)
         else:
             item = {'任务': source['name'], '结果': states[key]['text']}
-            for ref in states[key].get('files', []):
+            # Financial workbooks are never implicitly turned into model inputs or model-editable files.
+            for ref in ([] if special.special(source) else states[key].get('files', [])):
                 if files and ref['id'] in files:
                     f = files[ref['id']]
                     refs.append(f)

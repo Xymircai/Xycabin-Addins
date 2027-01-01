@@ -561,6 +561,14 @@ r45 沿用 0029 和 ops-v1 原包复验。访问明细基集由 xyserver/visits.
 
 **项目集成管理（内测中）**。由 User.can_use_projects 汇总账号状态、管理员身份与普通用户的独立授权。该授权不进入管理员权限模板。账号状态正常且通过审核的管理员默认可以使用，只有超管能单独授权普通用户。前端侧栏、资源入口、搜索、直达路由与会话刷新共用提示，后端每个导图与文件接口均检查访问资格。撤权时中断任务，保留个人导图和文件。回归同时测试访客、普通用户、管理员和超管，覆盖授权、撤销及正在运行的任务。
 
+**多公司管理费用与 Notes 附注。** r47 沿用 0030_user_project_access。工作台入口在 site_projects.js 的 workflowMenu 和 bookEditor。普通任务走原模型或人工处理，expense 与 notes_word 使用 expense_spec 校验节点和文件用途。项目权限、图版本、所有者校验、下游失效、私有文件保留和停止机制由原有项目接口统一执行。不要把上游文件正文隐式转成通用模型输入。
+
+1. project_expenses 在私有临时目录中按编号放置原件副本，调用独立的 expense_worker。生产环境的 openpyxl、et_xmlfile 和 defusedxml 随站点以 wheel 存放。隔离进程用 expense_spec.office_runtime 加载它们，源码环境使用 requirements-server.txt。运行时在 Linux 限制时长、内存和文件大小。工作进程不接收 API 密钥。批量上传按用途校验整批并在提交时复查版本号。
+2. expense_ledger 划分主体、期间和发生方向。expense_notes 交叉核对文件名、别名、Lead 及 PL，按年度列和公式定位 Notes，不写死模板行号。expense_paper 和 expense_reports 生成底稿及差异定位。用两个独立的 Check 验证每个公司年度，核对 PL、原公式和外链未被更改。未取得完整比较期的公司保留本期结果，暂缓相应 Word 交付。差异、缺资料与模型分类建议进入人工复核。
+3. 启用 DeepSeek 时，分类仅处理规则未能匹配的前 40 组科目，每组最多 3 条摘要。区域选择只允许返回候选编号。分类必须存在于模板。模型响应不参与金额计算、路径构造或任意单元格写入。伪造编号、无效 JSON、未分类科目和模板歧义均须覆盖回归。
+4. expense_word 根据 Notes 表头、相邻两年、披露项目和合计计算 R1C1 坐标，按金额生成 Excel.Sheet.12 链接域和显示值。默认使用带点和目录分隔符的相对路径，可指定本机盘符目录。浏览器填写的目录只进入导图参数及域文本。project_store.archive 把过程表与报告打包到同一层，保留引用的工作簿文件名。WPS 实测要分别覆盖工作簿打开和关闭两种情况，在临时副本中改错一个缓存金额再更新域。
+5. 发布按[第四章第 5 节](#5-自动化发布规范)执行。当前[正式包构建脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/release.py>)合并网站脚本与样式，保留线上站点数据和安装包区。[部署验证脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/probe.py>)检查无迁移计划并使用临时合成文件实跑两家公司，不发模型请求，不创建业务记录。回归入口为[工作流测试](<../C-03-Website·Xycabin/AC-Original Code/src/xyserver/test_project_expenses.py>)。生产复验用当前原包，下一轮以 B1 记录的网页摘要为基准。
+
 ## 6. 发票总览表头筛选与导出
 
 批量导出由 site_invoices.js 和 xyserver/folder_export.py 共同默认选择标准明细式。A 至 U 为固定业务列，目录和额外字段追加在右侧。首行 G、H 使用 SUBTOTAL，第二行筛选，冻结至 B3。按同目录内可见的匹配记录标识关联主票和附件，保留附件票面金额，附件及已关联行的价税合计和不含税金额留空。核对时应包含票号前导零、同额多票、无可见主票、空目录、附加字段、撤权和层级分组式回归。

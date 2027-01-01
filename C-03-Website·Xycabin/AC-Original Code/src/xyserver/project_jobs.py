@@ -10,7 +10,7 @@ from django.utils import timezone
 
 from . import project_agents as agents
 from .models import Category, ProjectMap, ProjectFile
-from . import project_delivery, project_store
+from . import expense_spec, project_delivery, project_store, project_expenses
 from .project_graph import ordered, prompt_for, ready, record, require, settle, transition
 
 RUN_SLOTS = BoundedSemaphore(4)
@@ -67,7 +67,11 @@ def schedule(row, credentials, single=''):
     pending = [n for n in nodes if n['kind'] == 'task' and n['id'] not in states and
                (not single or n['id'] == single)]
     require(any(ready(n, states) for n in pending), '暂无可运行任务，请先确认前置结果、重试失败任务或重置进度。')
-    required = {n['provider'] for n in pending if n['provider'] != 'manual'}
+    by_id = {node['id']: node for node in nodes}
+    for n in pending:
+        if expense_spec.special(n):
+            expense_spec.validate_start(n, by_id, require)
+    required = {expense_spec.vendor(n) for n in pending} - {''}
     require(isinstance(credentials, dict) and set(credentials) <= agents.PROVIDERS.keys(), '服务商配置无效。')
     secrets = {}
     for provider in required:
@@ -110,10 +114,14 @@ def abort(identity, token, reason):
 
 def compute(node, key, prompt):
     try:
+        if expense_spec.special(node):
+            return project_expenses.run(node, key)
         return project_delivery.run(node, key, prompt)
     except agents.AgentError as exc:
         return {'message': str(exc)}
     except Exception:
+        if expense_spec.special(node):
+            return {'message': '未能完成表格处理。请检查文件是否可打开、已重算并保存。'}
         return {'message': '模型服务异常，请检查服务商配置后重试。'}
 
 
@@ -153,8 +161,24 @@ def cycle(identity, token, single, results, limit):
                 if files is None:
                     files = {f.pk.hex: f for f in ProjectFile.objects.filter(project=row)}
                 refs = [files[f['id']] for f in n['files'] if f.get('id') in files]
-                prompt = prompt_for(n, nodes, states, files, refs)
-                work.append(({**n, '_sources': refs}, prompt))
+                if expense_spec.special(n):
+                    task = {**n, 'options': dict(n['options'])}
+                    if n['provider'] == expense_spec.WORD:
+                        parents = expense_spec.source_for(n, nodes)
+                        if parents:
+                            parent = parents[0]
+                            state = states[parent['id']]
+                            task['options']['year'] = parent['options']['year']
+                            task['_parent'] = parent['id']
+                            allowed = set(state.get('audit', {}).get('eligible', []))
+                            refs = [files[f['id']] for f in state.get('files', [])
+                                    if f['id'] in files and f['name'] in allowed
+                                    and files[f['id']].output and files[f['id']].node == parent['id']]
+                            task['_skipped'] = state.get('audit', {}).get('companies', 0) - len(refs)
+                    work.append(({**task, '_sources': refs}, ''))
+                else:
+                    prompt = prompt_for(n, nodes, states, files, refs)
+                    work.append(({**n, '_sources': refs}, prompt))
         if not any(s['status'] == 'running' for s in states.values()):
             row.run = None
             record(progress, 'finish' if all(states.get(k, {}).get('status') == 'done' for k in nodes) else 'wait')
@@ -178,7 +202,7 @@ def dispatch(identity, token, secrets, single):
                 if not ProjectMap.objects.filter(pk=identity, run=token).exists():
                     return
                 n['_cancel'] = cancel
-                future = pool.submit(compute, n, secrets[n['provider']], prompt)
+                future = pool.submit(compute, n, secrets.get(expense_spec.vendor(n)), prompt)
                 futures[future] = n['id']
             if not futures:
                 break

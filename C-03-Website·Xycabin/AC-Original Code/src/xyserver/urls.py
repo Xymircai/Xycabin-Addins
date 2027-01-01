@@ -8,6 +8,7 @@ urlpatterns = [
     path('api/automation/release-downloads/<slug:slug>/', addin_publish.automate),
     path('api/projects/', project_api.collection),
     path('api/projects/attachment/', project_api.attachment),
+    path('api/projects/expense-rules/', project_api.expense_rules),
     path('api/projects/test/', project_api.test_provider),
     path('api/projects/models/', project_api.models),
     path('api/projects/order/', project_api.reorder),

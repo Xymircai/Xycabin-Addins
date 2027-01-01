@@ -556,7 +556,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   wrap.append(mark,title);name.append(wrap);
   const open=node("td");open.append(link("打开导图",href,"text-link learning-link"));
   // Release metadata for the two dedicated, uncompressed UTF-8 interface files.
-  const updated="2027-01-01T01:41:37+08:00",bytes=130750;
+  const updated="2027-01-01T09:47:05+08:00",bytes=145699;
   const date=node("td","","learning-col-modified"),time=node("time",new Date(updated).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"}));
   time.dateTime=updated;date.append(time);
   const size=node("td",cabinFileSize(bytes),"learning-col-size"),author=node("td");

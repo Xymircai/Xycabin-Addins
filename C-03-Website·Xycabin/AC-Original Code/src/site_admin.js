@@ -35,7 +35,8 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
  function editor(title,build,save){
   controls={};fields.replaceChildren();doc.getElementById('admin-editor-title').textContent=title;
   doc.getElementById('admin-editor-error').hidden=true;
-  saveButton.disabled=false;saveButton.textContent='保存';
+  saveButton.hidden=!save;saveButton.disabled=false;saveButton.textContent='保存';
+  doc.getElementById('admin-editor-cancel').textContent=save?'取消':'关闭';
   submitAction=save;build();dialog.showModal();dialog.scrollTop=0;
   ++editorRequest;
   var first=fields.querySelector('input:not([readonly]),select,textarea');if(first)first.focus({preventScroll:true});
@@ -251,6 +252,11 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
     }));
     return
    }
+   if(matrix?.device_owners?.length){
+    const peers=choice('其他超级管理员的加载项设备',[['','其他超管的加载项设备'],...matrix.device_owners.map(u=>[String(u.id),u.username])]);
+    peers.onchange=()=>{const user=matrix.device_owners.find(u=>String(u.id)===peers.value);peers.value='';if(user)devices(user)};
+    actions.append(peers);
+   }
    if(has('import')&&has('bulk'))actions.append(a('下载模板',excel+'?template=1','ac-btn'),b('导入 Excel','ac-btn',chooseSheet));
    if(has('export'))actions.append(b('导出 Excel','ac-btn',function(){
     var params=query();if(selected.size)params.set('ids',Array.from(selected).join(','));
@@ -335,6 +341,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
     bulk.append(b(o[1],'ac-btn'+(['purge','delete'].includes(o[0])?' danger':''),()=>apply(o[0],o[1],Array.from(selected))))
    })
   }
+  function devices(user){
+   editor('加载项设备 · '+user.username,function(){
+    const panel=n('div','device-panel');
+    fields.append(panel);
+    cabinDevicePanel(doc,win,api,panel,user,false);
+   },null);
+  }
   function render(){
    list.replaceChildren();commands();selection();
    var all=tick('全选本页',false,function(on){last.items.forEach(u=>on?selected.add(u.id):selected.delete(u.id));render()});
@@ -366,6 +379,9 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
      if(editable)tools.append(b('恢复','ac-btn',()=>apply('restore','恢复',[u.id])))
     }else if(editable){
      if(approved&&(matrix||['email','rename','password','state'].some(has)))tools.append(b('编辑','ac-btn',()=>userEditor(u,refresh,matrix)));
+     if(api.getUser().is_superuser||(!u.is_admin&&!u.is_superuser&&has('users')&&has('state'))){
+      tools.append(b('加载项设备','ac-btn',()=>devices(u)));
+     }
      if(has('approve')&&u.registration_status==='pending')tools.append(b('通过','ac-btn',()=>review(u,'approve')),b('拒绝','ac-btn danger',()=>review(u,'reject')));
      if(has('approve')&&approved&&u.active&&u.registration_reviewed&&!u.approval_email_sent)tools.append(b('重发通知','ac-btn',()=>review(u,'retry-email')));
      if(!own&&has('delete'))tools.append(b('删除','ac-btn danger',()=>apply('delete','删除',[u.id])))
@@ -2250,16 +2266,38 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
       advanced=n('div','ac-tools'),listing=n('div'),pager=n('div','ac-pages'),message=note(''),
       period=choice('日期',[['','全部日期'],['day','今天'],['week','本周'],['month','本月'],['year','今年'],['custom','自定义日期']]),
       fields={},dates=n('div','ac-inline'),query=new URLSearchParams(),revision=0,person=null,prior=1,page=1,sortKey='entered_at',sortDir='desc';
+  const sources=n('div','ac-switch ac-visit-sources'),buttons=new Map(),
+        client=choice('客户端',[['','全部客户端'],['web','网页'],['word','WordUpdater'],['excel','Excel-Iterate']]);
+  let source='all';
+  card.id='ac-visit-log';
+  card.addEventListener('cabin-browser-renamed',()=>load(page));
+  sources.setAttribute('role','group');sources.setAttribute('aria-label','访问来源');
+  for(const [id,label] of [['all','全部'],['web','网站访问'],['addin','加载项使用']]){
+   const tab=b(label,'ac-btn',function(){
+    if(source===id)return;
+    source=id;prior=1;
+    buttons.forEach((button,key)=>button.setAttribute('aria-pressed',String(key===source)));
+    client.hidden=source==='web';
+    client.options[1].hidden=source==='addin';
+    if(source==='web'||(source==='addin'&&client.value==='web'))client.value='';
+    if(source==='web'||(source==='addin'&&query.get('client')==='web'))query.delete('client');
+    fields.browser.hidden=source==='addin';
+    if(fields.browser.hidden){fields.browser.value='';query.delete('browser')}
+    load(1);
+   });
+   tab.setAttribute('aria-pressed',String(source===id));buttons.set(id,tab);sources.append(tab);
+  }
   function add(target,key,label,type){
    var x=n('input','ac-control');x.type=type||'search';x.placeholder=label;x.setAttribute('aria-label',label);x.maxLength=150;
    fields[key]=x;target.append(x)
   }
   function range(){dates.hidden=period.value!=='custom';fields.start.required=fields.end.required=!dates.hidden}
   tools.append(period,dates);add(dates,'start','开始日期','date');add(dates,'end','结束日期','date');range();period.onchange=range;
-  add(tools,'account','账号');add(tools,'ip','IP 地址');add(tools,'browser','浏览器');
-  add(advanced,'system','设备或系统');
+  fields.client=client;tools.append(client);
+  add(tools,'account','账号');add(tools,'device_name','设备名或浏览器别名');fields.device_name.maxLength=128;
+  add(advanced,'ip','IP 地址');add(advanced,'system','系统');add(advanced,'browser','浏览器');
   var roleFilter=choice('角色',[['','全部角色'],...(api.getUser()?.is_superuser?[['superadmin','超级管理员']]:[]),['admin','管理员'],['user','普通用户'],['guest','游客'],['removed','已移除']]),
-      multiFilter=choice('多端状态',[['','全部访问记录'],['1','仅看多设备账号（≥2 台）'],['0','仅看单设备账号']]);
+      multiFilter=choice('多端状态',[['','全部访问记录'],['1','仅看多端账号'],['0','仅看非多端账号']]);
   fields.role=roleFilter;fields.multi_device=multiFilter;
   advanced.append(roleFilter,multiFilter);
   var search=b('查询','ac-btn primary');search.type='submit';
@@ -2269,45 +2307,64 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   tools.onsubmit=function(e){
    e.preventDefault();query=new URLSearchParams();
    if(period.value)query.set('period',period.value);
-   Object.keys(fields).forEach(k=>{if(fields[k].value.trim()&&(!dates.hidden||!['start','end'].includes(k)))query.set(k,fields[k].value.trim())});
+   Object.keys(fields).forEach(k=>{if(!fields[k].hidden&&fields[k].value.trim()&&(!dates.hidden||!['start','end'].includes(k)))query.set(k,fields[k].value.trim())});
    load(1)
   };
-  card.append(title,tools,message,listing,pager);container.append(card);
+  message.setAttribute('role','status');
+  card.append(title,sources,tools,message,listing,pager);container.append(card);
   async function load(index){
    var request=++revision,params=new URLSearchParams(query);params.set('page',index);
+   params.set('source',source);
    if(sortKey){params.set('sort',sortKey);params.set('direction',sortDir)}
    if(person){params.set('person',person.account_id||'legacy');params.set('exact',person.username)}
+   listing.inert=pager.inert=true;
+   listing.setAttribute('aria-busy','true');
    try{
     var result=await api.request('/api/admin/visits/?'+params);if(request!==revision)return;
     page=result.page;listing.replaceChildren();pager.replaceChildren();
     title.replaceChildren(n('strong','',person?'个人轨迹 · '+person.username:'全站访问明细'));
     if(person)title.append(b('← 返回全站明细','ac-btn',function(){person=null;load(prior)}));
-    title.append(pill('最近 15,000 条',true),note('北京时间 · 每个登录会话在固定半小时内计一次'));
+    const cadence={all:'网站按半小时统计，加载项逐次记录登录与启动',web:'同一会话每个固定半小时计一次',addin:'每次登录和启动鉴权成功计一次'};
+    title.append(pill('最近 15,000 条',true),note('北京时间 · '+cadence[source]));
     tools.hidden=!!person;
-    message.textContent=person?(person.account_id?'当前筛选范围内的账号轨迹':'历史记录仅按当时的用户名匹配'):'点击账号查看个人轨迹，展开设备查看浏览器与会话详情。';
+    message.textContent=person?(person.account_id?'当前筛选范围内的账号轨迹':'历史记录仅按当时的用户名匹配'):
+     '点击账号查看个人轨迹，展开设备查看详情。'+(source==='all'?'同一账号有多个浏览器或多台加载项电脑时标为多端。':'');
     var body=ledger(listing,[
      {key:'entered_at',label:'访问时间',defaultDir:'desc'},
      {key:'username',label:'账号',defaultDir:'asc'},
      {key:'role',label:'账号角色',defaultDir:'desc'},
      {key:'ip',label:'IP 地址',defaultDir:'asc'},
      {key:'device',label:'设备与浏览器',defaultDir:'asc'},
+     {key:'client',label:'来源 / 客户端',defaultDir:'asc'},
      {key:'activity',label:'活跃度 / 多端',defaultDir:'desc'}
     ],{state:{key:sortKey,direction:sortDir},onSort:function(key,dir){sortKey=key;sortDir=dir;load(1)}});
     result.items.forEach(function(item){
-     var row=n('tr'),roleCell=n('td'),device=n('td'),source=n('details','visit-agent'),who=n('td'),actCell=n('td','num');
-     var idsLine=n('small','visit-agent-ids','浏览器编号：'+(item.browser||'—')+' · 会话编号：'+(item.session||'—'));
-     source.append(n('summary','',item.device),n('small','',item.user_agent),idsLine);device.append(source);
+     const row=n('tr'),roleCell=n('td'),device=n('td'),details=n('details','visit-agent'),who=n('td'),actCell=n('td','num'),
+           label=cabinClientName(item.client,item.version),clientCell=n('td','ac-visit-client',label);
+     details.append(n('summary','',item.device),n('small','',item.user_agent));
+     if(item.client==='word'||item.client==='excel'){
+      const event=item.event==='login'?'手动登录':'启动复核';
+      details.append(n('small','',label+' · '+event),n('small','visit-agent-ids','设备编号 '+item.browser));
+      clientCell.classList.add('is-addin');
+     }else{
+      details.append(n('small','visit-agent-ids','浏览器编号 '+(item.browser||'—')+' · 会话编号 '+(item.session||'—')));
+     }
+     device.append(details);
      if(person)who.textContent=item.username;
      else who.append(b(item.username,'ac-link',function(){prior=page;person=item;load(1)}));
      roleCell.append(pill(item.role_label||'已移除',item.role==='superadmin'||item.role==='admin'));
-     var vc=Number(item.visit_count||0),dc=Number(item.device_count||0),actText=vc+' 次 · '+dc+' 台设备';
-     actCell.append(n('span',item.multi_device?'ac-visit-multi':'ac-visit-single',actText));
-     row.append(n('td','num',siteDate(item.entered_at)),who,roleCell,n('td','num',item.ip||'—'),device,actCell);
+     const metrics=[];
+     if(source!=='addin')metrics.push('浏览器 '+item.browser_count);
+     if(source!=='web')metrics.push('加载项电脑 '+item.computer_count);
+     actCell.append(n('span',item.multi_device?'ac-visit-multi':'ac-visit-single',item.visit_count+' 次'+(item.multi_device?' · 多端':'')),
+                    n('small','',metrics.join(' · ')));
+     row.append(n('td','num',siteDate(item.entered_at)),who,roleCell,n('td','num',item.ip||'—'),device,clientCell,actCell);
      body.append(row)
     });
     if(!result.total)listing.append(note('没有符合条件的访问记录。'));
     pages(pager,result,load)
-   }catch(e){if(request===revision){message.textContent=e.message;person=null;tools.hidden=false;listing.replaceChildren();pager.replaceChildren()}}
+   }catch(e){if(request===revision){message.textContent=e.message;person=null;title.replaceChildren();tools.hidden=false;listing.replaceChildren();pager.replaceChildren()}}
+   finally{if(request===revision){listing.inert=pager.inert=false;listing.removeAttribute('aria-busy')}}
   }
   await load(1)
  }

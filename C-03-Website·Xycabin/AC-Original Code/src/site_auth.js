@@ -60,6 +60,95 @@ function cabinPerson(item,doc=document){
  label.append(cabinAvatar(doc,person),name);
  return label;
 }
+function cabinClientName(client,version){
+ const name=client==="word"?"WordUpdater":client==="excel"?"Excel-Iterate":"网页";
+ return version?name+" "+version:name;
+}
+// One device list for personal settings and the account manager. A browser
+// alias is always bound to the caller's own signed browser cookie.
+function cabinDevicePanel(doc,win,api,holder,user,personal){
+ const actor=api.getUser()?.id;
+ const endpoint=personal?"/api/auth/devices/":"/api/admin/accounts/"+user.id+"/devices/";
+ function node(tag,cls,text){
+  const el=doc.createElement(tag);
+  if(cls)el.className=cls;
+  if(text!==undefined)el.textContent=text;
+  return el;
+ }
+ const status=node("div","profile-note"),list=node("div","device-list"),
+       heading=node("div","device-heading"),count=node("span","device-count");
+ let busy=false,alias,form;
+ if(personal){
+  form=node("form","profile-form device-alias");
+  const label=node("label","","当前浏览器别名"),save=node("button","profile-send","保存别名");
+  alias=node("input");alias.name="alias";alias.autocomplete="off";alias.maxLength=48;
+  alias.placeholder="例如，办公电脑";
+  label.append(alias);save.type="submit";
+  form.append(label,save,node("div","profile-hint","别名会用于该账号在此浏览器的历史和后续访问记录。留空可清除。"));
+  form.addEventListener("submit",event=>{
+   event.preventDefault();load({action:"alias",alias:alias.value.trim()});
+  });
+  holder.append(form);
+ }
+ status.setAttribute("role","status");
+ heading.append(node("strong","","加载项设备"),count);
+ holder.append(status,heading,list);
+ function render(devices){
+  count.textContent="已登录 "+devices.filter(d=>d.active).length+" / 3";
+  list.replaceChildren();
+  if(!devices.length)list.append(node("div","profile-hint","暂无已登录或受信任的加载项设备。"));
+  for(const device of devices){
+   const row=node("section","device-row"),title=node("div","device-name"),times=node("dl"),
+         action=device.active?(personal?"退出该设备":"强制下线并撤销信任"):"撤销信任",
+         button=node("button","device-revoke",action);
+   title.append(node("bdi","",device.device_name),node("span",device.active?"is-active":"",device.active?"已登录":"仅保留信任"));
+   for(const [label,value] of [["登录时间",device.login_at],["最近活跃",device.last_seen],["信任到期",device.trust_until]]){
+    times.append(node("dt","",label),node("dd","num",value?new Date(value).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Hong_Kong"}):"—"));
+   }
+   button.type="button";
+   button.addEventListener("click",()=>{
+    const detail=device.active?"两款加载项会在下次联网复核时退出。":"";
+    if(!busy&&win.confirm("确认撤销对“"+device.device_name+"”的信任？"+detail+"下次登录需要邮箱验证。")){
+     load({action:"revoke",id:device.id});
+    }
+   });
+   row.append(title,node("div","device-client",cabinClientName(device.client,device.version)+" · "+device.system),times,button);
+   list.append(row);
+  }
+ }
+ function current(){return holder.isConnected&&api.getUser()?.id===actor}
+ async function load(data){
+  if(busy||!current())return;
+  busy=true;
+  holder.setAttribute("aria-busy","true");
+  status.classList.remove("is-error");
+  status.textContent=data?"正在保存…":"正在读取设备…";
+  holder.querySelectorAll("button,input").forEach(el=>{el.disabled=true});
+  try{
+   const response=await api.request(endpoint,data?{method:"POST",data:personal?{...data,account:user.id}:data}:{});
+   if(!current())return;
+   if(personal&&data?.action!=="revoke")alias.value=response.alias||"";
+   if(form)form.hidden=false;
+   render(response.devices);
+   status.textContent=!data?"":data.action==="alias"?(response.alias?"浏览器别名已保存。":"浏览器别名已清除。"):"已撤销设备信任。";
+   if(data?.action==="alias")doc.getElementById("ac-visit-log")?.dispatchEvent(new win.Event("cabin-browser-renamed"));
+  }catch(error){
+   if(!current())return;
+   status.textContent=error.message;
+   status.classList.add("is-error");
+   if(!data){
+    if(form)form.hidden=true;
+    const retry=node("button","device-retry","重新加载");
+    retry.type="button";retry.addEventListener("click",()=>load());list.replaceChildren(retry);
+   }
+  }finally{
+   busy=false;
+   holder.removeAttribute("aria-busy");
+   holder.querySelectorAll("button,input").forEach(el=>{el.disabled=false});
+  }
+ }
+ load();
+}
 // gate:member-end
 function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  "use strict";
@@ -579,6 +668,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    nickname:"M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1",
    email:"M4 5h16q2 0 2 2v10q0 2-2 2H4q-2 0-2-2V7q0-2 2-2Zm-1 2 9 6 9-6",
    password:"M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3",
+   devices:"M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 17v4m-4 0h8",
    uploads:"M15 3H6a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8l-5-5Zm0 0v5h5M8 12h8m-8 4h6",
    theme:"M20.8 14.5A9 9 0 0 1 9.5 3.2 9 9 0 1 0 20.8 14.5Z",
    logout:"M10 4H5q-2 0-2 2v12q0 2 2 2h5m6-13 5 5-5 5m5-5H9"
@@ -642,6 +732,13 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    entry("nickname","个人资料","昵称",function(){edit("nickname","个人资料")});
    entry("email","绑定邮箱",owner.email?(owner.email_verified?"已验证":"待验证"):"未绑定",function(){edit("email","绑定邮箱")});
    entry("password","修改密码","",function(){edit("password","修改密码")});
+   entry("devices","我的设备","浏览器与加载项",function(){
+    const header=node("div","profile-title"),panel=node("div","device-panel"),
+          back=button("返回个人设置","profile-back",()=>home("","devices"));
+    back.append(icon("back"));header.append(back,node("strong","","我的设备"));
+    body.replaceChildren(header,panel);box.scrollTop=0;back.focus({preventScroll:true});
+    cabinDevicePanel(doc,win,api,panel,owner,true);
+   });
    entry("uploads","我的投稿","",function(){
     closeProfile();win.location.hash="#upload";
     win.requestAnimationFrame(function(){el("upload-history-title").scrollIntoView({block:"center"})});

@@ -166,7 +166,39 @@ class VisitMark(models.Model):
     key = models.CharField(max_length=72, unique=True)
 
 
+class BrowserAlias(models.Model):
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    browser_key = models.CharField(max_length=64)
+    alias = models.CharField(max_length=48)
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'browser_key'], name='alias_per_user_browser')]
+
+
+class AddinDevice(models.Model):
+    """One login per account and computer, shared by both WPS hosts."""
+    user = models.ForeignKey(User, on_delete=models.CASCADE)
+    machine_key = models.CharField(max_length=64)
+    proof_digest = models.CharField(max_length=64)
+    account_state = models.CharField(max_length=64)
+    session_digest = models.CharField(max_length=64, unique=True, null=True)
+    device_name = models.CharField(max_length=128)
+    system = models.CharField(max_length=128)
+    client = models.CharField(max_length=8)
+    version = models.CharField(max_length=32)
+    login_at = models.DateTimeField()
+    last_seen = models.DateTimeField()
+    trust_until = models.DateTimeField()
+
+    class Meta:
+        constraints = [models.UniqueConstraint(fields=['user', 'machine_key'], name='addin_per_user_machine')]
+
+
 class SiteVisit(models.Model):
+    client = models.CharField(max_length=8, default='web', db_index=True)
+    version = models.CharField(max_length=32, blank=True, default='')
+    device_name = models.CharField(max_length=128, blank=True, default='')
+    event = models.CharField(max_length=16, blank=True, default='')
     account_id = models.PositiveBigIntegerField(null=True, db_index=True)
     browser_key = models.CharField(max_length=64, db_index=True)
     session_key = models.CharField(max_length=64)

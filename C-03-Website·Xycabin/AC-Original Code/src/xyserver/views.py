@@ -2348,8 +2348,19 @@ def visit_summary(request):
 @endpoint(['GET'], administrator=True)
 @transaction.atomic
 def visit_details(request):
-    scope = visits.visible_entries(request.user)
-    rows = scope.order_by('-entered_at', '-id')
+    scope = visits.visible_entries(request.user, request.GET.get('source', 'all'))
+    entries = visits.named_entries(scope)
+    rows = entries.order_by('-entered_at', '-id')
+    client = request.GET.get('client', '').strip()
+    if client:
+        if client not in ('web', *visits.ADDINS):
+            raise ValidationError('请选择有效的客户端')
+        rows = rows.filter(client=client)
+    name = request.GET.get('device_name', '').strip()
+    if len(name) > 128:
+        raise ValidationError('设备名搜索最多支持 128 个字符')
+    if name:
+        rows = rows.filter(shown_name__icontains=name)
     account = request.GET.get('account', '').strip()
     if len(account) > 150:
         raise ValidationError('账号搜索最多支持 150 个字符')
@@ -2403,7 +2414,8 @@ def visit_details(request):
         'entered_at': 'entered_at',
         'username': 'username',
         'ip': 'ip',
-        'device': 'device',
+        'device': 'shown_device',
+        'client': 'client',
         'browser': 'browser_key',
         'session': 'session_key',
         'role': 'role_rank',
@@ -2411,59 +2423,41 @@ def visit_details(request):
     }
     if direction not in ('asc', 'desc') or (sort and sort not in visit_sorts):
         raise ValidationError('请选择有效的排序方式')
-    if sort == 'activity' or multi_filter:
-        by_id, by_name = visits.activity_maps(scope)
-        raw = list(rows.values_list('id', 'account_id', 'username', 'entered_at'))
-        if multi_filter:
-            want_multi = multi_filter == '1'
-            raw = [
-                r for r in raw
-                if ((by_id.get(r[1], (0, 0))[1] if r[1] is not None else by_name.get(r[2], (0, 0))[1]) >= 2) == want_multi
-            ]
-        if sort == 'activity':
-            def _act(rec):
-                v, d = by_id.get(rec[1], (0, 0)) if rec[1] is not None else by_name.get(rec[2], (0, 0))
-                ts = rec[3].timestamp()
-                return (-v, -d, -ts, -rec[0]) if direction == 'desc' else (v, d, -ts, -rec[0])
-            raw.sort(key=_act)
-        elif sort == 'role':
-            role_ranks = {
-                u['id']: (3 if u['is_superuser'] else (2 if u['is_staff'] else 1))
-                for u in User.objects.filter(removed_at__isnull=True).values('id', 'is_superuser', 'is_staff')
-            }
-            raw.sort(key=lambda r: (
-                -(role_ranks.get(r[1], 0)) if direction == 'desc' else role_ranks.get(r[1], 0),
-                -r[3].timestamp(), -r[0]
+    if sort and sort != 'activity':
+        if sort == 'role':
+            rows = rows.annotate(role_rank=Case(
+                When(account_id__in=super_sq, then=Value(3)),
+                When(account_id__in=admin_sq, then=Value(2)),
+                When(account_id__in=user_sq, then=Value(1)),
+                default=Value(0), output_field=IntegerField(),
             ))
-        elif sort:
-            prefix = '-' if direction == 'desc' else ''
-            keep = {r[0] for r in raw}
-            ordered_ids = [
-                pk for pk in rows.order_by(prefix + visit_sorts[sort], '-entered_at', '-id').values_list('id', flat=True)
-                if pk in keep
-            ]
-            raw = [(pk, None, None, None) for pk in ordered_ids]
-        page = Paginator([r[0] for r in raw], 30).get_page(request.GET.get('page', 1))
-        page_ids = list(page)
-        bulk = scope.in_bulk(page_ids)
-        page_rows = [bulk[pk] for pk in page_ids if pk in bulk]
-        return JsonResponse({'items': visits.enrich_entries(page_rows, scope=scope, by_id=by_id, by_name=by_name),
-                             'total': page.paginator.count, 'page': page.number,
-                             'page_count': page.paginator.num_pages})
-    if sort == 'role':
-        prefix = '-' if direction == 'desc' else ''
-        rows = rows.annotate(role_rank=Case(
-            When(account_id__in=super_sq, then=Value(3)),
-            When(account_id__in=admin_sq, then=Value(2)),
-            When(account_id__in=user_sq, then=Value(1)),
-            default=Value(0),
-            output_field=IntegerField(),
-        )).order_by(prefix + 'role_rank', '-entered_at', '-id')
-    elif sort:
         prefix = '-' if direction == 'desc' else ''
         rows = rows.order_by(prefix + visit_sorts[sort], '-entered_at', '-id')
-    page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
-    return JsonResponse({'items': visits.enrich_entries(page, scope=scope),
+    by_id = by_name = None
+    if sort == 'activity' or multi_filter:
+        raw = list(rows.values_list('id', 'account_id', 'username', 'entered_at'))
+        by_id, by_name = visits.activity_maps(scope)
+
+        def activity(row):
+            return visits.activity_for(by_id, by_name, row[1], row[2])
+
+        if multi_filter:
+            want_multi = multi_filter == '1'
+            raw = [r for r in raw if (activity(r).devices >= 2) == want_multi]
+        if sort == 'activity':
+            def _act(rec):
+                totals = activity(rec)
+                sign = -1 if direction == 'desc' else 1
+                return sign * totals.visits, sign * totals.devices, -rec[3].timestamp(), -rec[0]
+            raw.sort(key=_act)
+        page = Paginator([r[0] for r in raw], 30).get_page(request.GET.get('page', 1))
+        page_ids = list(page)
+        bulk = entries.in_bulk(page_ids)
+        page_rows = [bulk[pk] for pk in page_ids if pk in bulk]
+    else:
+        page = Paginator(rows, 30).get_page(request.GET.get('page', 1))
+        page_rows = page
+    return JsonResponse({'items': visits.enrich_entries(page_rows, scope=scope, by_id=by_id, by_name=by_name),
                          'total': page.paginator.count, 'page': page.number,
                          'page_count': page.paginator.num_pages})
 

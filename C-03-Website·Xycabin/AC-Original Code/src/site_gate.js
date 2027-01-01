@@ -46,6 +46,7 @@
    status.hidden=false;
   }
  });
- auth.open("login");
+ const requested = new URLSearchParams(window.location.search).get("auth");
+ auth.open(requested==="register"||requested==="reset" ? requested : "login");
  if(typeof cabinAtmosphere==="function")cabinAtmosphere(true);
 })();

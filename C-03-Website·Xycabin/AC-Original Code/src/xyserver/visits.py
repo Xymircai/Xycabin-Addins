@@ -1,22 +1,26 @@
-"""Collect member and guest website entries and aggregate distinct visiting browsers."""
+"""Website and add-in activity. Only website visits contribute to public trends."""
 import logging
 import re
+import secrets
 from datetime import timedelta
 from ipaddress import ip_address
+from typing import NamedTuple
 
 from django.conf import settings
 from django.core.exceptions import ValidationError
 from django.db import DatabaseError, transaction, connection
-from django.db.models import Count
-from django.db.models.functions import TruncHour, TruncMonth, TruncWeek
+from django.db.models import Case, Count, F, OuterRef, Q, Subquery, Value, When
+from django.db.models.functions import Coalesce, Concat, TruncHour, TruncMonth, TruncWeek
 from django.utils import timezone
 from django.utils.crypto import salted_hmac
 from django.utils.dateparse import parse_date
 
-from .models import SiteVisit, VisitMark, VisitDay, User
+from .models import BrowserAlias, SiteVisit, VisitMark, VisitDay, User
 
 COOKIE = 'xycabin_browser'
 COOKIE_AGE = 365 * 24 * 60 * 60
+ADDINS = ('word', 'excel')
+DETAIL_LIMIT = 15000
 logger = logging.getLogger(__name__)
 
 
@@ -61,14 +65,27 @@ def _claim_mark(key, bucket, expires):
     return True
 
 
-@transaction.atomic
-def _record_new_visit(now, session_key, browser_key, details):
-    # Serialize the rollover with increments, including on SQLite (no row locks).
+def _lock_entries():
+    # Both sources share the retention limit. Serialize pruning with writes.
     if connection.vendor == 'sqlite':
         VisitMark.objects.filter(pk=-1).update(expires=0)
     else:
         with connection.cursor() as cur:
             cur.execute('SELECT pg_advisory_xact_lock(73510921)')
+
+
+def _trim_entries():
+    recent = SiteVisit.objects.order_by('-entered_at', '-id')
+    overflow = list(recent.values_list('id', 'day', 'client')[DETAIL_LIMIT:])
+    if overflow:
+        days = {day for _, day, client in overflow if client == 'web'}
+        VisitDay.objects.filter(day__in=days, trimmed=False).update(trimmed=True)
+        SiteVisit.objects.filter(pk__in=[pk for pk, _, _ in overflow]).delete()
+
+
+@transaction.atomic
+def _record_new_visit(now, session_key, browser_key, details):
+    _lock_entries()
     now = now or timezone.now()
     day, bucket = timezone.localdate(now), int(now.timestamp()) // 1800
     if not _claim_mark('s:' + session_key, bucket, bucket + 1):
@@ -81,12 +98,46 @@ def _record_new_visit(now, session_key, browser_key, details):
     counts.visits += 1
     counts.browsers += int(fresh)
     counts.save()
-    # Stable tie break. At steady state just one record crosses the boundary.
-    overflow = list(SiteVisit.objects.order_by('-entered_at', '-id').values_list('id', 'day')[15000:])
-    if overflow:
-        VisitDay.objects.filter(day__in={d for pk, d in overflow}, trimmed=False).update(trimmed=True)
-        SiteVisit.objects.filter(pk__in=[pk for pk, d in overflow]).delete()
+    _trim_entries()
     return True
+
+
+def _address(request):
+    try:
+        return str(ip_address(request.META.get('REMOTE_ADDR', '')))
+    except ValueError:
+        return None
+
+
+@transaction.atomic
+def record_addin(request, user, device, event):
+    if device.client not in ADDINS or event not in ('login', 'startup'):
+        return False
+    _lock_entries()
+    now = timezone.now()
+    # A new opaque event key per success avoids coalescing launches in the
+    # same interval, without persisting or exposing any session credential.
+    SiteVisit.objects.create(
+        entered_at=now, day=timezone.localdate(now), interval=int(now.timestamp()) // 1800,
+        session_key=secrets.token_hex(32), browser_key=device.machine_key, ip=_address(request),
+        account_id=user.pk, username=user.username, client=device.client, version=device.version,
+        device_name=device.device_name, device='Windows', user_agent=device.system, event=event,
+    )
+    _trim_entries()
+    return True
+
+
+def current_browser_key(request, response=None):
+    stored = request.get_signed_cookie(COOKIE, default='', salt=COOKIE, max_age=COOKIE_AGE)
+    if stored:
+        return stored
+    if not request.session.session_key:
+        return ''
+    key = salted_hmac('visit-browser', request.session.session_key, algorithm='sha256').hexdigest()
+    if response is not None:
+        response.set_signed_cookie(COOKIE, key, salt=COOKIE, max_age=COOKIE_AGE,
+                                   secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite='Lax')
+    return key
 
 
 def record_entry(request, response):
@@ -97,23 +148,15 @@ def record_entry(request, response):
     session = request.session.session_key
     if not session:
         return
-    stored_key = request.get_signed_cookie(COOKIE, default='', salt=COOKIE, max_age=COOKIE_AGE)
-    browser_key = stored_key or salted_hmac('visit-browser', session, algorithm='sha256').hexdigest()
-    now = timezone.now()
+    browser_key = current_browser_key(request, response)
     agent = request.headers.get('User-Agent', '')[:384]
     try:
-        address = str(ip_address(request.META.get('REMOTE_ADDR', '')))
-    except ValueError:
-        address = None
-    try:
         record_visit(None, salted_hmac('visit-session', session, algorithm='sha256').hexdigest(), browser_key,
-                     username=request.user.username if request.user.is_authenticated else '游客', account_id=request.user.pk, ip=address,
+                     username=request.user.username if request.user.is_authenticated else '游客',
+                     account_id=request.user.pk, ip=_address(request),
                      device=device_label(agent), user_agent=agent)
     except DatabaseError:
         logger.warning('Could not record a website visit', exc_info=True)
-    if not stored_key:
-        response.set_signed_cookie(COOKIE, browser_key, salt=COOKIE, max_age=COOKIE_AGE,
-                                   secure=settings.SESSION_COOKIE_SECURE, httponly=True, samesite='Lax')
 
 
 def date_bounds(query, *, preset='day'):
@@ -136,7 +179,7 @@ def date_bounds(query, *, preset='day'):
 
 def summary(query):
     start, end = date_bounds(query)
-    visits = SiteVisit.objects.filter(day__range=(start, end))
+    visits = SiteVisit.objects.filter(client='web', day__range=(start, end))
     span = (end - start).days
     daily = VisitDay.objects.filter(day__range=(start, end))
     if daily.filter(trimmed=True).exists():
@@ -202,8 +245,14 @@ def _user_role(user_row):
     return 'user'
 
 
-def visible_entries(viewer):
+def visible_entries(viewer, source='all'):
     rows = SiteVisit.objects.all()
+    if source == 'web':
+        rows = rows.filter(client='web')
+    elif source == 'addin':
+        rows = rows.filter(client__in=ADDINS)
+    elif source != 'all':
+        raise ValidationError('请选择有效的访问来源')
     if viewer.is_superuser:
         return rows
     owners = User.objects.filter(is_superuser=True)
@@ -214,32 +263,48 @@ def visible_entries(viewer):
     return rows.exclude(account_id__in=owners.values('pk')).exclude(account_id=None, username__in=hidden)
 
 
+def named_entries(scope):
+    # Resolve on read so renaming a browser updates history without copying a
+    # label to guests, other accounts sharing the browser, or add-in records.
+    aliases = BrowserAlias.objects.filter(user_id=OuterRef('account_id'), browser_key=OuterRef('browser_key'))
+    return scope.annotate(shown_name=Case(
+        When(client='web', then=Coalesce(Subquery(aliases.values('alias')[:1]), Value(''))),
+        default=F('device_name'),
+    )).annotate(shown_device=Case(
+        When(shown_name='', then=F('device')),
+        default=Concat('shown_name', Value(' · '), 'device'),
+    ))
+
+
+class Activity(NamedTuple):
+    visits: int
+    browsers: int
+    computers: int
+
+    @property
+    def devices(self):
+        # There is no reliable way to match browsers to Windows machines.
+        return max(self.browsers, self.computers)
+
+
+def activity_for(by_id, by_name, account_id, username):
+    if account_id is None and username == '游客':
+        return Activity(1, 1, 0)
+    return by_id[account_id] if account_id is not None else by_name[username]
+
+
 def activity_maps(scope, account_ids=None, legacy_names=None):
-    if account_ids is None:
-        id_qs = scope.filter(account_id__isnull=False)
-    elif account_ids:
-        id_qs = scope.filter(account_id__in=account_ids)
-    else:
-        id_qs = None
-    by_id = {
-        r['account_id']: (r['visits'], r['devices'])
-        for r in (id_qs.values('account_id').annotate(
-            visits=Count('id'), devices=Count('browser_key', distinct=True)
-        ) if id_qs is not None else ())
-    }
-    if legacy_names is None:
-        name_qs = scope.filter(account_id__isnull=True)
-    elif legacy_names:
-        name_qs = scope.filter(account_id__isnull=True, username__in=legacy_names)
-    else:
-        name_qs = None
-    by_name = {
-        r['username']: (r['visits'], r['devices'])
-        for r in (name_qs.values('username').annotate(
-            visits=Count('id'), devices=Count('browser_key', distinct=True)
-        ) if name_qs is not None else ())
-    }
-    return by_id, by_name
+    def counts(field, keys):
+        rows = scope.filter(account_id__isnull=field == 'username')
+        if keys is not None:
+            rows = rows.filter(**{field + '__in': keys})
+        totals = rows.values(field).annotate(
+            visits=Count('id'),
+            browsers=Count('browser_key', distinct=True, filter=Q(client='web')),
+            computers=Count('browser_key', distinct=True, filter=Q(client__in=ADDINS)),
+        )
+        return {r[field]: Activity(r['visits'], r['browsers'], r['computers']) for r in totals}
+    return counts('account_id', account_ids), counts('username', legacy_names)
 
 
 def enrich_entries(entries, *, scope, by_id=None, by_name=None):
@@ -258,16 +323,18 @@ def enrich_entries(entries, *, scope, by_id=None, by_name=None):
     items = []
     for entry in rows:
         role = _user_role(user_map.get(entry.account_id)) if entry.account_id is not None else 'removed'
-        v_cnt, d_cnt = (by_id.get(entry.account_id, (1, 1)) if entry.account_id is not None
-                        else by_name.get(entry.username, (1, 1)))
         if entry.account_id is None and entry.username == '游客':
-            role, v_cnt, d_cnt = 'guest', 1, 1
-        items.append(entry_data(entry, role=role, visit_count=v_cnt, device_count=d_cnt))
+            role = 'guest'
+        activity = activity_for(by_id, by_name, entry.account_id, entry.username)
+        items.append(entry_data(entry, role=role, activity=activity))
     return items
 
 
-def entry_data(entry, *, role='removed', visit_count=1, device_count=1):
-    return {'account_id': entry.account_id, 'username': entry.username, 'ip': entry.ip, 'device': entry.device,
+def entry_data(entry, *, role, activity):
+    return {'account_id': entry.account_id, 'username': entry.username, 'ip': entry.ip,
+            'device': entry.shown_device, 'device_name': entry.shown_name,
+            'client': entry.client, 'version': entry.version, 'event': entry.event,
             'user_agent': entry.user_agent, 'browser': entry.browser_key[:12], 'session': entry.session_key[:12],
             'entered_at': entry.entered_at.isoformat(), 'role': role, 'role_label': ROLE_LABELS.get(role, '已移除'),
-            'visit_count': visit_count, 'device_count': device_count, 'multi_device': device_count >= 2}
+            'visit_count': activity.visits, 'device_count': activity.devices, 'multi_device': activity.devices >= 2,
+            'browser_count': activity.browsers, 'computer_count': activity.computers}

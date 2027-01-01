@@ -1,9 +1,12 @@
 from django.urls import path
 from . import views
 
-from . import invoice_api, server_files, project_api, addin_publish
+from . import invoice_api, server_files, project_api, addin_publish, addin_login
 
 urlpatterns = [
+    path('api/addin/<slug:action>/', addin_login.native),
+    path('api/auth/devices/', addin_login.devices),
+    path('api/admin/accounts/<int:identity>/devices/', addin_login.devices),
     path('api/automation/release-downloads/', addin_publish.automate),
     path('api/automation/release-downloads/<slug:slug>/', addin_publish.automate),
     path('api/projects/', project_api.collection),

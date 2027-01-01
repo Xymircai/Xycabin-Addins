@@ -383,7 +383,10 @@ def change(request):
 def matrix(request):
     if not request.user.is_superuser:
         raise PermissionDenied
+    # Other owners stay out of the editable account directory and bulk actions.
+    peers = User.objects.filter(is_superuser=True, removed_at=None).exclude(pk=request.user.pk)
     return JsonResponse({'labels': CAPS, 'templates': templates(),
+                         'device_owners': list(peers.order_by('username_key').values('id', 'username')),
                          'presets': {'账号协管': ['users','email','state','approve','bulk'],
                                      '内容编辑': ['resources','navigation','rules','review'],
                                      '音乐编辑': ['music'], '访问分析': ['visits']}})

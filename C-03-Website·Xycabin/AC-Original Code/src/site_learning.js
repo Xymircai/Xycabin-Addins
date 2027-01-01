@@ -513,7 +513,9 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   ruleRenameWrap.replaceChildren();ruleRenameWrap.hidden=true;
   var useRuleRename=!!(item&&!deleting&&item.kind==="file"&&activeRule);
   $("edit-title").textContent=deleting?T.learning_delete_title:item?T.learning_rename:T.learning_new_folder;
-  $("edit-prompt").textContent=deleting?T.learning_delete_prompt.replace("{name}",function(){return item.name}):"";
+  var delPrompt=deleting?T.learning_delete_prompt.replace("{name}",function(){return item.name}):"";
+  if(deleting&&item&&item.kind==="file"&&item.channel_attachment_count)delPrompt+="（另含 "+item.channel_attachment_count+" 份关联发票附件，将一并移入回收站）";
+  $("edit-prompt").textContent=delPrompt;
   $("edit-prompt").hidden=!deleting;
   name.maxLength=item?.kind==="file"&&library!=="learning"?100:160;
   $("name-label").hidden=deleting||useRuleRename;
@@ -552,7 +554,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   var ruleRenameWrap=$("rename-rule-fields"),newRuleLabel=$("new-rule-label"),newRuleSelect=$("new-rule"),newRuleHint=$("new-rule-hint");
   ruleRenameWrap.replaceChildren();ruleRenameWrap.hidden=true;
   $("edit-title").textContent="批量删除";
-  $("edit-prompt").textContent="将选中的 "+items.length+" 项移入回收站？";
+  var batchChCount=items.reduce(function(sum,entry){return sum+(entry.channel_attachment_count||0)},0);
+  $("edit-prompt").textContent="将选中的 "+items.length+" 项移入回收站？"+(batchChCount?"（另含 "+batchChCount+" 份关联发票附件将一并移入回收站）":"");
   $("edit-prompt").hidden=false;
   $("name-label").hidden=true;
   name.disabled=true;
@@ -621,7 +624,7 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
   wrap.append(mark,title);name.append(wrap);
   const open=node("td");open.append(link("打开导图",href,"text-link learning-link"));
   // Release metadata for the two dedicated, uncompressed UTF-8 interface files.
-  const updated="2027-01-01T10:50:33+08:00",bytes=149041;
+  const updated="2027-01-01T21:26:16+08:00",bytes=166667;
   const date=node("td","","learning-col-modified"),time=node("time",new Date(updated).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"}));
   time.dateTime=updated;date.append(time);
   const size=node("td",cabinFileSize(bytes),"learning-col-size"),author=node("td");

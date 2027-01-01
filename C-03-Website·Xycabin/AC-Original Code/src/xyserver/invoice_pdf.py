@@ -66,6 +66,81 @@ def layout(page):
     return {'text': result, 'regions': regions}
 
 
+IMAGE_EXTS = {'.png', '.jpg', '.jpeg', '.bmp', '.webp'}
+
+
+def merge():
+    # Runs only inside an isolated `-I -B` child process spawned by invoice_bridge.
+    import io
+    if sys.platform.startswith('linux'):
+        import resource
+        for key, limit in ((resource.RLIMIT_AS, 768 * 1024**2), (resource.RLIMIT_CPU, 45),
+                           (resource.RLIMIT_CORE, 0)):
+            hard = resource.getrlimit(key)[1]
+            value = min(limit, hard) if hard != resource.RLIM_INFINITY else limit
+            resource.setrlimit(key, (value, value))
+    raw_spec = sys.stdin.buffer.read(2 * 1024**2 + 1)
+    if len(raw_spec) > 2 * 1024**2:
+        raise ValueError('merge spec too large')
+    pairs = json.loads(raw_spec.decode('utf-8'))
+    if not isinstance(pairs, list) or not (1 <= len(pairs) <= 200):
+        raise ValueError('invalid merge list')
+    paths = []
+    total_bytes = 0
+    for entry in pairs:
+        if not isinstance(entry, list) or len(entry) != 2 or not isinstance(entry[1], str):
+            raise ValueError('invalid merge entry')
+        ext = Path(str(entry[0])).suffix.lower()
+        if ext not in IMAGE_EXTS | {'.pdf'}:
+            raise ValueError('unsupported extension')
+        p = Path(entry[1])
+        if not p.is_file():
+            raise ValueError('missing input file')
+        size = p.stat().st_size
+        total_bytes += size
+        if size <= 0 or total_bytes > 400 * 1024**2:
+            raise ValueError('input size exceeds limit')
+        paths.append((ext, p))
+
+    from PIL import Image
+    dst = pdf.PdfDocument.new()
+    total_pages = 0
+    try:
+        for ext, p in paths:
+            if ext == '.pdf':
+                src = pdf.PdfDocument(str(p))
+            elif ext in IMAGE_EXTS:
+                with Image.open(p) as im:
+                    if im.width < 1 or im.height < 1 or im.width * im.height > 30_000_000:
+                        raise ValueError('image dimensions invalid')
+                    buf = io.BytesIO()
+                    im.convert('RGB').save(buf, format='PDF', resolution=150.0)
+                src = pdf.PdfDocument(buf.getvalue())
+            else:
+                raise ValueError('unsupported extension')
+            try:
+                n = len(src)
+                if n < 1:
+                    raise ValueError('empty pdf')
+                total_pages += n
+                if total_pages > 1500:
+                    raise ValueError('too many merged pages')
+                dst.import_pages(src)
+            finally:
+                src.close()
+        if len(dst) < 1:
+            raise ValueError('merged pdf has no pages')
+        out = io.BytesIO()
+        dst.save(out)
+    finally:
+        dst.close()
+    data = out.getvalue()
+    if not data.startswith(b'%PDF-') or len(data) > 512 * 1024**2:
+        raise ValueError('merged pdf output invalid')
+    sys.stdout.buffer.write(data)
+    sys.stdout.buffer.flush()
+
+
 def main():
     mode, path, page_no = sys.argv[1:4]
     with pdf.PdfDocument(path) as doc:
@@ -79,4 +154,10 @@ def main():
 
 
 if __name__ == '__main__':
-    main()
+    if len(sys.argv) > 1 and sys.argv[1] == 'merge':
+        try:
+            merge()
+        except Exception:
+            sys.exit(2)
+    else:
+        main()

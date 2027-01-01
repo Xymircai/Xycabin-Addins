@@ -135,7 +135,11 @@ def collection(request):
                         'docs': agents.DOCS[k], 'levels': agents.PROFILES[k]}
                     for k, (n, url, _) in agents.PROVIDERS.items()}
         return JsonResponse({**config, 'providers': settings, 'maps': list_maps(rows)})
-    title, definition = graph_input(payload(request))
+    body = payload(request)
+    if body.get('template_id'):
+        from . import project_templates
+        return project_templates.create_from_template(request, body)
+    title, definition = graph_input(body)
     with store.atomic_files() as created:
         User.objects.filter(pk=request.user.pk).update(session_epoch=F('session_epoch'))
         graph.require(rows.count() < graph.MAX_MAPS, f'每个账号最多创建 {graph.MAX_MAPS} 张导图。')

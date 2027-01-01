@@ -83,6 +83,48 @@ class ProjectFile(models.Model):
     text = models.TextField()
 
 
+class ProjectTemplate(models.Model):
+    """Shared or private mind-map template; templates in recycle bin never auto-expire."""
+    class Mode(models.TextChoices):
+        SHARED_EDIT = 'shared_edit', '可编辑共享导图模板'
+        SHARED_LOCKED = 'shared_locked', '不可编辑共享导图模板'
+        PRIVATE = 'private', '隐私导图模板'
+
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    title = models.CharField(max_length=80)
+    description = models.CharField(max_length=240, blank=True, default='')
+    mode = models.CharField(max_length=20, choices=Mode.choices, default=Mode.SHARED_EDIT)
+    graph = models.JSONField(default=dict)
+    attachment_count = models.PositiveIntegerField(default=0)
+    builtin = models.BooleanField(default=False)
+    owner = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='project_templates')
+    updated_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    created = models.DateTimeField(auto_now_add=True)
+    updated = models.DateTimeField(auto_now=True)
+    trashed_at = models.DateTimeField(null=True, blank=True, db_index=True)
+    trashed_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    purge_requested = models.BooleanField(default=False, db_index=True)
+    purge_reason = models.CharField(max_length=200, blank=True, default='')
+    purge_requested_by = models.ForeignKey(User, null=True, blank=True, on_delete=models.SET_NULL, related_name='+')
+    purge_requested_at = models.DateTimeField(null=True, blank=True)
+
+    class Meta:
+        indexes = [
+            models.Index(fields=['mode', 'trashed_at'], name='project_tpl_mode_trashed'),
+            models.Index(fields=['owner', 'trashed_at'], name='project_tpl_owner_trashed'),
+        ]
+
+
+class ProjectTemplateFile(models.Model):
+    """Independent copy of a node input attachment bundled with a template."""
+    id = models.UUIDField(primary_key=True, default=uuid4, editable=False)
+    template = models.ForeignKey(ProjectTemplate, on_delete=models.CASCADE, related_name='files')
+    node = models.CharField(max_length=48)
+    name = models.CharField(max_length=255)
+    size = models.PositiveIntegerField()
+    text = models.TextField()
+
+
 class LifeRoute(models.Model):
     """Immutable prefix copied on a fork, so deleting a sibling cannot break this story."""
     id = models.UUIDField(primary_key=True, default=uuid4, editable=False)

@@ -20,7 +20,8 @@ function createFinProjects(doc,win,api,library){
   auto:"M13 3 4 14h7l-1 7 10-12h-8Z",help:"M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0ZM9 9a3 3 0 1 1 4 3q-1 .5-1 2m0 3v.1",
   hand:"M9 11V5a1.5 1.5 0 0 1 3 0v6-7a1.5 1.5 0 0 1 3 0v7-5a1.5 1.5 0 0 1 3 0v6-3a1.5 1.5 0 0 1 3 0v6q0 6-6 6h-3q-3 0-5-3l-4-6q0-3 3-2l3 3Z",
   sheet:"M3 4h18v16H3ZM3 9h18M3 14h18M10 9v11",
-  export:"M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5"
+  export:"M12 3v11m-4-4 4 4 4-4M4 15v5h16v-5",
+  templates:"M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"
  };
  function el(tag,cls,text){
   const e=doc.createElement(tag);if(cls)e.className=cls;if(text!=null)e.textContent=text;return e;
@@ -465,52 +466,288 @@ function createFinProjects(doc,win,api,library){
    }catch(err){if(modal)modal.close();tell(err.message,true)}
    finally{busy=false;board.inert=false;updateControls()}
   }
-  function newMap(type="empty",source=current){
+  let tplCache={shared:[],mine_private:[],recycle:[],all_private:null,is_superuser:false,pending_purge_count:0,max_files_mib:100},tplCacheAt=0,tplLoading=null;
+  async function loadTemplates(force=false){
+   if(!online)return tplCache;
+   if(tplLoading)return tplLoading;
+   if(!force&&tplCacheAt&&Date.now()-tplCacheAt<15000)return tplCache;
+   tplLoading=(async()=>{
+    try{
+     const data=await request("templates/");
+     if(!alive())return tplCache;
+     tplCache={
+      shared:Array.isArray(data.shared)?data.shared:[],
+      mine_private:Array.isArray(data.mine_private)?data.mine_private:[],
+      recycle:Array.isArray(data.recycle)?data.recycle:[],
+      all_private:Array.isArray(data.all_private)?data.all_private:null,
+      is_superuser:!!data.is_superuser,pending_purge_count:data.pending_purge_count||0,max_files_mib:data.max_files_mib||100
+     };
+     tplCacheAt=Date.now();refreshTemplateBadge();return tplCache;
+    }catch(err){tell(err.message,true);return tplCache}
+    finally{tplLoading=null}
+   })();
+   return tplLoading;
+  }
+  function refreshTemplateBadge(){
+   if(!templateButton)return;
+   const n=(api.getUser()?.is_superuser||tplCache.is_superuser)?tplCache.pending_purge_count||0:0;
+   templateButton.querySelector(".pm-tpl-badge")?.remove();
+   templateButton.setAttribute("aria-label",n?"模板管理，"+n+" 项待审彻底删除":"模板管理");
+   if(n)templateButton.append(el("span","pm-tpl-badge",n>99?"99+":String(n)));
+  }
+  function templateGroups(){
+   return [
+    {label:"空白导图",items:[{value:"empty",label:"空白导图"}]},
+    {label:"共享模板",items:tplCache.shared.map(t=>({value:"tpl:"+t.id,label:t.title+"（"+(t.mode==="shared_locked"?"只读共享":"可编辑共享")+"）"}))},
+    {label:"我的隐私模板",items:tplCache.mine_private.map(t=>({value:"tpl:"+t.id,label:t.title}))},
+   ];
+  }
+  async function newMap(initial="empty",source=current){
    if(!online)return signIn();
-   const titles={empty:"新项目",sample:"项目协作示例",...jobNames},hints={
-    empty:"从一个独立任务开始，按需拆分成并行任务。",
-    sample:"包含 14 个任务和 1 个汇总框，默认逐项确认。",
-    copy:"复制任务、连线和附件原件，不复制密钥与执行结果。",
-    combined:"把序时账、底稿和各公司过程表一起放进一个节点。可直接编辑任务要求，执行后下载底稿、过程表和链接到 Excel 的 Word 报告。",
-    expense:"三个普通任务依次完成分类填表、回写 Notes 和生成 Word。可在每一步核对结果、补充附件或更换模型。",
-    notes_word:"已有填好的过程表时，直接按 Notes 的科目和年度生成 Word。每家公司一份，金额保留 Excel 链接。"
+   await loadTemplates(true);
+   if(!alive())return;
+   if(initial==="sample"){
+    const preset=tplCache.shared.find(t=>t.title==="项目协作示例");
+    initial=preset?"tpl:"+preset.id:"empty";
+   }
+   const groups=templateGroups(),byValue=new Map();
+   for(const g of groups)for(const item of g.items)byValue.set(item.value,item);
+   if(initial!=="copy"&&!byValue.has(initial))initial="empty";
+   const allKnown=tplCache.shared.concat(tplCache.mine_private);
+   const defaultTitle=v=>{
+    if(v==="empty"||v==="copy")return v==="empty"?"新项目":((source?source.title.slice(0,76):"导图")+" 副本");
+    return allKnown.find(item=>"tpl:"+item.id===v)?.title.slice(0,80)||"新项目";
    };
-   const body=el("div","pm-dialog-body"),name=input(type==="copy"?source.title.slice(0,76)+" 副本":titles[type],80);
-   body.append(field("导图名称",name),note(hints[type]));
+   const defaultHint=v=>{
+    if(v==="copy")return "复制任务、连线和附件原件，不复制密钥与执行结果。";
+    if(v==="empty")return "从一个独立任务开始，按需拆分成并行任务。";
+    const t=allKnown.find(item=>"tpl:"+item.id===v);
+    return (t&&t.description)?t.description:"基于所选模板新建导图（不复制密钥与执行结果，参考附件按模板设置克隆）。";
+   };
+   let type=initial,lastTitle=defaultTitle(type);
+   const body=el("div","pm-dialog-body"),hint=note(defaultHint(type)),name=input(lastTitle,80);
+   body.append(field("导图名称",name),hint);
    if(type!=="copy"){
-    const template=select([["empty","空白导图"],...Object.entries(jobNames),["sample","项目协作示例"]],type);
+    const template=el("select","pm-field");template.setAttribute("aria-label","导图模板");
+    for(const group of groups){
+     const g=el("optgroup");g.label=group.label;
+     for(const item of group.items){const opt=el("option","",item.label);opt.value=item.value;g.append(opt)}
+     template.append(g);
+    }
+    template.value=type;
     body.append(field("导图模板",template));
-    template.onchange=()=>{
+    template.addEventListener("change",()=>{
      type=template.value;
-     if(Object.values(titles).includes(name.value))name.value=titles[type];
-     body.querySelector(".pm-note").textContent=hints[type];
-    };
+     const nextTitle=defaultTitle(type);
+     if(!name.value.trim()||name.value===lastTitle)name.value=nextTitle;
+     lastTitle=nextTitle;hint.textContent=defaultHint(type);
+    });
    }
    const add=()=>{
-    if(!name.value.trim()){name.focus();return}
-    const graph=type==="copy"?copy(source.graph):type==="sample"?example().graph:jobNames[type]?bookGraph(type):{mode:defaultMode,nodes:[newTask("第一个任务")]};
-    if(type==="empty")arrange(graph.nodes);
-    create({title:name.value.trim(),graph});
+    const title=name.value.trim();if(!title){name.focus();return}
+    if(type==="copy")return create({title,graph:copy(source.graph)});
+    if(type.startsWith("tpl:"))return create({title,template_id:type.slice(4)});
+    const graph={mode:defaultMode,nodes:[newTask("第一个任务")]};arrange(graph.nodes);
+    create({title,graph});
    };
    const box=showDialog("新建导图",body,[btn("取消",null,()=>box.close()),btn("创建导图","plus",add,"pm-primary")]);
    name.onkeydown=e=>{if(e.key==="Enter"&&!e.isComposing)add()};name.focus();name.select();
   }
-  function workflowMenu(){
-   if(!editable())return;
-   const body=el("div","pm-dialog-body"),list=el("div","pm-config pm-workflows");
-   const choose=(text,action)=>{
-    list.append(btn(text,"plus",()=>{box.close();action()},"pm-list-entry"));
+  async function ensureCurrentSaved(){
+   if(!online){signIn();return false}
+   if(busy||attaching){tell("请等待当前操作完成后再保存为模板。");return false}
+   if(!await save()||!alive())return false;
+   if(current.id&&!current.running){
+    try{const fresh=await request(current.id+"/");if(alive()&&current&&fresh.id===current.id)current=fresh}catch{}
+   }
+   return !!current;
+  }
+  function modeSelect(value,disabled=false){
+   const s=select([["shared_edit","可编辑共享导图模板"],["shared_locked","不可编辑共享导图模板"],["private","隐私导图模板"]],value);
+   s.disabled=disabled;return s;
+  }
+  function checkboxField(labelText,checked){
+   const label=el("label","pm-check"),box=el("input");box.type="checkbox";box.checked=checked;
+   label.append(box,el("span","",labelText));return {label,box};
+  }
+  function returnToTemplatesOnClose(box,tab,doneFlag){
+   box.addEventListener("close",()=>{
+    win.setTimeout(()=>{if(!doneFlag.value&&alive()&&!modal&&!root.hidden)openTemplates(tab)},0);
+   });
+  }
+  async function saveTemplateDialog(fromTemplates=false,presetTargetId="",tab="shared"){
+   if(!await ensureCurrentSaved())return;
+   await loadTemplates(true);
+   if(!alive())return;
+   const editableList=[...tplCache.shared,...tplCache.mine_private];
+   for(const extra of tplCache.all_private||[])if(!editableList.some(t=>t.id===extra.id))editableList.push(extra);
+   const canOverwrite=editableList.filter(t=>t.can_edit);
+   const body=el("div","pm-dialog-body"),kindSelect=select([["new","另存为新模板"],["overwrite","覆盖更新已有模板"]],presetTargetId?"overwrite":"new");
+   body.append(field("保存方式",kindSelect));
+   const targetWrap=el("div"),targetSelect=el("select","pm-field");targetSelect.setAttribute("aria-label","覆盖目标模板");
+   for(const t of canOverwrite){const o=el("option","",t.title+"（"+t.mode_label+"）");o.value=t.id;targetSelect.append(o)}
+   if(!canOverwrite.length){const o=el("option","","（暂无可编辑的模板）");o.value="";targetSelect.append(o)}
+   targetSelect.value=presetTargetId||canOverwrite[0]?.id||"";
+   targetWrap.append(field("目标模板",targetSelect));body.append(targetWrap);
+   const name=input(current.title.slice(0,80),80),desc=input("",240,"textarea");desc.rows=2;
+   const modeSel=modeSelect("shared_edit"),modeHint=note("可编辑共享：全员可见可改；不可编辑共享：全员可见可用，仅创建者与超管可改；隐私：仅创建者与超管可见。模式后续仅创建者或超管可切换。");
+   const refs=current.graph.nodes.flatMap(n=>(n.files||[]).filter(f=>f.id)),totalBytes=refs.reduce((s,f)=>s+(f.size||0),0);
+   const inc=checkboxField("一并保存节点输入的参考附件（如底稿模板文件）到模板中",false);
+   inc.box.disabled=!refs.length;
+   const fileHint=note(refs.length?
+    "当前导图含 "+refs.length+" 份节点原件（共 "+(totalBytes/1048576).toFixed(2)+" MiB）；单模板参考附件上限 "+(tplCache.max_files_mib||100)+" MiB。附件独立复制到模板存储区，不包含密钥与执行结果。":
+    "当前导图暂无已上传原件附件，模板仅保存节点结构与任务要求。");
+   body.append(field("模板名称",name),field("模板简介（选填）",desc),field("模板模式",modeSel),modeHint,inc.label,fileHint);
+   const applyTarget=t=>{
+    if(!t)return;
+    name.value=t.title;desc.value=t.description||"";modeSel.value=t.mode;modeSel.disabled=!t.can_edit_mode;
    };
-   body.append(list);
-   list.append(el("strong","","新建导图"));
-   choose("一个任务完成底稿、Notes 和 Word",()=>newMap("combined"));
-   choose("分三步完成管理费用核对",()=>newMap("expense"));
-   choose("已有过程表，直接生成 Word",()=>newMap("notes_word"));
-   list.append(el("strong","","添加到当前导图"));
-   choose("添加管理费用任务",()=>add("expense"));
-   const parent=picked()?.kind==="task";
-   choose(parent?"从选中任务的过程表生成 Word":"添加 Notes 转 Word 任务",()=>add("notes_word"));
-   const box=showDialog("审计工作流",body,[]);
+   const syncKind=()=>{
+    const ow=kindSelect.value==="overwrite";targetWrap.hidden=!ow;
+    if(ow)applyTarget(canOverwrite.find(item=>item.id===targetSelect.value));
+    else{name.value=current.title.slice(0,80);desc.value="";modeSel.value="shared_edit";modeSel.disabled=false}
+   };
+   kindSelect.addEventListener("change",syncKind);
+   targetSelect.addEventListener("change",()=>applyTarget(canOverwrite.find(item=>item.id===targetSelect.value)));
+   syncKind();
+   if(presetTargetId){kindSelect.value="overwrite";targetSelect.value=presetTargetId;syncKind()}
+   const doneFlag={value:false};let busySave=false;
+   const submit=async()=>{
+    if(busySave)return;
+    const title=name.value.trim();if(!title){name.focus();return}
+    const overwrite=kindSelect.value==="overwrite",targetId=overwrite?targetSelect.value:"";
+    if(overwrite&&!targetId)return tell("请选择要覆盖更新的模板。",true);
+    busySave=true;
+    try{
+     const payload={title,description:desc.value.trim(),mode:modeSel.value,include_files:inc.box.checked,source_map_id:current.id||undefined};
+     const reply=overwrite?
+      await request("templates/"+targetId+"/",{...payload,action:"save",graph:copy(current.graph)}):
+      await request("templates/",{...payload,graph:copy(current.graph)});
+     if(!alive())return;
+     doneFlag.value=true;box.close();tplCacheAt=0;await loadTemplates(true);tell(overwrite?"已更新模板「"+reply.item.title+"」":"已保存模板「"+reply.item.title+"」");
+     if(fromTemplates)openTemplates(tab);
+    }catch(err){busySave=false;tell(err.message,true)}
+   };
+   const box=showDialog(presetTargetId?"覆盖更新模板":"另存为模板",body,[btn("取消",null,()=>box.close()),btn("保存模板","check",submit,"pm-primary")]);
+   box.classList.add("pm-tpl-dialog");
+   if(fromTemplates)returnToTemplatesOnClose(box,tab,doneFlag);
+  }
+  function editTemplateMetaDialog(t,tab){
+   const body=el("div","pm-dialog-body"),name=input(t.title,80),desc=input(t.description||"",240,"textarea");desc.rows=2;
+   const modeSel=modeSelect(t.mode,!t.can_edit_mode);
+   body.append(field("模板名称",name),field("模板简介（选填）",desc),field("模板模式",modeSel),
+    note(t.can_edit_mode?"模式可随时在三种模式间调整。":"仅模板创建者或超级管理员可更改模板模式。"));
+   const doneFlag={value:false};let savingTpl=false;
+   const submit=async()=>{
+    if(savingTpl)return;
+    const title=name.value.trim();if(!title){name.focus();return}
+    savingTpl=true;
+    try{
+     const payload={action:"save",title,description:desc.value.trim()};
+     if(t.can_edit_mode)payload.mode=modeSel.value;
+     await request("templates/"+t.id+"/",payload);
+     doneFlag.value=true;box.close();tplCacheAt=0;await loadTemplates(true);tell("模板信息已保存");openTemplates(tab);
+    }catch(err){savingTpl=false;tell(err.message,true)}
+   };
+   const box=showDialog("编辑模板信息",body,[btn("取消",null,()=>box.close()),btn("保存","check",submit,"pm-primary")]);
+   box.classList.add("pm-tpl-dialog");returnToTemplatesOnClose(box,tab,doneFlag);
+  }
+  function openTemplates(initialTab="shared"){
+   if(!online)return signIn();
+   const body=el("div","pm-dialog-body"),tabs=el("div","pm-tpl-tabs"),listWrap=el("div","pm-tpl-body");
+   tabs.setAttribute("role","tablist");body.append(tabs,listWrap);
+   let currentTab=initialTab;
+   const isSuper=()=>!!(api.getUser()?.is_superuser||tplCache.is_superuser);
+   function tabDefs(){
+    const defs=[["shared","共享模板"],["mine","我的隐私"]];
+    if(isSuper())defs.push(["all_private","全部隐私模板"]);
+    defs.push(["recycle","回收站"]);
+    return defs;
+   }
+   function renderTabs(){
+    tabs.replaceChildren();
+    for(const [key,label] of tabDefs()){
+     const b=btn(label,null,()=>{currentTab=key;render()},"pm-tpl-tab"+(currentTab===key?" is-on":""));
+     b.setAttribute("role","tab");b.setAttribute("aria-selected",String(currentTab===key));
+     if(key==="recycle"&&isSuper()&&tplCache.pending_purge_count>0)b.append(el("span","pm-tpl-badge",String(tplCache.pending_purge_count)));
+     tabs.append(b);
+    }
+   }
+   async function refresh(){
+    tplCacheAt=0;await loadTemplates(true);
+    if(alive()&&listWrap.isConnected)render();
+   }
+   async function doAction(t,action,extra={},confirmMsg=""){
+    if(confirmMsg&&!win.confirm(confirmMsg))return;
+    try{
+     await request("templates/"+t.id+"/",{action,...extra});
+     await refresh();
+     if(!listWrap.isConnected&&alive())openTemplates(currentTab);
+    }catch(err){tell(err.message,true)}
+   }
+   function promptPurgeRequest(t){
+    const b=el("div","pm-dialog-body"),reason=input("",200,"textarea");reason.rows=2;
+    b.append(note("提交后模板继续保留在回收站（不会自动清理），由超级管理员决定是否彻底删除。"),field("申请原因（选填）",reason));
+    const doneFlag={value:false};
+    const child=showDialog("申请彻底删除模板",b,[btn("取消",null,()=>child.close()),btn("提交申请","check",async()=>{
+     try{
+      await request("templates/"+t.id+"/",{action:"purge_request",reason:reason.value.trim()});
+      doneFlag.value=true;child.close();tplCacheAt=0;await loadTemplates(true);tell("已提交彻底删除申请");openTemplates("recycle");
+     }catch(err){tell(err.message,true)}
+    },"pm-primary")]);
+    child.classList.add("pm-tpl-dialog");returnToTemplatesOnClose(child,"recycle",doneFlag);
+   }
+   function renderCard(t){
+    const card=el("div","pm-tpl-card"),main=el("div","pm-tpl-main"),line=el("div","pm-tpl-titleline"),actions=el("div","pm-tpl-actions");
+    line.append(el("strong","pm-tpl-title",t.title),el("span","pm-tpl-pill pm-mode-"+t.mode,t.mode_label));
+    if(t.builtin)line.append(el("span","pm-tpl-pill pm-builtin","初始模板"));
+    if(t.attachment_count>0)line.append(el("span","pm-tpl-pill pm-files","含 "+t.attachment_count+" 份参考附件"));
+    main.append(line,el("p","pm-tpl-desc",t.description||"暂无简介"));
+    const meta=text=>{if(text)main.append(el("small","pm-tpl-meta",text))};
+    const ownerLabel=t.owner||"系统初始",editorLabel=t.updated_by&&t.updated_by!==ownerLabel?t.updated_by:ownerLabel;
+    if(currentTab==="recycle"){
+     meta("创建人："+ownerLabel+" · 移入时间："+(t.trashed_at?new Date(t.trashed_at).toLocaleString("zh-CN"):"—")+" · 删除人："+(t.trashed_by||"—"));
+     if(t.purge_requested){
+      line.append(el("span","pm-tpl-pill pm-warn","待超管审批彻底删除"));
+      meta("申请人："+(t.purge_requested_by||"—")+(t.purge_reason?" · 原因："+t.purge_reason:""));
+     }else meta("回收站模板不会自动过期清理。");
+     if(t.can_restore)actions.append(btn(t.purge_requested&&isSuper()?"驳回并恢复":"恢复",null,()=>doAction(t,"restore"),"pm-primary"));
+     else if(t.purge_requested){const wait=btn("等待超管审批",null,()=>{});wait.disabled=true;actions.append(wait)}
+     if(t.can_purge_request)actions.append(btn("申请彻底删除",null,()=>promptPurgeRequest(t)));
+     if(isSuper()){
+      if(t.purge_requested)actions.append(btn("仅驳回申请",null,()=>doAction(t,"dismiss_purge")));
+      actions.append(btn(t.purge_requested?"同意彻底删除":"彻底删除","trash",()=>doAction(t,"purge",{},"确认彻底删除模板「"+t.title+"」？此操作不可恢复，模板参考附件副本将一并清除。"),"pm-danger"));
+     }
+    }else{
+     meta("创建人："+ownerLabel+" · 最后修改："+editorLabel+(t.updated?" · "+new Date(t.updated).toLocaleString("zh-CN"):""));
+     actions.append(btn("使用模板","plus",()=>{newMap("tpl:"+t.id)},"pm-primary"));
+     if(t.can_edit){
+      actions.append(btn("编辑信息","edit",()=>editTemplateMetaDialog(t,currentTab)));
+      actions.append(btn("覆盖更新",null,()=>saveTemplateDialog(true,t.id,currentTab)));
+     }
+     if(t.can_trash)actions.append(btn("移入回收站","trash",()=>doAction(t,"trash",{},"将模板「"+t.title+"」移入回收站？移入后不会自动清理，可在回收站中恢复或申请彻底删除。"),"pm-danger"));
+    }
+    card.append(main,actions);return card;
+   }
+   function render(){
+    renderTabs();listWrap.replaceChildren();
+    const holder=el("div","pm-tpl-list");listWrap.append(holder);
+    if(currentTab==="shared")holder.append(note("获项目导图授权的用户共享此模板库；「空白导图」为固定内置项，可在「新建导图」中选择。"));
+    else if(currentTab==="mine")holder.append(note("仅创建者与超级管理员可见并编辑的隐私模板。"));
+    else if(currentTab==="all_private")holder.append(note("超级管理员专属视图：查看全站所有授权用户的隐私模板（含创建人标注）。"));
+    else holder.append(note("模板移入回收站后不自动过期；普通模板可恢复或提交彻底删除申请，所有彻底删除均须超级管理员同意。"));
+    let items=[];
+    if(currentTab==="shared")items=tplCache.shared;
+    else if(currentTab==="mine")items=tplCache.mine_private;
+    else if(currentTab==="all_private")items=tplCache.all_private||[];
+    else items=tplCache.recycle;
+    if(!items.length)holder.append(el("p","pm-note","暂无模板记录。"));
+    for(const t of items)holder.append(renderCard(t));
+   }
+   render();
+   const box=showDialog("模板管理",body,[btn("另存当前导图为模板","plus",()=>{box.close();saveTemplateDialog(true,"",currentTab)},"pm-primary"),btn("关闭",null,()=>box.close())]);
+   box.classList.add("pm-tpl-dialog","pm-tpl-manager");
+   loadTemplates(true).then(()=>{if(alive()&&box.open)render()});
   }
   function bookTask(type,after=[]){
    const names={combined:"管理费用报告",paper:"分类并填入底稿",expense:"回写各公司 Notes",notes_word:"Notes 转 Word"};
@@ -559,7 +796,7 @@ function createFinProjects(doc,win,api,library){
 
   function maps(){
    const body=el("div","pm-dialog-body");
-   body.append(row(btn("新建导图","plus",()=>newMap(),"pm-primary"),btn("使用示例","layout",()=>newMap("sample"))));
+   body.append(row(btn("新建导图","plus",()=>newMap(),"pm-primary"),btn("使用示例","layout",()=>newMap("sample")),btn("模板管理","templates",()=>openTemplates("shared"))));
    if(!config.maps.length)body.append(note("还没有保存导图。修改当前示例或新建自己的项目即可开始。"));
    const list=el("div","pm-list");
    for(const map of config.maps){
@@ -601,6 +838,7 @@ function createFinProjects(doc,win,api,library){
    function choice(s,i,fn,danger=false){body.append(btn(s,i,()=>{box.close();fn()},danger?"pm-danger":""))}
    choice("重命名导图","edit",rename);
    choice("复制当前导图","file",()=>newMap("copy"));
+   choice("另存为模板","templates",()=>saveTemplateDialog(false));
    choice("执行记录","time",log);
    choice("导出报告","export",report);
    if(nodes().some(k=>state(k).files?.length))choice("打包下载全部产出文件 (.zip)","export",()=>downloadFile(BASE+current.id+"/bundle/",current.title+"-产出.zip"));
@@ -2072,7 +2310,7 @@ function createFinProjects(doc,win,api,library){
   const back=link("效率工具","#tools"),pageName=el("span","pm-heading","项目集成管理（内测中）"),titleButton=btn("我的导图",null,maps,"pm-map-name"),
     mode=select([["review","逐项确认"],["auto","自动执行"]],"review"),historyButton=btn("撤销","undo",()=>undo(),"",true),
     redoButton=btn("重做","redo",()=>undo(true),"",true),addButton=btn("新任务","plus",()=>add("root")),
-    workflowButton=btn("审计工作流","sheet",workflowMenu,"pm-workflow-button"),
+    templateButton=btn("模板管理","templates",()=>openTemplates("shared"),"pm-template-button"),
     selectButton=btn("多选","pin",()=>{moreSelect=!moreSelect;inspect=false;render();stage.focus({preventScroll:true})}),
     settingsButton=btn("模型设置","model",()=>modelSettings()),run=btn("运行","play",()=>start(),"pm-primary"),
     stop=btn("停止","stop",()=>confirmAction("停止运行","停止后不会派发新任务。已发出的模型请求可能仍会计费，迟到的结果会被忽略。","停止运行",()=>command("stop"),true),"pm-danger"),
@@ -2093,7 +2331,7 @@ function createFinProjects(doc,win,api,library){
   const gap=()=>el("span","pm-divider"),space=()=>el("span","pm-spacer");
   bar.append(back,gap(),pageName,titleButton,stateButton,space(),settingsButton,mode,run,stop,
    btn("导图选项","more",more,"pm-options",true));
-  toolbar.append(btn("新建导图","file",()=>newMap()),workflowButton,gap(),addButton);
+  toolbar.append(btn("新建导图","file",()=>newMap()),templateButton,gap(),addButton);
   for(const [key,text] of [["child","子节点"],["parallel","并行节点"],["join","汇总框"]]){
    buttons[key]=btn(text,key,()=>add(key));toolbar.append(buttons[key]);
   }
@@ -2114,7 +2352,8 @@ function createFinProjects(doc,win,api,library){
    const locked=busy||!!attaching||current.running||!online||conflict;
    stage.classList.toggle("pm-editable",!locked);
    stage.classList.toggle("pm-ports",!locked&&selected.length<2&&!moreSelect);
-   for(const button of [mode,arrangeButton,addButton,workflowButton])button.disabled=locked;
+   for(const button of [mode,arrangeButton,addButton])button.disabled=locked;
+   templateButton.disabled=!online||busy;
    for(const key of Object.keys(buttons)){
     const b=buttons[key];b.disabled=locked||!selected.length;
     b.title=b.getAttribute("aria-label")+" · "+shortcutLabel(key);
@@ -2182,6 +2421,7 @@ function createFinProjects(doc,win,api,library){
    }finally{root.removeAttribute("aria-busy")}
   }
   const options=bar.lastElementChild;
+  if(online)loadTemplates(true);
   load();
   return {
    resume(){

@@ -497,6 +497,8 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 **0031 现场基线**。r49 增加 0031_addin_devices。r50 用原包和 ops-v1 做 verify，核对设备、别名、访问、用户授权与导图索引，迁移计划为空。执行前确保没有正在运行的导图。main 已包含 r48 至 r50 的完整网站源码。后续发布时先验证 B1 所列原包，再对照[本轮发布源码清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/scope.json>)、[前序完整清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/baseline-sha.json>)和[三次发布的增量清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/main-integrate-50/source-manifest.json>)。核对 site_learning.js 时需同时保留 r48 发票操作与 r50 项目资源大小和时间。切勿从旧分支整站重建覆盖现网。
 
+**0032 现场基线**。r51b 从 0031_addin_devices 升至 0032_project_templates，新增导图模板三模式、模板参考附件独立包、内置 4 预设播种及发票附件双向合并与 PDF 合并下载。后续发布先用 B1 当前原包做 ops-v1 verify，再对照[本轮发布源码与目标摘要清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/templates-invoices-51/scope.json>)、[修改前基线哈希清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/templates-invoices-51/baseline-sha.json>)、[本轮构建脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/templates-invoices-51/release.py>)和[0032 起止迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/templates-invoices-51/probe.py>)。site_learning.js 仍按五个源文件 LF 拼接、site_style.css 按两个样式文件拼接后打补丁，切勿只替换单个源文件导致服务器拼接串失配。执行发布前探针确认无 run 非空的导图；r51 首次尝试因探针直接 import pypdfium2 失败触发控制器在恢复流量前自动还原文件与数据库，未复用已占用版本名而改用 r51b 一次通过，回滚完整性由复验回执证实。
+
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
 确认本轮版本、摘要和变更范围，告知网站服务会短暂重启。同一时刻由一台设备发布。先验证新包，核对服务、数据库、受保护数据和生产父页摘要。新包首次发布的预检应显示 `before` 和预期 `target`。已显示 `after` 的版本只需复验。AI 读取并核对预检结果后，再执行发布命令。以下两段命令仅用于 site-v2 包。
@@ -587,6 +589,8 @@ r45 沿用 0029 和 ops-v1 原包复验。访问明细基集由 xyserver/visits.
 当预览只有红色底版、二维码和税号时，先检查 PDF 文字层和实际渲染结果。未嵌入的 STSong-Light 可能使用 UniGB-UCS2-H。Ubuntu 需安装 fonts-noto-cjk、fontconfig、poppler-data 和 poppler-utils。核对 fc-list 中文字体、Adobe-GB1 的 CMap 和 cidToUnicode 文件。新环境按 requirements-server.txt 安装 pypdfium2。r20 增量安装将对应架构的库解压到 xyserver/_pdfium20，回滚保留系统包。
 
 invoice_pdf.py 由独立子进程读取字符坐标并重建行。invoice_ocr.py 先读原生文字，用 PDFium 补充字段，按字符区域查验 Poppler 的实际输出，缺字时换 PDFium 重绘。两次均失败时阻止残图进入 OCR。没有文字位置的扫描件只检查基本图像有效性。启用核验时保留独立的图像识别比对。测试覆盖两种渲染器都丢字、同页多票、分页缓存与核验冲突。真实票据只在本机回归，发布时用合成的非嵌入中文字体 PDF 验证服务环境。
+
+合并下载同样遵守「PDFium 不进入 Django Web 线程」原则：invoice_pdf.py 新增 merge 子命令，由 invoice_bridge.py 以 `python -I -B xyserver/invoice_pdf.py merge` 独立子进程执行，设置 RLIMIT_AS/RLIMIT_CPU/RLIMIT_CORE 并限制并发槽位与超时；按调用方传入的逻辑文件名扩展名识别 PDF/图片（补充附件磁盘实体是 .blob 后缀，不能按磁盘路径后缀判断格式）。服务器探针验证 pypdfium2 可用性时也必须用 `-I` 子进程并显式加入 xyserver/_pdfium20，不能在探针进程内直接 import。
 
 ## 8. r25 分包、任务与版本化构建
 

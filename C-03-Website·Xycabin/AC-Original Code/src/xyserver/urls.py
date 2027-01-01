@@ -1,7 +1,7 @@
 from django.urls import path
 from . import views
 
-from . import invoice_api, server_files, project_api, addin_publish, addin_login
+from . import invoice_api, server_files, project_api, addin_publish, addin_login, project_templates
 
 urlpatterns = [
     path('api/addin/<slug:action>/', addin_login.native),
@@ -10,6 +10,9 @@ urlpatterns = [
     path('api/automation/release-downloads/', addin_publish.automate),
     path('api/automation/release-downloads/<slug:slug>/', addin_publish.automate),
     path('api/projects/', project_api.collection),
+    path('api/projects/templates/', project_templates.templates),
+    path('api/projects/templates/admin-recycle/', project_templates.admin_template_recycle),
+    path('api/projects/templates/<uuid:identity>/', project_templates.template_detail),
     path('api/projects/attachment/', project_api.attachment),
     path('api/projects/expense-rules/', project_api.expense_rules),
     path('api/projects/test/', project_api.test_provider),
@@ -20,6 +23,8 @@ urlpatterns = [
     path('api/projects/<uuid:identity>/', project_api.detail),
     path('api/admin/project-shortcuts/', project_api.project_shortcuts),
     path('api/invoices/<slug:op>/', invoice_api.api),
+    path('downloads/invoices/supp/<uuid:identity>/<uuid:attachment>/', invoice_api.supp_download),
+    path('media/invoices/supp/<uuid:identity>/<uuid:attachment>/', invoice_api.supp_download, {'inline': True}),
     path('downloads/invoices/<slug:kind>/<uuid:identity>/', invoice_api.download),
     path('api/auth/device/', views.device_login),
     path('api/auth/activate/', views.activate),

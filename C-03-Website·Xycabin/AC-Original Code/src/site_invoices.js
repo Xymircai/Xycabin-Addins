@@ -2589,19 +2589,39 @@ function cabinInvoiceDesk(doc,win,api){
     }
    });
   }
-  function openCorrectModal(recordId){
-   cabinInvoiceCorrector(doc,win,api,{
-    record_id:recordId,
-    onSaved:async res=>{
-     const parts=[res.mode==='attachment'?'附件信息已保存':'发票信息已保存'];
-     if(res.filename)parts.push('文件名：'+res.filename);
-     if(res.synced_attachments&&res.synced_attachments.length)parts.push('同步更新 '+res.synced_attachments.length+' 份关联附件');
-     if(res.verify_warning)parts.push('重新验真提示：'+res.verify_warning);
-     else if(res.verify_results&&res.verify_results.length)parts.push('重新验真：'+res.verify_results.map(v=>v.state_label||v.error||'已完成').join('、'));
-     feedback.textContent=parts.join('；')+'。';
-     await load();
-    }
+  function openSuppOwnerModal(att){
+   cabinOwnerEditor(doc,win,api,{
+    targets:[{type:'file_attachment',parent_type:att.parent_kind||'learning',parent_id:att.parent_id,attachment_id:att.attachment_id,name:att.name,kind:'attachment',owner:att.owner,person:att.person}],
+    access:api.downloadAccess,
+    onSaved:async()=>{feedback.textContent='已修改补充附件「'+att.name+'」的上传人。';await load()}
    });
+  }
+  function openSuppEditModal(att){
+   const d=popup('编辑补充附件'),grid=el('div','','iv-grid');
+   const name=field(grid,'附件名称',att.name,null,'text',{full:true}),
+         tag=field(grid,'标签（选填）',att.tag||'',null,'text'),
+         note=field(grid,'简短说明（选填）',att.note||'',null,'text');
+   name.maxLength=160;name.required=true;tag.maxLength=32;note.maxLength=300;
+   d.append(grid,msg('支持重命名、标签与说明修改，保存后实时同步回文件库与发票管理下拉附件。'));
+   d.append(row(btn('保存',async()=>{
+    const reply=await post('supp_edit',{parent_doc:att.doc,attachment_id:att.attachment_id,fields:{name:name.value,tag:tag.value,note:note.value}});
+    d.close();feedback.textContent='补充附件「'+(reply.item&&reply.item.name||name.value)+'」已保存。';await load();
+   },true)));
+  }
+  async function previewSupplementary(att){
+   if(!att.preview_url)return;
+   const d=popup(att.name,'iv-supp-preview');
+   if(att.preview==='pdf'){
+    const frame=el('iframe');frame.src=att.preview_url;frame.title=att.name;frame.style.cssText='width:100%;height:62vh;border:0;background:#fff';d.append(frame);
+   }else if(att.preview==='image'){
+    const img=el('img');img.src=att.preview_url;img.alt=att.name;img.style.cssText='max-width:100%;max-height:62vh;display:block;margin:0 auto';d.append(img);
+   }else if(att.preview==='video'||att.preview==='audio'){
+    const media=el(att.preview);media.controls=true;media.src=att.preview_url;media.style.cssText='max-width:100%;display:block';d.append(media);
+   }else if(att.preview==='text'||att.preview==='markdown'){
+    const pre=el('pre','正在读取…','iv-preview-text');pre.style.whiteSpace='pre-wrap';d.append(pre);
+    try{const text=await api.request(att.preview_url,{attachmentText:true});pre.textContent=typeof text==='string'?text:JSON.stringify(text,null,2)}catch(e){pre.textContent=e.message}
+   }
+   const dl=link('下载',att.download_url);dl.download=att.name||'';d.append(row(dl));
   }
   const bulkVerifyBtn=btn('批量验真',async()=>{
    const verifiable=Array.from(selectedRows.values()).filter(x=>x.can_verify);
@@ -2805,12 +2825,19 @@ function cabinInvoiceDesk(doc,win,api){
     cell(r.amount??'—',r.effective??(r.kind==='attachment'?'不计入合计':'未计入'));
     cell(r.checked?new Date(r.checked).toLocaleDateString():'—',r.due?'复验 '+new Date(r.due).toLocaleDateString():'');
     const a=cell('','','iv-col-ops'),ops=el('div','','iv-ops-wrap');a.append(ops);
-    if(!mine&&r.detail)ops.append(btn('详情',async()=>detail(r,res,load)));
-    if(!mine&&r.can_correct)ops.append(btn('修改发票信息',()=>openCorrectModal(r.id)),btn('修改上传人',()=>openOwnerModal([rowMeta])));
+    if(!mine&&r.detail)ops.append(btn(r.can_correct||r.review?'详情与编辑':'详情',async()=>detail(r,res,load,false)));
+    if(mine)ops.append(btn('详情',async()=>detail(r,res,load,true)));
     if(!mine&&r.can_verify)ops.append(btn(r.checked?'复验':'验真',async()=>{
      await runForegroundVerify([rowMeta],'发票真伪核验',load);
     }));
-    if(r.original||mine&&r.stage==='released')ops.append(link('原件',url('original',r.doc)));
+    if(r.original||mine&&r.stage==='released'){
+     const dl=link('下载',url('bundle',r.doc));dl.dataset.bundleDownload='1';
+     dl.addEventListener('click',()=>{
+      if(r.bundle_fallback_hint){feedback.textContent='部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包 ZIP（含已合并 PDF 与其余原件）开始下载。';return}
+      if(atts.length)feedback.textContent='正在下载合并 PDF：主文件与 '+atts.length+' 份附件已合并为单个 PDF 文件。';
+     });
+     ops.append(dl);
+    }
     if(!mine&&r.can_delete)ops.append(btn('删除',async()=>{
      const multiNote=r.pages>1?'（该文件共 '+r.pages+' 页，整份原件及全部页明细将一并移除）':'';
      const attNote=atts.length?'（另含 '+atts.length+' 份关联附件，将一并移入回收站）':'';
@@ -2828,14 +2855,16 @@ function cabinInvoiceDesk(doc,win,api){
     },'iv-danger'));
     tbody.append(tr);
     for(const att of atts){
-     const subTr=el('tr','','iv-att-subrow');
+     const isSupp=att.source==='file';
+     const subTr=el('tr','','iv-att-subrow'+(isSupp?' iv-supp-subrow':''));
      subTr.hidden=!isOpen;
      subTr.setAttribute('data-parent-invoice',String(r.id));
+     if(isSupp)subTr.dataset.suppAttachment=att.attachment_id;
      const subCell=(value,hint,cls='')=>{const td=el('td',value,cls);if(hint)td.append(el('small',hint));subTr.append(td);return td};
      const attMeta={id:att.id,doc:att.doc,name:att.name,page:att.page,pages:att.pages,published:att.published,kind:att.kind,owner:att.owner,person:att.person,number:att.fields?.number||'',folder:att.folder,can_verify:false,can_delete:att.can_delete,can_correct:att.can_correct,attachment_count:0};
      if(showCheck){
       const td=el('td','','iv-col-check iv-att-indent-cell');
-      if(att.can_correct||att.can_delete){
+      if(!isSupp&&(att.can_correct||att.can_delete)){
        if(selectedRows.has(att.id))selectedRows.set(att.id,attMeta);
        const cb=el('input');cb.type='checkbox';cb.checked=selectedRows.has(att.id);cb.setAttribute('aria-label','选择 '+att.name);
        cb.onchange=()=>{if(cb.checked)selectedRows.set(att.id,attMeta);else selectedRows.delete(att.id);updateBulk()};
@@ -2845,31 +2874,60 @@ function cabinInvoiceDesk(doc,win,api){
      }
      const attTd=el('td','','iv-col-left iv-att-name-cell');
      const attLine=el('div','','iv-att-name-line');
-     attLine.append(el('span','↳','iv-att-branch'),el('span',(att.fields?.tag||'附件'),'iv-att-tag-pill'),el('span',att.name,'iv-att-filename'));
-     attTd.append(attLine,el('small',att.folder));
+     if(isSupp){
+      attLine.append(el('span','↳','iv-att-branch'),el('span','补充附件','iv-att-tag-pill'),el('span',att.name,'iv-att-filename'));
+      attTd.append(attLine,el('small',[att.tag&&('标签：'+att.tag),att.note,att.folder].filter(Boolean).join(' · ')));
+     }else{
+      attLine.append(el('span','↳','iv-att-branch'),el('span',(att.fields?.tag||'附件'),'iv-att-tag-pill'),el('span',att.name,'iv-att-filename'));
+      attTd.append(attLine,el('small',att.folder));
+     }
      subTr.append(attTd);
-     subCell(att.fields?.number?'关联 '+att.fields.number:'关联附件',att.fields?.date||'');
+     if(isSupp){
+      subCell('补充附件',att.size!=null?formatBytes(att.size):'');
+     }else subCell(att.fields?.number?'关联 '+att.fields.number:'关联附件',att.fields?.date||'');
      const attOwnerTd=subCell('',new Date(att.created).toLocaleDateString());
-     if(!mine&&att.can_correct)attOwnerTd.prepend(cabinOwnerButton(doc,att,()=>openOwnerModal([attMeta])));
-     else attOwnerTd.prepend(att.person?cabinPerson(att,doc):att.owner||'未记录');
-     subCell(res.states[att.state]||'已入库',att.reason,'iv-status '+att.state);
-     subCell(att.amount??'—','不计入合计');
+     if(isSupp){
+      if(att.can_change_owner)attOwnerTd.prepend(cabinOwnerButton(doc,att,()=>openSuppOwnerModal(att)));
+      else attOwnerTd.prepend(att.person?cabinPerson(att,doc):att.owner||'未记录');
+     }else{
+      if(!mine&&att.can_correct)attOwnerTd.prepend(cabinOwnerButton(doc,att,()=>openOwnerModal([attMeta])));
+      else attOwnerTd.prepend(att.person?cabinPerson(att,doc):att.owner||'未记录');
+     }
+     if(isSupp){
+      subCell('补充附件',att.note||'','iv-status');
+      subCell('—','不计入合计');
+     }else{
+      subCell(res.states[att.state]||'已入库',att.reason,'iv-status '+att.state);
+      subCell(att.amount??'—','不计入合计');
+     }
      subCell('—','');
      const attOpTd=subCell('','','iv-col-ops'),attOps=el('div','','iv-ops-wrap');attOpTd.append(attOps);
-     if(!mine&&att.detail)attOps.append(btn('详情',async()=>detail(att,res,load)));
-     if(!mine&&att.can_correct)attOps.append(btn('修改发票信息',()=>openCorrectModal(att.id)),btn('修改上传人',()=>openOwnerModal([attMeta])));
-     if(att.original||mine&&att.stage==='released')attOps.append(link('原件',url('original',att.doc)));
-     if(!mine&&att.can_delete)attOps.append(btn('删除',async()=>{
-      const prompt=att.published
-       ?'确认删除附件「'+att.name+'」？\n\n该附件将同步从所在目录「'+att.folder+'」与发票管理中移入回收站。'
-       :'确认删除未入库附件「'+att.name+'」？';
-      if(!win.confirm(prompt))return;
-      const reply=await post('delete',{id:att.id});
-      feedback.textContent=reply.mode==='trashed'
-       ?'已将附件「'+reply.name+'」移入回收站，并同步从所在文件夹与发票管理中移除。'
-       :'已彻底删除未入库附件「'+reply.name+'」。';
-      await load();
-     },'iv-danger'));
+     if(isSupp){
+      if(att.preview&&att.preview_url)attOps.append(btn('预览',()=>previewSupplementary(att)));
+      const sdl=link('下载',att.download_url);sdl.download=att.name||'';attOps.append(sdl);
+      if(att.can_edit)attOps.append(btn('编辑',()=>openSuppEditModal(att)));
+      if(att.can_change_owner)attOps.append(btn('修改上传人',()=>openSuppOwnerModal(att)));
+      if(att.can_delete)attOps.append(btn('删除',async()=>{
+       if(!win.confirm('确认删除补充附件「'+att.name+'」？\n\n该附件将同步从所在目录「'+att.folder+'」与发票管理下拉附件中移除。'))return;
+       await post('supp_delete',{parent_doc:att.doc,attachment_id:att.attachment_id});
+       feedback.textContent='已删除补充附件「'+att.name+'」，变更已同步回文件库。';await load();
+      },'iv-danger'));
+     }else{
+      if(!mine&&att.detail)attOps.append(btn(att.can_correct||att.review?'详情与编辑':'详情',async()=>detail(att,res,load,false)));
+      if(mine)attOps.append(btn('详情',async()=>detail(att,res,load,true)));
+      if(att.original||mine&&att.stage==='released')attOps.append(link('下载',url('original',att.doc)));
+      if(!mine&&att.can_delete)attOps.append(btn('删除',async()=>{
+       const prompt=att.published
+        ?'确认删除附件「'+att.name+'」？\n\n该附件将同步从所在目录「'+att.folder+'」与发票管理中移入回收站。'
+        :'确认删除未入库附件「'+att.name+'」？';
+       if(!win.confirm(prompt))return;
+       const reply=await post('delete',{id:att.id});
+       feedback.textContent=reply.mode==='trashed'
+        ?'已将附件「'+reply.name+'」移入回收站，并同步从所在文件夹与发票管理中移除。'
+        :'已彻底删除未入库附件「'+reply.name+'」。';
+       await load();
+      },'iv-danger'));
+     }
      subRows.push(subTr);
      tbody.append(subTr);
     }
@@ -2896,15 +2954,45 @@ function cabinInvoiceDesk(doc,win,api){
   await load();
  }
 
- async function detail(r,res,reload){
+ async function detail(r,res,reload,readOnly=false){
   const isAtt=r.kind==='attachment';
-  const data=await post('detail',{id:r.id}),d=popup(isAtt?'附件明细':'发票明细 · 第 '+r.page+' 页'),parts=el('div','','iv-grid');
+  const title=isAtt?(readOnly?'附件详情':'附件详情与编辑'):((readOnly?'发票详情':'发票详情与编辑')+' · 第 '+r.page+' 页');
+  const data=await post('detail',{id:r.id}),d=popup(title),parts=el('div','','iv-grid');
   const info=box(el('h3',r.name),msg(isAtt?(r.reason||'关联附件（不计入有效金额合计）'):('初次入库 '+(r.booked??'—')+'　当前有效 '+(r.effective??'—'))));
-  if(r.original){
-   const img=el('img','','iv-preview');img.src=url('page',r.doc,r.page)+'&preview=1';img.alt='原件请通过下载查看';
-   img.onclick=()=>img.classList.toggle('zoomed');parts.append(box(img,link('下载原件',url('original',r.doc))));
+  const canDl=!!(r.original||(readOnly&&r.stage==='released'));
+  if(canDl){
+   const img=el('img','','iv-preview');img.src=url('page',r.doc,r.page)+'&preview=1';img.alt='原件预览';
+   const previewBox=box(img);previewBox.classList.add('iv-detail-preview-box');
+   img.onerror=()=>{img.hidden=true;previewBox.hidden=true};img.onclick=()=>img.classList.toggle('zoomed');
+   parts.append(previewBox);
   }else parts.className='';
   parts.append(info);d.append(parts);
+  if(!readOnly&&r.can_correct){
+   const editBar=box(el('h3','编辑与修改')),editActions=row();
+   editBar.classList.add('iv-detail-edit-bar');
+   editActions.append(btn('修改发票信息',()=>{
+    cabinInvoiceCorrector(doc,win,api,{record_id:r.id,onSaved:async()=>{d.close();await reload()}});
+   },true));
+   editActions.append(btn('修改上传人',()=>{
+    cabinOwnerEditor(doc,win,api,{targets:[{type:'invoice',id:r.id,name:r.name,kind:r.kind,owner:r.owner,person:r.person}],onSaved:async()=>{d.close();await reload()}});
+   }));
+   editBar.append(editActions,msg('可在下方查看完整字段对照与处理历史；修改保存后自动刷新明细与列表。'));
+   d.insertBefore(editBar,parts);
+  }
+  if(canDl){
+   const dlRow=row(),mainDl=link('下载',isAtt?url('original',r.doc):url('bundle',r.doc)),dlHint=msg('');
+   mainDl.classList.add('iv-main-download');
+   mainDl.addEventListener('click',()=>{
+    if(!isAtt&&r.bundle_fallback_hint)dlHint.textContent='部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包为 ZIP（含已合并 PDF 与其余原件）下载。';
+    else if(!isAtt&&r.attachment_count)dlHint.textContent='正在下载合并后的 PDF（主文件 + '+r.attachment_count+' 份附件）。';
+   });
+   dlRow.append(mainDl);
+   if(!isAtt){const pureDl=link('仅下载主文件原件',url('original',r.doc));pureDl.classList.add('iv-pure-download');dlRow.append(pureDl)}
+   dlHint.textContent=!isAtt&&r.attachment_count?
+    '当前票据含 '+r.attachment_count+' 份附件，点击「下载」将主文件与附件合并为一个 PDF（含 OFD/Office 等不可合并格式时自动打包 ZIP）；「仅下载主文件原件」用于单独排障。':
+    '当前无关联附件，点击「下载」直接下载原文件（保留原文件名与原格式）。';
+   const dlBoxWrap=box(el('h3','下载'),dlRow,dlHint);dlBoxWrap.classList.add('iv-detail-downloads');d.insertBefore(dlBoxWrap,parts);
+  }
   const table=el('table','','iv-table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
   const initData=data.initial?.data||{};
   const detailRows=isAtt
@@ -2967,7 +3055,7 @@ function cabinInvoiceDesk(doc,win,api){
       (e.details.provider?' · '+e.details.provider.code+' '+e.details.provider.sign+' '+e.details.provider.message:'')+(e.details.offset?' · 冲红 '+e.details.offset:'')));
    }
   }
-  if(r.review||r.can_verify||r.can_delete||r.can_correct){
+  if(!readOnly&&(r.review||r.can_verify||r.can_delete)){
    const tools=box();
    const note=(r.review||r.can_verify)?field(tools,'复核依据 / 人工查验记录（严格模式放行至少六字，立即验真可留空）'):null;
    const offset=(r.review&&r.state==='partial')?field(tools,'已确认冲红金额'):null;
@@ -2977,20 +3065,6 @@ function cabinInvoiceDesk(doc,win,api){
     actions.append(go);
    }
    tools.append(actions);d.append(tools);
-   if(r.can_correct){
-    actions.append(btn('修改发票信息',()=>{
-     cabinInvoiceCorrector(doc,win,api,{
-      record_id:r.id,
-      onSaved:async()=>{d.close();await reload()}
-     });
-    },!r.can_verify&&!r.review));
-    actions.append(btn('修改上传人',()=>{
-     cabinOwnerEditor(doc,win,api,{
-      targets:[{type:'invoice',id:r.id,name:r.name,kind:r.kind,owner:r.owner,person:r.person}],
-      onSaved:async()=>{d.close();await reload()}
-     });
-    }));
-   }
    if(r.can_verify){
     actions.append(btn(r.checked?'立即复验（百度API）':'立即验真（百度API）',async()=>{
      await post('verify',{id:r.id});d.close();await reload();

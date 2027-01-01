@@ -151,14 +151,22 @@ def report(request,data,*,operation='list'):
         ppk=_parent_inv_pk(a.fields)
         if ppk in valid_parents:
             linked_by_parent.setdefault(ppk,[]).append(a)
+    from . import invoice_bridge
+    pub_targets=list({t for t in base_qs.filter(kind='invoice').exclude(document__published__in=['',None]).values_list('document__published',flat=True) if t})
+    supp_map=invoice_bridge.supp_entries_for_targets(pub_targets)
     qs=base_qs
     q_text=str(data.get('q') or '').strip()[:100]
     auto_expand_pks=set()
+    supp_match_targets=set()
     if q_text:
         q_low=q_text.casefold()
         for ppk,atts in linked_by_parent.items():
             if any(_att_matches_query(a,folders[a.document.folder_id].name,q_low) for a in atts):
                 auto_expand_pks.add(ppk)
+        if supp_map:
+            supp_match_targets={t for t,rows_s in supp_map.items() if any(invoice_bridge._supp_search_match(e,q_low) for e in rows_s)}
+            if supp_match_targets:
+                auto_expand_pks.update(base_qs.filter(kind='invoice',document__published__in=supp_match_targets).values_list('pk',flat=True))
         flt=Q(document__owner__username__icontains=q_text)|Q(document__filename__icontains=q_text)|Q(document__folder__name__icontains=q_text)
         for field in ('number','code','buyer','seller','buyer_tax','seller_tax'):
             flt|=Q(**{'fields__'+field+'__icontains':q_text})
@@ -217,14 +225,16 @@ def report(request,data,*,operation='list'):
         check(exportable)
         require(top_qs.exists(),'当前筛选没有可导出的记录')
         if key:
-            return columns.workbook(top_qs,key,linked_by_parent)
+            return columns.workbook(top_qs,key,linked_by_parent,supp_map)
     inv_qs=top_qs.filter(kind='invoice')
     stats=inv_qs.aggregate(total=Count('pk'),amount=Sum('effective'),ok=Count('pk',filter=Q(state='accepted')),
         waiting=Count('pk',filter=Q(state__in=['review','approval','retry','missing','pending'])),
         duplicate=Count('pk',filter=Q(state__in=['duplicate','linked','blocked'])),
         abnormal=Count('pk',filter=Q(state__in=['void','partial','mismatch'])))
     standalone_att_count=top_qs.filter(kind='attachment').count()
-    stats['attachments']=len(nested_att_pks)+standalone_att_count
+    supp_pub_in_top=set(top_qs.filter(kind='invoice').exclude(document__published__in=['',None]).values_list('document__published',flat=True))
+    supp_count_total=sum(len(supp_map.get(t,())) for t in supp_pub_in_top)
+    stats['attachments']=len(nested_att_pks)+standalone_att_count+supp_count_total
     sort=str(data.get('sort') or '').strip()
     direction=str(data.get('direction') or 'desc').strip()
     require(direction in ('asc','desc'),'排序方向无效')
@@ -250,7 +260,7 @@ def report(request,data,*,operation='list'):
         order=('-document__created','page')
     top_qs=top_qs.order_by(*order,'pk')
     if exporting:
-        return columns.workbook(top_qs,'',linked_by_parent)
+        return columns.workbook(top_qs,'',linked_by_parent,supp_map)
     page=Paginator(top_qs.select_related('document__owner'),
                    num(data.get('limit',30),1,200)).get_page(data.get('page',1))
     page_rows=list(page)
@@ -258,11 +268,22 @@ def report(request,data,*,operation='list'):
     doc_ids=list({r.document_id for r in page_rows}|{a.document_id for a in child_atts})
     page_counts=dict(InvoiceRecord.objects.filter(document_id__in=doc_ids).values('document_id').annotate(n=Count('pk')).values_list('document_id','n')) if doc_ids else {}
     entries=[]
+    seen_supp_targets=set()
     for r in page_rows:
+        d_row=r.document
         nested=([_serialize_record(a,folders,user,page_counts) for a in linked_by_parent.get(r.pk,())]
                 if r.kind=='invoice' else [])
-        entries.append(_serialize_record(r,folders,user,page_counts,attachments=nested,
-                                         auto_expand=(r.pk in auto_expand_pks)))
+        row_entry=_serialize_record(r,folders,user,page_counts,attachments=nested,
+                                    auto_expand=(r.pk in auto_expand_pks))
+        if r.kind=='invoice' and d_row.published and d_row.published not in seen_supp_targets:
+            seen_supp_targets.add(d_row.published)
+            for se in supp_map.get(d_row.published,()):
+                row_entry['attachments'].append(invoice_bridge.supp_row_entry(se,d_row,folders[d_row.folder_id],user))
+            row_entry['attachment_count']=len(row_entry['attachments'])
+            if d_row.published in supp_match_targets and row_entry['attachment_count']:
+                row_entry['auto_expand']=True
+        row_entry['bundle_fallback_hint']=invoice_bridge.bundle_fallback_hint(row_entry.get('attachments'))
+        entries.append(row_entry)
     from .services import attach_people
     attach_people(entries + [child for item in entries for child in item['attachments']])
     return result(items=entries,page=page.number,pages=page.paginator.num_pages,stats=stats,can_export=exportable,
@@ -1046,12 +1067,18 @@ def api(request,op):
     if op=='correct_save':
         from . import invoice_correct
         return invoice_correct.correct_save(request, data)
+    if op=='supp_edit':
+        from . import invoice_bridge
+        return invoice_bridge.edit_supplementary(request, data)
+    if op=='supp_delete':
+        from . import invoice_bridge
+        return invoice_bridge.delete_supplementary(request, data)
     if op in ('review','detail'):
         r=InvoiceRecord.objects.select_related('document').filter(pk=num(data.get('id'))).first()
         if not r:
             raise Http404
         folder=managed_folder(request,r.document.folder_id)
-        check(p.allowed(user,folder,'invoice_review') or (op=='detail' and (p.allowed(user,folder,'invoice_stats') or p.allowed(user,folder,'invoice_correct'))))
+        check(p.allowed(user,folder,'invoice_review') or (op=='detail' and (p.allowed(user,folder,'invoice_stats') or p.allowed(user,folder,'invoice_correct') or r.document.owner_id==user.pk)))
         check(r.document.stage in ('released','partial','pending'))
         if op=='detail':
             return result(initial=r.initial,values=r.values,events=list(r.events.order_by('-created').values(
@@ -1065,8 +1092,17 @@ def api(request,op):
     raise Http404
 
 
+@endpoint(['GET','HEAD'],authenticated=True)
+def supp_download(request,identity,attachment,inline=False):
+    from . import invoice_bridge
+    return invoice_bridge.serve_supplementary(request,identity,attachment,inline=inline)
+
+
 @endpoint(['GET'],authenticated=True)
 def download(request,kind,identity):
+    if kind=='inline':
+        from . import invoice_bridge
+        return invoice_bridge.inline_file_preview(request,identity)
     user=request.user
     if kind=='export':
         task=InvoiceTask.objects.filter(owner=user,pk=identity,kind='export',status='done').first()
@@ -1121,8 +1157,17 @@ def download(request,kind,identity):
                 with Image.open(path) as im:
                     im.save(resp,format='PNG')
                 return resp
+        elif kind=='bundle':
+            check(admin or d.stage=='released')
         else:
             check(kind=='original' and (admin or d.stage=='released'))
     if not path.is_file():
         raise Http404
+    if kind=='bundle':
+        from . import invoice_bridge
+        ch,sp=invoice_bridge.bundle_files_for_doc(user,folder,d,admin)
+        if not ch and not sp:
+            return FileResponse(path.open('rb'),as_attachment=True,filename=name,content_type='application/octet-stream')
+        body,fname,ctype=invoice_bridge.merge_or_zip_bundle((name,path),ch,sp)
+        return FileResponse(body,as_attachment=True,filename=fname,content_type=ctype)
     return FileResponse(path.open('rb'),as_attachment=True,filename=name,content_type='application/octet-stream')

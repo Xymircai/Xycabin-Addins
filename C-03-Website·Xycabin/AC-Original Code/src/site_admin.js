@@ -3570,8 +3570,52 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    return row;
   },'回收站为空。',selected.reset,{key:'trashed_at',direction:'desc'});
   await load();
+  if(api.getUser()?.is_superuser)await templateRecycleAdmin(container,notify);
+}
+async function templateRecycleAdmin(container,notify){
+ var card=n('section','admin-card admin-tpl-recycle'),head=n('div','admin-toolbar'),titleWrap=n('div'),
+     badge=n('span','rail-count'),heading=n('h3','','导图模板回收与彻底删除审批'),
+     status=n('p','admin-hint admin-form-result'),wrap=n('div','learning-listing'),table=n('table','learning-table'),thead=n('thead'),tbody=n('tbody');
+ badge.hidden=true;titleWrap.append(heading);head.append(titleWrap,badge);
+ card.append(head,note('导图模板移入回收站后不自动过期；所有模式（含隐私模板）的彻底删除均须超级管理员同意。此区域仅超级管理员可见。'),wrap,status);
+ thead.append((function(){var r=n('tr');['模板名称','模式','创建人','删除人 / 移入时间','彻底删除申请','操作'].forEach(function(t){var th=n('th','',t);r.append(th)});return r})());
+ table.append(thead,tbody);wrap.append(table);container.append(card);
+ function btn(label,cls,fn){var el=n('button',cls,label);el.type='button';el.addEventListener('click',fn);return el}
+ async function runAction(item,action,extra,confirmText){
+  if(confirmText&&!win.confirm(confirmText))return;
+  status.textContent='';status.classList.remove('admin-error');
+  try{
+   await api.request('/api/projects/templates/'+item.id+'/',{method:'POST',data:Object.assign({action:action},extra||{})});
+   notify(action==='purge'?'已彻底删除导图模板「'+item.title+'」':'导图模板操作已完成');
+   await load();
+  }catch(error){status.textContent=error.message;status.classList.add('admin-error')}
  }
- async function submissionFormatsPage(container,onSaved){
+ async function load(){
+  var data=await api.request('/api/projects/templates/admin-recycle/'),items=data.items||[],pending=data.pending_purge_count||0;
+  badge.hidden=!pending;badge.textContent=pending>99?'99+':String(pending);
+  badge.title=pending?'待审彻底删除申请 '+pending+' 项':'';
+  heading.textContent=pending?'导图模板回收与彻底删除审批（'+pending+' 项待审）':'导图模板回收与彻底删除审批';
+  tbody.replaceChildren();
+  for(var i=0;i<items.length;i++)(function(item){
+   var tr=n('tr'),ops=n('div','admin-row-actions'),requestText=item.purge_requested?
+     ('申请人：'+(item.purge_requested_by||'—')+' · 待审'+(item.purge_reason?' · 原因：'+item.purge_reason:'')):'—';
+   var restore=btn(item.purge_requested?'驳回并恢复':'恢复','button',function(){
+    return runAction(item,'restore',{},'确认恢复模板「'+item.title+'」？将清除其待审申请并移出回收站。');
+   });
+   ops.append(restore);
+   if(item.purge_requested)ops.append(btn('驳回申请（保留在回收站）','button',function(){return runAction(item,'dismiss_purge',{})}));
+   ops.append(btn(item.purge_requested?'同意彻底删除':'彻底删除','button admin-danger-btn',function(){
+    return runAction(item,'purge',{},'确认彻底删除模板「'+item.title+'」？此操作不可恢复，参考附件副本将一并删除。');
+   }));
+   tr.append(n('td','',item.title),n('td','',item.mode_label),n('td','',item.owner||'系统初始'),
+     n('td','',(item.trashed_by||'—')+' / '+(item.trashed_at?siteDate(item.trashed_at):'—')),n('td','',requestText));
+   var td=n('td');td.append(ops);tr.append(td);tbody.append(tr);
+  })(items[i]);
+  if(!items.length){var empty=n('tr'),td=n('td','admin-hint','导图模板回收站为空。');td.colSpan=6;empty.append(td);tbody.append(empty)}
+ }
+ try{await load()}catch(error){status.textContent=error.message;status.classList.add('admin-error')}
+}
+async function submissionFormatsPage(container,onSaved){
   function report(item){
    const formats=['skills','tools'].map(k=>(k==='skills'?'Skill ':'工具 ')+(item[k]===null?'不限':item[k].length+' 种'));
    formats.push('附件 '+(item.attachment_max_mb?item.attachment_max_mb+' MB':'不限'));onSaved(formats.join(' · '));

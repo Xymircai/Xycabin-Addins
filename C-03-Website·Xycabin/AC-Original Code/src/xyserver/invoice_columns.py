@@ -94,7 +94,7 @@ def choices(rows, key):
         yield {'value': value, 'label': label(key, raw), 'count': group['n']}
 
 
-def workbook(rows, key, linked):
+def workbook(rows, key, linked, supp=None):
     """Export only the visible report columns. Never include OCR payloads or originals."""
     from openpyxl import Workbook
     from openpyxl.cell import WriteOnlyCell
@@ -148,19 +148,52 @@ def workbook(rows, key, linked):
         for count, item in enumerate(choices(rows, key), 1):
             append([item['label'], item['count']], count + 1)
     else:
-        for count, record in enumerate(rows.select_related('document__owner', 'document__folder').iterator(chunk_size=500), 1):
+        supp = supp or {}
+        line_no = 1
+        seen_supp_targets = set()
+
+        def issued_day(raw):
+            raw = str(raw or '')
+            try:
+                return datetime.strptime(raw, '%Y%m%d').date() if len(raw) == 8 else (raw or None)
+            except ValueError:
+                return raw or None
+
+        def supp_created_day(value, fallback):
+            if value:
+                try:
+                    return timezone.localdate(datetime.fromisoformat(value))
+                except ValueError:
+                    pass
+            return fallback
+
+        for record in rows.select_related('document__owner', 'document__folder').iterator(chunk_size=500):
             doc = record.document
             fields = record.fields or {}
-            issued = str(fields.get('date') or '')
-            try:
-                issued = datetime.strptime(issued, '%Y%m%d').date() if len(issued) == 8 else issued
-            except ValueError:
-                pass
+            issued = issued_day(fields.get('date'))
             status = 'attachment' if record.kind == 'attachment' else record.state
+            ch_children = linked.get(record.pk, ()) if record.kind == 'invoice' else ()
+            supp_entries = ()
+            if record.kind == 'invoice' and doc.published and doc.published not in seen_supp_targets:
+                seen_supp_targets.add(doc.published)
+                supp_entries = supp.get(doc.published, ())
+            line_no += 1
             append([doc.filename, record.page, doc.folder.name, str(fields.get('number') or ''), issued,
                     doc.owner.username if doc.owner else '', day(doc.created), label('state', status),
                     record.amount, record.effective, day(record.checked), day(record.due),
-                    len(linked.get(record.pk, ()))], count + 1)
+                    len(ch_children) + len(supp_entries)], line_no)
+            for a in ch_children:
+                line_no += 1
+                append([a.document.filename or a.document.original, a.page, doc.folder.name,
+                        str((a.fields or {}).get('number') or ''), issued_day((a.fields or {}).get('date')),
+                        a.document.owner.username if a.document.owner else '', day(a.document.created), '关联附件',
+                        a.amount, None, day(a.checked), day(a.due), None], line_no)
+            for se in supp_entries:
+                line_no += 1
+                append([se.get('name') or '', None, doc.folder.name, '', '',
+                        se.get('owner') or '', supp_created_day(se.get('created_at'), day(doc.created)), '补充附件',
+                        None, None, None, None, None], line_no)
+        count = line_no - 1
     sheet.auto_filter.ref = f'A1:{get_column_letter(len(columns))}{count+1}'
     stream = SpooledTemporaryFile(max_size=4*1024*1024)
     try:

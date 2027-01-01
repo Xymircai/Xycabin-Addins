@@ -905,6 +905,7 @@ def catalog_items(request, library):
                                                .values('id', 'kind', 'name')),
                                  'resources': list(files.values_list('slug', flat=True))})
         listing = list_catalog(category, folder, request.user, request.GET, manage=manage)
+        fold_plan = listing.pop('_fold_plan', None)
         if library == 'tools' and folder is None and not manage:
             # Assign the built-in tool to its designated publisher, independently of the viewer.
             author = User.objects.filter(Q(first_name='向宇') | Q(first_name='', username='向宇'),
@@ -915,6 +916,10 @@ def catalog_items(request, library):
                 attach_people([entry])
             listing['project_author'] = entry
         file_attachments.enrich(listing['items'], request.user, resource_key='resource', manage=manage)
+        if fold_plan is not None:
+            from . import invoice_bridge
+            invoice_bridge.merge_channel_into_items(listing['items'], fold_plan, request.user, library=library,
+                                                    query=request.GET.get('q', '').strip()[:160])
         inv_policy = bills.public(folder)
         from . import invoice_correct
         invoice_correct.enrich_invoice_flags(listing['items'], request.user, resource_key='resource', invoice_policy=inv_policy)
@@ -982,10 +987,14 @@ def edit_catalog_resource(request, library, identity, *, moving=False, deleting=
     if row is None:
         raise Http404()
     if request.method == 'DELETE' or deleting:
+        from . import invoice_bridge
+        outcomes = invoice_bridge.cascade_trash_children_for_item(request.user, row)
         recycle.trash(row, request.user)
         invoice_jobs.trash_published(row, request.user)
+        if outcomes:
+            invoice_bridge.write_library_audit(request, outcomes)
         audit(request, 'resource.trash', row.slug)
-        return JsonResponse({'ok': True})
+        return JsonResponse({'ok': True, 'attachments_removed': len(outcomes)})
     changes, event = [], 'resource.library.update'
     if moving:
         bills.guard_move(row,folder)
@@ -1108,8 +1117,17 @@ def learning_items(request):
             if request.GET.get('rail') == '1' and not folder:
                 return JsonResponse({'items': list(rows.order_by('index_number', 'name_sort_key', 'id')
                                                     .values('id', 'kind', 'name'))})
+            from . import invoice_bridge
+            child_models = list(visible_learning_files(
+                LearningItem.active().filter(parent=folder, library='learning', kind=LearningItem.Kind.FILE), request.user))
+            fold_plan = invoice_bridge.channel_fold_plan(child_models)
+            hidden_ids = [fold_plan['items_by_target'][t].pk for t in fold_plan['hidden_targets'] if t in fold_plan['items_by_target']]
+            if hidden_ids:
+                rows = rows.exclude(pk__in=hidden_ids)
             if query:
-                rows = rows.filter(name_key__contains=query)
+                matched_targets = invoice_bridge.matching_parent_targets(fold_plan, query)
+                extra_pids = [fold_plan['items_by_target'][t].pk for t in matched_targets if t in fold_plan['items_by_target']]
+                rows = rows.filter(Q(name_key__contains=query) | Q(pk__in=extra_pids)) if extra_pids else rows.filter(name_key__contains=query)
             descendants = visible_learning_files(
                 LearningItem.active().filter(library='learning', parent__isnull=False), request.user)
             sort_by_size = request.GET.get('sort') == 'size'
@@ -1126,6 +1144,7 @@ def learning_items(request):
                      for item in page]
             attach_people(items)
             file_attachments.enrich(items, request.user)
+            invoice_bridge.merge_channel_into_items(items, fold_plan, request.user, library='learning', query=query)
             inv_policy = bills.public(folder)
             from . import invoice_correct
             invoice_correct.enrich_invoice_flags(items, request.user, invoice_policy=inv_policy)
@@ -1288,9 +1307,15 @@ def trash_learning_record(request, identity, *, library='learning'):
         return 409, '请先将文件夹中的项目移入回收站'
     if item.kind=='folder' and bills.InvoiceDocument.objects.filter(folder=item).exists():
         return 409, '该目录关联发票原件或识别任务，暂不能移入回收站'
+    outcomes = []
+    if item.kind == LearningItem.Kind.FILE:
+        from . import invoice_bridge
+        outcomes = invoice_bridge.cascade_trash_children_for_item(request.user, item)
     recycle.trash(item, request.user)
     if item.kind == LearningItem.Kind.FILE:
         invoice_jobs.trash_published(item, request.user)
+    if outcomes:
+        invoice_bridge.write_library_audit(request, outcomes)
     audit(request, 'learning.trash', item.pk)
     return None
 
@@ -3057,12 +3082,15 @@ def archive_identity(item):
 @endpoint(['GET'], authenticated=True)
 def library_archive(request, library):
     name, items = archive_selection(request.user, library, request.GET.getlist('folder'), request.GET.getlist('item'))
+    from . import invoice_bridge
+    channel_extra = invoice_bridge.archive_channel_children(items, request.user)
+    all_rows = [*items, *channel_extra]
     entries, external, policies, locked = [], [], set(), {}
-    nonempty = {path.rpartition('/')[0] for path, _ in items}
-    identifiers = [bills.key(row) for _,row in items]
+    nonempty = {path.rpartition('/')[0] for path, _ in all_rows}
+    identifiers = [bills.key(row) for _,row in all_rows]
     if bills.InvoiceDocument.objects.filter(published__in=identifiers).exclude(stage='released').exists():
         raise PermissionDenied
-    for path, item in items:
+    for path, item in all_rows:
         folder = isinstance(item, LearningItem) and item.kind == LearningItem.Kind.FOLDER
         if not folder or path not in nonempty:
             policy = download_policy.effective_password(item)
@@ -3080,7 +3108,7 @@ def library_archive(request, library):
         return JsonResponse({'lock': next(iter(locked.values()))} if inspect else
                             {'message': '请先验证此下载中的资源密码'}, status=200 if inspect else 423)
 
-    for path, item in items:
+    for path, item in all_rows:
         if isinstance(item, LearningItem):
             if item.kind == LearningItem.Kind.FILE:
                 asset = learning_path(item)

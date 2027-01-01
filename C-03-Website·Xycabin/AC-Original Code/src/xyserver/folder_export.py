@@ -138,6 +138,7 @@ def collect(user, params, request=None):
         visible.update(prefix+str(pk) for pk,pwd in records.values_list(ident,'download_password')
                        if not pwd or user.is_superuser)
     count=0
+    supp_parents={}
     for r in pages:
         d=r.document
         if d.published and d.published not in visible:
@@ -164,6 +165,8 @@ def collect(user, params, request=None):
         row['_linked']=r.state=='linked'
         row['_fields']={label:r.fields[k] for k,label in LABELS.items() if k in r.fields}
         sections[d.folder_id]['rows'].append(row)
+        if r.kind=='invoice' and d.published:
+            supp_parents.setdefault(d.published,(sections[d.folder_id]['rows'],row))
         count+=1
     for qs in (files.select_related('owner'),resources):
         for item in qs.iterator(chunk_size=500):
@@ -205,7 +208,28 @@ def collect(user, params, request=None):
             row['说明']=note
             row['_id']=uid
             sections[parent]['rows'].append(row)
+            supp_parents.setdefault(uid,(sections[parent]['rows'],row))
             count+=1
+    # Include supplementary file_attachments entries on visible parent items, marked 补充附件.
+    if supp_parents:
+        from . import file_attachments
+        targets=list(supp_parents)
+        idx=file_attachments.indexes(targets)
+        for target,(rows_list,parent_row) in supp_parents.items():
+            entries=sorted(idx.get(target,()),key=lambda e:(e.get('created_at',''),e.get('id','')))
+            for e in entries:
+                name=e.get('name') or '附件'
+                tag=(e.get('tag') or '').strip()
+                note=(e.get('note') or '').strip()
+                summary=' · '.join(x for x in (tag,note) if x)
+                srow={}
+                srow.update(zip(BASE,[name,name,'',e.get('owner') or '']))
+                srow.update(zip(DETAIL,['补充附件',summary,None,None,None,'']))
+                srow['_id']='fa:'+str(e.get('id'))
+                srow['_attachment']=True
+                srow['_parent']=parent_row['_id']
+                rows_list.append(srow)
+                count+=1
     # Denied directories and files never contribute to the preview totals.
     digest=stamp([(name,[(g['folder'],g['path'],[list(r.items()) for r in g['rows']]) for g in groups]) for name,groups in sheets])
     preview=dict(sheets=[n for n,_ in sheets],folders=len(sections),rows=count,excluded=excluded,

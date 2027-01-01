@@ -342,10 +342,14 @@ class InvoiceCorrectTests(TestCase):
         bob_client.force_login(self.member_b)
         mine = self._post(bob_client, '/api/invoices/list/', {'mine': True}).json()['items']
         self.assertTrue(any(r['id'] == rec.pk for r in mine))
-        # Verify Excel batch export reflects new owner
+        # Verify Excel batch export reflects new owner; supplementary rows stay separate and labeled 补充附件
         _, sheets = folder_export.collect(self.superuser, {'ids': [str(self.folder.pk)]})
-        export_owners = [r['上传人'] for _, gs in sheets for g in gs for r in g['rows']]
-        self.assertEqual(export_owners, ['bob', 'bob'])
+        export_rows = [r for _, gs in sheets for g in gs for r in g['rows']]
+        inv_rows = [r for r in export_rows if r.get('核验状态') != '补充附件']
+        sup_rows = [r for r in export_rows if r.get('核验状态') == '补充附件']
+        self.assertEqual([r['上传人'] for r in inv_rows], ['bob', 'bob'])
+        self.assertEqual(len(sup_rows), 1)
+        self.assertEqual(sup_rows[0]['上传人'], 'sup_admin')
         # Verify InvoiceEvent logged on both main invoice and cascaded attachment
         ev_main = InvoiceEvent.objects.filter(record=rec, details__action='change_owner').latest('pk')
         self.assertEqual(ev_main.actor_id, self.corrector.pk)
@@ -371,7 +375,8 @@ class InvoiceCorrectTests(TestCase):
         self.assertEqual(res_sub.status_code, 200, res_sub.content)
         listing = corr.get(f'/api/learning/?parent={self.folder.pk}').json()['items']
         target_row = next(x for x in listing if x['id'] == str(item.pk))
-        self.assertEqual(target_row['attachments'][0]['owner_id'], self.disabled_user.pk)
+        sup_entry = next(a for a in target_row['attachments'] if a['id'] == sub_att_id)
+        self.assertEqual(sup_entry['owner_id'], self.disabled_user.pk)
 
         # 4. Folder owner change: default does not touch children; include_children=True cascades
         sub_folder = LearningItem.objects.create(

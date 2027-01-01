@@ -499,7 +499,7 @@ function cabinFileAttachments(doc,win,api,options){
  const rows=[],actions=[],files=item.attachments||[],manage=item.can_manage_attachments;
  const canCorrect=cabinCanCorrect(api);
  const labels={video:"视频教程",audio:"音频",image:"图文说明",markdown:"MD 文档",pdf:"PDF 文档",text:"纯文本"};
- let toggle,opened=expanded?.has(key)||false;
+ let toggle,opened=expanded?.has(key)||!!item.auto_expand_attachments;
  function node(tag,cls,text){
   const element=doc.createElement(tag);
   if(cls)element.className=cls;
@@ -617,6 +617,42 @@ function cabinFileAttachments(doc,win,api,options){
   box.showModal();
   if(!remove){name.focus();name.select()}
  }
+ function editChannelName(file){
+  const {box,form,footer,busy,message,signal}=editor("重命名文件","保存","fa-edit");
+  const name=field("name","文件名称（须保留扩展名）",160,file.name);name.required=true;
+  const label=node("label","",name.placeholder);label.append(name);
+  form.append(label,node("p","fa-caption","重命名后实时同步回文件库与发票管理。"),footer);
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();busy(true);message.textContent="";
+   try{
+    await api.request(file.edit_url,{method:"PATCH",data:{name:name.value},signal});
+    if(!signal.aborted){box.close();if(refresh)refresh()}
+   }catch(error){busy(false);message.textContent=error.message}
+  });
+  box.showModal();name.focus();name.select();
+ }
+ function removeChannelItem(file){
+  const {box,form,footer,busy,message,signal}=editor("移入回收站","确认删除","fa-edit");
+  form.append(node("p","","确认删除附件「"+file.name+"」？删除后该附件将同步从所在目录与发票管理中移入回收站。"),footer);
+  form.addEventListener("submit",async event=>{
+   event.preventDefault();busy(true);message.textContent="";
+   try{
+    await api.request(file.delete_url,{method:"DELETE",signal});
+    if(!signal.aborted){box.close();if(refresh)refresh()}
+   }catch(error){busy(false);message.textContent=error.message}
+  });
+  box.showModal();
+ }
+ function ownerChannel(file){
+  cabinOwnerEditor(doc,win,api,{
+   targets:[{type:file.item_kind||"learning",id:file.item_id,name:file.name,kind:"file",owner:file.owner,person:file.person,
+    has_invoice_doc:true,invoice_kind:"attachment"}],
+   access,onSaved:()=>{if(refresh)refresh()}
+  });
+ }
+ function correctChannel(file){
+  cabinInvoiceCorrector(doc,win,api,{record_id:file.invoice_record_id,access,onSaved:()=>{if(refresh)refresh()}});
+ }
  function upload(){
   const {box,form,footer,submit,busy,message,signal}=editor("添加附件","上传","fa-upload");
   const entries=[],input=node("input"),list=node("div","fa-files"),drop=node("label","fa-drop");
@@ -706,7 +742,8 @@ function cabinFileAttachments(doc,win,api,options){
     const label=node("span","fa-label");label.append(node("span","fa-tag",file.tag||labels[file.preview]||"附件"),node("bdi","",file.name));
     if(file.note)label.append(node("small","",file.note));
     name.append(branch,label);
-    const editSubOwner=source=>authorize(source,()=>cabinOwnerEditor(doc,win,api,{
+    const isChannel=file.source==="invoice";
+    const editSubOwner=source=>authorize(source,()=>isChannel?ownerChannel(file):cabinOwnerEditor(doc,win,api,{
      targets:[{type:"file_attachment",parent_type:kind,parent_id:identity,attachment_id:file.id,name:file.name,kind:"attachment",owner:file.owner,person:file.person}],
      access,onSaved:()=>{if(refresh)refresh()}
     }));
@@ -715,9 +752,16 @@ function cabinFileAttachments(doc,win,api,options){
     else author.textContent=file.owner||"未记录";
     const view=source=>authorize(source,()=>showPreview(file)),save=source=>authorize(source,()=>download(file));
     const menu=[{label:"预览",run:view},{label:"下载",run:save}];
-    if(canCorrect)menu.push("-",{label:"修改上传人",run:editSubOwner});
-    if(manage)menu.push("-",{label:"重命名",rename:true,run:source=>authorize(source,()=>edit(file,false))},
-     {label:"删除",danger:true,run:source=>authorize(source,()=>edit(file,true))});
+    if(isChannel){
+     if(canCorrect&&file.invoice_record_id)menu.push("-",{label:"修改发票信息",run:source=>authorize(source,()=>correctChannel(file))});
+     if(canCorrect)menu.push({label:"修改上传人",run:editSubOwner});
+     if(file.can_manage_item)menu.push("-",{label:"重命名",rename:true,run:source=>authorize(source,()=>editChannelName(file))},
+      {label:"删除",danger:true,run:source=>authorize(source,()=>removeChannelItem(file))});
+    }else{
+     if(canCorrect)menu.push("-",{label:"修改上传人",run:editSubOwner});
+     if(manage)menu.push("-",{label:"重命名",rename:true,run:source=>authorize(source,()=>edit(file,false))},
+      {label:"删除",danger:true,run:source=>authorize(source,()=>edit(file,true))});
+    }
     controls.append(button("预览",view),button("下载",save),cabinRowMenu(doc,win).bind(row,menu));cell.append(controls);
     const date=new Date(file.updated_at).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"});
     if(selectable)row.append(node("td","learning-select-col"));

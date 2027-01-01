@@ -226,16 +226,23 @@ def list_catalog(category, folder, user, params, *, manage=False):
     parent_rule = effective_folder_rule(folder)
     sizes, partial = catalog_folder_sizes([row.pk for row in roots], folders, resources, synced)
     files = resources.filter(library_folder=folder)
+    file_rows = list(files)
+    from . import invoice_bridge
+    fold_plan = invoice_bridge.channel_fold_plan(file_rows)
+    hidden_targets = fold_plan['hidden_targets']
     items = [
         *[dict(item_data(row, user, parent_indicators=indicators, parent_rule=parent_rule), file_type='文件夹',
                size=sizes[row.pk] if sizes[row.pk] or row.pk not in partial else None, size_partial=row.pk in partial)
           for row in roots],
-        *[resource_entry(row, user, synced.get(row.slug), indicators) for row in files],
+        *[resource_entry(row, user, synced.get(row.slug), indicators) for row in file_rows if 'res:' + row.slug not in hidden_targets],
     ]
     query = params.get('q', '').strip()[:160].casefold()
     if query:
+        matched_parents = invoice_bridge.matching_parent_targets(fold_plan, query)
+        extra_slugs = {t[4:] for t in matched_parents if t.startswith('res:')}
         items = [entry for entry in items if query in entry['name'].casefold()
-                 or query in entry.get('filename', '').casefold()]
+                 or query in entry.get('filename', '').casefold()
+                 or (entry.get('resource') and entry['resource'] in extra_slugs)]
 
     resolve_all = sort == 'owner' or any(field == 'owner' for field, _ in grouping)
     if resolve_all:
@@ -274,4 +281,4 @@ def list_catalog(category, folder, user, params, *, manage=False):
         resource_people(page, 'resource', synced)
     return {'items': list(page), 'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
             'total': page.paginator.count, 'groups': groups, 'group_counts': catalog_counts(items, page, len(grouping)),
-            'active_rule': active_rule_payload(folder, effective=parent_rule)}
+            'active_rule': active_rule_payload(folder, effective=parent_rule), '_fold_plan': fold_plan}

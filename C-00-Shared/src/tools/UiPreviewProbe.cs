@@ -652,7 +652,8 @@ namespace WpsUiChecks
             form.StartPosition = FormStartPosition.Manual;
             form.Location = new Point(48, 48);
             string[] modes = { "login", "login-error", "login-busy", "login-success", "switch",
-                "verify", "verify-error", "verify-busy", "verify-success", "account-online", "account-offline" };
+                "verify", "verify-error", "verify-busy", "verify-success", "account-online", "account-offline",
+                "login-recheck", "menu" };
             try
             {
                 foreach (string mode in modes)
@@ -666,12 +667,15 @@ namespace WpsUiChecks
                     Check("account preview rendered " + mode, File.Exists(Path.Combine(output, "账号-" + mode + ".png")));
                 }
                 Size defaultLc = (Size)logicalClient.Invoke(null, new object[] { form });
-                float scale = defaultLc.Width / 420f;
+                object definition = addin.GetType(ns + ".DialogCatalog", true).GetMethod("Find", All | BindingFlags.Static)
+                    .Invoke(null, new object[] { "AddinAccount" });
+                Size minLc = (Size)definition.GetType().GetField("Minimum", All).GetValue(definition);
+                float scale = form.ClientSize.Width / (float)defaultLc.Width;
                 foreach (string minMode in new string[] { "login", "verify", "account-online" })
                 {
-                    form.ClientSize = new Size((int)Math.Round(400 * scale), (int)Math.Round(430 * scale));
+                    form.ClientSize = new Size((int)Math.Round(minLc.Width * scale), (int)Math.Round(minLc.Height * scale));
                     demo.Invoke(form, new object[] { minMode });
-                    form.ClientSize = new Size((int)Math.Round(400 * scale), (int)Math.Round(430 * scale));
+                    form.ClientSize = new Size((int)Math.Round(minLc.Width * scale), (int)Math.Round(minLc.Height * scale));
                     form.PerformLayout();
                     Application.DoEvents();
                     SaveAccountFrame(form, Path.Combine(output, "账号-" + minMode + "-min.png"));

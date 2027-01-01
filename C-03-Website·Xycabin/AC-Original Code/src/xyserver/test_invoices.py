@@ -8,7 +8,7 @@ from unittest.mock import patch
 from django.core.exceptions import ValidationError
 from django.core.files.uploadedfile import SimpleUploadedFile
 from django.core.management import call_command
-from django.test import Client, TestCase, override_settings
+from django.test import Client, SimpleTestCase, TestCase, override_settings
 from openpyxl import load_workbook
 from . import invoice_policy as policy, invoice_jobs as jobs, invoice_ocr as ocr, folder_export as export, recycle
 from .models import (FolderRule, LearningItem, User, InvoiceDocument, InvoiceRecord,
@@ -930,3 +930,126 @@ class FileCenter(TestCase):
         self.assertEqual(after_del['stats']['total'],2)
         self.assertEqual(after_del['stats']['attachments'],1)
         self.assertNotIn(inv1.pk,[x['id'] for x in after_del['items']])
+
+
+class AttachmentOcrRescanTests(SimpleTestCase):
+    """Pure unit tests for attachment multi-PSM local rescan and empty-field messaging."""
+
+    def setUp(self):
+        tmp=TemporaryDirectory()
+        self.addCleanup(tmp.cleanup)
+        self.root=Path(tmp.name)
+        self.jpg=self.root/'pay.jpg'
+        self.jpg.write_bytes(b'\xff\xd8\xff\xe0fake-jpeg-for-mocked-ocr')
+        self.png=self.root/'page-1.png'
+        self.png.write_bytes(b'\x89PNG\r\n\x1a\nfake-png')
+
+    def run_rescan(self, script, *, opts=None, match_fields=None, keywords=None):
+        calls=[]
+        def fake_tess(image, psm='6'):
+            calls.append(str(psm))
+            val=script[psm]
+            return val if isinstance(val, tuple) else (val, 'ok')
+        with patch.object(ocr,'_run_tesseract',side_effect=fake_tess):
+            res=ocr.scan_attachment(self.jpg,None,opts or {'cloud':False},match_fields=match_fields,keywords=keywords)
+        return res, calls
+
+    def test_psm6_drops_big_amount_then_psm11_recovers_and_saves_cloud_quota(self):
+        script={
+            '6':('青年公社天津万象城店\n当前状态 支付成功\n交易单号 4200003274\n', 'ok'),
+            '11':('青年公社天津万象城店\n-840.00\n支付时间 2026年12月27日\n', 'ok'),
+        }
+        with patch.object(ocr,'option',return_value={'cloud':True}), patch.object(ocr,'call') as cloud_call:
+            res, calls = self.run_rescan(script, opts={'cloud':True}, match_fields=['amount'])
+            cloud_call.assert_not_called()
+        self.assertEqual(calls, ['6', '11'])
+        self.assertEqual(res['extracted']['amount'], '840.00')
+        self.assertIn('840.00', res['extracted']['amounts'])
+        self.assertEqual(res['message'], '')
+        self.assertFalse(res['cloud_used'])
+        self.assertIn('840.00', res['text_preview'])
+
+    def test_psm11_only_runs_when_requested_fields_or_keywords_missing(self):
+        res, calls = self.run_rescan({'6':'合计 154.70元\n日期 2026-12-24\n', '11':'unused'})
+        self.assertEqual(calls, ['6'])
+        self.assertEqual(res['extracted']['amount'], '154.70')
+        self.assertEqual(res['message'], '')
+
+        res2, calls2 = self.run_rescan(
+            {'6':'合计 154.70元\n', '11':'交易日期 2026年12月27日\n99.00'},
+            match_fields=['amount','date'],
+        )
+        self.assertEqual(calls2, ['6', '11'])
+        self.assertEqual(res2['extracted']['amount'], '154.70', 'psm11 must not overwrite already-found amount')
+        self.assertEqual(res2['extracted']['date'], '20261227')
+        self.assertEqual(res2['message'], '')
+
+    def test_local_engine_missing_or_timeout_messages_not_silent(self):
+        res, _ = self.run_rescan({'6':('', 'error'), '11':('', 'error')})
+        self.assertEqual(res['extracted']['amount'], '')
+        self.assertIn('异常或超时', res['message'])
+        self.assertIn('未识别到金额', res['message'])
+        self.assertIn('按当前值重新匹配', res['message'])
+
+        res2, _ = self.run_rescan({'6':('', 'missing'), '11':('', 'missing')})
+        self.assertIn('Tesseract', res2['message'])
+        self.assertIn('未安装或不可用', res2['message'])
+        self.assertNotEqual(res2['message'], '')
+
+        import subprocess as sp
+        with patch('subprocess.run', side_effect=FileNotFoundError()):
+            _, st = ocr._run_tesseract(self.jpg, psm='6')
+            self.assertEqual(st, 'missing')
+        with patch('subprocess.run', side_effect=sp.TimeoutExpired(cmd='tesseract', timeout=35)):
+            _, st2 = ocr._run_tesseract(self.jpg, psm='6')
+            self.assertEqual(st2, 'error')
+        with patch('subprocess.run', return_value=type('R', (), {'returncode':1, 'stdout':b'partial'})()):
+            txt3, st3 = ocr._run_tesseract(self.jpg, psm='6')
+            self.assertEqual((txt3, st3), ('partial', 'error'))
+
+    def test_nonempty_text_without_amount_gives_clear_hint(self):
+        body='当前状态 支付成功\n支付时间 2026年12月27日 20:36:35\n'
+        res, _ = self.run_rescan({'6':body, '11':body}, match_fields=['amount'])
+        self.assertEqual(res['extracted']['amount'], '')
+        self.assertTrue(res['message'].startswith('未识别到金额'), res['message'])
+        self.assertNotIn('异常或超时', res['message'])
+        self.assertIn('按当前值重新匹配', res['message'])
+
+    def test_cloud_fallback_after_local_rescan_and_error_message(self):
+        body={'6':'青年公社\n', '11':'支付成功\n'}
+        with patch.object(ocr,'option',return_value={'cloud':True}), \
+             patch.object(ocr,'active_ocr_engine',return_value='vat_invoice'), \
+             patch.object(ocr,'call',return_value=[{'words':'-840.00'}]) as cloud_call:
+            res, calls = self.run_rescan(body, opts={'cloud':True}, match_fields=['amount'])
+            self.assertEqual(calls, ['6', '11'], 'local psm11 must run before cloud fallback')
+            cloud_call.assert_called_once()
+            self.assertEqual(cloud_call.call_args.kwargs['api_name'], 'general_basic')
+        self.assertEqual(res['extracted']['amount'], '840.00')
+        self.assertTrue(res['cloud_used'])
+        self.assertEqual(res['message'], '')
+
+        with patch.object(ocr,'option',return_value={'cloud':True}), \
+             patch.object(ocr,'active_ocr_engine',return_value='general_basic'), \
+             patch.object(ocr,'call',side_effect=ocr.Unavailable('服务端尚未配置百度接口凭证')):
+            res2, _ = self.run_rescan(body, opts={'cloud':True}, match_fields=['amount'])
+        self.assertEqual(res2['extracted']['amount'], '')
+        self.assertIn('尚未配置百度接口凭证', res2['message'])
+
+    def test_textless_pdf_rescan_uses_cached_render(self):
+        pdf=self.root/'scan.pdf'
+        pdf.write_bytes(b'%PDF-1.4\n')
+        def fake_proc(args):
+            return 'Pages: 1\n' if args[0]=='pdfinfo' else ''
+        calls=[]
+        def fake_tess(image, psm='6'):
+            calls.append(psm)
+            return ('', 'ok') if psm=='6' else ('实付金额：¥840.00\n', 'ok')
+        with patch.object(ocr,'proc',side_effect=fake_proc), \
+             patch.object(ocr,'_pdf_info',return_value={'text':''}), \
+             patch.object(ocr,'render',return_value=self.png) as render_mock, \
+             patch.object(ocr,'_run_tesseract',side_effect=fake_tess):
+            res=ocr.scan_attachment(pdf,None,{'cloud':False},match_fields=['amount'])
+        self.assertEqual(calls, ['6', '11'])
+        self.assertEqual(render_mock.call_count, 1, 'pdf pages must be rendered once and reused for psm11')
+        self.assertEqual(res['extracted']['amount'], '840.00')
+        self.assertEqual(res['message'], '')

@@ -36,6 +36,9 @@ ATTACHMENT_FIELDS={
     'buyer':'购买方名称',
     'tax_id':'税号（购/销方税号）',
 }
+ATTACHMENT_SHORT_LABELS={
+    'amount':'金额','date':'日期','number':'发票号码','seller':'销售方名称','buyer':'购买方名称','tax_id':'税号',
+}
 OCR_ENGINES={
     'vat_invoice':'增值税发票识别（结构化字段）',
     'general_basic':'通用文字识别（标准版）',
@@ -642,11 +645,51 @@ def parse_attachment(text, keywords=None):
     }
 
 
+def _run_tesseract(image, psm='6'):
+    """Run Tesseract for attachment OCR with explicit failure status (unlike silent proc).
+
+    Returns (text, status) where status is 'ok', 'error' (non-zero exit or timeout)
+    or 'missing' (Tesseract binary not found).
+    """
+    env={k:v for k,v in os.environ.items() if not k.startswith(('XYCABIN_','AUDITCABIN_'))}
+    try:
+        r=subprocess.run(
+            ['tesseract',str(image),'stdout','-l','chi_sim+eng','--psm',str(psm)],
+            capture_output=True,timeout=35,check=False,env=env,
+        )
+    except FileNotFoundError:
+        return '', 'missing'
+    except (OSError,subprocess.SubprocessError):
+        return '', 'error'
+    text=r.stdout.decode('utf8','replace') if r.stdout else ''
+    return text, 'ok' if r.returncode==0 else 'error'
+
+
+def _merge_missing_fields(target, extra):
+    for k in ('amount','date','number','seller','buyer','tax_id'):
+        if not target.get(k) and extra.get(k):
+            target[k]=extra[k]
+    for list_k in ('amounts','dates','tax_ids'):
+        for v in extra.get(list_k,[]):
+            if v not in target[list_k]:
+                target[list_k].append(v)
+    for kw,val in (extra.get('custom') or {}).items():
+        if not target['custom'].get(kw) and val:
+            target['custom'][kw]=val
+
+
 def scan_attachment(path, folder, opts, *, match_fields=None, keywords=None):
-    req_fields=set(match_fields or ['amount'])
+    fields_order=[]
+    for k in (match_fields or ['amount']):
+        if k in ATTACHMENT_FIELDS and k not in fields_order:
+            fields_order.append(k)
+    req_fields=set(fields_order or ['amount'])
     chunks=[]
     message=''
     cloud_used=False
+    ocr_images=[]
+    tess_missing=False
+    tess_error=False
     with tempfile.TemporaryDirectory() as tmp:
         if path.suffix.lower()=='.pdf':
             info=proc(['pdfinfo',str(path)])
@@ -660,13 +703,40 @@ def scan_attachment(path, folder, opts, *, match_fields=None, keywords=None):
             if not ''.join(chunks).strip():
                 for pg in range(1,pages+1):
                     img=render(path,pg,tmp)
-                    chunks.append(proc(['tesseract',str(img),'stdout','-l','chi_sim+eng','--psm','6']))
+                    ocr_images.append(img)
+                    txt,st=_run_tesseract(img,psm='6')
+                    tess_missing=tess_missing or st=='missing'
+                    tess_error=tess_error or st=='error'
+                    chunks.append(txt)
         else:
-            chunks.append(proc(['tesseract',str(path),'stdout','-l','chi_sim+eng','--psm','6']))
+            ocr_images=[path]
+            txt,st=_run_tesseract(path,psm='6')
+            tess_missing=tess_missing or st=='missing'
+            tess_error=tess_error or st=='error'
+            chunks.append(txt)
         raw_text='\n'.join(chunks)
         extracted=parse_attachment(raw_text, keywords=keywords)
         missing_primary=any(not extracted.get(k) for k in req_fields if k in ATTACHMENT_FIELDS)
         missing_kw=any(not extracted['custom'].get(k) for k in (keywords or []) if str(k or '').strip())
+
+        # Multi-layout local rescan (--psm 11 sparse text) before spending cloud OCR quota.
+        # Big centered amounts on payment screenshots (e.g. -840.00) are often dropped by --psm 6.
+        if ocr_images and (missing_primary or missing_kw or not raw_text.strip()):
+            extra_chunks=[]
+            for img in ocr_images:
+                txt,st=_run_tesseract(img,psm='11')
+                tess_missing=tess_missing or st=='missing'
+                tess_error=tess_error or st=='error'
+                if txt.strip():
+                    extra_chunks.append(txt)
+            if extra_chunks:
+                extra_text='\n'.join(extra_chunks)
+                raw_text=(raw_text+'\n'+extra_text).strip()
+                _merge_missing_fields(extracted, parse_attachment(extra_text, keywords=keywords))
+            missing_primary=any(not extracted.get(k) for k in req_fields if k in ATTACHMENT_FIELDS)
+            missing_kw=any(not extracted['custom'].get(k) for k in (keywords or []) if str(k or '').strip())
+
+        cloud_error=''
         if opts.get('cloud') and option(folder).get('cloud') and (missing_primary or missing_kw or not raw_text.strip()):
             try:
                 engine=active_ocr_engine()
@@ -681,18 +751,29 @@ def scan_attachment(path, folder, opts, *, match_fields=None, keywords=None):
                     cloud_used=True
                     raw_text=(raw_text+'\n'+cloud_text).strip()
                     cloud_parsed=parse_attachment(cloud_text, keywords=keywords)
-                    for k in ('amount','date','number','seller','buyer','tax_id'):
-                        if not extracted.get(k) and cloud_parsed.get(k):
-                            extracted[k]=cloud_parsed[k]
-                    for list_k in ('amounts','dates','tax_ids'):
-                        for v in cloud_parsed.get(list_k,[]):
-                            if v not in extracted[list_k]:
-                                extracted[list_k].append(v)
-                    for kw,val in cloud_parsed.get('custom',{}).items():
-                        if not extracted['custom'].get(kw) and val:
-                            extracted['custom'][kw]=val
+                    _merge_missing_fields(extracted, cloud_parsed)
             except Unavailable as exc:
-                message=str(exc)
+                cloud_error=str(exc)
+
+        missing_fields=[ATTACHMENT_SHORT_LABELS[k] for k in fields_order if k in ATTACHMENT_SHORT_LABELS and not str(extracted.get(k) or '').strip()]
+        missing_kws=[]
+        for kw in (keywords or []):
+            clean=str(kw or '').strip()
+            if clean and clean not in missing_kws and not str(extracted['custom'].get(clean) or '').strip():
+                missing_kws.append(clean)
+        if cloud_error:
+            message=cloud_error
+        elif missing_fields or missing_kws:
+            parts=[*missing_fields, *(f'关键词「{k}」' for k in missing_kws)]
+            target_desc='、'.join(parts)
+            if not raw_text.strip() and (tess_missing or tess_error):
+                if tess_missing:
+                    message=f'本地离线识别组件（Tesseract）未安装或不可用，未识别到{target_desc}'
+                else:
+                    message=f'本地离线文字识别异常或超时，未识别到{target_desc}'
+            else:
+                message=f'未识别到{target_desc}'
+            message+=('，可在右侧手动填写后点击「按当前值重新匹配」' if missing_fields else '，可在下方关键词栏手动补充')
     return {
         'extracted':extracted,
         'text_preview':raw_text.strip()[:600],

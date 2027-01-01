@@ -1567,6 +1567,7 @@ function cabinInvoiceDesk(doc,win,api){
       if(entry.matchStatus==='ambiguous')openAmbiguityModal([entry]);
      }));
      exBox.append(exHead);
+     if(entry.message)exBox.append(msg(entry.message,'iv-warn-text'));
      const exGrid=el('div','','iv-fields iv-fields-2col');
      const fieldLabels=Object.fromEntries(attFieldDefs.map(([k,l])=>[k,l]));
      for(const k of matchFields){

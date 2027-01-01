@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnWatermarkPdf(object control) { OpenPdfTool("watermark"); }
+        public void OnWatermarkPdf(object control) { if (!AddinAccount.IsLoggedIn) return; OpenPdfTool("watermark"); }
 
         public IPictureDisp GetImage_btnWatermarkPdf(object control) { return GetButtonImageCore("btnWatermarkPdf"); }
     }

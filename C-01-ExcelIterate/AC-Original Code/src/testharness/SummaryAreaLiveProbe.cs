@@ -440,6 +440,11 @@ internal static class SingleSummaryLiveProbe
         var host = connectType.GetField("_app", BindingFlags.Static | BindingFlags.NonPublic);
         var singleEntry = connectType.GetMethod("OnCompanyWorkbooks");
         var reportEntry = connectType.GetMethod("OnConsolidatedWorkbooks");
+        // Only the probe's own copy of the Ribbon is exercised here.
+        var field = typeof(AddinAccount).GetField("current", BindingFlags.Static | BindingFlags.NonPublic);
+        if (field.GetValue(null) != null) throw new InvalidOperationException("Expected an isolated probe process.");
+        session.OnClose(() => field.SetValue(null, null));
+        field.SetValue(null, new AddinLocalState { Token = "local-fixture", VerifiedTicks = DateTime.UtcNow.Ticks });
         string oldRoot = DialogSizeStore.RootOverride;
         DialogSizeStore.RootOverride = session.DirectoryPath;
         using (var refs = session.References())

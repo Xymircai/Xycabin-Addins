@@ -12,7 +12,7 @@
 
 # 一. Excel-Iterate 功能代码索引
 
-项目根目录：`C-01-ExcelIterate/`。当前收录 60 个末级入口，含禁用占位项。
+项目根目录：`C-01-ExcelIterate/`。当前收录 62 个末级入口，含禁用占位项。
 
 工程底座：[ThisAddIn.cs](<../C-01-ExcelIterate/AC-Original Code/src/addin/ThisAddIn.cs>)、[Connect.cs](<../C-01-ExcelIterate/AC-Original Code/src/addin/Connect.cs>)、[UiKit.cs](<../C-00-Shared/src/addin/UiKit.cs>)、[HostDialogService.cs](<../C-00-Shared/src/addin/HostDialogService.cs>)。
 
@@ -49,6 +49,7 @@ AC-Original Code/
    │  └─ _Shared/（同项目共用业务代码）
    ├─ Extensions/（扩展）
    │  ├─ AboutAuthor/（关于作者）
+   │  ├─ AccountLogin/（登录账号）
    │  ├─ AgentExtension/（Agent扩展）
    │  └─ UpdateCheck/（检查更新）
    ├─ Operations/（操作）
@@ -134,6 +135,7 @@ AC-Original Code/
 | 扩展 → Agent扩展 | `btnAgentExtension` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/>) | [Connect.AgentExtension.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs>)；`OnToggleAgentExtension()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) |
 | 扩展 → 检查更新 | `btnUpdateCheck` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [Connect.UpdateCheck.cs（共享）](<../C-00-Shared/src/addin/Connect.UpdateCheck.cs>) → [UpdateCheckClient.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckClient.cs>) → [UpdateCheckForm.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckForm.cs>) |
 | 扩展 → 关于作者 | `btnAboutAuthor` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/>) | [Connect.AboutAuthor.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs>)；`OnOpenUrl_btnAboutAuthor()` | 逻辑直接位于入口文件。 |
+| 扩展 → 登录账号 | `btnAccountLogin` | [C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AccountLogin/](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AccountLogin/>) | [Connect.AccountLogin.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/ExcelIterate/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs>)；`OnAccountLogin()` | [Connect.Account.cs（共享）](<../C-00-Shared/src/addin/Connect.Account.cs>) → [AddinAccount.cs（共享）](<../C-00-Shared/src/addin/AddinAccount.cs>) → [AddinAccountForm.cs（共享）](<../C-00-Shared/src/addin/AddinAccountForm.cs>) |
 
 ## 2. Agent-Evo 选项卡
 
@@ -172,6 +174,7 @@ AC-Original Code/
       ├─ AgentExperiments/（实验计划）
       │  ├─ AgentOcrPlaceholder/（OCR识别）
       │  └─ AgentRequirements/（需求记录）
+      ├─ CurrentAccount/（当前账号）
       └─ Feedback/（问题反馈）
 ~~~
 
@@ -200,10 +203,11 @@ AC-Original Code/
 | 操作 → 实验计划 → OCR识别（禁用占位，尚未开放） | `btnAgentOcrPlaceholder` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/>) | [Connect.AgentOcrPlaceholder.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/Connect.AgentOcrPlaceholder.Entry.cs>)；`OnAgentOcrPlaceholder()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) |
 | 操作 → 实验计划 → 需求记录 | `btnAgentRequirements` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/>) | [Connect.AgentRequirements.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/Connect.AgentRequirements.Entry.cs>)；`OnAgentRequirements()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) → [AgentCustomization.cs（共享）](<../C-00-Shared/src/addin/AgentCustomization.cs>) |
 | 操作 → 问题反馈 | `btnFeedback` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
+| 操作 → 当前账号 | `btnCurrentAccount` | [C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/CurrentAccount/](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/CurrentAccount/>) | [Connect.CurrentAccount.Entry.cs](<../C-01-ExcelIterate/AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs>)；`OnCurrentAccount()` | [Connect.Account.cs（共享）](<../C-00-Shared/src/addin/Connect.Account.cs>) → [AddinAccount.cs（共享）](<../C-00-Shared/src/addin/AddinAccount.cs>) → [AddinAccountForm.cs（共享）](<../C-00-Shared/src/addin/AddinAccountForm.cs>) |
 
 # 二. WordUpdater 功能代码索引
 
-项目根目录：`C-02-WordUpdater/`。当前收录 38 个末级入口，含禁用占位项。
+项目根目录：`C-02-WordUpdater/`。当前收录 40 个末级入口，含禁用占位项。
 
 工程底座：[ThisAddIn.cs](<../C-02-WordUpdater/AC-Original Code/src/addin/ThisAddIn.cs>)、[Connect.cs](<../C-02-WordUpdater/AC-Original Code/src/addin/Connect.cs>)、[UiKit.cs](<../C-00-Shared/src/addin/UiKit.cs>)、[HostDialogService.cs](<../C-00-Shared/src/addin/HostDialogService.cs>)。
 
@@ -216,6 +220,7 @@ AC-Original Code/
 └─ WordUpdater/（WordUpdater）
    ├─ Extensions/（扩展）
    │  ├─ AboutAuthor/（关于作者）
+   │  ├─ AccountLogin/（登录账号）
    │  ├─ AgentExtension/（Agent扩展）
    │  └─ UpdateCheck/（检查更新）
    ├─ Links/（链接）
@@ -265,6 +270,7 @@ AC-Original Code/
 | 扩展 → Agent扩展 | `btnAgentExtension` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/>) | [Connect.AgentExtension.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs>)；`OnToggleAgentExtension()` | [Connect.Agent.cs（共享）](<../C-00-Shared/src/addin/Connect.Agent.cs>) |
 | 扩展 → 检查更新 | `btnUpdateCheck` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/>) | [Connect.UpdateCheck.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs>)；`OnCheckForUpdates()` | [Connect.UpdateCheck.cs（共享）](<../C-00-Shared/src/addin/Connect.UpdateCheck.cs>) → [UpdateCheckClient.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckClient.cs>) → [UpdateCheckForm.cs（共享）](<../C-00-Shared/src/addin/UpdateCheckForm.cs>) |
 | 扩展 → 关于作者 | `btnAboutAuthor` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AboutAuthor/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AboutAuthor/>) | [Connect.AboutAuthor.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs>)；`OnOpenUrl_btnAboutAuthor()` | 逻辑直接位于入口文件。 |
+| 扩展 → 登录账号 | `btnAccountLogin` | [C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AccountLogin/](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AccountLogin/>) | [Connect.AccountLogin.Entry.cs](<../C-02-WordUpdater/AC-Original Code/WordUpdater/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs>)；`OnAccountLogin()` | [Connect.Account.cs（共享）](<../C-00-Shared/src/addin/Connect.Account.cs>) → [AddinAccount.cs（共享）](<../C-00-Shared/src/addin/AddinAccount.cs>) → [AddinAccountForm.cs（共享）](<../C-00-Shared/src/addin/AddinAccountForm.cs>) |
 
 ## 2. Agent-Evo 选项卡
 
@@ -303,6 +309,7 @@ AC-Original Code/
       ├─ AgentExperiments/（实验计划）
       │  ├─ AgentOcrPlaceholder/（OCR识别）
       │  └─ AgentRequirements/（需求记录）
+      ├─ CurrentAccount/（当前账号）
       └─ Feedback/（问题反馈）
 ~~~
 
@@ -331,3 +338,4 @@ AC-Original Code/
 | 操作 → 实验计划 → OCR识别（禁用占位，尚未开放） | `btnAgentOcrPlaceholder` | [C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/>) | [Connect.AgentOcrPlaceholder.Entry.cs](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentOcrPlaceholder/Connect.AgentOcrPlaceholder.Entry.cs>)；`OnAgentOcrPlaceholder()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) |
 | 操作 → 实验计划 → 需求记录 | `btnAgentRequirements` | [C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/>) | [Connect.AgentRequirements.Entry.cs](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/AgentExperiments/AgentRequirements/Connect.AgentRequirements.Entry.cs>)；`OnAgentRequirements()` | [Connect.Customization.cs（共享）](<../C-00-Shared/src/addin/Connect.Customization.cs>) → [AgentCustomization.cs（共享）](<../C-00-Shared/src/addin/AgentCustomization.cs>) |
 | 操作 → 问题反馈 | `btnFeedback` | [C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/Feedback/](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/Feedback/>) | [Connect.Feedback.Entry.cs](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs>)；`OnOpenUrl_btnFeedback()` | 逻辑直接位于入口文件。 |
+| 操作 → 当前账号 | `btnCurrentAccount` | [C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/CurrentAccount/](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/CurrentAccount/>) | [Connect.CurrentAccount.Entry.cs](<../C-02-WordUpdater/AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs>)；`OnCurrentAccount()` | [Connect.Account.cs（共享）](<../C-00-Shared/src/addin/Connect.Account.cs>) → [AddinAccount.cs（共享）](<../C-00-Shared/src/addin/AddinAccount.cs>) → [AddinAccountForm.cs（共享）](<../C-00-Shared/src/addin/AddinAccountForm.cs>) |

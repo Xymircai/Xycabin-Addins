@@ -124,6 +124,7 @@ class AddinPublishTests(TestCase):
     def test_reject_unverified_installer_or_summary(self):
         notes = '1. 新增；2. 修订。'
         self.assertEqual(cli.release_notes(notes), '1. 新增。\n2. 修订。')
+        self.assertEqual(cli.release_notes('1. 第一条。 2. 优化体验 3. 后续说明'), '1. 第一条。\n2. 优化体验\n3. 后续说明')
         chapter = f'| 1.2.3 | {notes} |\n**第 1 轮 · 交付 1.2.3**\n退出码 0。a.exe 为 2 字节，SHA-256 为 ' + digest(b'MZ')
         cli.check_delivery(chapter, 'a.exe', '1.2.3', notes, b'MZ')
         for invalid in (chapter.replace('1.2.3', '1.0.0'), chapter.replace('新增', '删除'),

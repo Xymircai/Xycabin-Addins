@@ -231,6 +231,20 @@ namespace WpsShared.Tools
             Assert(document.SelectNodes("//r:tab", ns).Count == 2, "Two tabs");
             XmlElement extra = (XmlElement)document.SelectSingleNode("//r:tab[@id='tabAgentEvo']", ns);
             Assert(extra.GetAttribute("label") == "Agent-Evo" && extra.GetAttribute("getVisible") == "GetAgentTabVisible", "Extra tab visibility");
+            Assert(document.SelectSingleNode("//r:group[@id='grpExtension']/r:button[@id='btnAboutAuthor']/following-sibling::*[1][@id='btnAccountLogin' and @label='登录账号' and @size='large' and @getVisible='GetAccountLoginVisible']", ns) != null,
+                "Login follows the author button");
+            Assert(document.SelectSingleNode("//r:group[@id='grpAgentOperations']/r:button[@id='btnFeedback']/following-sibling::*[1][@id='btnCurrentAccount' and @label='当前账号' and @size='large' and @getVisible='GetCurrentAccountVisible' and @getScreentip='GetCurrentAccountTip']", ns) != null,
+                "Current account follows feedback and has a dynamic tip");
+            foreach (XmlElement command in document.SelectNodes("//r:button|//r:toggleButton|//r:menu|//r:splitButton", ns))
+            {
+                string id = command.GetAttribute("id");
+                if (id == "btnAccountLogin" || id == "btnAboutAuthor" || id == "btnUpdateCheck")
+                    Assert(!command.HasAttribute("getEnabled") && !command.HasAttribute("enabled"), "Available before login " + id);
+                else if (id == "btnAgentOcrPlaceholder")
+                    Assert(command.GetAttribute("enabled") == "false", "OCR placeholder remains disabled");
+                else if (command.ParentNode.LocalName != "splitButton")
+                    Assert(command.GetAttribute("getEnabled") == "GetBusinessEnabled", "Login gate for " + id);
+            }
             XmlElement group = (XmlElement)groups[0];
             string[] rowIds = excelHost ? new string[] { "menuFilterEnhanced", "btnTracePrecedents", "btnTraceDependents", "menuAuditToolbox" } : new string[] { "menuOneClickTools", "btnUpdateLinks", "btnLinkToExcel", "btnViewLinks" };
             Assert(group.ChildNodes.Count == rowIds.Length, "Native group controls");
@@ -247,7 +261,7 @@ namespace WpsShared.Tools
                     document.SelectSingleNode("//r:group[@id='grpAgentOperations']/r:menu[@id='menuAgentExperiments']/following-sibling::*[1][@id='btnFeedback']", ns) != null, "Feedback follows experiments");
                 Assert(document.SelectSingleNode("//r:group[@id='grpExtension']/r:button[@id='btnUpdateCheck']/following-sibling::*[1][@id='btnAboutAuthor']", ns) != null, "Author follows check for updates");
                 Assert(document.SelectNodes("//*[@screentip or @supertip]").Count == 1 &&
-                    document.SelectSingleNode("//*[@id='btnFeedback' and @screentip='开发者邮箱：2783935558@qq.com；若有建议，欢迎来信']") != null, "Only feedback displays a tip");
+                    document.SelectSingleNode("//*[@id='btnFeedback' and @screentip='开发者邮箱：2783935558@qq.com；若有建议，欢迎来信']") != null, "Only feedback displays a static tip");
                 Assert(((XmlElement)group.ChildNodes[2]).GetAttribute("label") == "链接Excel", "Word link label");
             }
             foreach (XmlElement menu in document.SelectNodes("//r:menu", ns))

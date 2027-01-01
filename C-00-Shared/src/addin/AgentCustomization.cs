@@ -119,9 +119,10 @@ namespace Excel_Iterate
         internal static XmlDocument Canonical {
             get {if(canonical==null){canonical=new XmlDocument {XmlResolver=null};canonical.LoadXml(RibbonConfig.RibbonXml);}return canonical;}
         }
-        // Only the main action is a customizable command. Saved choices belong
-        // to its own editor, never to the generic menu order/name registry.
+        // Account controls have fixed positions and labels. For split buttons
+        // only the main action participates in name and order customization.
         private const string CommandsPath = "//*[local-name()='button' or local-name()='toggleButton' or local-name()='menu']" +
+            "[@id!='btnAccountLogin' and @id!='btnCurrentAccount']" +
             "[not(ancestor::*[local-name()='splitButton']) or parent::*[local-name()='splitButton'] and local-name()='button']";
         internal static IEnumerable<XmlElement> Commands {get {return Canonical.SelectNodes(CommandsPath).Cast<XmlElement>();}}
         internal static XmlElement Find(string id) {return Commands.FirstOrDefault(e=>e.GetAttribute("id")==id);}

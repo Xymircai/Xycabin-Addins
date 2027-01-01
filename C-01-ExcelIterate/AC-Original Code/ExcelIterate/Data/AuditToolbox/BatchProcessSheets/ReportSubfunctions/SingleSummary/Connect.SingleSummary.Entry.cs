@@ -12,6 +12,7 @@ namespace Excel_Iterate
     {
         public void OnSingleSummary(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             if (_summaryForm != null && !_summaryForm.IsDisposed) { _summaryForm.Activate(); return; }
             try

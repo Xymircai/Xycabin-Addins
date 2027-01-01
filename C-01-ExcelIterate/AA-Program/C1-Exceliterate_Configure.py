@@ -120,7 +120,7 @@ TIP_WRAP_WIDTH = None
 #                / "mail"=内置信封 / "view"=内置文档+放大镜
 #                / "table"=内置表格网格+对勾 / "formula"=内置 fx / "filter"=内置漏斗
 #                （配了 icon 时自定义图优先，图缺失或被删会自动退回内置图）
-#   screentip   鼠标悬停时的加粗标题。本项目约定：除「问题反馈」外一律不配置，悬停不弹窗
+#   screentip   鼠标悬停时的加粗标题。本项目约定：「问题反馈」使用静态提示，「当前账号」按登录状态动态提示
 #   supertip    鼠标悬停时的详细说明。本项目约定：全部不配置
 #   tip_width   只对本按钮生效的"悬停提示每行宽度"（半角字符数，中文按 2 计），
 #               留 None 用全局 TIP_WRAP_WIDTH；两边都没配 = 不自动换行
@@ -363,6 +363,9 @@ BUTTONS.append({"id": "btnUpdateCheck", "group": ("grpExtension", "扩展"),
 BUTTONS.append({"id": "btnAboutAuthor", "group": ("grpExtension", "扩展"),
     "label": "关于作者", "size": "large", "action": "url", "builtin_icon": "web",
     "url": "https://www.gyrsmsj.com"})
+BUTTONS.append({"id": "btnAccountLogin", "group": ("grpExtension", "扩展"),
+    "label": "登录账号", "size": "large", "builtin_icon": "agent",
+    "action": "feature", "callback": "OnAccountLogin", "get_visible": "GetAccountLoginVisible"})
 EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAgentTabVisible", "buttons": [
     {"id": "menuAgentApi", "group": ("grpAgentResources", "详情"), "type": "menu",
      "label": "调用API", "size": "large", "builtin_icon": "web", "children": [
@@ -397,6 +400,9 @@ EXTRA_TABS = [{"id": "tabAgentEvo", "label": "Agent-Evo", "get_visible": "GetAge
     {"id": "btnFeedback", "group": ("grpAgentOperations", "操作"), "label": "问题反馈",
      "size": "large", "builtin_icon": "mail", "action": "url", "url": "https://wx.mail.qq.com",
      "screentip": "开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"},
+    {"id": "btnCurrentAccount", "group": ("grpAgentOperations", "操作"), "label": "当前账号",
+     "size": "large", "builtin_icon": "agent", "action": "feature", "callback": "OnCurrentAccount",
+     "get_visible": "GetCurrentAccountVisible", "get_screentip": "GetCurrentAccountTip"},
 ]}]
 
 RESULT_TEMPLATES = {}
@@ -451,7 +457,7 @@ API_PLATFORMS = [
     ("阿里云平台", "https://www.aliyun.com/?spm=a2c4g.11174283.0.d_logo.5fb0215fSiDrJz"),
     ("未来计划", ""),
 ]
-INSTALLER_VERSION = "1.2.1"
+INSTALLER_VERSION = "1.2.2"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

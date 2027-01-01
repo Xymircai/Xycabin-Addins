@@ -23,6 +23,9 @@
     "src/addin/Connect.cs",
     "src/addin/ThisAddIn.cs",
     "src/addin/WorkbookFeatures.cs",
+    "@shared/src/addin/Connect.Account.cs",
+    "@shared/src/addin/AddinAccount.cs",
+    "@shared/src/addin/AddinAccountForm.cs",
     "@shared/src/addin/Connect.Agent.cs",
     "@shared/src/addin/AgentDocumentForm.cs",
     "@shared/src/addin/AgentLocalFiles.cs",
@@ -80,6 +83,8 @@
     "AC-Original Code/ExcelIterate/Operations/WorkbookTools/GenerateDirectory/Connect.GenerateDirectory.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/WorkbookTools/SaveSheetsAs/Connect.SaveSheetsAs.Entry.cs",
     "AC-Original Code/ExcelIterate/Operations/WorkbookTools/RenameSheets/Connect.RenameSheets.Entry.cs",
+    "AC-Original Code/ExcelIterate/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs",
+    "AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs",
     "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/ExcelIterate/Extensions/AboutAuthor/Connect.AboutAuthor.Entry.cs",
     "AC-Original Code/ExcelIterate/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
@@ -645,6 +650,14 @@
       ]
     },
     {
+      "name": "AddinAccountProbe",
+      "source": "@shared/src/tools/AddinAccountProbe.cs",
+      "additional_sources": ["@shared/src/addin/AddinAccount.cs"],
+      "references": ["System.Windows.Forms.dll"],
+      "offline": true,
+      "background": []
+    },
+    {
       "name": "UpdateCheckProbe",
       "source": "@shared/src/testharness/UpdateCheckProbe.cs",
       "references": ["@addin", "System.Windows.Forms.dll", "System.Drawing.dll", "lib/Interop.Microsoft.Office.Core.dll"]
@@ -1177,6 +1190,32 @@
       "tests": [
         "@shared/src/testharness/Feature099Probe.cs",
         "@shared/src/testharness/HostDialogProbe.cs"
+      ]
+    },
+    "btnAccountLogin": {
+      "directory": "AC-Original Code/ExcelIterate/Extensions/AccountLogin",
+      "entry": "AC-Original Code/ExcelIterate/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.Account.cs",
+        "@shared/src/addin/AddinAccount.cs",
+        "@shared/src/addin/AddinAccountForm.cs"
+      ],
+      "tests": [
+        "@shared/src/tools/AddinAccountProbe.cs",
+        "@shared/src/testharness/Feature099Probe.cs"
+      ]
+    },
+    "btnCurrentAccount": {
+      "directory": "AC-Original Code/AgentEvo/Operations/CurrentAccount",
+      "entry": "AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.Account.cs",
+        "@shared/src/addin/AddinAccount.cs",
+        "@shared/src/addin/AddinAccountForm.cs"
+      ],
+      "tests": [
+        "@shared/src/tools/AddinAccountProbe.cs",
+        "@shared/src/testharness/Feature099Probe.cs"
       ]
     },
     "btnUpdateCheck": {
@@ -1980,6 +2019,8 @@
     "btnFeedback": "Feedback",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
+    "btnAccountLogin": "AccountLogin",
+    "btnCurrentAccount": "CurrentAccount",
     "btnUpdateCheck": "UpdateCheck",
     "btnAboutAuthor": "AboutAuthor",
     "tabAgentEvo": "AgentEvo",

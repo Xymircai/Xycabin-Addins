@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnAgentBaidu(object control) { OpenAgentUrl("btnAgentBaidu"); }
+        public void OnOpenUrl_btnAgentBaidu(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentUrl("btnAgentBaidu"); }
 
         public IPictureDisp GetImage_btnAgentBaidu(object control) { return GetAgentImage("btnAgentBaidu"); }
     }

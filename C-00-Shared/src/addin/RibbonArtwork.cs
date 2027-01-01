@@ -316,6 +316,14 @@ namespace Excel_Iterate
                     case "btnSaveSheetsAs": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"next"); break;
                     case "btnRenameSheets": if (kind!="table") return false; Sheet(Blue); Mark(Blue,"pen"); break;
 #endif
+                    case "btnAccountLogin":
+                        if (kind!="agent") return false;
+                        Line(Blue,13,4,27,4,27,28,13,28);
+                        Line(Blue,3,16,19,16); Line(Blue,13,10,19,16,13,22); break;
+                    case "btnCurrentAccount":
+                        if (kind!="agent") return false;
+                        Ring(Teal,14,9,5); Arc(Teal,14,28,10,180,150);
+                        Line(Jade,18,24,22,28,29,19); break;
                     case "btnAboutAuthor":
                         if (kind!="web") return false;
                         Ring(Iris,16,16,13); Ring(Iris,16,12,3.5f);

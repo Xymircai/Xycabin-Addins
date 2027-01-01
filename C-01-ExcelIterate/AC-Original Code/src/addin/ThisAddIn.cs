@@ -64,6 +64,7 @@ namespace Excel_Iterate
             Connect.BindHostApplication(delegate { return ReadHostApplication(ItemProvider); });
             Connect.EnsureApplication();
             Connect.StartHostConnection();
+            Connect.StartAddinAccount();
             Connect.StartUpdateCheck();
         }
 
@@ -77,6 +78,7 @@ namespace Excel_Iterate
                 return;
             }
             if (MigrationComBridge.PrivateAutomationDesktop() != null) { base.OnShutdown(); return; }
+            Connect.StopAddinAccount();
             Connect.CloseAgentExtension();
             Connect.Log("VSTO OnShutdown");
             Connect.StopHostConnection();

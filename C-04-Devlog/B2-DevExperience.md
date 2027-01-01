@@ -20,6 +20,9 @@
 3. 用 `GetPkt --json` 从 PE 读取程序集名称、版本、文化、架构和公钥 token。`gen_manifest.py` 按实际标识及 AssemblyRef 写清单，`verify_package.py` 据此校验绑定和签名。用 `PackageIdentityProbe` 覆盖强签、弱签、名称与加载入口变体。
 4. 读取 `C-00-Shared/signing/signing.json`，核对统一发布者 `CN=Xymircai WPS Addins Dev`、指纹及私钥。证书缺失时核对本机 PFX 摘要，从标准输入传入口令并导入当前用户个人证书库，再复核指纹、有效期及私钥。将 PFX、口令配置和私钥保留在本机。编译后重签应用和部署清单。
 5. 打包五个 VSTO 载荷。用 `InstallFlowProbe` 验证注册和卸载顺序。`MaintenanceEntry` 登记显示名、版本、位置及带引号的本地维护工具命令。显式 `--uninstall` 进入卸载流程，官方订阅注销成功后移除本产品载荷、挂载、白名单及卸载项，保留用户配置和 VSTO Runtime。
+
+6. 登录状态由两款加载项共享。使用 Windows 当前用户 DPAPI 加密本机密钥和会话，按代次核对再原子替换，网络请求放在文件锁之外。功能区固定账号按钮与业务入口都检查登录状态。宿主 UI 线程负责刷新界面，跨线程回包用窗口句柄调度。通过 AddinAccountProbe 在隔离目录验证状态切换、延迟回包、离线超期和远程撤销。
+7. 加载项调用 /api/addin/ 下的 login、verify、check 和 logout。服务器将账号状态、设备标识摘要和本机随机密钥绑定，复用网站邮件发送与核销逻辑。按账号串行发放会话。新设备验证成功后固定信任 45 天，主动退出只结束会话。改密或停用使原账号状态失效，远程撤销删除该设备的信任和会话。使用 test_addin_login 与 test_addin_visits 验证权限、设备数量、浏览器别名和独立统计口径。
 6. 安装器的显示版本和署名分别由配置器生成到 `InstallerText.VersionLabel` 和 `InstallerText.Copyright`。显示版本只省略为零的第四段，签名清单、程序集和维护登记继续读取四段版本。仅安装器编译时定义 `WPS_INSTALLER`，与 `WPS_EXCEL` 同时生效时使用绿白配色。用 `UiPreviewProbe` 核对安装和维护模式下的标题、署名、版本和操作栏，窄窗口优先保留文字。
 
 ### (3). 正式交付与经验维护

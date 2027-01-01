@@ -17,6 +17,7 @@ namespace Excel_Iterate
         private static System.Windows.Forms.Timer _migrationNoticeTimer;
         public void OnDataMigration(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_migrationForm != null && !_migrationForm.IsDisposed) { Ui.Raise(_migrationForm); return; }
             if (_busy) return;
             try

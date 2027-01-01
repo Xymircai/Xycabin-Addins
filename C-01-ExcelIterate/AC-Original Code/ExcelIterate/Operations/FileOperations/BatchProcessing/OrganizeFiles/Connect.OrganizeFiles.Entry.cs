@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnOrganizeFiles(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_organizeForm != null && !_organizeForm.IsDisposed) { Ui.Raise(_organizeForm); return; }
             if (_busy) return;
             try { var form = new OrganizeFilesForm(delegate { return _app; }); _organizeForm = form; form.FormClosed += delegate { _organizeForm = null; form.Dispose(); }; ShowFileForm(form); }

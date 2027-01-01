@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnLinkAssistant(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_linkForm != null && !_linkForm.IsDisposed) { Ui.Raise(_linkForm); return; }
             if (_busy) return;
             var pending = new ComBag();

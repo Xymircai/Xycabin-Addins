@@ -108,6 +108,12 @@ namespace WpsUiChecks
                     foreach (string retired in WpsShared.SourcePaths.GetFiles(output, pattern)) File.Delete(retired);
                 addin.GetType(ns+".DialogSizeStore").GetField("RootOverride", All | BindingFlags.Static).SetValue(null, Path.Combine(output,"preferences"));
                 addin.GetType(ns+".DialogSizing").GetMethod("Initialize",All | BindingFlags.Static).Invoke(null,null);
+                if (args.Length > 3 && args[3] == "--account-only")
+                {
+                    RenderAccountPreviews(addin, ns, output);
+                    Console.WriteLine("Account UI previews: PASS=" + passed + " FAIL=" + failed);
+                    return failed == 0 ? 0 : 1;
+                }
                 bool word = ns == "WordUpdater";
                 foreach (float factor in new float[] { 1f, 1.25f, 1.5f, 2f })
                 {
@@ -629,6 +635,81 @@ namespace WpsUiChecks
                 foreach (Control child in Descendants(form))
                     if (child is RichTextBox) PrintRichText((RichTextBox)child, form, bitmap);
                 bitmap.Save(stem + "-" + (int)(factor * 100) + ".png", ImageFormat.Png);
+            }
+        }
+
+
+        [DllImport("user32.dll")]
+        private static extern bool PrintWindow(IntPtr hwnd, IntPtr hdcBlt, uint flags);
+
+        private static void RenderAccountPreviews(Assembly addin, string ns, string output)
+        {
+            Type formType = addin.GetType(ns + ".AddinAccountForm", true);
+            MethodInfo demo = formType.GetMethod("ShowVisualDemo", All);
+            MethodInfo logicalClient = addin.GetType(ns + ".DialogSizing", true)
+                .GetMethod("LogicalClient", All | BindingFlags.Static);
+            Form form = (Form)Activator.CreateInstance(formType, All, null, new object[] { true }, null);
+            form.StartPosition = FormStartPosition.Manual;
+            form.Location = new Point(48, 48);
+            string[] modes = { "login", "login-error", "login-busy", "login-success", "switch",
+                "verify", "verify-error", "verify-busy", "verify-success", "account-online", "account-offline" };
+            try
+            {
+                foreach (string mode in modes)
+                {
+                    Size lc = (Size)logicalClient.Invoke(null, new object[] { form });
+                    form.ClientSize = lc;
+                    demo.Invoke(form, new object[] { mode });
+                    form.PerformLayout();
+                    Application.DoEvents();
+                    SaveAccountFrame(form, Path.Combine(output, "账号-" + mode + ".png"));
+                    Check("account preview rendered " + mode, File.Exists(Path.Combine(output, "账号-" + mode + ".png")));
+                }
+                Size defaultLc = (Size)logicalClient.Invoke(null, new object[] { form });
+                float scale = defaultLc.Width / 420f;
+                foreach (string minMode in new string[] { "login", "verify", "account-online" })
+                {
+                    form.ClientSize = new Size((int)Math.Round(400 * scale), (int)Math.Round(430 * scale));
+                    demo.Invoke(form, new object[] { minMode });
+                    form.ClientSize = new Size((int)Math.Round(400 * scale), (int)Math.Round(430 * scale));
+                    form.PerformLayout();
+                    Application.DoEvents();
+                    SaveAccountFrame(form, Path.Combine(output, "账号-" + minMode + "-min.png"));
+                    Check("account minimum preview rendered " + minMode, File.Exists(Path.Combine(output, "账号-" + minMode + "-min.png")));
+                }
+            }
+            finally { form.Close(); form.Dispose(); }
+        }
+
+        private static void SaveAccountFrame(Form form, string path)
+        {
+            form.Show();
+            Application.DoEvents();
+            form.Refresh();
+            Application.DoEvents();
+            System.Threading.Thread.Sleep(60);
+            Application.DoEvents();
+            IntPtr handle = form.Handle;
+            Rectangle bounds = form.Bounds;
+            using (var bmp = new Bitmap(bounds.Width, bounds.Height, PixelFormat.Format32bppArgb))
+            {
+                using (Graphics g = Graphics.FromImage(bmp))
+                {
+                    IntPtr hdc = g.GetHdc();
+                    bool ok = PrintWindow(handle, hdc, 2);
+                    g.ReleaseHdc(hdc);
+                    if (!ok)
+                    {
+                        bmp.Dispose();
+                        using (var client = new Bitmap(form.ClientSize.Width, form.ClientSize.Height))
+                        {
+                            form.DrawToBitmap(client, new Rectangle(Point.Empty, form.ClientSize));
+                            client.Save(path, ImageFormat.Png);
+                        }
+                        return;
+                    }
+                }
+                bmp.Save(path, ImageFormat.Png);
             }
         }
 

@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnAgentChatGPT(object control) { OpenAgentUrl("btnAgentChatGPT"); }
+        public void OnOpenUrl_btnAgentChatGPT(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentUrl("btnAgentChatGPT"); }
 
         public IPictureDisp GetImage_btnAgentChatGPT(object control) { return GetAgentImage("btnAgentChatGPT"); }
     }

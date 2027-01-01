@@ -13,13 +13,9 @@ namespace Excel_Iterate
     {
         private static readonly Dictionary<string, PdfToolsForm> pdfForms = new Dictionary<string, PdfToolsForm>();
 
-#if WPS_WORD
-
-#endif
-
-        public void OnConvertPdf(object control) { OpenPdfTool("convert"); }
-        public void OnSplitPdf(object control) { OpenPdfTool("split"); }
-        public void OnMergePdf(object control) { OpenPdfTool("merge"); }
+        public void OnConvertPdf(object control) { if (AddinAccount.IsLoggedIn) OpenPdfTool("convert"); }
+        public void OnSplitPdf(object control) { if (AddinAccount.IsLoggedIn) OpenPdfTool("split"); }
+        public void OnMergePdf(object control) { if (AddinAccount.IsLoggedIn) OpenPdfTool("merge"); }
         public IPictureDisp GetImage_btnConvertPdf(object control) { return GetButtonImageCore("btnConvertPdf"); }
         public IPictureDisp GetImage_btnSplitPdf(object control) { return GetButtonImageCore("btnSplitPdf"); }
         public IPictureDisp GetImage_btnMergePdf(object control) { return GetButtonImageCore("btnMergePdf"); }

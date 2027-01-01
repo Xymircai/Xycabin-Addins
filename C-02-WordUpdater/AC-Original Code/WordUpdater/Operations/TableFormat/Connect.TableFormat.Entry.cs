@@ -28,8 +28,8 @@ namespace WordUpdater
 
         public IPictureDisp GetImage_btnTableFormat(object control) { return GetButtonImageCore("btnTableFormat"); }
         public IPictureDisp GetImage_btnManageTableTemplate(object control) { return GetButtonImageCore("btnManageTableTemplate"); }
-        public void OnTableFormat(object control) { RunTableFormat(false, null); }
-        public void OnManageTableTemplate(object control) { RunTableFormat(true, null); }
+        public void OnTableFormat(object control) { if (!AddinAccount.IsLoggedIn) return; RunTableFormat(false, null); }
+        public void OnManageTableTemplate(object control) { if (!AddinAccount.IsLoggedIn) return; RunTableFormat(true, null); }
 
         private bool TableTemplateVisible(int index) { return index >= 0 && index < MenuTemplates.Items.Count; }
         private string TableTemplateLabel(int index)

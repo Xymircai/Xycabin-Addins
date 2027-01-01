@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnAgentFormats(object control) {OpenCustomization("format");}
+        public void OnAgentFormats(object control) { if (!AddinAccount.IsLoggedIn) return; OpenCustomization("format");}
 
         public IPictureDisp GetImage_btnAgentFormats(object control) {return GetAgentImage("btnAgentFormats");}
     }

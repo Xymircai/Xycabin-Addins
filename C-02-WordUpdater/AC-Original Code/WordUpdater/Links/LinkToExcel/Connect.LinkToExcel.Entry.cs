@@ -16,6 +16,7 @@ namespace WordUpdater
     {
         public void OnLinkToExcel(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             _busy = true;
             try

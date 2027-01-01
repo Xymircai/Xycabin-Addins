@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnOpenAgentUserGuide(object control) { OpenAgentDocument(true); }
+        public void OnOpenAgentUserGuide(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentDocument(true); }
 
         public IPictureDisp GetImage_btnAgentUserGuide(object control) { return GetAgentImage("btnAgentUserGuide"); }
     }

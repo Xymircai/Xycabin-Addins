@@ -284,6 +284,15 @@ internal static class AgentExtensionProbe
             var callbackState = Activator.CreateInstance(state, All, null, new object[] { new Func<bool>(delegate { return false; }), new Action<bool>(delegate(bool v) { }), log }, null);
             connectType.GetField("agentController", All).SetValue(null, callbackState);
             connectType.GetMethod("OnAgentRibbonLoad").Invoke(connect, new object[] { new FakeAgentRibbon() });
+            // Simulate a grant in the isolated probe process. Never start the client,
+            // read the user's DPAPI store or make a network call from this probe.
+            connectType.GetMethod("OnToggleAgentExtension").Invoke(connect, new object[] { null, true });
+            Check(!Visible(callbackState), "locked toggle ignores direct callback");
+            Type account = asm.GetType(prefix + "AddinAccount", true), grant = asm.GetType(prefix + "AddinLocalState", true);
+            var signedIn = Activator.CreateInstance(grant, true);
+            grant.GetField("Token", All).SetValue(signedIn, "local-fixture");
+            grant.GetField("VerifiedTicks", All).SetValue(signedIn, DateTime.UtcNow.Ticks);
+            account.GetField("current", All).SetValue(null, signedIn);
             connectType.GetMethod("OnToggleAgentExtension").Invoke(connect, new object[] { null, true });
             Check((bool)connectType.GetMethod("GetAgentTabVisible").Invoke(connect, new object[] { null }) && (bool)connectType.GetMethod("GetAgentExtensionPressed").Invoke(connect, new object[] { null }), "public visibility and pressed callbacks agree");
             connectType.GetMethod("OnToggleAgentExtension").Invoke(connect, new object[] { null, false });

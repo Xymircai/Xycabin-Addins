@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnAgentDoubao(object control) { OpenAgentUrl("btnAgentDoubao"); }
+        public void OnOpenUrl_btnAgentDoubao(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentUrl("btnAgentDoubao"); }
 
         public IPictureDisp GetImage_btnAgentDoubao(object control) { return GetAgentImage("btnAgentDoubao"); }
     }

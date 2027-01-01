@@ -1186,6 +1186,7 @@ namespace Excel_Iterate
     {
         private readonly Form _owner;
         private readonly Icon _icon;
+        private static readonly Dictionary<IntPtr, Color> CaptionColors = new Dictionary<IntPtr, Color>();
 
         private UiWindowChrome(Form owner, string iconKind, Color accent)
         {
@@ -1209,6 +1210,37 @@ namespace Excel_Iterate
         {
             if(Ui.IsInertPreview(owner))return;
             new UiWindowChrome(owner, iconKind, accent);
+        }
+
+        internal static void SetCaptionColor(Form owner, Color caption)
+        {
+            IntPtr bound = IntPtr.Zero;
+            owner.HandleCreated += delegate {
+                if (owner.IsHandleCreated)
+                {
+                    bound = owner.Handle;
+                    lock (CaptionColors) CaptionColors[bound] = caption;
+                }
+                ApplyPaletteOf(owner);
+            };
+            owner.HandleDestroyed += delegate {
+                lock (CaptionColors) CaptionColors.Remove(bound);
+                bound = IntPtr.Zero;
+            };
+            owner.Disposed += delegate {
+                lock (CaptionColors) CaptionColors.Remove(bound);
+            };
+            if (owner.IsHandleCreated)
+            {
+                bound = owner.Handle;
+                lock (CaptionColors) CaptionColors[bound] = caption;
+            }
+        }
+
+        private static void ApplyPaletteOf(Form owner)
+        {
+            if (owner.IsHandleCreated)
+                TryApplyPalette(owner.Handle, SystemInformation.HighContrast);
         }
 
         private void BindHandle()
@@ -1236,7 +1268,9 @@ namespace Excel_Iterate
             if (handle == IntPtr.Zero) return false;
             // COLORREF is RGB, not the ARGB value returned by Color.ToArgb().
             int border = highContrast ? -1 : ColorRef(Ui.GridFrame);
-            int caption = highContrast ? -1 : ColorRef(Ui.Canvas);
+            Color captionColor;
+            lock (CaptionColors) if (!CaptionColors.TryGetValue(handle, out captionColor)) captionColor = Ui.Canvas;
+            int caption = highContrast ? -1 : ColorRef(captionColor);
             int text = highContrast ? -1 : ColorRef(Ui.Ink);
             if (!highContrast) SetAttribute(handle, 20, 0); // Keep the light UI's native caption light.
             SetAttribute(handle, 33, highContrast ? 0 : 2); // Default / rounded native corners.

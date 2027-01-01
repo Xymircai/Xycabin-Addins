@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnFeedback(object control) { OpenUrlCore("btnFeedback"); }
+        public void OnOpenUrl_btnFeedback(object control) { if (!AddinAccount.IsLoggedIn) return; OpenUrlCore("btnFeedback"); }
 
         public IPictureDisp GetImage_btnFeedback(object control)
         { return GetButtonImageCore("btnFeedback"); }

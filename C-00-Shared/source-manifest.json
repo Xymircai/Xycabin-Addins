@@ -3,6 +3,9 @@
   "linked": [
     "process_support.py",
     "build_report.py",
+    "src/addin/AddinAccount.cs",
+    "src/addin/AddinAccountForm.cs",
+    "src/addin/Connect.Account.cs",
     "src/addin/AgentCustomization.cs",
     "src/addin/AgentDocumentForm.cs",
     "src/addin/AgentLocalFiles.cs",
@@ -44,6 +47,7 @@
     "src/testharness/PdfSelectionProbe.cs",
     "src/testharness/PdfToolsProbe.cs",
     "src/testharness/UpdateCheckProbe.cs",
+    "src/tools/AddinAccountProbe.cs",
     "src/tools/AddInProbe.cs",
     "src/tools/AgentDocumentCoreProbe.cs",
     "src/tools/AgentExtensionProbe.cs",

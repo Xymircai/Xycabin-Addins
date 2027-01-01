@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnUnwrapFormula(object control) { RunFormula(FormulaOperation.Unwrap); }
+        public void OnUnwrapFormula(object control) { if (!AddinAccount.IsLoggedIn) return; RunFormula(FormulaOperation.Unwrap); }
 
         public IPictureDisp GetImage_btnUnwrapFormula(object control) { return GetButtonImageCore("btnUnwrapFormula"); }
     }

@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnAgentOcrPlaceholder(object control) {}
+        public void OnAgentOcrPlaceholder(object control) { if (!AddinAccount.IsLoggedIn) return; }
 
         public IPictureDisp GetImage_btnAgentOcrPlaceholder(object control) {return GetAgentImage("btnAgentOcrPlaceholder");}
     }

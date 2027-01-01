@@ -12,6 +12,7 @@ namespace Excel_Iterate
 
         public void OnRenameSheets(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (renameSheetsForm != null && !renameSheetsForm.IsDisposed) { Ui.Raise(renameSheetsForm); return; }
             if (_busy) return;
             WorkbookToolSources sources = null;

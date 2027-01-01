@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnCurrentPdf(object control) { OpenPdfTool("current"); }
+        public void OnCurrentPdf(object control) { if (!AddinAccount.IsLoggedIn) return; OpenPdfTool("current"); }
 
         public IPictureDisp GetImage_btnCurrentPdf(object control) { return GetButtonImageCore("btnCurrentPdf"); }
     }

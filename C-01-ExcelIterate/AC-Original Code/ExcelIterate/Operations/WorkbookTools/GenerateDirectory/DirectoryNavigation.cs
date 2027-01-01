@@ -35,7 +35,7 @@ namespace Excel_Iterate
         private bool handling;
         public void SheetFollowHyperlink(object sheet, object hyperlink)
         {
-            if (handling || App == null) return;
+            if (handling || App == null || !AddinAccount.IsLoggedIn) return;
             bool ours = false; handling = true;
             try
             {

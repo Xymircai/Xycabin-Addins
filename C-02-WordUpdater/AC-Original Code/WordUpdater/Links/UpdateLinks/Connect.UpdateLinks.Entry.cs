@@ -16,6 +16,7 @@ namespace WordUpdater
     {
         public void OnUpdateLinks(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             _busy = true;
             FlashSession flash = null;

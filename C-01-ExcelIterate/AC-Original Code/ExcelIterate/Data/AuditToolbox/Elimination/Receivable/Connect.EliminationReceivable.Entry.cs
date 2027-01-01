@@ -12,7 +12,7 @@ namespace Excel_Iterate
     public partial class Connect
     {
         public void OnEliminationReceivable(object control)
-        { OpenElimination(EliminationKind.Receivable); }
+        { if (!AddinAccount.IsLoggedIn) return; OpenElimination(EliminationKind.Receivable); }
 
         public IPictureDisp GetImage_btnEliminationReceivable(object control)
         { return GetButtonImageCore("btnEliminationReceivable"); }

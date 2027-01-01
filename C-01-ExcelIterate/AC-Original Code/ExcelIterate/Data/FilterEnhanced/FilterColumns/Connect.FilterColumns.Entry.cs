@@ -17,6 +17,7 @@ namespace Excel_Iterate
 
         public void OnFilterColumns(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_columnForm != null && !_columnForm.IsDisposed) { Ui.Raise(_columnForm); return; }
             if (_busy) return;
             _busy = true;

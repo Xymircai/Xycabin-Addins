@@ -94,6 +94,7 @@ namespace Excel_Iterate
                     case "elimination.receivable":form=new EliminationForm(EliminationKind.Receivable);break;
                     case "elimination.revenuecost":form=new EliminationForm(EliminationKind.RevenueCost);break;
 #endif
+                    case "AddinAccount":form=new AddinAccountForm(true);break;
                     case "extension.updateCheck":form=new UpdateCheckForm(typeof(Connect).Assembly.GetName().Version,null);break;
                     case "file.pdf.current":form=new PdfToolsForm("current");break;
                     case "file.pdf.convert":form=new PdfToolsForm("convert");break;

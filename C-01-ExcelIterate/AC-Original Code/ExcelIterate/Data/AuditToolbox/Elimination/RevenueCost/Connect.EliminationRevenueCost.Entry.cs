@@ -12,7 +12,7 @@ namespace Excel_Iterate
     public partial class Connect
     {
         public void OnEliminationRevenueCost(object control)
-        { OpenElimination(EliminationKind.RevenueCost); }
+        { if (!AddinAccount.IsLoggedIn) return; OpenElimination(EliminationKind.RevenueCost); }
 
         public IPictureDisp GetImage_btnEliminationRevenueCost(object control)
         { return GetButtonImageCore("btnEliminationRevenueCost"); }

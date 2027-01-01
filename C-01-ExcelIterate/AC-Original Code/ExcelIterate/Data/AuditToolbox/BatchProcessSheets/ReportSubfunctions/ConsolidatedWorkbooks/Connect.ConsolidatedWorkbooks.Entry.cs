@@ -11,7 +11,7 @@ namespace Excel_Iterate
             foreach (var form in consolidatedForms)
                 if (form != null && !form.IsDisposed) form.Shutdown();
         }
-        public void OnConsolidatedWorkbooks(object control) { ShowConsolidatedWorkbookForm(false); }
+        public void OnConsolidatedWorkbooks(object control) { if (!AddinAccount.IsLoggedIn) return; ShowConsolidatedWorkbookForm(false); }
         private void ShowConsolidatedWorkbookForm(bool oneClick)
         {
             int mode = oneClick ? 1 : 0;

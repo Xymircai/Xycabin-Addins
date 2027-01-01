@@ -104,6 +104,7 @@ internal static class DataMigrationLiveProbe
     {
         using (var session = new ProbeSession("data-migration-background-buttons"))
         {
+            PrepareRibbonFixture(session);
             dynamic app = application;
             session.Override(() => (object)app.Visible, value => app.Visible = (dynamic)value, true, "Visible");
             session.Override(() => (object)app.DisplayAlerts, value => app.DisplayAlerts = (dynamic)value, false, "DisplayAlerts");
@@ -446,8 +447,19 @@ internal static class DataMigrationLiveProbe
         accept.PerformClick();
     }
 
+    // This standalone probe loads its own add-in assembly. Never read, set or
+    // replace the host's signed-in user or touch the shared credential file.
+    private static void PrepareRibbonFixture(ProbeSession session)
+    {
+        var field = typeof(AddinAccount).GetField("current", BindingFlags.Static | BindingFlags.NonPublic);
+        if (field.GetValue(null) != null) throw new InvalidOperationException("Expected an isolated probe process.");
+        session.OnClose(() => field.SetValue(null, null));
+        field.SetValue(null, new AddinLocalState { Token = "local-fixture", VerifiedTicks = DateTime.UtcNow.Ticks });
+    }
+
     private static void PathListRun(ProbeSession session, object application, string[] args)
     {
+        PrepareRibbonFixture(session);
         if (args.Length == 5)
         {
             string before = DataMigrationHost.Digest(args[2]);

@@ -22,6 +22,9 @@
     "src/addin/Ribbon.g.cs",
     "src/addin/Connect.cs",
     "src/addin/ThisAddIn.cs",
+    "@shared/src/addin/Connect.Account.cs",
+    "@shared/src/addin/AddinAccount.cs",
+    "@shared/src/addin/AddinAccountForm.cs",
     "@shared/src/addin/Connect.Agent.cs",
     "@shared/src/addin/AgentDocumentForm.cs",
     "@shared/src/addin/AgentLocalFiles.cs",
@@ -52,6 +55,8 @@
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/Connect.FileConversion.Entry.cs",
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/CurrentPdf/Connect.CurrentPdf.Entry.cs",
     "AC-Original Code/WordUpdater/Operations/FileOperations/FileConversion/WatermarkPdf/Connect.WatermarkPdf.Entry.cs",
+    "AC-Original Code/WordUpdater/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs",
+    "AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs",
     "AC-Original Code/AgentEvo/Operations/Feedback/Connect.Feedback.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/AgentExtension/Connect.AgentExtension.Entry.cs",
     "AC-Original Code/WordUpdater/Extensions/UpdateCheck/Connect.UpdateCheck.Entry.cs",
@@ -310,6 +315,14 @@
       "source": "@shared/src/testharness/PdfWorkerHostProbe.cs",
       "references": [],
       "offline": false
+    },
+    {
+      "name": "AddinAccountProbe",
+      "source": "@shared/src/tools/AddinAccountProbe.cs",
+      "additional_sources": ["@shared/src/addin/AddinAccount.cs"],
+      "references": ["System.Windows.Forms.dll"],
+      "offline": true,
+      "background": []
     },
     {
       "name": "UpdateCheckProbe",
@@ -583,6 +596,32 @@
       "tests": [
         "@shared/src/testharness/Feature099Probe.cs",
         "@shared/src/testharness/HostDialogProbe.cs"
+      ]
+    },
+    "btnAccountLogin": {
+      "directory": "AC-Original Code/WordUpdater/Extensions/AccountLogin",
+      "entry": "AC-Original Code/WordUpdater/Extensions/AccountLogin/Connect.AccountLogin.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.Account.cs",
+        "@shared/src/addin/AddinAccount.cs",
+        "@shared/src/addin/AddinAccountForm.cs"
+      ],
+      "tests": [
+        "@shared/src/tools/AddinAccountProbe.cs",
+        "@shared/src/testharness/Feature099Probe.cs"
+      ]
+    },
+    "btnCurrentAccount": {
+      "directory": "AC-Original Code/AgentEvo/Operations/CurrentAccount",
+      "entry": "AC-Original Code/AgentEvo/Operations/CurrentAccount/Connect.CurrentAccount.Entry.cs",
+      "implementation": [
+        "@shared/src/addin/Connect.Account.cs",
+        "@shared/src/addin/AddinAccount.cs",
+        "@shared/src/addin/AddinAccountForm.cs"
+      ],
+      "tests": [
+        "@shared/src/tools/AddinAccountProbe.cs",
+        "@shared/src/testharness/Feature099Probe.cs"
       ]
     },
     "btnUpdateCheck": {
@@ -910,6 +949,8 @@
     "btnWatermarkPdf": "WatermarkPdf",
     "grpExtension": "Extensions",
     "btnAgentExtension": "AgentExtension",
+    "btnAccountLogin": "AccountLogin",
+    "btnCurrentAccount": "CurrentAccount",
     "btnUpdateCheck": "UpdateCheck",
     "btnAboutAuthor": "AboutAuthor",
     "tabAgentEvo": "AgentEvo",

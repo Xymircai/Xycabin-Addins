@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnTracePrecedents(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_trackerForm != null && !_trackerForm.IsDisposed && _trackerForm.Mode == TrackerMode.Precedents)
             { Ui.Raise(_trackerForm); return; }
             if (_busy) return;

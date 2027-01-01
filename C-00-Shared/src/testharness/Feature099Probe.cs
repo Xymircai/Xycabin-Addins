@@ -137,6 +137,48 @@ partial class Feature099Probe
         Check(WpsShared.SourcePaths.ReadAllText(path).Contains("99"),"future data preserved");File.WriteAllText(path,"<!DOCTYPE a [<!ENTITY x SYSTEM 'file:///C:/Windows/win.ini'>]><customization version=\"1\">&x;</customization>");var corrupt=new LocalCustomization(path);Reject(()=>corrupt.Save(corrupt.Data),"DTD cannot be read or overwritten");
         var copy=data.Copy();copy.Names["test"]="changed";Check(data.Names["test"]=="示例","draft isolated from saved settings");
     }
+    static void AccountRibbon() {
+        var connect = new Connect();
+        var session = typeof(AddinAccount).GetField("current", BindingFlags.Static | BindingFlags.NonPublic);
+        var controller = typeof(Connect).GetField("agentController", BindingFlags.Static | BindingFlags.NonPublic);
+        object previous = session.GetValue(null), previousController = controller.GetValue(null);
+        var launcher = Connect.AgentWebsiteLauncher;
+        int launches = 0, saves = 0;
+        var agent = new AgentExtensionController(() => true, value => saves++, message => {});
+        try {
+            Connect.AgentWebsiteLauncher = url => launches++;
+            controller.SetValue(null, agent);
+            session.SetValue(null, null);
+            Check(!connect.GetBusinessEnabled(null) && connect.GetAccountLoginVisible(null) && !connect.GetCurrentAccountVisible(null),
+                "signed-out ribbon state");
+            connect.OnOpenUrl_btnAgentBaidu(null);
+            connect.OnToggleAgentExtension(null, false);
+            Check(launches == 0 && saves == 0 && agent.Visible && !connect.GetAgentTabVisible(null),
+                "direct calls blocked without altering saved extension preference");
+            var signedIn = new AddinLocalState { Username = "account-probe", Nickname = "示例",
+                Token = "local-fixture", VerifiedTicks = DateTime.UtcNow.Ticks };
+            session.SetValue(null, signedIn);
+            Check(connect.GetBusinessEnabled(null) && !connect.GetAccountLoginVisible(null) && connect.GetCurrentAccountVisible(null) &&
+                connect.GetCurrentAccountTip(null).Contains("account-probe") && connect.GetCurrentAccountTip(null).Contains("示例"),
+                "signed-in ribbon and account tip");
+            Check(connect.GetAgentTabVisible(null) && connect.GetAgentExtensionPressed(null) && saves == 0,
+                "login restores existing Agent preference");
+            connect.OnOpenUrl_btnAgentBaidu(null);
+            Check(launches == 1, "authenticated dispatch uses dedicated URL callback");
+            signedIn.VerifiedTicks = DateTime.UtcNow.AddDays(-7).Ticks;
+            connect.OnOpenUrl_btnAgentBaidu(null);
+            Check(launches == 1 && !connect.GetBusinessEnabled(null) && !connect.GetAgentTabVisible(null) &&
+                connect.GetAccountLoginVisible(null) && !connect.GetCurrentAccountVisible(null), "expired offline grant relocks callbacks");
+            signedIn.VerifiedTicks = DateTime.UtcNow.Ticks;
+            controller.SetValue(null, new AgentExtensionController(() => false, value => saves++, message => {}));
+            Check(!connect.GetAgentTabVisible(null) && !connect.GetAgentExtensionPressed(null) && saves == 0,
+                "login does not force hidden Agent tab open");
+        } finally {
+            Connect.AgentWebsiteLauncher = launcher;
+            controller.SetValue(null, previousController);
+            session.SetValue(null, previous);
+        }
+    }
     static void Ribbon() {
         var saved=RibbonCustomization.Store.Data.Copy();try {
             RibbonCustomization.Store.Data=new CustomizationData();RibbonCustomization.DataForProbe=RibbonCustomization.Store.Data;var command=RibbonCustomization.Find("menuAgentCustomization");Check(command!=null,"customization menu keeps ID");
@@ -144,7 +186,19 @@ partial class Feature099Probe
             RibbonCustomization.Store.Data.Orders["menuAgentCustomization"]=children.AsEnumerable().Reverse().ToList();RibbonCustomization.Store.Data.Names["btnAgentNames"]="改名示例";
             var content=new XmlDocument();content.LoadXml(RibbonCustomization.Content("menuAgentCustomization"));Check(content.DocumentElement.FirstChild.Attributes["id"].Value=="btnAgentDialogSizes","dynamic content uses saved order");
             Check(content.OuterXml.Contains("改名示例"),"dynamic content uses current labels");var dynamic=RibbonCustomization.Effective(true);Check(dynamic.SelectNodes("//*[local-name()='dynamicMenu']").Count>0,"root menus are dynamic");
-            Check(dynamic.SelectNodes("//*[local-name()='button' and @label]").Count==0,"root buttons use dynamic labels");Check(RibbonCustomization.Find("btnAgentOcrPlaceholder").GetAttribute("enabled")=="false","experimental OCR remains disabled");
+            AccountRibbon();
+            Check(dynamic.SelectNodes("//*[local-name()='button' and @label]").Count==2,"only account controls use fixed labels");
+            Check(RibbonCustomization.Find("btnAgentOcrPlaceholder").GetAttribute("enabled")=="false","experimental OCR remains disabled");
+            foreach (string id in new[]{"btnAccountLogin","btnCurrentAccount"}) {
+                RibbonCustomization.Store.Data.Names[id] = "禁止改名";
+                var fixedButton = (XmlElement)RibbonCustomization.Effective(true).SelectSingleNode("//*[@id='"+id+"']");
+                Check(RibbonCustomization.Find(id) == null && !fixedButton.HasAttribute("getLabel") &&
+                    fixedButton.GetAttribute("label") == (id=="btnAccountLogin" ? "登录账号" : "当前账号"),
+                    "fixed account control is absent from custom order and naming " + id);
+            }
+            Check(dynamic.SelectNodes("//*[local-name()='dynamicMenu' and not(@getEnabled='GetBusinessEnabled')]").Count == 0 &&
+                content.SelectNodes("//*[@onAction and not(@getEnabled='GetBusinessEnabled')]").Count == 0,
+                "dynamic commands retain authentication checks");
             foreach(XmlElement node in dynamic.SelectNodes("//*[@getLabel]"))Check(typeof(Connect).GetMethod(node.GetAttribute("getLabel"))!=null,"dedicated label callback "+node.GetAttribute("id"));
             foreach(XmlElement node in dynamic.SelectNodes("//*[@getContent]"))Check(typeof(Connect).GetMethod(node.GetAttribute("getContent"))!=null,"dedicated content callback "+node.GetAttribute("id"));
 #if WPS_WORD

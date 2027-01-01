@@ -113,7 +113,7 @@ def locate_files(ctx, files):
                     "文件名、内部主体、编号或指定关系不唯一。"
                     if matches
                     else "无法从文件名、内部主体或对应表唯一识别公司。",
-                    "核对文件名与 Lead 页，并在“主体对应”中填写别名与文件名。",
+                    "核对文件名与 Lead 页，请使用与序时账一致的公司名称。",
                     "内部主体 " + ("、".join(full + alias) or "无") + " / 文件主体 " + base,
                 )
                 continue
@@ -133,17 +133,17 @@ def locate_files(ctx, files):
                 record(
                     f,
                     "Lead 公司全称与已选主体不一致。",
-                    "先确认主体一致性，若为同一公司，请在配置中明确登记别名。",
+                    "请确认 Lead 与序时账中的主体一致，核实名称或别名。",
                     " / ".join(strong) + " ≠ " + u.name,
                 )
                 continue
             if not (filehits or headerhits or configured):
-                record(f, "仅编号相同，缺少名称依据。", "在配置中登记确切文件名。", code)
+                record(f, "仅编号相同，缺少名称依据。", "请使用包含准确公司名称的文件名。", code)
                 continue
             if not (filehits or configured) and re.fullmatch(
                 r"!?\d{1,4}[-._]\d{1,4}[-._\s]+.+", unicodedata.normalize("NFKC", clean(f.stem))
             ):
-                record(f, "编号文件中的名称与主体不符。", "在对应表填写确切文件名后重试。", base)
+                record(f, "编号文件中的名称与主体不符。", "核对公司名称，修正文件名后重试。", base)
                 continue
             if (
                 code

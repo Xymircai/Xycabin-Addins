@@ -56,7 +56,7 @@ def invoke(folder, mode, items, *, node=None, answers=None):
         )
     if answers:
         data["answers"] = answers
-    raw = json.dumps(data, ensure_ascii=True).encode("ascii")
+    raw = json.dumps(data, ensure_ascii=False).encode("utf8")
     require(len(raw) < 1024 * 1024, "数据过多，请拆分任务。")
     env = {k: os.environ[k] for k in ("SYSTEMROOT", "WINDIR", "LANG") if k in os.environ}
     env.update(OPENBLAS_NUM_THREADS="1", OMP_NUM_THREADS="1", MKL_NUM_THREADS="1")
@@ -106,9 +106,11 @@ def upload(request, uploads, limit):
     from .project_api import error, expose
 
     data = request.POST
-    role = data.get("role")
+    automatic = data.get("intake") == "auto"
+    require(not (automatic and "role" in data), "自动识别无需指定附件用途。")
+    role = "auto" if automatic else data.get("role")
     require(
-        role in spec.ROLES and data.get("output", "0") == "0" and not data.get("replace"), "附件用途不正确。"
+        (automatic or role in spec.ROLES) and data.get("output", "0") == "0" and not data.get("replace"), "附件用途不正确。"
     )
     try:
         identity = UUID(data.get("project", ""))
@@ -116,23 +118,24 @@ def upload(request, uploads, limit):
         raise ValidationError("请选择有效导图。") from None
     key = data.get("node", "")
     rows = ProjectMap.objects.filter(pk=identity, owner=request.user)
-    require(0 < len(uploads) <= spec.ROLES[role][1], "请检查本批的文件数量。")
+    require(0 < len(uploads) <= (spec.MAX_FILES if automatic else spec.ROLES[role][1]), "请检查本批的文件数量。")
     require(all(0 < f.size <= limit * 1024**2 for f in uploads), f"每个文件须非空且不超过 {limit} MiB。")
 
     def check(row):
         require(not row.run, "任务运行中，请停止后再编辑。")
-        node = next((n for n in row.graph["nodes"] if n["id"] == key and spec.special(n)), None)
-        require(node and (node["provider"] != spec.WORD or role == "process"), "请先选择对应的表格任务。")
+        node = next((n for n in row.graph["nodes"] if n["id"] == key and n["kind"] == "task"), None)
+        require(node and automatic != spec.special(node), "请先选择对应的任务。")
         files = node["files"]
-        if node["provider"] == spec.WORD:
-            require(
-                not spec.source_for(node, {n["id"]: n for n in row.graph["nodes"]}),
-                "已有前置管理费用任务，请勿再上传其他过程表。",
-            )
-        require(
-            sum(f["role"] == role for f in files) + len(uploads) <= spec.ROLES[role][1],
-            "此用途的文件超出上限，请先移除旧文件。",
-        )
+        if automatic:
+            require(len(files) + len(uploads) <= spec.MAX_FILES, "单个任务最多可添加 66 份附件。")
+            require(sum("role" not in f for f in files) + sum(not spec.safe_xlsx(f.name) for f in uploads) <= 5,
+                    "每个节点最多添加 5 份非工作簿附件。")
+        else:
+            if node["provider"] == spec.WORD:
+                require(role == "process" and not spec.source_for(node, {n["id"]: n for n in row.graph["nodes"]}),
+                        "此任务仅接收未关联前置任务的过程表。")
+            require(sum(f["role"] == role for f in files) + len(uploads) <= spec.ROLES[role][1],
+                    "此用途的文件超出上限，请先移除旧文件。")
         require(
             sum(f["size"] for f in files) + sum(f.size for f in uploads) <= spec.MAX_TOTAL,
             "附件合计最多 64 MiB。",
@@ -151,16 +154,34 @@ def upload(request, uploads, limit):
         return error("附件处理繁忙，请稍后重试。", 429)
     try:
         with TemporaryDirectory(prefix="pm-validate-") as folder:
-            items = []
+            items, info = [], {}
             for i, f in enumerate(uploads):
+                if automatic and not f.name.lower().endswith(".xlsx"):
+                    from .project_files import extract_document
+                    info[i] = extract_document(f, limit_mib=limit)
+                    continue
                 dest, meta = stage(folder, i, f.name, role)
                 with dest.open("xb") as stream:
                     for chunk in f.chunks():
                         stream.write(chunk)
                 require(dest.stat().st_size == f.size, "附件不完整，请重新选择。")
                 items.append(meta)
-            info = invoke(folder, "inspect", items)["meta"]
-            require(len(info) == len(items))
+            if items:
+                profiles = invoke(folder, "inspect", items)["meta"]
+                require(len(profiles) == len(items))
+                for meta, profile in zip(items, profiles):
+                    i = meta["index"]
+                    if not automatic:
+                        profile = {"role": role, "text": profile}
+                    elif profile["role"] == "workbook":
+                        from .project_files import extract_document, _ERRORS
+                        try:
+                            profile["text"] = extract_document(uploads[i], limit_mib=limit)["text"]
+                        except ValidationError as exc:
+                            if exc.messages[0] not in (_ERRORS["length"], _ERRORS["complex"], _ERRORS["empty"]):
+                                raise
+                            profile["text"] = "按需读取 · " + profile["text"]
+                    info[i] = profile
     finally:
         _INSPECT.release()
     with store.atomic_files() as created:
@@ -170,10 +191,12 @@ def upload(request, uploads, limit):
         if str(row.revision) != data.get("revision"):
             return error("导图已更新，请重新选择文件。", 409)
         node = check(row)
-        for f, text in zip(uploads, info):
+        for i, f in enumerate(uploads):
             f.seek(0)
-            item = store.store(row, key, {"name": f.name, "text": text}, f.read(), created, output=False)
-            item["role"] = role
+            profile = info[i]
+            item = store.store(row, key, {"name": f.name, "text": profile["text"]}, f.read(), created, output=False)
+            if "role" in profile:
+                item["role"] = profile["role"]
             node["files"].append(item)
         definition(row.graph)
         reset_changes(row.progress, row.graph, row.graph, {key})
@@ -200,7 +223,7 @@ def query(provider, key, request):
         json.dumps(request, ensure_ascii=False),
         contract=CONTRACT[provider],
         thinking="off",
-        max_tokens=4096,
+        max_tokens=0,
     )
     tokens = reply["tokens"]
     try:

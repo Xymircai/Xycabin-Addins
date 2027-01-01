@@ -162,12 +162,24 @@
 .pm-desk .pm-workflows { gap:8px; }
 .pm-workflows strong:not(:first-child) { margin-top:12px; }
 .pm-desk .pm-workflows .pm-list-entry,.pm-desk .pm-panel-body>.pm-list-entry { white-space:normal;overflow-wrap:anywhere; }
-.pm-book-stack,.pm-book-help { display:grid;gap:7px;min-width:0; }
-.pm-book-stack { gap:0;border-bottom:1px solid var(--line); }
-.pm-book-stack .pm-book-files { gap:0;padding-block:5px;border-top:1px solid var(--line);min-width:0; }
-.pm-book-files strong { display:inline-flex;gap:8px;align-items:baseline; }
-.pm-desk .pm-book-upload { min-height:32px;padding-inline:7px; }
-.pm-desk .pm-book-help .pm-check { padding-block:0;font-weight:600; }
+.pm-book-help,.pm-parameters,.pm-node-ai { display:grid;gap:7px;min-width:0; }
+.pm-parameters { gap:10px; }
+.pm-parameters .pm-note:empty { display:none; }
+.pm-node-ai { gap:6px; }
+.pm-node-ai>.pm-label { margin-bottom:5px; }
+.pm-node-ai>.pm-line { justify-content:space-between; }
+.pm-node-ai>.pm-line>label { color:var(--ink-2);font-weight:600; }
+.pm-desk .pm-btn.pm-inline-link { font-size:12px;color:var(--pm-a);border:0;padding:0 1px;background:transparent;min-height:24px; }
+.pm-desk .pm-inline-link:hover { text-decoration:underline; }
+.pm-desk .pm-intake { border:1px dashed var(--line-2);border-radius:10px;padding:9px 12px;gap:6px; }
+.pm-desk .pm-intake strong small { font-weight:400;margin-left:8px; }
+.pm-desk .pm-intake.pm-dragover { border-color:var(--pm-a);background:var(--pm-soft); }
+.pm-intake .pm-file-list { max-height:162px;overflow:auto;scrollbar-width:thin; }
+.pm-file-help summary { font-size:12px;cursor:pointer;color:var(--muted); }
+.pm-desk .pm-file-help p { margin-top:5px; }
+.pm-desk .pm-file-kind { font-size:11px;color:var(--muted); }
+.pm-desk .pm-advanced .pm-config { margin-top:13px;gap:12px; }
+.pm-desk .pm-panel-body .pm-advanced .pm-note { margin:0; }
 .pm-desk .pm-book-checks { background:transparent;margin:0; }
 .pm-book-row { display:grid;grid-template-columns:minmax(0,1fr) auto;gap:3px 8px;align-items:baseline;padding:9px 0;font-size:12px; }
 .pm-book-row+.pm-book-row { border-top:1px solid var(--line); }

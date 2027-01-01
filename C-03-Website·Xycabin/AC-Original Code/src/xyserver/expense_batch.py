@@ -152,7 +152,8 @@ def summary_text(ctx, sim, source_rows, results):
         f"按公司和年度核对，其中 {sum(s.status == '相符' for s in allst)} 项相符，{sum(s.status == '有差异' for s in allst)} 项金额不符，{sum(s.check is None for s in allst)} 项缺资料或未回写。",
         "核对结果以工作簿“主体核对”为准。"
         + (
-            "发现未决事项，请查看底稿中的“差异表”。" if ctx.issues else "所有已选主体均对平，未创建“差异表”。"
+            "发现未决事项，请查看底稿中的“差异表”。" if ctx.issues else
+            "本次仅生成底稿，未与过程表核对。" if ctx.paper_only else "所有已选主体均对平，未创建“差异表”。"
         ),
         "查阅“处理明细”可追溯原始行号。查阅“范围说明”可核对期外记录和结转。",
         "",
@@ -161,13 +162,13 @@ def summary_text(ctx, sim, source_rows, results):
         rows += [u.name + "    " + (u.result or "未输出过程表") + "    " + getattr(u, "section", "")]
         for y, s in u.states.items():
             if s.check is None:
-                rows.append(f"  {y}   未核对，见差异表")
+                rows.append(f"  {y}   未核对，{s.status}")
                 continue
             rows.append(
                 f"  {y}   底稿 {s.final:,.2f}    PL {s.pl_final:,.2f}    明细 Check {s.check:,.2f}    汇总 Check {s.check2:,.2f}    {s.status}"
             )
     if getattr(ctx, "suggestions", None):
-        rows += ["", "本次使用了 DeepSeek 辅助分类，见“AI 分类建议”，请逐项复核。"]
+        rows += ["", "本次使用了 AI 辅助分类，见“AI 分类建议”，请逐项复核。"]
     if ctx.unassigned:
         rows += ["", "以下非流水工作表未导入"] + ctx.unassigned
     if ctx.issues:
@@ -198,6 +199,7 @@ def batch(
     progress=None,
     classify=None,
     run_name=None,
+    infer=False,
 ):
     say = progress or (lambda _: None)
     led, tpl, files, cfg, inputs = naming_list(ledger_paths, template, process_paths, config)
@@ -213,13 +215,20 @@ def batch(
     require(not result.exists(), "无法使用已有输出目录")
     say("读取输入并检查公司、年度和期间")
     stamps = {f: sha(f) for f in inputs}
-    ctx = Setup(tpl, year, end, cfg)
+    ctx = Setup(tpl, year, end, cfg, infer=infer)
     source_rows = ingest(ctx, led, len(files))
     if classify:
         classify(ctx)
     ctx.finish()
     say("核对主体与过程表的对应关系")
-    locate_files(ctx, files)
+    ctx.paper_only = infer and not files
+    if ctx.paper_only:
+        for unit in ctx.units.values():
+            for st in unit.states.values():
+                if not st.missing:
+                    st.status = "待接过程表"
+    else:
+        locate_files(ctx, files)
     say("按公司构建底稿、披露表与月度分析")
     build_journal(ctx)
     build_disclosure(ctx)

@@ -54,7 +54,7 @@ function createFinProjects(doc,win,api,library){
  function link(title,route){
   const a=el("a","pm-btn",title);return cabinLink(a,route);
  }
- const copyLimits=mib=>"TXT、MD、CSV、JSON、Word、Excel、PPT 或文字版 PDF。原件私有保存，每份最多 "+mib+" MiB、3 万字。";
+ const copyLimits=mib=>"Excel、Word、PPT、文字版 PDF、TXT、MD、CSV、JSON。每份最多 "+mib+" MiB，合计 64 MiB。非 Excel 文件最多 5 份，每份 3 万字。";
  const names={ready:"待执行",locked:"等待前置",running:"执行中",review:"待确认",manual:"待填写",done:"已完成",error:"执行失败",
    start:"启动导图",single:"单独执行",finish:"流程完成",wait:"等待处理",stop:"已停止",interrupted:"运行中断，请核对后继续",busy:"执行通道繁忙，请稍后重试",reset:"已重置相关结果"};
  function note(text){return el("p","pm-note",text)}
@@ -64,21 +64,10 @@ function createFinProjects(doc,win,api,library){
  function task(name,after=[],provider="deepseek",model="deepseek-flash"){
   return {id:uid(),kind:"task",name,after,x:0,y:0,prompt:"",files:[],provider,model,review:"inherit"};
  }
- const jobNames={expense:"多公司管理费用",notes_word:"Notes 转 Word"};
+ const jobNames={combined:"管理费用整套成果",expense:"管理费用分步处理",notes_word:"Notes 转 Word"};
  const usesBooks=n=>["expense","notes_word"].includes(n.provider);
  const service=n=>usesBooks(n)?n.options.ai?"deepseek":"":n.provider==="manual"?"":n.provider;
  const roles={ledger:["序时账",32],paper:["底稿模板",1],process:["公司过程表",32],rules:["主体与分类规则",1]};
- function bookTask(type,after=[]){
-  const expense=type==="expense",n=task(jobNames[type],after,type,"");
-  n.options=expense?{year:2026,month:10,ai:false}:{year:2026,subject:"管理费用",area:"",folder:"",ai:false};
-  return n;
- }
- function bookGraph(type){
-  const first=bookTask(type);
-  const nodes=type==="expense"?[first,bookTask("notes_word",[first.id])]:[first];
-  arrange(nodes);
-  return {mode:"auto",nodes};
- }
  function join(after){return {id:uid(),kind:"join",name:"汇总框",after,x:0,y:0}}
  function byId(nodes,id){return nodes.find(n=>n.id===id)}
  function descendants(nodes,ids){
@@ -216,9 +205,12 @@ function createFinProjects(doc,win,api,library){
   const nodes=()=>current.graph.nodes, state=n=>current.progress?.nodes?.[n.id]||{}, picked=()=>byId(nodes(),selected.at(-1));
   function statusOf(n){return state(n).status||(n.after.every(id=>current.progress?.nodes?.[id]?.status==="done")?"ready":"locked")}
   const providerName=n=>n.kind==="join"?"汇总框":usesBooks(n)?(n.provider==="expense"?"底稿与核对":"Excel 链接")+(n.options.ai?" · AI":""):n.provider==="manual"?"人工任务":config.providers[n.provider]?.name||n.provider;
+  const nodeKeys=new Map();
+  const override=n=>nodeKeys.get(n.id)?.provider===service(n)?nodeKeys.get(n.id).value:"";
+  const credential=n=>override(n)||keys.get(service(n))||"";
   const bookSources=n=>n.after.map(id=>byId(nodes(),id)).filter(p=>p?.provider==="expense");
   function dropMissing(n,f){
-   if(usesBooks(n)){
+   if(usesBooks(n)||f.role){
     n.files=n.files.filter(v=>v!==f);
     tell("已移除的原件无法通过撤销恢复，请重新上传。");
     return;
@@ -448,7 +440,7 @@ function createFinProjects(doc,win,api,library){
   }
   function resetView(data){
    savedFiles=new Set(data.graph.nodes.flatMap(n=>(n.files||[]).map(f=>f.id)));
-   drafts.clear();current=data;dirty=conflict=busy=false;clearTimeout(saveTimer);clearTimeout(pollTimer);change++;
+   nodeKeys.clear();drafts.clear();current=data;dirty=conflict=busy=false;clearTimeout(saveTimer);clearTimeout(pollTimer);change++;
    selected=[];history=[];redo=[];unlocked="";inspect=false;moreSelect=false;whichTab="edit";autoFit=true;
    updateIndex();render();win.requestAnimationFrame(()=>{if(alive())fit(false)});
    if(data.running)poll();
@@ -469,7 +461,7 @@ function createFinProjects(doc,win,api,library){
    busy=true;board.inert=true;
    try{
     const next=await request("",data);
-    if(alive()){modal?.close();resetView(next);if(usesBooks(nodes()[0]||{}))focusNode(nodes()[0],true);tell("已创建「"+next.title+"」")}
+    if(alive()){modal?.close();resetView(next);if(nodes().length&&nodes().length<=3)focusNode(nodes()[0],true);tell("已创建「"+next.title+"」")}
    }catch(err){if(modal)modal.close();tell(err.message,true)}
    finally{busy=false;board.inert=false;updateControls()}
   }
@@ -479,7 +471,8 @@ function createFinProjects(doc,win,api,library){
     empty:"从一个独立任务开始，按需拆分成并行任务。",
     sample:"包含 14 个任务和 1 个汇总框，默认逐项确认。",
     copy:"复制任务、连线和附件原件，不复制密钥与执行结果。",
-    expense:"上传序时账、底稿模板和各公司过程表。先按公司核对 Notes，再生成链接到 Excel 的 Word 报告。有差异时暂停，等你确认。",
+    combined:"把序时账、底稿和各公司过程表一起放进一个节点。可直接编辑任务要求，执行后下载底稿、过程表和链接到 Excel 的 Word 报告。",
+    expense:"三个普通任务依次完成分类填表、回写 Notes 和生成 Word。可在每一步核对结果、补充附件或更换模型。",
     notes_word:"已有填好的过程表时，直接按 Notes 的科目和年度生成 Word。每家公司一份，金额保留 Excel 链接。"
    };
    const body=el("div","pm-dialog-body"),name=input(type==="copy"?source.title.slice(0,76)+" 副本":titles[type],80);
@@ -510,13 +503,34 @@ function createFinProjects(doc,win,api,library){
    };
    body.append(list);
    list.append(el("strong","","新建导图"));
-   choose("多公司管理费用 → Notes → Word",()=>newMap("expense"));
+   choose("一个任务完成底稿、Notes 和 Word",()=>newMap("combined"));
+   choose("分三步完成管理费用核对",()=>newMap("expense"));
    choose("已有过程表，直接生成 Word",()=>newMap("notes_word"));
    list.append(el("strong","","添加到当前导图"));
    choose("添加管理费用任务",()=>add("expense"));
-   const parent=picked()?.provider==="expense";
+   const parent=picked()?.kind==="task";
    choose(parent?"从选中任务的过程表生成 Word":"添加 Notes 转 Word 任务",()=>add("notes_word"));
    const box=showDialog("审计工作流",body,[]);
+  }
+  function bookTask(type,after=[]){
+   const names={combined:"管理费用报告",paper:"分类并填入底稿",expense:"回写各公司 Notes",notes_word:"Notes 转 Word"};
+   const prompts={
+    paper:"按序时账本期全年及比较期数据，分公司归类并填写管理费用底稿。本步只生成底稿，列出分类依据和待复核项，保留负数借方，排除损益结转。",
+    expense:after.length?"用前置底稿已确认的管理费用分类，回写各公司过程表 Notes，逐年核对并列示差异。":"按序时账本期全年及比较期数据分公司填入管理费用底稿，回写各公司过程表 Notes，核对差异并保留分类依据。",
+    notes_word:after.length?"根据前置任务中各公司的 Notes，按相同年度生成管理费用附注 Word 报告。每家公司一份，金额保留 Excel 链接。":"从各过程表的 Notes 中找到管理费用披露汇总区，按本期及上年数据生成 Word 报告，金额保留 Excel 链接。",
+    combined:"按序时账本期全年及比较期数据分公司填写管理费用底稿，保留负数借方，排除损益结转。回写各公司过程表 Notes，列出分类依据、差异和待复核项。为每家公司生成金额链接到 Excel 的 Word 附注报告，一起打包。"
+   };
+   const n=newTask(names[type],after);
+   if(n.provider==="manual")Object.assign(n,{provider:"deepseek",model:config.providers.deepseek.model},parameters.deepseek);
+   n.prompt=prompts[type];return n;
+  }
+  function bookGraph(type){
+   const first=bookTask(type==="expense"?"paper":type),steps=[first];
+   if(type==="expense"){
+    const next=bookTask("expense",[first.id]);
+    steps.push(next,bookTask("notes_word",[next.id]));
+   }
+   arrange(steps);return {mode:defaultMode,nodes:steps};
   }
   function newTask(name,after=[]){
    const p=defaultProvider,m=models[p]||config.providers[p]?.model||"";
@@ -627,7 +641,7 @@ function createFinProjects(doc,win,api,library){
   }
   function settingsLabel(n){
    const level=levelLabel(capabilities(n.provider,n.model).levels,n.thinking||"default");
-   return n.model+" · 思考"+(n.thinking&&n.thinking!=="default"?" "+level:"跟随默认")+" · 上限 "+(n.max_tokens||4096)+" tokens";
+   return n.model+" · 思考"+(n.thinking&&n.thinking!=="default"?" "+level:"跟随默认")+" · "+(n.max_tokens?"上限 "+n.max_tokens+" tokens":n.provider==="anthropic"?"上限 16,384 tokens":"输出跟随模型默认");
   }
   function modelPicker(model,vendor,getKey,initial={},commit=null){
    const group=el("div","pm-model-picker"),label=el("label","","模型 ID"),docs=el("a","","官方模型文档 ↗"),
@@ -635,7 +649,7 @@ function createFinProjects(doc,win,api,library){
     refresh=btn("刷新模型列表","redo",()=>fetchModels(true),"",true),
     expand=btn("展开模型列表","down",()=>{if(list.hidden){model.focus();show("")}else hide()},"pm-expand",true);
    const spec=note(""),strength=select([],""),caps=[0,4096,8192,16384,32768],
-    limit=select([...caps.map(k=>[String(k),k?k/1024+"K":"默认（4K）"]),["custom","自定义"]],"0"),
+    limit=select([...caps.map(k=>[String(k),k?k/1024+"K":"跟随模型默认"]),["custom","自定义"]],"0"),
     count=input("",5),custom=field("自定义输出上限（1–65,536 tokens）",count);
    let seq=0,timer=0,active=-1,items=[],filter="",fetchedHere=null;
    model.id=uid();label.htmlFor=model.id;model.setAttribute("role","combobox");
@@ -648,7 +662,10 @@ function createFinProjects(doc,win,api,library){
    strength.classList.add("pm-strength");limit.classList.add("pm-limit");
    count.disabled=limit.disabled=expand.disabled=model.disabled;
    wrap.append(model,expand,list);
-   group.append(row(label,docs),row(wrap,refresh),message,row(field("思考强度",strength),field("输出上限",limit)),custom,spec);
+   const parameters=el("div","pm-parameters");
+   parameters.append(row(field("思考强度",strength),field("输出上限",limit)),custom,spec);
+   group.append(row(label,docs),row(wrap,refresh),message);
+   if(!commit)group.append(parameters);
    function hide(){
     list.hidden=true;model.setAttribute("aria-expanded","false");model.removeAttribute("aria-activedescendant");active=-1;
    }
@@ -727,9 +744,10 @@ function createFinProjects(doc,win,api,library){
    }
    function reset(data={}){
     hide();model.removeAttribute("aria-invalid");levels(data.thinking||"default");
+    limit.options[0].textContent=vendor.value==="anthropic"?"默认（16K）":"跟随模型默认";
     const max=data.max_tokens||0;
     limit.value=caps.includes(max)?String(max):"custom";
-    custom.hidden=limit.value!=="custom";count.value=String(max||4096);valid();
+    custom.hidden=limit.value!=="custom";count.value=String(max||16384);valid();
    }
    strength.onchange=change;
    limit.onchange=()=>{
@@ -761,8 +779,8 @@ function createFinProjects(doc,win,api,library){
    async function fetchModels(manual=false){
     clearTimeout(timer);
     const p=vendor.value,k=getKey(),version=++seq;
-    if(!k||!config.providers[p]){
-     if(manual)message.textContent="请先在模型设置中填写 API Key。";
+    if(!k||!config.providers[p]||commit&&!model.isConnected){
+     if(manual)message.textContent="请先填写 API Key。";
      return;
     }
     refresh.disabled=true;message.textContent="正在获取可用模型…";
@@ -783,7 +801,7 @@ function createFinProjects(doc,win,api,library){
     if(changed&&/^[!-~]{8,512}$/.test(getKey()))timer=setTimeout(()=>fetchModels(),650);
    }
    reset(initial);update();
-   return {group,update,fetchModels,reset,value,available:()=>fetchedHere,valid:()=>valid()||count.reportValidity(),stop(){seq++;clearTimeout(timer)}};
+   return {group,parameters,update,fetchModels,reset,value,available:()=>fetchedHere,valid:()=>valid()||count.reportValidity(),stop(){seq++;clearTimeout(timer)}};
   }
   function modelSettings(initial=defaultProvider){
    if(!online)return signIn();
@@ -839,7 +857,7 @@ function createFinProjects(doc,win,api,library){
       n.provider!==p||n.model!==m||(n.thinking||"default")!==parameters[p].thinking||
       (n.max_tokens||0)!==parameters[p].max_tokens));
      if(targets.length){
-      const updateAll=()=>{remember();for(const n of targets)Object.assign(n,{provider:p,model:m},parameters[p]);changed(targets.map(n=>n.id));render()};
+      const updateAll=()=>{remember();for(const n of targets){if(n.provider!==p)nodeKeys.delete(n.id);Object.assign(n,{provider:p,model:m},parameters[p])}changed(targets.map(n=>n.id));render()};
       confirmAction("批量修改模型","将修改 "+targets.length+" 个节点，重置相关节点及后续结果。","应用模型",updateAll);
       return;
      }
@@ -865,7 +883,7 @@ function createFinProjects(doc,win,api,library){
    return nodes().filter(n=>n.kind==="task"&&statusOf(n)==="ready");
   }
   function hasBooks(){
-   return nodes().some(n=>usesBooks(n)&&state(n).files?.length);
+   return nodes().some(n=>state(n).audit&&state(n).files?.length);
   }
   function start(n=null,retry=false){
    if(!online)return signIn();
@@ -888,8 +906,10 @@ function createFinProjects(doc,win,api,library){
     const id=service(t);
     if(id)services.set(id,1+(services.get(id)||0));
    }
-   for(const provider of services.keys())if(!keys.has(provider)){
-    return modelSettings(provider);
+   for(const t of pending)if(service(t)&&!/^[!-~]{8,512}$/.test(credential(t))){
+    if(usesBooks(t))return modelSettings(service(t));
+    focusNode(t,true);whichTab="edit";renderPanel();panel.querySelector("input[type=password]")?.focus();
+    tell("请为「"+t.name+"」填写有效的 API Key。",true);return;
    }
    const body=el("div","pm-dialog-body");
    body.append(el("strong","",n?n.name:current.title));
@@ -909,20 +929,21 @@ function createFinProjects(doc,win,api,library){
      body.append(row(el("strong","",details.name),el("span","",count+" 个任务")),note(details.url));
      const groups=new Map();
      for(const task of pending.filter(t=>service(t)===id)){
-      const text=usesBooks(task)?"deepseek-flash · 关闭思考 · 4,096 tokens":settingsLabel(task);groups.set(text,(groups.get(text)||0)+1);
+      const text=(usesBooks(task)?"deepseek-flash · 关闭思考 · 输出跟随模型默认":settingsLabel(task))+(override(task)?" · 节点密钥":"");groups.set(text,(groups.get(text)||0)+1);
      }
      for(const [text,num] of groups)body.append(note(text+(num>1?" × "+num:"")));
     }
     if(books.some(t=>t.options.ai))body.append(note("审计任务按需向 DeepSeek 发送未匹配的科目、摘要样本、候选分类，或 Notes 标题和候选区域。请求可能计费，请确认数据使用权限。"));
-    if(pending.some(t=>!usesBooks(t)&&service(t)))body.append(note("运行时会向对应服务商发送任务名称、要求、附件文字和前置结果（含产出文件文字）。文件指令解析失败将自动纠错一次，可能产生额外费用。请先核对权限并移除敏感信息。"));
+    if(pending.some(t=>!usesBooks(t)&&service(t)))body.append(note("运行时会把任务要求、所需附件内容和前置结果发送给所选服务商。表格任务可能包含公司名称、摘要、金额和披露分类。复杂任务会分批调用，格式有误时自动重试一次，可能产生额外费用。请确认有权使用这些资料。"));
    }else body.append(note(books.length?"本次在网站服务器处理文件，不调用模型。":"本次仅包含人工任务，无需调用模型。"));
    if(!n)body.append(note("每次最多并行执行 3 项任务。关闭页面后仍会运行，遇到人工任务或待确认结果时，对应分支暂停。"));
    const box=showDialog(n?"执行单个任务":"运行导图",body,[btn("取消",null,()=>box.close()),btn("确认运行","play",async()=>{
     box.close();
     if(!alive()||root.hidden)return;
     if(!current.id)changed();
-    const credentials=Object.fromEntries([...services.keys()].map(id=>[id,keys.get(id)]));
-    await command(retry?"retry":"start",{keys:credentials,node:n?.id||""});
+    const credentials=Object.fromEntries(pending.filter(t=>service(t)&&!override(t)).map(t=>[service(t),credential(t)]));
+    const node_keys=Object.fromEntries(pending.filter(t=>service(t)&&override(t)).map(t=>[t.id,credential(t)]));
+    await command(retry?"retry":"start",{keys:credentials,node_keys,node:n?.id||""});
    },"pm-primary")]);
   }
   async function command(action,data={}){
@@ -1274,7 +1295,7 @@ function createFinProjects(doc,win,api,library){
    if(!pivot&&kind!=="root"&&!jobNames[kind])return tell("请先选择一个节点。");
    let fresh;
    if(jobNames[kind]){
-    const connect=kind==="notes_word"&&pivot?.provider==="expense";
+    const connect=kind==="notes_word"&&pivot?.kind==="task";
     fresh=bookTask(kind,connect?[pivot.id]:[]);
     freePlace(fresh,connect?pivot.x+DX:60,connect?pivot.y:60);
    }else if(kind==="join"){
@@ -1311,6 +1332,7 @@ function createFinProjects(doc,win,api,library){
    function apply(){
     if(!editable())return;
     remember();
+    for(const id of remove)nodeKeys.delete(id);
     current.graph.nodes=nodes().filter(n=>!remove.has(n.id));
     for(const n of nodes())n.after=n.after.filter(k=>!remove.has(k));
     changed(affected);clearSelection();
@@ -1711,15 +1733,15 @@ function createFinProjects(doc,win,api,library){
    if(f.id)line.append(btn("下载 "+f.name,"export",()=>downloadFile(fileUrl(f),f.name),"",true));
    return line;
   }
-  async function uploadFiles(n,files,output,replace,role=""){
+  async function uploadFiles(n,files,output,replace){
    if(!files.length||busy||attaching)return;
    const count=output?state(n).files?.length||0:n.files.length,limit=output?10:(config.attachment_mib??5);
-   if(role){
-    if(files.some(f=>!/\.xlsx$/i.test(f.name)||f.name.startsWith("~$")))return tell("请选择 .xlsx 工作簿，排除临时文件。",true);
-    if(n.files.filter(f=>f.role===role).length+files.length>roles[role][1])return tell(roles[role][0]+"最多添加 "+roles[role][1]+" 份。",true);
-    if([...n.files,...files].reduce((sum,f)=>sum+f.size,0)>64*1024*1024)return tell("每个审计任务的全部输入合计最多 64 MiB。",true);
-   }
-   if(!role&&!replace&&count+files.length>5)return tell("每个节点最多添加 5 份文件。",true);
+   if(!output){
+    const all=[...n.files,...files];
+    if(all.some(f=>f.name.startsWith("~$")))return tell("请排除临时文件。",true);
+    if(all.length>66||all.filter(f=>!/\.xlsx$/i.test(f.name)).length>5)return tell("每个节点最多 66 份附件，其中非 Excel 文件最多 5 份。",true);
+    if(all.reduce((sum,f)=>sum+f.size,0)>64*1024*1024)return tell("每个节点的附件合计最多 64 MiB。",true);
+   }else if(!replace&&count+files.length>5)return tell("每个节点最多上传 5 份产出文件。",true);
    if(files.some(f=>!f.size||f.size>limit*1024*1024))return tell("请选择非空文件，每份最多 "+limit+" MiB。",true);
    const id=n.id,scroll=panel.querySelector(".pm-panel-body")?.scrollTop||0;
    if(!current.id&&!dirty)changed();
@@ -1727,11 +1749,11 @@ function createFinProjects(doc,win,api,library){
    try{
     if(!await save()||!alive()||!nodes().includes(n))return;
     attaching++;board.inert=true;updateControls();
-    for(const group of role?[files]:files.map(f=>[f])){
+    for(const group of output?files.map(f=>[f]):[files]){
      if(!alive()||root.hidden)break;
      const form=new FormData();
      for(const file of group)form.append("file",file);
-     if(role)form.append("role",role);
+     if(!output)form.append("intake","auto");
      for(const [k,v] of Object.entries({project:current.id,node:id,revision:current.revision,output:output?"1":"0",replace}))form.append(k,v);
      const reply=await api.request(BASE+"attachment/",{method:"POST",form});
      if(!alive())return;
@@ -1745,7 +1767,7 @@ function createFinProjects(doc,win,api,library){
     attaching=0;busy=false;board.inert=false;
     if(alive()){
      render();if(current.running)poll(100);
-     const body=panel.querySelector(".pm-panel-body");if(body&&role)body.scrollTop=scroll;
+     const body=panel.querySelector(".pm-panel-body");if(body&&!output)body.scrollTop=scroll;
     }
    }
   }
@@ -1759,10 +1781,28 @@ function createFinProjects(doc,win,api,library){
   function attachments(n,disabled){
    const area=el("div","pm-files"),picker=filePicker(n,false),list=el("div","pm-file-list");
    const addFile=btn("添加附件","plus",()=>picker.click());
-   addFile.disabled=picker.disabled=disabled||n.files.length>=5;
-   area.append(row(el("strong","","附件 "+n.files.length+" / 5"),addFile),picker,list,note(copyLimits(config.attachment_mib??5)));
+   addFile.disabled=picker.disabled=disabled||n.files.length>=66;
+   area.classList.add("pm-intake");
+   const head=row(el("strong","","附件"+(n.files.length?" · "+n.files.length:"")),addFile);
+   const help=el("details","pm-file-help");
+   help.append(el("summary","","支持的格式和大小"),note(copyLimits(config.attachment_mib??5)));
+   area.append(head,picker,list,help);
+   if(!disabled){
+    for(const kind of ["dragenter","dragover"])area.addEventListener(kind,e=>{
+     if(!e.dataTransfer?.types.includes("Files"))return;
+     e.preventDefault();area.classList.add("pm-dragover");e.dataTransfer.dropEffect="copy";
+    });
+    area.addEventListener("dragleave",e=>{if(!area.contains(e.relatedTarget))area.classList.remove("pm-dragover")});
+    area.addEventListener("drop",e=>{
+     e.preventDefault();e.stopPropagation();area.classList.remove("pm-dragover");
+     if(editable()&&e.dataTransfer?.files.length)uploadFiles(n,[...e.dataTransfer.files],false,"");
+    });
+    addFile.title="支持多选，也可将文件拖到附件区";
+    if(!n.files.length)head.firstChild.append(el("small","","可多选或拖入"));
+   }
    for(const [index,f] of n.files.entries()){
     const item=fileLink(f);
+    if(f.role&&roles[f.role]&&f.role!=="rules")item.append(el("small","pm-file-kind",roles[f.role][0]));
     if(!disabled)item.append(btn("移除 "+f.name,"close",()=>{
      if(!editable())return;
      remember();n.files.splice(index,1);
@@ -1784,91 +1824,40 @@ function createFinProjects(doc,win,api,library){
    }
    return "";
   }
-  function bookFiles(n,role,disabled,linked){
-   const [label,max]=roles[role],files=n.files.filter(f=>f.role===role);
-   const area=el("div","pm-files pm-book-files"),picker=el("input"),list=el("div","pm-file-list");
-   picker.type="file";picker.hidden=true;picker.accept=".xlsx";picker.multiple=max>1;
-   picker.setAttribute("aria-label","选择"+label);
-   picker.onchange=()=>{const files=[...picker.files];picker.value="";uploadFiles(n,files,false,"",role)};
-   const pick=btn("上传"+label,"plus",()=>picker.click(),"pm-book-upload");
-   pick.lastChild.textContent="上传";
-   pick.disabled=picker.disabled=disabled||linked||files.length>=max;
-   const heading=el("strong","",label);
-   heading.append(el("small","",role==="rules"&&!files.length?"可选":files.length+" / "+max));
-   area.append(row(heading,pick),picker,list);
-   for(const f of files){
-    const item=fileLink(f);
-    if(!disabled)item.append(btn("移除 "+f.name,"close",()=>{
-     if(!editable())return;
-     remember();n.files=n.files.filter(t=>t!==f);changed([n.id]);render();
-    },"",true));
-    list.append(item);
-   }
-   return area;
+  function legacyPrompt(n){
+   const o=n.options;
+   if(n.provider==="expense")return "按 "+o.year+" 年 1 至 "+o.month+" 月及上年数据分类填入管理费用底稿，回写各公司 Notes 并核对差异。";
+   const year=bookSources(n)[0]?.options.year??o.year;
+   return "按 "+year+" 年及上年数据，从 Notes 的"+o.subject+"汇总区"+(o.area?" "+o.area:"")+"生成链接 Excel 的 Word 报告。"+(o.folder?"解压目录为「"+o.folder+"」":"");
   }
-  function bookEditor(n,body,disabled){
-   const o=n.options,word=n.provider==="notes_word",sources=word?bookSources(n):[],linked=sources.length>0;
-   const set=(key,value,refresh=false)=>{
-    if(n.options[key]!==value)changeNode(n,"options",{...n.options,[key]:value},refresh);
-   };
-   function numbers(label,key,low,count,unit,value,readOnly=false){
-    const picker=select(Array.from({length:count},(_,i)=>[String(i+low),i+low+unit]),String(value));
-    picker.disabled=disabled||readOnly;picker.onchange=()=>set(key,Number(picker.value));
-    return field(label,picker);
-   }
-   const period=row(numbers(linked?"本期年度（跟随前置）":"本期年度","year",2000,100," 年",sources[0]?.options.year??o.year,linked));
-   if(!word)period.append(numbers("本期截止月","month",1,12," 月",o.month));
-   const review=select([["inherit","跟随导图"],["review","逐项确认"],["auto","自动通过"]],n.review);
-   review.disabled=!online||current.running||conflict;review.onchange=()=>changeNode(n,"review",review.value);
-   if(word)period.append(field("结果处理",review));
-   body.append(period);
-   if(linked){
-    const parent=sources[0],data=state(parent).audit;
-    body.append(btn("使用「"+parent.name+"」的过程表","sheet",()=>focusNode(parent,true),"pm-list-entry"));
-    if(bookError(n))body.append(el("p","pm-error",bookError(n)));
-    else body.append(note(data?data.eligible.length+" / "+data.companies+" 家已回写两期金额，可生成报告。":"自动接收两期均已回写的过程表，无需再上传。"));
-   }
-   if(!linked||n.files.length){
-    const inputs=el("div","pm-book-stack");
-    for(const role of word?["process"]:Object.keys(roles))inputs.append(bookFiles(n,role,disabled,linked));
-    body.append(inputs,note("仅支持 .xlsx，每份最多 "+(config.attachment_mib??5)+" MiB，合计 64 MiB。"+(word?"请先重算公式并保存。":"每家公司一份过程表，最多 32 家、3 万笔流水。")));
-   }
-   if(!word){
-    const help=el("div","pm-book-help");
-    help.append(btn("下载主体与分类规则模板","export",()=>downloadFile(BASE+"expense-rules/","主体对应与分类规则.xlsx"),"pm-key-link"),
-     note("请使用含 19 类披露明细的管理费用大表。序时账可填写公司列，也可分表或分文件，主体名称不一致时用模板指定对应关系。"),
-     note("保留负数借方，排除结转。上年取全年，超出截止月的分录单列。出现差异时，请先核对底稿中的差异表。"));
-    body.append(help,field("结果处理",review));
-   }else{
-    const subject=input(o.subject,50),area=input(o.area,24),folder=input(o.folder,180);
-    area.placeholder="自动定位，例如 B1010:G1035";
-    folder.placeholder="留空使用同一目录";
-    subject.required=true;subject.disabled=area.disabled=folder.disabled=disabled;
-    subject.onchange=()=>{subject.value=subject.value.trim()||n.options.subject;set("subject",subject.value)};
-    area.onchange=()=>{
-     const code=area.value.trim().replace(/^Notes!/i,"").replaceAll("$","").toUpperCase();
-     if(code&&!/^[A-Z]{1,3}[1-9]\d{0,6}:[A-Z]{1,3}[1-9]\d{0,6}$/.test(code)){
-      tell("请按 B1010:G1035 的格式填写，已保留原范围。",true);area.value=n.options.area;return;
-     }
-     area.value=code;
-     if(code&&n.options.ai)changeNode(n,"options",{...n.options,area:code,ai:false},true);
-     else set("area",code,!!code!==!!n.options.area);
-    };
-    folder.onchange=()=>{folder.value=folder.value.trim().replaceAll("/","\\");set("folder",folder.value)};
-    body.append(field("Notes 科目",subject),field("披露区域（可选）",area),
-     note("自动识别各公司的披露表头、两年金额和合计。若有多个同名区域，可指定从表头到合计的范围，所有文件共用。"),
-     field("本机解压目录（可选）",folder),note("默认将 Word 和 Excel 放在同一目录。也可填写 D:\\审计资料 等本机目录，写入链接并随导图保存。"));
-   }
-   const group=el("div","pm-book-help"),toggle=el("label","pm-check"),ai=el("input");
-   ai.type="checkbox";ai.checked=o.ai;ai.disabled=disabled||!!o.area;
-   ai.onchange=()=>set("ai",ai.checked);
-   toggle.append(ai,el("span","",word?"用 DeepSeek 辅助定位披露区":"用 DeepSeek 辅助分类"));
-   group.append(toggle,note(o.area?"已指定区域，无需模型定位。":(word?"仅发送科目、年度和候选区域信息。":"仅在科目未匹配时发送科目、候选分类和摘要样本。")+"使用 deepseek-flash，可能计费。"));
-   if(online&&!o.area)group.append(btn("设置 DeepSeek 密钥","model",()=>modelSettings("deepseek"),"pm-key-link"));
-   body.append(group);
+  function convertLegacy(n){
+   if(!editable())return;
+   const affected=[n,...nodes().filter(t=>t.provider==="notes_word"&&t.after.includes(n.id))];
+   const info="转换后可修改提示词和模型，原件及连线保留。执行时相关资料将发送给所选服务商，可能产生费用。将重置这 "+affected.length+" 个旧任务和下游结果。";
+   confirmAction("使用统一任务设置",info,"转换任务",()=>{
+    if(!editable())return;
+    remember();
+    const prompts=affected.map(legacyPrompt);
+    for(const [i,t] of affected.entries()){
+     const p=t.options.ai?"deepseek":defaultProvider==="manual"?"deepseek":defaultProvider;
+     Object.assign(t,{provider:p,model:t.options.ai?"deepseek-flash":models[p]||config.providers[p].model,prompt:prompts[i]},parameters[p]);
+     delete t.options;
+    }
+    unlocked="";changed(affected.map(t=>t.id));render();
+   });
   }
   function bookResult(n,s,body){
-   const word=n.provider==="notes_word",audit=s.audit;
+   const audit=s.audit,word=n.provider==="notes_word"||audit.stage==="word";
+   if(audit.groups){
+    const focus=el("details","pm-deps pm-book-checks"),rows=el("div","pm-book-rows");
+    focus.append(el("summary","","分类依据 "+audit.groups+" 项 · 重点复核 "+audit.review+" 项"));
+    for(const item of audit.focus||[]){
+     const line=el("div","pm-book-row");
+     line.append(el("strong","",item.account+" → "+item.category),el("span","",item.count+" 笔"),note(item.company+" · "+item.why));rows.append(line);
+    }
+    focus.append(rows,note("完整依据见底稿「AI 分类建议」。如有企业特殊口径，可在任务要求中补充后重新执行。"));
+    body.append(focus);
+   }
    const list=el("div","pm-book-rows"),details=el("details","pm-deps pm-book-checks");
    details.open=audit.rows.length<=8;
    details.append(el("summary","",word?"链接来源 · "+audit.rows.length+" 份":"逐公司核对 · "+audit.companies+" 家"));
@@ -1885,19 +1874,22 @@ function createFinProjects(doc,win,api,library){
     list.append(item);
    }
    details.append(list);body.append(details);
+   if(audit.links?.length)bookResult(n,{audit:{stage:"word",rows:audit.links}},body);
   }
   function bookDownload(n,body){
-   const word=n.provider==="notes_word",area=el("div","pm-book-help");
-   area.append(btn(word?"下载 Word 与 Excel":"下载底稿与过程表","export",()=>downloadFile(BASE+current.id+"/bundle/?node="+n.id,n.name+".zip"),"pm-key-link"));
-   if(word)area.append(note((n.options.folder?"请解压至 "+n.options.folder+"。":"请将压缩包完整解压到一个新文件夹。")+"保留 Excel 原文件名，用桌面版 WPS 或 Word 打开报告，确认来源可信后更新链接。"));
+   const audit=state(n).audit,word=n.provider==="notes_word"||audit.stage==="word",area=el("div","pm-book-help");
+   const folder=audit.folder||n.options?.folder;
+   const title=word?"下载 Word 与 Excel":audit.stage==="combined"?"下载完整成果包":audit.stage==="paper"?"下载底稿及核对说明":"下载底稿与过程表";
+   area.append(btn(title,"export",()=>downloadFile(BASE+current.id+"/bundle/?node="+n.id,n.name+".zip"),"pm-primary"));
+   if(word||audit.links?.length)area.append(note((folder?"请解压至 "+folder+"。":"请将压缩包完整解压到一个新文件夹。")+"保留 Excel 原文件名，用桌面版 WPS 或 Word 打开报告，确认来源可信后更新链接。"));
    else area.append(note("请解压到新文件夹，避免覆盖原过程表。核对主体、年度和差异后再使用。"));
    body.append(area);
   }
   function outputs(n,s,body,editable){
-   if(usesBooks(n))editable=false;
+   if(s.audit||usesBooks(n))editable=false;
    if(!editable&&!s.files?.length)return;
    const area=el("div","pm-files"),list=el("div","pm-file-list"),files=s.files||[];
-   const head=row(el("strong","","产出文件 "+files.length+(usesBooks(n)?"":" / 5")));
+   const head=row(el("strong","","产出文件 "+files.length+(s.audit?"":" / 5")));
    area.append(head,list);
    if(editable){
     const picker=filePicker(n,true),upload=btn("上传产出文件","plus",()=>picker.click());
@@ -1922,34 +1914,65 @@ function createFinProjects(doc,win,api,library){
    name.oninput=()=>{if(name.value.trim())changeNode(n,"name",name.value)};
    name.onblur=()=>{if(!name.value.trim())name.value=n.name};
    body.append(field("节点名称",name));
-   if(usesBooks(n))bookEditor(n,body,disabled);
-   else if(n.kind==="task"){
-    const vendor=select(providers(),n.provider),model=input(n.model,96),prompt=input(n.prompt,12000,"textarea"),
+   if(n.kind==="task"){
+    const legacy=usesBooks(n),frozen=disabled||legacy;
+    const provider=legacy?(service(n)||"manual"):n.provider,modelId=legacy?(service(n)?"deepseek-flash":""):n.model;
+    const vendor=select(providers(),provider),model=input(modelId,96),prompt=input(legacy?legacyPrompt(n):n.prompt,12000,"textarea"),
      review=select([["inherit","跟随导图"],["review","逐项确认"],["auto","自动通过"]],n.review);
-    prompt.rows=5;prompt.placeholder=n.provider==="manual"?"说明需要人工处理的事项":"写下任务要求、输入条件和期望的输出格式…";
-    prompt.disabled=vendor.disabled=model.disabled=disabled;
+    vendor.setAttribute("aria-label",provider==="manual"?"执行方式":"服务商");
+    prompt.rows=4;prompt.placeholder=provider==="manual"?"说明需要人工处理的事项":"描述要完成的工作、处理范围和希望收到的文件…";
+    prompt.disabled=vendor.disabled=model.disabled=frozen;
     prompt.oninput=()=>changeNode(n,"prompt",prompt.value);
     vendor.onchange=()=>{
-     if(!editable())return;
-     const p=vendor.value;
-     const m=models[p]||config.providers[p]?.model||"";
-     remember();n.provider=p;n.model=m;
+     if(!editable()||legacy)return;
+     const p=vendor.value,m=models[p]||config.providers[p]?.model||"";
+     remember();nodeKeys.delete(n.id);n.provider=p;n.model=m;
      if(p==="manual"){delete n.thinking;delete n.max_tokens}
      else if(!capabilities(p,m).levels.includes(n.thinking))n.thinking="default";
      changed([n.id]);render();
     };
     review.disabled=!online||current.running||conflict;
     review.onchange=()=>changeNode(n,"review",review.value);
-    body.append(field("任务要求",prompt),attachments(n,disabled));
-    if(n.provider!=="manual"){
-     const picker=modelPicker(model,vendor,()=>keys.get(n.provider)||"",n,data=>{
-      if(disabled||!nodes().includes(n)||!editable())return;
+    if(legacy){
+     const info=el("div","pm-book-help");
+     info.append(note("已保留旧任务的处理方式及附件。转换后可编辑提示词、选择模型，按资料自动分类。"));
+     if(online&&!current.running&&!conflict)info.append(btn("使用统一任务设置","edit",()=>convertLegacy(n),"pm-key-link"));
+     if(!service(n))vendor.selectedOptions[0].textContent="旧版 · 仅服务器处理";
+     body.append(info);
+    }
+    body.append(attachments(n,frozen),field("任务要求",prompt));
+    const advanced=el("details","pm-deps pm-advanced"),options=el("div","pm-config");
+    advanced.append(el("summary","","更多设置"),options);
+    if(provider!=="manual"){
+     const secret=input(override(n),512,"password"),description=note(""),ai=el("div","pm-node-ai");
+     const picker=modelPicker(model,vendor,()=>credential(n),legacy?{model:modelId,thinking:"off"}:n,data=>{
+      if(frozen||!nodes().includes(n)||!editable())return;
       if(data.model===n.model&&data.thinking===(n.thinking||"default")&&data.max_tokens===(n.max_tokens||0))return;
       remember();Object.assign(n,data);changed([n.id]);draw();updateControls();
      });
-     body.append(deliveryField(n,disabled),row(field("服务商",vendor),field("结果处理",review)),picker.group);
-     if(online)body.append(btn(keys.has(n.provider)?"管理当前密钥":"配置模型密钥","model",()=>modelSettings(n.provider),"pm-key-link"));
+     secret.disabled=!online||current.running||conflict;
+     secret.spellcheck=false;secret.autocapitalize="none";secret.id=uid();
+     secret.placeholder=keys.has(provider)?"留空沿用服务商密钥":"输入 "+config.providers[provider].name+" API Key";
+     const keyLabel=el("label","","API Key");keyLabel.htmlFor=secret.id;
+     const keyHead=row(keyLabel);description.id=uid();secret.setAttribute("aria-describedby",description.id);
+     if(online)keyHead.append(btn("模型设置",null,()=>modelSettings(provider),"pm-inline-link"));
+     function hint(){
+      const invalid=!!override(n)&&!/^[!-~]{8,512}$/.test(override(n));
+      secret.setAttribute("aria-invalid",String(invalid));
+      description.textContent=invalid?"请检查密钥格式，不能包含空格。":override(n)?"密钥仅用于此节点，切换导图或刷新后清除。":
+       keys.has(provider)?"沿用页面中的服务商密钥，可在此单独指定。":"仅本页使用，不写入导图。可在模型设置中统一填写。";
+     }
+     secret.oninput=()=>{
+      const key=secret.value.trim();
+      if(key)nodeKeys.set(n.id,{provider,value:key});else nodeKeys.delete(n.id);
+      hint();picker.update(!!key);
+     };
+     hint();
+     ai.append(field("服务商",vendor),picker.group,keyHead,secret,description);body.append(ai);
+     options.append(picker.parameters);
+     if(!legacy)options.append(deliveryField(n,disabled));
     }else body.append(field("执行方式",vendor));
+    options.append(field("结果处理",review));body.append(advanced);
    }
    body.append(dependencies(n,disabled));
    if(!online){actions.append(btn("登录后编辑","edit",signIn,"pm-primary"));return}
@@ -1976,7 +1999,7 @@ function createFinProjects(doc,win,api,library){
    }
    if(n.model)body.append(note(providerName(n)+" · "+settingsLabel(n)));
    if(s.tokens!=null&&(!usesBooks(n)||s.tokens>0))body.append(note("本次用量 "+s.tokens+" tokens"));
-   if(usesBooks(n)&&s.files?.length)bookDownload(n,body);
+   if(s.audit&&s.files?.length)bookDownload(n,body);
    if(s.reasoning){
     const detail=el("details","pm-deps pm-thinking");
     detail.append(el("summary","","思考过程"),note("来自模型返回，不会传给后续节点。"),el("pre","pm-text",s.reasoning));
@@ -1984,9 +2007,9 @@ function createFinProjects(doc,win,api,library){
    }
    if(s.warning){
     body.append(el("p","pm-error",s.warning));
-    if(!current.running&&!usesBooks(n))body.append(btn("重试生成文件","redo",()=>start(n,true)));
+    if(!current.running&&!usesBooks(n)&&(!s.audit||s.audit.incomplete))body.append(btn("重试生成文件","redo",()=>start(n,true)));
    }
-   if(usesBooks(n)&&s.audit)bookResult(n,s,body);
+   if(s.audit)bookResult(n,s,body);
    outputs(n,s,body,status==="review"||status==="manual");
    if(status==="review"||status==="manual"){
     const key=draftId(n,s),text=input(drafts.get(key)??s.text??"",262144,"textarea");
@@ -1995,7 +2018,7 @@ function createFinProjects(doc,win,api,library){
     if(n.prompt)body.append(note(n.prompt));
     const previous=priorResults(n);
     if(previous)body.append(previous);
-    if(usesBooks(n)){
+    if(s.audit){
      text.rows=5;body.append(field("核对说明",text),note("修改说明不会改动生成文件。若需纠正金额或区域，请调整输入后重跑。"));
     }else body.append(field(status==="manual"?"人工结果":"核对并按需修改 AI 结果",text),note("确认前的修改暂存于本页，切换导图或刷新后会丢失。"));
     const approve=async(next)=>{
@@ -2021,7 +2044,7 @@ function createFinProjects(doc,win,api,library){
       const prev=byId(nodes(),id);if(statusOf(prev)!=="done")body.append(btn(prev.name,"time",()=>focusNode(prev,true),"pm-list-entry"));
      }
     }
-    if(status==="running")body.append(note(usesBooks(n)?"正在校验文件并生成副本，请稍候。":"正在等候模型返回。可在顶部停止后续执行。"));
+    if(status==="running")body.append(note(n.files.some(f=>f.role)?"正在读取表格并执行任务，分批处理可能需要几分钟。":"正在等候模型返回。可在顶部停止后续执行。"));
     if(!current.running&&online&&status!=="locked"){
      if(s.status)actions.append(btn("重置节点","undo",()=>confirmAction("重置节点","清除当前节点和所有后续结果，保留任务定义与附件。","重置结果",()=>command("reset_node",{node:n.id}),true)));
      actions.append(btn(status==="ready"?"单独执行":"重新执行","play",()=>start(n,!!s.status),"pm-primary"));
@@ -2136,7 +2159,8 @@ function createFinProjects(doc,win,api,library){
    if(dirty||saving||attaching||drafts.size){e.preventDefault();e.returnValue=""}
   }
   function forgetKeys(){
-   keys.clear();liveModels.clear();
+   keys.clear();liveModels.clear();nodeKeys.clear();
+   for(const secret of panel.querySelectorAll("input[type=password]"))secret.value="";
    if(modal?.querySelector("input[type=password]"))modal.close();
   }
   win.addEventListener("pagehide",forgetKeys);
@@ -2175,7 +2199,7 @@ function createFinProjects(doc,win,api,library){
    },
    hide(){
     if(root.hidden)return;
-    closeMenu();clearTimeout(tabTimer);clearTimeout(indexTimer);keys.clear();liveModels.clear();root.hidden=true;modal?.close();clearTimeout(pollTimer);
+    closeMenu();clearTimeout(tabTimer);clearTimeout(indexTimer);forgetKeys();root.hidden=true;modal?.close();clearTimeout(pollTimer);
     if(dirty)save();
    },
    dispose(){
@@ -2183,7 +2207,7 @@ function createFinProjects(doc,win,api,library){
     doc.removeEventListener("keydown",keydown,true);
     win.removeEventListener("blur",closeMenu);
     clearTimeout(tabTimer);clearTimeout(indexTimer);stripObserver.disconnect();closeMenu();observer.disconnect();win.removeEventListener("beforeunload",leaving);win.removeEventListener("pagehide",forgetKeys);
-    keys.clear();liveModels.clear();modal?.close();root.remove();
+    forgetKeys();modal?.close();root.remove();
    }
   };
  }

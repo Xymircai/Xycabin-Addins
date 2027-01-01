@@ -96,9 +96,19 @@ def _request(provider, key, payload):
         headers.update({'x-api-key': key, 'anthropic-version': '2023-06-01'})
     else:
         headers['Authorization'] = 'Bearer ' + key
-    conn = http.client.HTTPSConnection(host, timeout=15, context=ssl.create_default_context())
+    context = ssl.create_default_context()
+    conn = http.client.HTTPSConnection(host, timeout=15, context=context)
     try:
-        conn.connect()
+        try:
+            conn.connect()
+        except TimeoutError:
+            # No HTTP operation has started. Never resubmit a request after sending it.
+            conn.close()
+            conn = http.client.HTTPSConnection(host, timeout=25, context=context)
+            try:
+                conn.connect()
+            except TimeoutError:
+                raise AgentError('连接模型服务超时，未发送任务内容，请稍后重试。') from None
         transport = conn.sock
         transport.settimeout(REQUEST_TIMEOUT)
         deadline = monotonic() + REQUEST_TIMEOUT
@@ -178,8 +188,9 @@ def options(provider, model, thinking='default', max_tokens=0, *, test=False):
         # Test the model cheaply, independently of a tiny custom output cap.
         thinking = 'off' if 'off' in levels else 'low' if 'low' in levels else 'default'
         max_tokens = 128 if thinking == 'off' else 4096
-    cap = max_tokens or 4096
-    params = {'max_completion_tokens' if provider == 'openai' else 'max_tokens': cap}
+    # Omit the optional ceiling unless explicitly set. Messages requires max_tokens.
+    cap = max_tokens or (16384 if provider == 'anthropic' else 0)
+    params = {'max_completion_tokens' if provider == 'openai' else 'max_tokens': cap} if cap else {}
     if thinking == 'default':
         return params
     off = thinking == 'off'
@@ -236,7 +247,7 @@ def complete(provider, model, key, prompt, *, test=False, contract='', thinking=
             raise AgentError('回复达到输出上限，已阻止下游执行。请缩小任务或要求简短作答。')
         if reason not in ('stop', 'end_turn', 'stop_sequence', None):
             raise AgentError('模型未正常完成本次任务，请检查输入。')
-        if not isinstance(result, str) or not result.strip() or len(result) > (MAX_RESULT if max_tokens > 4096 else 30000):
+        if not isinstance(result, str) or not result.strip() or len(result) > MAX_RESULT:
             raise AgentError('模型未返回可用的文字结果。')
         result.encode('utf-8')
         usage = obj.get('usage') or {}

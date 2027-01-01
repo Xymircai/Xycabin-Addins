@@ -204,7 +204,8 @@ class Unit:
 
 
 class Setup:
-    def __init__(self, template, year, end, config=None):
+    def __init__(self, template, year, end, config=None, *, infer=False):
+        self.infer = infer
         self.year = year
         self.end = end
         require(2000 <= year <= 2099 and 1 <= end <= 12, "年度或截止月份超出范围")
@@ -364,6 +365,9 @@ class Setup:
                 return "", l.full, "同一优先级有多个分类规则"
             _, v, f, i = win[0]
             return v, l.full or f or default_subject(l.account), "分类规则第 " + str(i) + " 行"
+        if self.infer:
+            # Prompt-driven tasks must never import the assumptions of a sample business.
+            return "", l.full, "按原始资料分类"
         if self.rules:
             return "", l.full, "配置中没有匹配规则"
         val = {key(k): v for k, v in RULES.items()}.get(ac, l.account if l.account in self.cats else "")
@@ -488,7 +492,7 @@ class Setup:
                         "分类待核实",
                         "03-序时账 L 列",
                         k + " · " + ls[0].method + "。" + str(len(ls)) + " 笔未分类，该年度未写入过程表。",
-                        "在“分类规则”补齐该公司口径后重跑。",
+                        "在任务要求中补充该公司的分类口径后重跑。" if self.infer else "在“分类规则”补齐该公司口径后重跑。",
                         "、".join(z.src for z in ls[:12]),
                         sum((z.final for z in ls), ZERO),
                         source=ls[0].src,

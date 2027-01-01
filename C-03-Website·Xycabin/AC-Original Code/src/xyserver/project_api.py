@@ -154,7 +154,7 @@ def attachment(request):
     files = request.FILES.getlist('file')
     limit = SiteSettings.objects.filter(key=LIMIT).values_list('data', flat=True).first()
     limit = DEFAULT_MIB if limit is None else validate_limit(limit)
-    if 'role' in request.POST:
+    if 'role' in request.POST or request.POST.get('intake') == 'auto':
         return project_expenses.upload(request, files, limit)
     graph.require(len(files) == 1, '请每次上传一份文档。')
     if 'project' not in request.POST:
@@ -259,7 +259,7 @@ def detail(request, identity):
                 if op == 'retry':
                     graph.reset_changes(row.progress, row.graph, row.graph, {key})
             graph.require(op != 'retry' or key)
-            jobs.schedule(row, data.get('keys', {}), key)
+            jobs.schedule(row, data.get('keys', {}), key, data.get('node_keys', {}))
         elif op == 'stop':
             graph.require(row.run, '运行已结束。')
             jobs.pause(row)
@@ -269,10 +269,14 @@ def detail(request, identity):
             text = graph.string(data.get('text'), graph.MAX_RESULT).strip()
             graph.transition(row.progress, node, 'done', text=text, confirmed=True, files=state.get('files', []),
                              **{field: state[field] for field in ('reasoning', 'audit') if field in state})
+            # Approval is not a second paid operation.
+            if 'tokens' in state:
+                row.progress['nodes'][key]['tokens'] = state['tokens']
             graph.settle(row.graph, row.progress)
             jobs.save(row)
         elif op == 'remove_output':
-            graph.require(node and not expense_spec.special(node), '专项任务的结果成套生成，请修改原始输入后重跑。')
+            graph.require(node and not expense_spec.special(node) and not state.get('audit'),
+                          '成套文件请修改原始输入后重跑。')
             graph.require(node and state.get('status') in ('review', 'manual'))
             files = state.get('files', [])
             state['files'] = [f for f in files if f['id'] != data.get('file')]

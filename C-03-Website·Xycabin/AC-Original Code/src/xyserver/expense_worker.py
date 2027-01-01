@@ -30,6 +30,7 @@ if __name__ == "__main__":
 
     office_runtime()
 
+from xyserver import expense_inference as inference
 from xyserver.expense_batch import batch
 from xyserver.expense_book import (
     WP,
@@ -64,6 +65,13 @@ def inspect(items):
             require(sheets is not None and 1 <= len(sheets) <= 180, "请上传包含有效工作表的文件。")
             names = {key(s.get("name")) for s in sheets}
             role = raw["role"]
+            if role == "auto":
+                from xyserver.expense_profiles import identify
+
+                visible = [s.get("name") for s in sheets if s.get("state", "visible") == "visible"]
+                require(visible, "请保留至少一张可见工作表。")
+                result.append(identify(path, visible))
+                continue
             if role == "paper":
                 require({"02-披露表", "03-序时账"} <= names, "底稿模板需包含 02-披露表和 03-序时账。")
             if role == "rules":
@@ -193,11 +201,24 @@ def expense(items, opts, phase, answers):
     processes = sources["process"]
     config = next(iter(sources["rules"]), None)
     year, month = opts["year"], opts["month"]
+    infer = opts.get("infer", False)
+    accepted = next(iter(sources["accepted"]), None)
     if phase == "ask":
-        ctx = Setup(paper, year, month, config)
+        if accepted:
+            return {"questions": []}
+        ctx = Setup(paper, year, month, config, infer=infer)
+        ctx.by_account = opts.get("by_account", False)
         ingest(ctx, ledgers, len(processes))
-        return {"questions": suggest(ctx)}
-    use_ai = opts["ai"]
+        return {"questions": inference.questions(ctx) if infer else suggest(ctx)}
+
+    def classify(ctx):
+        ctx.by_account = opts.get("by_account", False)
+        if accepted:
+            inference.replay(ctx, accepted)
+        elif infer:
+            inference.apply(ctx, answers)
+        else:
+            apply_suggestions(ctx, answers)
     target, ctx = batch(
         ledgers,
         paper,
@@ -206,7 +227,8 @@ def expense(items, opts, phase, answers):
         year,
         month,
         config,
-        classify=(lambda c: apply_suggestions(c, answers)) if use_ai else None,
+        classify=classify if opts["ai"] else None,
+        infer=infer,
         run_name="results",
     )
     main = next(target.glob("*.xlsx"))
@@ -253,10 +275,24 @@ def expense(items, opts, phase, answers):
     )
     if pending:
         summary += f"仅 {len(eligible)} 份两年均已回写的过程表可继续生成 Word。"
+    extra = {}
+    if infer:
+        suggestions = getattr(ctx, "suggestions", [])
+        flagged = sum(r[5] == "重点复核" for r in suggestions)
+        extra = {"year": year, "month": month, "stage": "paper" if ctx.paper_only else "expense",
+                 "groups": len(suggestions), "review": flagged, "transactions": count,
+                 "focus": [dict(company=r[0], account=r[1], category=r[2], count=r[3], why=r[6])
+                           for r in suggestions if r[5] == "重点复核"][:12]}
+        if ctx.paper_only:
+            summary = f"已生成 {len(ctx.units)} 家公司的底稿草稿，{year} 年 1—{month} 月共 {count:,} 笔。未进行过程表核对。"
+        if suggestions:
+            summary += f" 分类依据共 {len(suggestions)} 项，其中 {flagged} 项需重点复核。"
+        review.append("这是草稿。金额相符不代表分类正确，新增分录未签署审计结论。")
     return {
         "outputs": outputs,
         "text": summary,
         "audit": dict(
+            **extra,
             companies=len(ctx.units),
             eligible=eligible,
             differences=bad,
@@ -365,7 +401,7 @@ def word(items, opts, phase, answers, skipped=0, reviewed=False):
         "outputs": outputs,
         "audit": {"rows": rows, "issues": len(messages), "notes": messages[:64]},
         "warning": " ".join(messages)[:1200]
-        or ("请核对 DeepSeek 辅助定位的范围与年度。" if requests or opts["ai"] and not area else ""),
+        or ("请核对 AI 辅助定位的范围与年度。" if requests or opts["ai"] and not area else ""),
     }
 
 

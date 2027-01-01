@@ -147,19 +147,27 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 1 月 2 日 · Excel-Iterate 1.2.3 账号窗口单层一体化玻璃重构与星轨动效**
+**第 1 轮 · 1 月 2 日 · Excel-Iterate 1.2.3 账号窗口高 DPI 清晰度与 60 FPS 单画布动效修复（同版本重签并覆盖上线）**
+
+按用户要求保持版本号 1.2.3 与三条更新说明不变，仅替换安装包文件。北京时间 1 月 2 日 01:50 至 01:59 运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），退出码 0。G-11 重建用时 187.1 秒，G-12 后台验证用时 318.5 秒，全部后台验证通过并保留既有前台待验收项。重建和验证运行标识分别为 `175c95f9b87b4543b627582c9b757ed9` 与 `3153a4be428d4248ac4753c6d0e462e7`。`AA-Program/Excel_Iterate_Setup.exe` 为 9449984 字节，SHA-256 为 `e979d462b7358b02a2ad64800ba2d3100e9e6efb20a42429ddfa93cf837a5d9a`。
+
+本轮在不改版本号、不改三条更新说明和配置器版本摘要的前提下，仅重写 `C-00-Shared/src/addin/AddinAccountForm.cs`：高 DPI 缩放改为精确浮点计算（150% DPI 下 1.5px 不再取整为 2px），输入框、按钮、卡片圆角与头像留白恢复定稿比例；文本改用原生 GDI ClearType 的 TextRenderer.DrawText，空输入框未聚焦时隐藏底层 TextBox；启用 Win11 原生圆角与阴影，四侧边框流光改为单条连续路径加线性渐变；取消 14 个子控件各自重绘背景，改为单画布原子合成、2× 超采样三版动态品牌与五段高斯径向渐变极光/星尘粒子，默认莫比乌斯轴环与星轨流光，保留四档动效与双端共享偏好，失焦自动停帧。共享门禁与核心探针复验通过：DialogSizesProbe --core 301 PASS、AddinAccountProbe 113 PASS、HostDialogProbe 17 PASS、RuntimeQualityProbe 67 PASS、UiPreviewProbe --account-only 16 PASS；150% DPI 真机实测约 51.7–53.1 FPS，150%/100% DPI 渲染逐像素视觉复核零缺陷。未自动安装或连接真实 WPS，现场验收待办。北京时间 1 月 2 日 02:03:04 经 [publish_addins.py --replace 预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/publish-dry-run.log>) 与 [正式覆盖发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/publish.log>) 更新腾讯云官网附件（版本 1.2.3 与三条更新说明保持不变），[公网更新清单复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/public-check.log>) 确认线上版本 1.2.3.0、附件摘要与本地安装包一致、发布时间 02:03:04 且说明逐字一致。
+
+[重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json>) · [G-11 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/175c95f9b87b4543b627582c9b757ed9/rebuild/G-11.log>) · [验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json>) · [G-12 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/3153a4be428d4248ac4753c6d0e462e7/validation/G-12.log>) · [完整构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/excel-build.log>) · [150% DPI 玻璃账号窗口截图](<../C-01-ExcelIterate/AD-Temporary Space/ui-shots-account-v4/contact-sheet-150.png>)
+
+**第 2 轮 · 1 月 2 日 · Excel-Iterate 1.2.3 账号窗口单层一体化玻璃重构与星轨动效**
 
 按 R-16、R-17 将 Excel-Iterate 从 1.2.2 递增至 1.2.3。北京时间 1 月 2 日 01:00 至 01:08 运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），退出码 0。G-11 重建用时 188.6 秒，G-12 后台验证用时 310.2 秒，全部后台验证通过并保留既有前台待验收项。重建和验证运行标识分别为 `bce56fe93ccf46c3bd9ac46439dfc6e7` 与 `d538f932e1a9499d92ee1207444ac929`。`AA-Program/Excel_Iterate_Setup.exe` 为 9457152 字节，SHA-256 为 `951df914d474c4190b809cbcdc88f030398e9846920be7e6604097b62bcef3c2`。
 
 本轮将账号登录窗口重构为单层一体化玻璃窗体（默认客户区 364×336，无系统标题栏并支持边框拖拽、右上角动效菜单与 Esc 关闭），默认采用莫比乌斯轴环徽标与星轨流光动效，提供四档动效与星尘/极光粒子及圆角流光、输入避让、减少动效适配，支持三版动态矢量品牌与两款加载项共享偏好记忆；同步更新 C1/C3 配置器与 B1 版本摘要，页面更新说明统一为官网账号登录共享、载入效率与 UI 美化引导升级及后续覆盖安装前置测试版本。未自动安装或连接真实 WPS，现场验收待办。北京时间 1 月 2 日 01:16:58 经 [publish_addins.py 正式发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/publish.log>)（[同版本复查](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/publish-recheck.log>)跳过、未重复提交），公网更新清单复验 1.2.3.0、三条说明逐字一致；[公网清单核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/ocr-attachment-53/addins-public-check.log>) PASS。[重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json>) · [G-11 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/bce56fe93ccf46c3bd9ac46439dfc6e7/rebuild/G-11.log>) · [验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json>) · [G-12 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/d538f932e1a9499d92ee1207444ac929/validation/G-12.log>) · [完整构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/excel-build.log>) · [玻璃账号窗口截图](<../C-01-ExcelIterate/AD-Temporary Space/ui-shots-account-v3/contact-sheet.png>)
 
-**第 2 轮 · 1 月 1 日 · Excel-Iterate 1.2.2 登录界面冰蓝美工重构（同版本重签并覆盖上线）**
+**第 3 轮 · 1 月 1 日 · Excel-Iterate 1.2.2 登录界面冰蓝美工重构（同版本重签并覆盖上线）**
 
 按用户指定版本号不变（R-16 例外条款），保持安装器版本 1.2.2，以 FinAxis 冰蓝极简卡片风格重构共享登录窗口 AddinAccountForm.cs（浮标标签、密码显隐眼睛、错误红线轻抖、变形加载与薄荷绿打勾、6 格验证码粘贴自动提交与聚拢动画、当前账号头像状态胶囊与信息卡），同步 porgy 加载项登录源码并保留本仓库网站 r50 源码。北京时间 21:05:11 起至 21:13:28 以完整后台模式执行 `AC-Original Code/rebuild.py --mode full --background` 与 `AC-Original Code/validate.py --background`，退出码 0。G-11 重建用时 198.5 秒，G-12 后台验证用时 297.3 秒，共 33 项检查通过（含 AddinAccountProbe 113 项、DialogSizesProbe core 与 Feature099Probe）。重建与验证运行标识分别为 `8a014d53dead4f23afeee1c9aee3337c` 与 `3dfee0593adc4d69aae99619682bc417`。安装包 `Excel_Iterate_Setup.exe` 为 9364992 字节，SHA-256 为 `8ab0a2902c87e87801032ecc68b547159b827697133e502e2bdb5a7bdc9d36d5`。
 
 预览与证据：[重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json>)、[G-11 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/8a014d53dead4f23afeee1c9aee3337c/rebuild/G-11.log>)、[验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json>)、[G-12 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/3dfee0593adc4d69aae99619682bc417/validation/G-12.log>)、[登录视图截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-login.png>)、[验证码视图截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-verify.png>)、[当前账号截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-account-online.png>)。已于北京时间 22:15 使用本机新登记的 website_ed25519 密钥经 publish_addins.py --replace 覆盖发布至腾讯云，服务端回执 SHA-256、只读签名 GET 与公网清单复验一致（版本与更新说明逐字不变）；UiPreviewProbe 全量前台路径等 `--background` 既定前台项未在本轮运行，已记入验证摘要待前台项。
 
-**第 3 轮 · 1 月 1 日 · Excel-Iterate 1.2.2 共享登录与新设备邮箱验证**
+**第 4 轮 · 1 月 1 日 · Excel-Iterate 1.2.2 共享登录与新设备邮箱验证**
 
 按 R-16、R-17 从 1.2.1 递增至 1.2.2。北京时间 14:57:21 至 15:01:04 运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`，安装器提示输入 N，退出码 0。G-11 重建用时 89.7 秒，G-12 后台验证用时 132.7 秒。33 项后台验证均通过，无缓存复用。重建和验证标识分别为 `845af01c52e14d0c88120f5e4888ffc8` 与 `1cb4d495a08f4236886492a4711e3e10`。`AA-Program/Excel_Iterate_Setup.exe` 为 9321984 字节，SHA-256 为 `995eadfbafed4823afec1e6dbd23539498850ce67a9bcbe20a09cd0c5cdbfc09`。
 
@@ -169,7 +177,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 北京时间 15:02:59 通过官网签名接口新增 1.2.2。[签名回查与更新清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/addins-check.log>)、[发布版 DLL 与本地网站联调](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/wire.log>)和[隔离环境登录下载比对](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/downloads-local.log>)通过。官网入口见[下载页](https://www.gyrsmsj.com/#guide/excel/downloads)。
 
-**第 4 轮 · 12 月 30 日 · Excel-Iterate 1.2.1 交互弹窗新增成功弹窗开关列**
+**第 5 轮 · 12 月 30 日 · Excel-Iterate 1.2.1 交互弹窗新增成功弹窗开关列**
 
 按 R-16、R-17 随公共实现 `C-00-Shared` 变更将 Excel-Iterate 从 1.2.0 递增至 1.2.1，以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），北京时间 13:58:20 至 14:02:26，退出码 0。G-11 重建（81.4 秒）与 G-12 后台验证（163.6 秒，后台执行 32 项，无缓存复用，保留既有前台待验收项）均通过，运行标识为 `2e94e7923ad146f4a8c0a31c194add56`、`c18a8add0ef74a0f91db80387fb0fd7b`。`AA-Program/Excel_Iterate_Setup.exe` 为 9112064 字节，SHA-256 为 `26FF206F10CDEF23CE88587DF8D6DB4D2A489E163805D9E86B9F9C7AA4C09050`。
 
@@ -177,7 +185,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 定向复测：`DialogSizesProbe --core` 296 项（新增 `VerifyPopupsCore` 覆盖默认关闭、切换草稿、保存即生效、父菜单折叠恢复、恢复全部默认、未来 ID 保留及非法 XML 回退）、`Feature099Probe` 15854 项（含 R-27 九列表头与四档字号缩放及 R-28 输出表格式）、`WorkbookToolsProbe` 661 项、`DisciplineProbe` 48 项、`RuntimeQualityProbe` 67 项、`ConfigureProbe` 129 项及清单双签名与五载荷核对均通过。未自动安装或连接用户 WPS；真实 WPS 安装 1.2.1 后现场核对「交互弹窗」九列显示及「快捷高筛」「生成目录」开关切换仍列为现场验收。[重建摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json>) · [验证摘要](<../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json>) · [G-11 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/2e94e7923ad146f4a8c0a31c194add56/rebuild/G-11.log>) · [G-12 日志](<../C-01-ExcelIterate/AD-Temporary Space/build/runs/c18a8add0ef74a0f91db80387fb0fd7b/validation/G-12.log>)
 
-**第 5 轮 · 12 月 30 日 · Excel-Iterate 1.2.0 收入成本抵消双表双向重构与审计工具箱工作台界面升级**
+**第 6 轮 · 12 月 30 日 · Excel-Iterate 1.2.0 收入成本抵消双表双向重构与审计工具箱工作台界面升级**
 
 本机按当前源码重新打包，版本保持 1.2.0。联合完整构建 c94d138bcf9e4676ae1112f3bee051a1 的 18 项检查与独立收尾 ee41ae8d98d943efa2b2e77dc9266803 的 G-23 均通过。Excel_Iterate_Setup.exe 共 9,103,872 字节，SHA-256 为 03fcda44ccc503db58e7c973625afba62fbc5d129d2acf33713f5af324a50d74。离线页中的安装包与此文件逐字节一致。未安装或操作真实 WPS，未更新线上网站或 GitHub Release。
 
@@ -187,7 +195,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 定向复测：`EliminationProbe`（含双向以小抵大、正反向独立互销、2/3 行分录平衡、层级七表、对称回写及四页签工作台灌入）、`MergeHeadersProbe` 104 项、`SingleSummaryProbe` 288 项、`CompanyWorkbookProbe` 223 项、`DataMigrationProbe` 510 项、`Feature099Probe` 15760 项（含 R-27 四档字号缩放与 R-28 输出表格式）、`DialogSizesProbe --core` 170 项、`DisciplineProbe` 48 项、`RuntimeQualityProbe` 67 项、`ConfigureProbe` 129 项及清单双签名与五载荷核对全部通过。未自动安装或连接用户 WPS；真实 WPS 安装 1.2.0 后现场核对审计工具箱八个窗口交互及收入成本抵消练习底稿操作仍列为现场验收。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [收尾验证摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/validate-run-summary.json>) · [G-11 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/704fca37725d4c4cabb4572bc167ecd8/rebuild/G-11.log>) · [G-12 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/704fca37725d4c4cabb4572bc167ecd8/rebuild/G-12.log>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/64440f11f0d943658c0992564f2479ac/closing/G-23.log>)
 
-**第 6 轮 · 12 月 23 日 · Excel-Iterate 1.1.9 检查更新按版本显示秒级发布时间**
+**第 7 轮 · 12 月 23 日 · Excel-Iterate 1.1.9 检查更新按版本显示秒级发布时间**
 
 按 R-16 将 Excel-Iterate 从 1.1.8 递增至 1.1.9，共享修改只位于 `C-00-Shared`：清单保留旧 `published_on`，新增带偏移的 `published_at` 与逐版本 `releases`；当前安装版本按版本号读取历史时间，精确时间显示为 `yyyy/M/d HH:mm:ss`，旧数据仍回退到日期或“未提供”。网站端复用现有发布记录，不新增数据库表。
 
@@ -195,7 +203,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 `AA-Program/Excel_Iterate_Setup.exe` 为 8178176 字节，SHA-256 为 `C9F5749AE4331A1A69E0749D87F4FE1A3AB5A34B4C846D7C168A37CDCEBE49F2`。未自动安装或连接真实 WPS；安装 1.1.9 后在当前=最新和当前<最新两种场景核对真实弹窗，仍列为现场验收。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [G-11 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-11.log>) · [G-12 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-12.log>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/99f847d34d7c4617849512e456b5b7f5/closing/G-23.log>)
 
-**第 7 轮 · 12 月 23 日 · Excel-Iterate 1.1.8 往来抵消新增客商主体层级**
+**第 8 轮 · 12 月 23 日 · Excel-Iterate 1.1.8 往来抵消新增客商主体层级**
 
 基于 1.1.7 交付与本地修改（按 R-16 递增 Excel-Iterate 至 1.1.8，同步 C1/C3 配置器、B1 版本表与接手摘要、B2 二.5 与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.4 且未重建）。以完整模式运行 `C-01-ExcelIterate/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），北京时间 00:46:05 至 00:52:03，退出码 0。G-11 重建（132.1 秒）与 G-12 后台验证（225.9 秒，后台执行 32 项，含待前台与缺少 Node.js 跳过记录）均通过，运行标识为 `6de71a9235ca4d4bbf223ba7bd631b6b`、`1dd250f9a02941b2a5d8a9c71ccff2a5`。`AA-Program/Excel_Iterate_Setup.exe` 为 8174592 字节，SHA-256 为 `51E23A9537893F934E8ECEB4D46FF8589278B4534A9B5DB9D60913FE27CB0B95`。
 
@@ -205,7 +213,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 安装 1.1.8 后在源表增加「客商主体层级」列并按逐行必填填写后执行层级往来抵消，核对 A4/A5 不再阻断、汇总/结果/差异表及合并抵消金额回写/取消还原，并补测层级留空与冲突阻断待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/6de71a9235ca4d4bbf223ba7bd631b6b/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/1dd250f9a02941b2a5d8a9c71ccff2a5/validation/G-12.log)
 
-**第 8 轮 · 12 月 22 日 · Excel-Iterate 1.1.7 批量复制数据备份提示文案调整**
+**第 9 轮 · 12 月 22 日 · Excel-Iterate 1.1.7 批量复制数据备份提示文案调整**
 
 基于 1.1.7 交付与本地修改（按用户要求保持 Excel-Iterate 为 1.1.7 不递增版本，同步更新 C1/C3 版本摘要、B1 接手摘要与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.4 且未重建）。按 R-17 运行同链路 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html "AD-Temporary Space/build/site-embedded.snapshot.html"`：重建北京时间 01:15:18 至 01:17:26，退出码 0；后台验证 01:17:31 至 01:20:50，退出码 0。G-11 重建（128.2 秒）与 G-12 后台验证（199.3 秒，后台执行 32 项，含待前台与缺少 Node.js 跳过记录）均通过，运行标识为 `a1b9978c808a4321b46bb49794f8770d`、`0f9782e6a1b54fb4aa34df9fad199b9f`。`AA-Program/Excel_Iterate_Setup.exe` 为 8126976 字节，SHA-256 为 `047E987B7EA636ECE78DDCCE59BE7768F146722299ADD44AB39307206AD81BD6`。
 
@@ -215,7 +223,7 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 
 待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 安装最新 1.1.7 后核对批量复制数据完成弹窗正文为“确定”“取消”选择说明，并复测选“确定”保存备份（含跨盘符还原与清除备份）及选“取消”彻底清除零残留待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/a1b9978c808a4321b46bb49794f8770d/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/0f9782e6a1b54fb4aa34df9fad199b9f/validation/G-12.log)
 
-**第 9 轮 · 12 月 22 日 · Excel-Iterate 1.1.7 批量复制数据执行结束后自主选择保存或彻底清除备份**
+**第 10 轮 · 12 月 22 日 · Excel-Iterate 1.1.7 批量复制数据执行结束后自主选择保存或彻底清除备份**
 
 基于 1.1.6 交付与本地修改（按 R-16 递增 Excel-Iterate 至 1.1.7，同步 C1/C3 配置器、B1 版本表与接手摘要、B2 二.6 与 A-UserGuide；WordUpdater 生产代码未变，版本保持 1.0.4 且未重建）。按 R-17 运行同链路 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html "AD-Temporary Space/build/site-embedded.snapshot.html"`：重建北京时间 00:44:35 至 00:45:54，退出码 0；后台验证 00:45:55 至 00:49:53，退出码 0。G-11 重建（79.3 秒）与 G-12 后台验证（238.3 秒，后台执行 32 项，含待前台与缺少 Node.js 跳过记录）均通过，运行标识为 `32f99f213b8445018f07188e5f00b20b`、`5533b985b7ba4634a98b9fe36b04ba09`。`AA-Program/Excel_Iterate_Setup.exe` 为 8126976 字节，SHA-256 为 `2948F2D8C10B6D8B4939C59059A5B641EA29641682439C0F16AF1F3B65D060DD`。
 
@@ -224,16 +232,6 @@ Excel-Iterate 1.2.3 对应 AA-Program/Excel_Iterate_Setup.exe（账号登录窗�
 定向复测：`DataMigrationProbe` 510 项、`DisciplineProbe` 48 项、`RuntimeQualityProbe` 67 项、`DialogSizesProbe --core` 170 项、`Feature099Probe` 12424 项、`ConfigureProbe` 123 项、`SourceLayoutProbe` 29 项、`window_thread_probe` 模态边界检查及清单双签名与五载荷核对均通过。
 
 待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 安装最新 1.1.7 后复测批量复制数据执行结束弹窗选「是」指定本机路径保存备份（含跨盘符还原与清除备份）及选「否」彻底清除零残留待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/32f99f213b8445018f07188e5f00b20b/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/5533b985b7ba4634a98b9fe36b04ba09/validation/G-12.log)
-
-**第 10 轮 · 12 月 21 日 · Excel-Iterate 1.1.6 批量复制数据全方式预检与分块执行提速、停止操作按钮与逐映射进度条**
-
-基于 1.1.5 交付与本地修改（按 R-16 递增 Excel-Iterate 至 1.1.6，同步 C1/C3 配置器、B1 版本表与接手摘要、B2 6.9/6.10 与 A-UserGuide，登记 `project.json` 并运行 `feature_index.py --write` 同步 B4；按要求保持 1.1.6 合并完成现场核验修复、进度条逐映射推进与固定预估、「开始预检」更名及全六方式提速；WordUpdater 生产代码未变，版本保持 1.0.4 且未重建）。按 R-17 运行同链路 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html "AD-Temporary Space/build/site-embedded.snapshot.html"`：重建北京时间 22:26:20 至 22:28:17，退出码 0；后台验证 22:28:17 至 22:32:16，退出码 0。G-11 重建（116.2 秒）与 G-12 后台验证（238.8 秒，后台执行 32 项，含待前台与缺少 Node.js 跳过记录）均通过，运行标识为 `2c01101357244b5aa6a8e928f500b192`、`56106947ddef4289b115491ac6caaeaf`。`AA-Program/Excel_Iterate_Setup.exe` 为 8111104 字节，SHA-256 为 `A5EC2DF8082CBAC3DA3D5AD2FB095984BF5CC474CABC62B44EF76510B53D980B`。
-
-变更：批量复制数据新增 `MigrationPackageRead.cs`，针对未加密 `.xlsx`/`.xlsm` 为全六种方式提供 OOXML 目标缓存预检（含 `SheetNames`/`DefinedNames`/`ExternalLinkSet`/`styles.xml` `@` 文本格偏移及 `customHeight="1"` 行高过滤），独立预检（`PreviewOnly=true`）下「粘贴链接」「只写数值」「数值+格式」「只写格式」经 `MigrationBackgroundSession.RunManaged` 免启动后台 WPS，「公式+格式」预检跳过无用逐格样式采集；执行阶段「粘贴链接」「只写数值」「只写公式」统一支持 512 行分块整块写入（`WriteLinkChunk`/`WriteContentChunk`，非粘贴链接写前整块 `ClearContents`、单格 1×1 直写与 `NeedsCellTextGuard` 保护 `=普通文本`/前导零字符串）与整块重开核验（`VerifyLinkBlock`），「粘贴链接」在关闭态 `stage` 优先执行 `VerifySavedPasteLinks` 包级全量核验，回退 COM 重开时经 `VerifySavedNamesAndLinks` 保持 OOXML 对 OOXML 同源校验名称与外链（规避 `_xlnm._FilterDatabase` 前缀差异）。同步修复 `MigrationRangeRead.cs` 相邻合并区、行高二分、列优先 `@` 探测与取消穿透。`DataMigrationForm.cs` 将原「预检与预览」更名为「开始预检」并在其左侧新增淡红警示「停止操作」按钮（`migrationStop`，空闲禁用、运行中启用、点击不关窗，后台 WPS 取消宽限 2 秒）；批量执行 `WriteGroup` 每完成一个映射写入置为 `已写入` 并立即刷新进度条，使进度条每完成一个映射推进一格（写入全部完成后在保存与核验阶段保持 95%，提交完成后到 100%），并在启动前固定计算并展示预估总耗时（`EstimatePrecheckMilliseconds` / `EstimateMilliseconds`），执行期间不再频繁变动「预计剩余」。`DataMigrationProbe` 扩充 `RunProgressChecks`、`PackagePasteLinkChecks` 与 `StopButtonChecks`；`DataMigrationLiveProbe` 同步按钮名与 `--links` 用例。
-
-定向复测：`DataMigrationProbe` 505 项（`--render` 513 项）、`DisciplineProbe` 48 项、`RuntimeQualityProbe` 67 项、`DialogSizesProbe --core` 170 项、`Feature099Probe` 12424 项、`ConfigureProbe` 123 项及 `SourceLayoutProbe` 29 项均通过；清单双签名与五载荷核对通过。此前已以 5 份桌面真实审计工作簿及现场 WPS 实机保存的 122052 格 `stage` 副本验证纯 OOXML 预检 231–393 毫秒、全量落盘核验 `VerifySavedPasteLinks` 245 毫秒一次性通过。
-
-待前台验收（本轮未运行）：FormulaProbe 前台窗口路径、DialogSizesProbe 前台预览/拖动、AgentExtensionProbe、UiPreviewProbe；本机缺少 Node.js 跳过 audio_probe/download_probe。未自动安装、未连接用户 WPS；真实 WPS 安装最新 1.1.6 后复测「开始预检」按钮、逐映射推进的进度条与固定启动前预估耗时、多方式提速及运行中点击「停止操作」响应待现场验收。[重建摘要](../C-01-ExcelIterate/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-01-ExcelIterate/AD-Temporary Space/build/validate-run-summary.json) · [G-11 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/2c01101357244b5aa6a8e928f500b192/rebuild/G-11.log) · [G-12 日志](../C-01-ExcelIterate/AD-Temporary Space/build/runs/56106947ddef4289b115491ac6caaeaf/validation/G-12.log)
 
 
 # 三. WordUpdater 项目档案
@@ -329,19 +327,27 @@ WordUpdater 1.0.9 对应 AA-Program/WordUpdater_Setup.exe（账号登录窗口�
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 1 月 2 日 · WordUpdater 1.0.9 账号窗口单层一体化玻璃重构与星轨动效**
+**第 1 轮 · 1 月 2 日 · WordUpdater 1.0.9 账号窗口高 DPI 清晰度与 60 FPS 单画布动效修复（同版本重签并覆盖上线）**
+
+按用户要求保持版本号 1.0.9 与三条更新说明不变，仅替换安装包文件。北京时间 1 月 2 日 01:59 至 02:02 运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），退出码 0。G-14 重建用时 102.9 秒，G-15 后台验证用时 67.3 秒，全部后台验证通过并保留既有前台待验收项。重建和验证运行标识分别为 `5a6a44dff26c435c8eb67fdc0521bb68` 与 `45749e3c0b5e4871ac46989833f12cf8`。`AA-Program/WordUpdater_Setup.exe` 为 7236096 字节，SHA-256 为 `992e997ec1d4a4da4b90260553ca6eeefcc4422921896a17af97615c49c384b9`。
+
+本轮在不改版本号、不改三条更新说明和配置器版本摘要的前提下，仅重写 `C-00-Shared/src/addin/AddinAccountForm.cs`：高 DPI 缩放改为精确浮点计算（150% DPI 下 1.5px 不再取整为 2px），输入框、按钮、卡片圆角与头像留白恢复定稿比例；文本改用原生 GDI ClearType 的 TextRenderer.DrawText，空输入框未聚焦时隐藏底层 TextBox；启用 Win11 原生圆角与阴影，四侧边框流光改为单条连续路径加线性渐变；取消 14 个子控件各自重绘背景，改为单画布原子合成、2× 超采样三版动态品牌与五段高斯径向渐变极光/星尘粒子，默认莫比乌斯轴环与星轨流光，保留四档动效与双端共享偏好，失焦自动停帧。共享门禁与核心探针复验通过：DialogSizesProbe --core 208 PASS、AddinAccountProbe 113 PASS、HostDialogProbe 17 PASS、RuntimeQualityProbe 19 PASS、UiPreviewProbe --account-only 16 PASS；150% DPI 真机实测约 51.7–53.1 FPS，150%/100% DPI 渲染逐像素视觉复核零缺陷。未自动安装或连接真实 WPS，现场验收待办。北京时间 1 月 2 日 02:03:02 经 [publish_addins.py --replace 预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/publish-dry-run.log>) 与 [正式覆盖发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/publish.log>) 更新腾讯云官网附件（版本 1.0.9 与三条更新说明保持不变），[公网更新清单复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/public-check.log>) 确认线上版本 1.0.9.0、附件摘要与本地安装包一致、发布时间 02:03:02 且说明逐字一致。
+
+[重建摘要](<../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json>) · [G-14 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/5a6a44dff26c435c8eb67fdc0521bb68/rebuild/G-14.log>) · [验证摘要](<../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json>) · [G-15 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/45749e3c0b5e4871ac46989833f12cf8/validation/G-15.log>) · [完整构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v4-54/word-build.log>) · [150% DPI 玻璃账号窗口截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v4/contact-sheet-150.png>)
+
+**第 2 轮 · 1 月 2 日 · WordUpdater 1.0.9 账号窗口单层一体化玻璃重构与星轨动效**
 
 按 R-16、R-17 将 WordUpdater 从 1.0.8 递增至 1.0.9。北京时间 1 月 2 日 01:14 至 01:16 运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），退出码 0。G-14 重建用时 105.8 秒，G-15 后台验证用时 69.6 秒，全部后台验证通过并保留既有前台待验收项。重建和验证运行标识分别为 `35f1a5e2a599461ba00a6b3fcce00c4f` 与 `cb518ce4215a4f668f5cbbd847eda82b`。`AA-Program/WordUpdater_Setup.exe` 为 7243264 字节，SHA-256 为 `d035fc199c84ad7a69059e369995fef801aae8c77b7ff615cf804c54e1ae60b3`。
 
 本轮将账号登录窗口重构为单层一体化玻璃窗体（默认客户区 364×336，无系统标题栏并支持边框拖拽、右上角动效菜单与 Esc 关闭），默认采用莫比乌斯轴环徽标与星轨流光动效，提供四档动效与星尘/极光粒子及圆角流光、输入避让、减少动效适配，支持三版动态矢量品牌与两款加载项共享偏好记忆；同步更新 C2/C3 配置器与 B1 版本摘要，页面更新说明统一为官网账号登录共享、载入效率与 UI 美化引导升级及后续覆盖安装前置测试版本。未自动安装或连接真实 WPS，现场验收待办。北京时间 1 月 2 日 01:16:56 经 [publish_addins.py 正式发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/publish.log>)（[同版本复查](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/publish-recheck.log>)跳过、未重复提交），公网更新清单复验 1.0.9.0、三条说明逐字一致；[公网清单核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/ocr-attachment-53/addins-public-check.log>) PASS。[重建摘要](<../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json>) · [G-14 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/35f1a5e2a599461ba00a6b3fcce00c4f/rebuild/G-14.log>) · [验证摘要](<../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json>) · [G-15 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/cb518ce4215a4f668f5cbbd847eda82b/validation/G-15.log>) · [完整构建日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-account-v3-53/word-build.log>) · [玻璃账号窗口截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v3/contact-sheet.png>)
 
-**第 2 轮 · 1 月 1 日 · WordUpdater 1.0.8 登录界面冰蓝美工重构（同版本重签并覆盖上线）**
+**第 3 轮 · 1 月 1 日 · WordUpdater 1.0.8 登录界面冰蓝美工重构（同版本重签并覆盖上线）**
 
 按用户指定版本号不变（R-16 例外条款），保持安装器版本 1.0.8，以 FinAxis 冰蓝极简卡片风格重构共享登录窗口 AddinAccountForm.cs（浮标标签、密码显隐眼睛、错误红线轻抖、变形加载与薄荷绿打勾、6 格验证码粘贴自动提交与聚拢动画、当前账号头像状态胶囊与信息卡），同步 porgy 加载项登录源码并保留本仓库网站 r50 源码。北京时间 21:05:11 起至 21:08:26 以完整后台模式执行 `AC-Original Code/rebuild.py --mode full --background` 与 `AC-Original Code/validate.py --background`，退出码 0。G-14 重建用时 118.2 秒，G-15 后台验证用时 75.7 秒，共 29 项检查通过（含 AddinAccountProbe 113 项、DialogSizesProbe core 与 Feature099Probe）。重建与验证运行标识分别为 `fe09f740b2564e92868feed8da5c47fe` 与 `be72bb587caf4c9cadbc490f5c2d0475`。安装包 `WordUpdater_Setup.exe` 为 7151104 字节，SHA-256 为 `b942992beac6fa4291f247b7ccdc3f2f8174a9078206d4f4ff09a0f9a8cd4e6d`。
 
 预览与证据：[重建摘要](<../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json>)、[G-14 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/fe09f740b2564e92868feed8da5c47fe/rebuild/G-14.log>)、[验证摘要](<../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json>)、[G-15 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/be72bb587caf4c9cadbc490f5c2d0475/validation/G-15.log>)、[登录视图截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-login.png>)、[验证码视图截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-verify.png>)、[当前账号截图](<../C-02-WordUpdater/AD-Temporary Space/ui-shots-word-v2/账号-account-online.png>)。已于北京时间 22:15 使用本机新登记的 website_ed25519 密钥经 publish_addins.py --replace 覆盖发布至腾讯云，服务端回执 SHA-256、只读签名 GET 与公网清单复验一致（版本与更新说明逐字不变）；UiPreviewProbe 全量前台路径等 `--background` 既定前台项未在本轮运行，已记入验证摘要待前台项。
 
-**第 3 轮 · 1 月 1 日 · WordUpdater 1.0.8 共享登录与新设备邮箱验证**
+**第 4 轮 · 1 月 1 日 · WordUpdater 1.0.8 共享登录与新设备邮箱验证**
 
 按 R-16、R-17 从 1.0.7 递增至 1.0.8。北京时间 14:57:21 至 14:59:04 运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`，安装器提示输入 N，退出码 0。G-14 重建用时 62.1 秒，G-15 后台验证用时 40.8 秒。29 项后台验证均通过，无缓存复用。重建和验证标识分别为 `941b2d92414e4966b023bdde2b64bc44` 与 `429286726d1742d49b410fac45c18d78`。`AA-Program/WordUpdater_Setup.exe` 为 7107584 字节，SHA-256 为 `79ea413ad5cfbada3d7ba10354c37a9d4891d2b42f65be7ecb51ca0a3ebea3e1`。
 
@@ -351,7 +357,7 @@ WordUpdater 1.0.9 对应 AA-Program/WordUpdater_Setup.exe（账号登录窗口�
 
 北京时间 15:02:55 通过官网签名接口新增 1.0.8。[签名回查与更新清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/addins-check.log>)、[发布版 DLL 与本地网站联调](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/wire.log>)和[隔离环境登录下载比对](<../C-03-Website·Xycabin/AD-Temporary Space/build/addin-49/downloads-local.log>)通过。官网入口见[下载页](https://www.gyrsmsj.com/#guide/word/downloads)。
 
-**第 4 轮 · 12 月 30 日 · WordUpdater 1.0.7 数字格式规则升级、链接Excel静默默认与成功弹窗开关**
+**第 5 轮 · 12 月 30 日 · WordUpdater 1.0.7 数字格式规则升级、链接Excel静默默认与成功弹窗开关**
 
 按 R-16、R-17 将 WordUpdater 从 1.0.6 递增至 1.0.7，以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`（安装器提示输入 N），北京时间 13:56:26 至 13:58:05，退出码 0。G-14 重建（52.0 秒）与 G-15 后台验证（45.8 秒，后台执行 28 项，无缓存复用，保留既有前台待验收项）均通过，运行标识为 `20e09a888e7d4b72843035112782fb0b`、`bcfde90b2a39417e91e72505366282a2`。`AA-Program/WordUpdater_Setup.exe` 为 6883840 字节，SHA-256 为 `89302CFD2DB3E65B7FB85570038C79F25B5E460A1EBA93D1A61FD875A263D9C1`。
 
@@ -359,7 +365,7 @@ WordUpdater 1.0.9 对应 AA-Program/WordUpdater_Setup.exe（账号登录窗口�
 
 定向复测：`NumberFormatProbe` 64 项（覆盖新添千分位补零/进位/舍入、添加万字纯追加与混排字体保留）、`DialogSizesProbe --core` 203 项（覆盖 10 项 Word 成功弹窗开关默认态、草稿、保存热生效、父菜单折叠恢复、恢复全部默认、未来 ID 保留与非法 XML 回退）、`Feature099Probe` 2944 项（含 R-27 九列表头与四档字号缩放）、`TableFormatProbe` 59 项、`OneClickToolsProbe` 68 项、`ConfigureProbe` 121 项、`SourceLayoutProbe` 129 项及清单双签名与五载荷核对全部通过。未自动安装或连接真实 WPS；真实 WPS 安装 1.0.7 后现场核对「添千分位」「添加万字」、「链接Excel」默认静默/失败弹窗及在「交互弹窗」中开启成功弹窗仍列为现场验收。[重建摘要](<../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json>) · [验证摘要](<../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json>) · [G-14 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/20e09a888e7d4b72843035112782fb0b/rebuild/G-14.log>) · [G-15 日志](<../C-02-WordUpdater/AD-Temporary Space/build/runs/bcfde90b2a39417e91e72505366282a2/validation/G-15.log>)
 
-**第 5 轮 · 12 月 30 日 · WordUpdater 1.0.6 新增表格格式、数字格式、一键工具及功能区重构**
+**第 6 轮 · 12 月 30 日 · WordUpdater 1.0.6 新增表格格式、数字格式、一键工具及功能区重构**
 
 本机按当前源码重新打包，版本保持 1.0.6。联合完整构建 c94d138bcf9e4676ae1112f3bee051a1 的 18 项检查与独立收尾 ee41ae8d98d943efa2b2e77dc9266803 的 G-23 均通过。WordUpdater_Setup.exe 共 6,874,112 字节，SHA-256 为 2bddb8014bc9e9773afa497d61675e975c9d3e7c4c37c23c31fffcc227dfe5c0。离线页中的安装包与此文件逐字节一致。未安装或操作真实 WPS，未更新线上网站或 GitHub Release。
 
@@ -369,7 +375,7 @@ WordUpdater 1.0.9 对应 AA-Program/WordUpdater_Setup.exe（账号登录窗口�
 
 定向复测：`NumberFormatProbe` 57 项、`TableFormatProbe` 59 项、`OneClickToolsProbe` 68 项、`ConfigureProbe` 121 项、`SourceLayoutProbe` 129 项、`Feature099Probe` 2850 项、`DialogSizesProbe --core` 93 项及清单双签名与五载荷核对全部通过。未自动安装或连接真实 WPS；真实 WPS 安装 1.0.6 后核对新菜单、表格模板应用、选区数字格式、清洁定稿与一次撤销能力仍列为现场验收。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [收尾验证摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/validate-run-summary.json>) · [G-14 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/704fca37725d4c4cabb4572bc167ecd8/rebuild/G-14.log>) · [G-15 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/704fca37725d4c4cabb4572bc167ecd8/rebuild/G-15.log>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/64440f11f0d943658c0992564f2479ac/closing/G-23.log>)
 
-**第 6 轮 · 12 月 23 日 · WordUpdater 1.0.5 检查更新按版本显示秒级发布时间**
+**第 7 轮 · 12 月 23 日 · WordUpdater 1.0.5 检查更新按版本显示秒级发布时间**
 
 按 R-16 将 WordUpdater 从 1.0.4 递增至 1.0.5，与 Excel-Iterate 共用同一清单解析和窗口实现：最新版本读取秒级 `published_at`，当前版本按程序集版本匹配 `releases`，只有旧日期时保持原显示精度，未知时间不使用本机时钟伪造。共享探针同时修正 Excel 扩展组已有“关于作者”时的旧顺序断言，生产 Ribbon 未改。
 
@@ -377,7 +383,7 @@ WordUpdater 1.0.9 对应 AA-Program/WordUpdater_Setup.exe（账号登录窗口�
 
 `AA-Program/WordUpdater_Setup.exe` 为 5706240 字节，SHA-256 为 `AB9AECD4829D588308FDE2FECB9E097C3F4C6B435A096FC6B8BE7DE10FADE7DC`。未自动安装或连接真实 WPS；安装 1.0.5 后核对当前=最新、当前<最新、启动通知、红点与跳过版本，仍列为现场验收。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [G-14 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-14.log>) · [G-15 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/a424e37dfb0f4a34b423292ac9bb35fd/rebuild/G-15.log>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/99f847d34d7c4617849512e456b5b7f5/closing/G-23.log>)
 
-**第 7 轮 · 12 月 19 日 · WordUpdater 1.0.4 联合重建与验证**
+**第 8 轮 · 12 月 19 日 · WordUpdater 1.0.4 联合重建与验证**
 
 以 `main` 的 `f14b5c7` 和两处本地构建修复运行 `C-03-Website·Xycabin/AA-Program/一键重建并打包.bat`，选项 2 完整验证。北京时间 22:06:49 至 22:13:33，退出码 0。联合重建标识 `a20fef0c9bff4483bba6cb1833a80240`，正式产物收尾标识 `fd5fe1a075ea4c2381d9887ec315d28d`。
 
@@ -385,19 +391,13 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 [重建摘要](<../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json>) · [验证摘要](<../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json>) · G-16/G-23 历史日志未随当前工作区保留
 
-**第 8 轮 · 12 月 18 日 · WordUpdater 1.0.4 取消功能区悬停说明浮窗**
+**第 9 轮 · 12 月 18 日 · WordUpdater 1.0.4 取消功能区悬停说明浮窗**
 
 按 R-16 递增 WordUpdater 至 1.0.4，同步 C2/C3 配置器与 B1 版本表。在 `C-02-WordUpdater` 目录运行 `AC-Original Code/rebuild.py --background --mode full` 与 `validate.py --background --mode full --site-html ...`，北京时间 11:34:23 至 11:35:46，两步退出码均为 0。G-14 重建（49.3 秒）与 G-15 后台验证（32.7 秒，含未执行项）均通过，运行标识为 `d9e719e8fd91482db2ed302c1518ba7f`、`4ca6dddd94754b78bd03ed0fd0315f05`。`AA-Program/WordUpdater_Setup.exe` 为 5217280 字节，SHA-256 为 `73F921DDCEA4A859214FF7D49D2C154085FDD546EFFE0F967F06AEA4A2B0E22A`。变更同 Excel-Iterate 1.1.0：C2 配置器删除全部悬停说明，仅「问题反馈」保留邮箱标题。未安装、未连接用户 WPS，现场验收待办。[重建摘要](../C-02-WordUpdater/AD-Temporary Space/build/rebuild-run-summary.json) · [验证摘要](../C-02-WordUpdater/AD-Temporary Space/build/validate-run-summary.json)
 
-**第 9 轮 · 12 月 17 日 · WordUpdater 1.0.3 PDF 添加水印设置与预览及输出设置卡片**
+**第 10 轮 · 12 月 17 日 · WordUpdater 1.0.3 PDF 添加水印设置与预览及输出设置卡片**
 
 因公共实现 `C-00-Shared` 变化按 R-16／R-17 同步重建（WordUpdater 1.0.2 递增至 1.0.3）。以完整模式运行 Word 重建与验证链，北京时间 17:00:27 至 17:01:56，退出码 0。G-14 重建（50.3 秒）与 G-15 后台验证（38.3 秒）均通过，验证运行标识 `bc9ab42e108b4c67ab3181eb9da79cf7`。`AA-Program/WordUpdater_Setup.exe` 为 5215744 字节，SHA-256 为 `8dae6a06a85ed8094219cd42afdb5aeddd8bd625eec6ea4f1a2081eb921a55ba`。变更同 Excel-Iterate 1.0.6 的 PDF 工具改动。未安装、未连接用户 WPS，现场验收待办。构建日志（历史文件未随当前工作区保留）
-
-**第 10 轮 · 12 月 16 日 · WordUpdater 1.0.2 消除 PDF 转换黑框终端与修复打开输出目录拒绝访问**
-
-基于 `main` 的 `e6c07ea` 与本地修改（按 R-16 递增三段版本至 1.0.2）。以完整模式运行 `C-02-WordUpdater/AA-Program/一键重建并打包.bat --mode full`，北京时间 17:14:01 至 17:16:20，退出码 0。G-14 重建（94.1 秒）与 G-15 后台验证（44.5 秒）均通过，运行标识分别为 `cb747d1fad6a494abe41fd72474f292d` 和 `db6fbc2bec3d404da3682cbd08d9e2dd`。后台实际执行 25 项，无缓存复用，29 个末级功能归档、18 个登记窗口、清单双签名与五份载荷核对通过。
-
-与 Excel-Iterate 共用 `C-00-Shared` 根治两项实机问题：`PdfWorker.exe` 改以无窗口 `/target:winexe`（GUI 子系统）编译并在 WPS 拦截子进程时跳过 `UseShellExecute` 直接静默回落隔离 `AppDomain`，彻底消除转换弹出黑框终端；「打开输出目录」改为优先调用 `SHParseDisplayName` + `SHOpenFolderAndSelectItems`（`shell32.dll`）与进程外 `Shell.Application` COM 直接通知资源管理器，避免 WPS 内点击报拒绝访问。定向复测全部通过：`UpdateCheckProbe` 178 项、`PdfToolsProbe` 完整模式（含 GUI 子系统 PE 校验与 PIDL 路径解析）、`PdfWorkerHostProbe` 10 项、`PdfCurrentDocumentProbe` 离线 9 项、`UiPreviewProbe` 四档缩放 1511 项 0 失败（跳过 1 项遮挡截图）。`AA-Program/WordUpdater_Setup.exe` 为 5201408 字节，SHA-256 为 `314ff4691d7d6df76aa575d8088557fe4a15a5fdd1a37373fd3666172a87dc0b`。未自动安装、未连接用户 WPS、未推送或更新 Release；本机缺少 Node.js 故未运行 `audio_probe`/`download_probe`，真实 WPS 下无黑框转换与打开输出目录待现场验收。BAT、重建/验证摘要、G-15 与定向探针历史文件未随当前工作区保留
 
 
 # 四. XyCabin 项目档案

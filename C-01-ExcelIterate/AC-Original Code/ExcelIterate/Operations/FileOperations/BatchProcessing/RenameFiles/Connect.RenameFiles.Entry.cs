@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnRenameFiles(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_renameForm != null && !_renameForm.IsDisposed) { Ui.Raise(_renameForm); return; }
             if (_busy) return;
             try { if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。"); var form = new RenameFilesForm(new RenameWorkbookSession(_app)); _renameForm = form; form.FormClosed += delegate { _renameForm = null; form.Dispose(); }; ShowFileForm(form); }

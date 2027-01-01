@@ -140,8 +140,8 @@ namespace Excel_Iterate
             try { FormatSession.Initialize(); AgentController.Register(ribbonUI); RibbonCustomization.Register(ribbonUI); }
             catch (Exception ex) { Log("Agent 功能区加载失败：" + ex); }
         }
-        public bool GetAgentTabVisible(object control) { return AgentController.Visible; }
-        public bool GetAgentExtensionPressed(object control) { return AgentController.Visible; }
+        public bool GetAgentTabVisible(object control) { return AddinAccount.IsLoggedIn && AgentController.Visible; }
+        public bool GetAgentExtensionPressed(object control) { return GetAgentTabVisible(control); }
         internal static void InvalidateRibbonControl(string controlId)
         {
             if (agentController != null) agentController.InvalidateControl(controlId);

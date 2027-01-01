@@ -4,7 +4,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnAddPercent(object control) { ApplyNumberFormat(NumberOperation.AddPercent, "添百分号"); }
+        public void OnAddPercent(object control) { if (!AddinAccount.IsLoggedIn) return; ApplyNumberFormat(NumberOperation.AddPercent, "添百分号"); }
         public IPictureDisp GetImage_btnAddPercent(object control) { return GetButtonImageCore("btnAddPercent"); }
     }
 }

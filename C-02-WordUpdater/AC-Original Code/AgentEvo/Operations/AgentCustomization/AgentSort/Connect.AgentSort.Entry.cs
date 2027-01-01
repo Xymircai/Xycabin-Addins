@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnAgentSort(object control) {OpenCustomization("sort");}
+        public void OnAgentSort(object control) { if (!AddinAccount.IsLoggedIn) return; OpenCustomization("sort");}
 
         public IPictureDisp GetImage_btnAgentSort(object control) {return GetAgentImage("btnAgentSort");}
     }

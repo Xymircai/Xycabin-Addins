@@ -14,7 +14,7 @@ namespace Excel_Iterate
     public partial class Connect
     {
         public void OnAgentHome(object control)
-        { OnAgentHomeCore(control); }
+        { if (!AddinAccount.IsLoggedIn) return; OnAgentHomeCore(control); }
 
         public IPictureDisp GetImage_btnAgentHome(object control) { return GetAgentImage("btnAgentHome"); }
     }

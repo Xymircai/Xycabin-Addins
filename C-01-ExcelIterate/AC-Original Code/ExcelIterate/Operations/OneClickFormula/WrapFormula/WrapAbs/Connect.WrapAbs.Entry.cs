@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnWrapAbs(object control) { RunFormula(FormulaOperation.Abs); }
+        public void OnWrapAbs(object control) { if (!AddinAccount.IsLoggedIn) return; RunFormula(FormulaOperation.Abs); }
 
         public IPictureDisp GetImage_btnWrapAbs(object control) { return GetButtonImageCore("btnWrapAbs"); }
     }

@@ -14,7 +14,7 @@ namespace Excel_Iterate
     public partial class Connect
     {
         public void OnOpenAgentDialogSizes(object control)
-        { OnOpenAgentDialogSizesCore(control); }
+        { if (!AddinAccount.IsLoggedIn) return; OnOpenAgentDialogSizesCore(control); }
 
         public IPictureDisp GetImage_btnAgentDialogSizes(object control) { return GetAgentImage("btnAgentDialogSizes"); }
     }

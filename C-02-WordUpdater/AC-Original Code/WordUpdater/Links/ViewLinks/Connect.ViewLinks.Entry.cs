@@ -27,6 +27,7 @@ namespace WordUpdater
         /// </summary>
         public void OnViewLinks(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             _busy = true;
             try

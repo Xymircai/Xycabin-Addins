@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnToggleAgentExtension(object control, bool pressed)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             string warning = AgentController.SetVisible(pressed);
             if (warning.Length != 0) UiDialog.Show(warning, "Agent扩展", MessageBoxButtons.OK, MessageBoxIcon.Warning);
         }

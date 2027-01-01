@@ -51,6 +51,22 @@ def verify(project_root):
 
 def verify_architecture(root, sources, check):
     by_name = {path.name: path for path in sources}
+    # Verify the real action methods, including disabled or hidden entries.
+    # The Ribbon's getEnabled callback alone cannot stop a direct COM call.
+    from feature_index import commands, callback, code
+    project = json.loads((root / 'AC-Original Code/project.json').read_text(encoding='utf-8-sig'))
+    for leaf in commands(root)[1]:
+        if leaf['id'] in {'btnAccountLogin', 'btnAboutAuthor', 'btnUpdateCheck'}:
+            continue
+        ref = project['features'][leaf['id']]['entry']
+        body = code(resolve_source(root, ref).read_text(encoding='utf-8-sig'))
+        actions = [callback(leaf)]
+        if leaf.get('type') == 'splitButton':
+            actions.append('OnManage' + leaf['choices']['prefix'])
+        for action in actions:
+            check(re.search(r'\bpublic\s+void\s+' + re.escape(action) +
+                            r'\s*\([^)]*\)\s*\{\s*if\s*\(\s*!AddinAccount\.IsLoggedIn\s*\)\s*return\s*;', body),
+                  action + ' checks sign-in before dispatch')
     names = ('MigrationPlanner.cs', 'MigrationConfiguration.cs', 'MigrationNameIndex.cs') if root.name == 'C-01-ExcelIterate' else ('LinkFieldCode.cs',)
     forbidden = r'Windows\.Forms|\bdynamic\b|Marshal\.|\b(?:File|Directory)\.|DataMigrationForm|DataMigrationHost|LinkPasteEngine|UpdateEngine'
     for name in names:
@@ -82,7 +98,7 @@ def verify_tool_catalog(root, check):
     common = ['AgentDocumentCoreProbe', 'GripProbe', 'LiveProbeSafetyFixture', 'InstallFlowProbe', 'RibbonProbe', 'ValidateManifest', 'DialogSizesProbe']
     expected = [tool['name'] for tool in project['tools'] if tool.get('offline')]
     check([name for name, _ in background] == expected + common, 'all previous mandatory background tools retain their order')
-    check(len(background) + 8 == (32 if project['host'] == 'Excel' else 28), 'background regression count is unchanged')
+    check(len(background) + 8 == (33 if project['host'] == 'Excel' else 29), 'background regression count includes the shared login probe')
     check(cacheable == set(expected), 'only previously cacheable product probes use validation receipts')
     check(all(not tool.get('background') and 'background' not in tool for tool in project['tools'] if not tool.get('offline')), 'live tools cannot enter background validation')
     arguments = dict(background)

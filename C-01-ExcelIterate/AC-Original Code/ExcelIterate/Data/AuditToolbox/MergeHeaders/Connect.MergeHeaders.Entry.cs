@@ -11,6 +11,7 @@ namespace Excel_Iterate
     {
         public void OnMergeHeaders(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_mergeForm != null && !_mergeForm.IsDisposed) { Ui.Raise(_mergeForm); return; }
             if (_busy) return;
             try

@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnOpenAgentReadme(object control) { OpenAgentDocument(false); }
+        public void OnOpenAgentReadme(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentDocument(false); }
 
         public IPictureDisp GetImage_btnAgentReadme(object control) { return GetAgentImage("btnAgentReadme"); }
     }

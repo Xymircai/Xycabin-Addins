@@ -11,6 +11,7 @@ namespace Excel_Iterate
 
         public void OnSaveSheetsAs(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (saveSheetsAsForm != null && !saveSheetsAsForm.IsDisposed) { Ui.Raise(saveSheetsAsForm); return; }
             if (_busy) return;
             WorkbookToolSources sources = null;

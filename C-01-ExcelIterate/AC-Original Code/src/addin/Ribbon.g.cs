@@ -15,7 +15,7 @@
 //   网络盘文档的回调代理读不出 control.Id，靠名字才能认对按钮。
 //   新增按钮时记得在 Connect.cs 加对应的一行包装方法（本脚本会校验）。
 //
-// 生成时间：2026-12-30 13:59:40
+// 生成时间：2027-01-01 21:08:26
 // =====================================================================
 using System;
 using System.Collections.Generic;
@@ -59,120 +59,122 @@ namespace Excel_Iterate
     <tabs>
       <tab id=""tabEtTrace"" label=""Excel-Iterate"">
         <group id=""grpTrace"" label=""数据"">
-          <menu id=""menuFilterEnhanced"" label=""筛选增强"" size=""large"" getImage=""GetImage_menuFilterEnhanced"" itemSize=""normal"">
-            <button id=""btnFilterColumns"" label=""按列筛选"" getImage=""GetImage_btnFilterColumns"" onAction=""OnFilterColumns"" />
-            <button id=""btnQuickAdvancedFilter"" label=""快捷高筛"" getImage=""GetImage_btnQuickAdvancedFilter"" onAction=""OnQuickAdvancedFilter"" />
+          <menu id=""menuFilterEnhanced"" label=""筛选增强"" size=""large"" getImage=""GetImage_menuFilterEnhanced"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnFilterColumns"" label=""按列筛选"" getImage=""GetImage_btnFilterColumns"" getEnabled=""GetBusinessEnabled"" onAction=""OnFilterColumns"" />
+            <button id=""btnQuickAdvancedFilter"" label=""快捷高筛"" getImage=""GetImage_btnQuickAdvancedFilter"" getEnabled=""GetBusinessEnabled"" onAction=""OnQuickAdvancedFilter"" />
           </menu>
-          <button id=""btnTracePrecedents"" label=""追踪引用"" size=""large"" getImage=""GetImage_btnTracePrecedents"" onAction=""OnTracePrecedents"" />
-          <button id=""btnTraceDependents"" label=""追踪从属"" size=""large"" getImage=""GetImage_btnTraceDependents"" onAction=""OnTraceDependents"" />
-          <menu id=""menuAuditToolbox"" label=""审计工具箱"" size=""large"" getImage=""GetImage_menuAuditToolbox"" itemSize=""normal"">
-            <button id=""btnMergeHeaders"" label=""表头匹配合并"" getImage=""GetImage_btnMergeHeaders"" onAction=""OnMergeHeaders"" />
-            <menu id=""menuElimination"" label=""合并抵消"" getImage=""GetImage_menuElimination"" itemSize=""normal"">
-              <button id=""btnEliminationReceivable"" label=""往来抵消"" getImage=""GetImage_btnEliminationReceivable"" onAction=""OnEliminationReceivable"" />
-              <button id=""btnEliminationRevenueCost"" label=""收入成本抵消"" getImage=""GetImage_btnEliminationRevenueCost"" onAction=""OnEliminationRevenueCost"" />
+          <button id=""btnTracePrecedents"" label=""追踪引用"" size=""large"" getImage=""GetImage_btnTracePrecedents"" getEnabled=""GetBusinessEnabled"" onAction=""OnTracePrecedents"" />
+          <button id=""btnTraceDependents"" label=""追踪从属"" size=""large"" getImage=""GetImage_btnTraceDependents"" getEnabled=""GetBusinessEnabled"" onAction=""OnTraceDependents"" />
+          <menu id=""menuAuditToolbox"" label=""审计工具箱"" size=""large"" getImage=""GetImage_menuAuditToolbox"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnMergeHeaders"" label=""表头匹配合并"" getImage=""GetImage_btnMergeHeaders"" getEnabled=""GetBusinessEnabled"" onAction=""OnMergeHeaders"" />
+            <menu id=""menuElimination"" label=""合并抵消"" getImage=""GetImage_menuElimination"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <button id=""btnEliminationReceivable"" label=""往来抵消"" getImage=""GetImage_btnEliminationReceivable"" getEnabled=""GetBusinessEnabled"" onAction=""OnEliminationReceivable"" />
+              <button id=""btnEliminationRevenueCost"" label=""收入成本抵消"" getImage=""GetImage_btnEliminationRevenueCost"" getEnabled=""GetBusinessEnabled"" onAction=""OnEliminationRevenueCost"" />
             </menu>
-            <button id=""btnDataMigration"" label=""批量复制数据"" getImage=""GetImage_btnDataMigration"" onAction=""OnDataMigration"" />
-            <menu id=""menuBatchProcessSheets"" label=""批量生成过程表"" getImage=""GetImage_menuBatchProcessSheets"" itemSize=""normal"">
-              <menu id=""menuReportSubfunctions"" label=""报表生成子功能"" getImage=""GetImage_menuReportSubfunctions"" itemSize=""normal"">
-                <button id=""btnCompanyWorkbooks"" label=""单体模板生成"" getImage=""GetImage_btnCompanyWorkbooks"" onAction=""OnCompanyWorkbooks"" />
-                <button id=""btnConsolidatedWorkbooks"" label=""报表模板生成"" getImage=""GetImage_btnConsolidatedWorkbooks"" onAction=""OnConsolidatedWorkbooks"" />
-                <button id=""btnSingleSummary"" label=""单体汇总链接"" getImage=""GetImage_btnSingleSummary"" onAction=""OnSingleSummary"" />
-                <button id=""btnNotesLinks"" label=""Notes 批量链接"" getImage=""GetImage_btnNotesLinks"" onAction=""OnNotesLinks"" />
+            <button id=""btnDataMigration"" label=""批量复制数据"" getImage=""GetImage_btnDataMigration"" getEnabled=""GetBusinessEnabled"" onAction=""OnDataMigration"" />
+            <menu id=""menuBatchProcessSheets"" label=""批量生成过程表"" getImage=""GetImage_menuBatchProcessSheets"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <menu id=""menuReportSubfunctions"" label=""报表生成子功能"" getImage=""GetImage_menuReportSubfunctions"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+                <button id=""btnCompanyWorkbooks"" label=""单体模板生成"" getImage=""GetImage_btnCompanyWorkbooks"" getEnabled=""GetBusinessEnabled"" onAction=""OnCompanyWorkbooks"" />
+                <button id=""btnConsolidatedWorkbooks"" label=""报表模板生成"" getImage=""GetImage_btnConsolidatedWorkbooks"" getEnabled=""GetBusinessEnabled"" onAction=""OnConsolidatedWorkbooks"" />
+                <button id=""btnSingleSummary"" label=""单体汇总链接"" getImage=""GetImage_btnSingleSummary"" getEnabled=""GetBusinessEnabled"" onAction=""OnSingleSummary"" />
+                <button id=""btnNotesLinks"" label=""Notes 批量链接"" getImage=""GetImage_btnNotesLinks"" getEnabled=""GetBusinessEnabled"" onAction=""OnNotesLinks"" />
               </menu>
-              <button id=""btnReportWorkflow"" label=""报表生成并链接"" getImage=""GetImage_btnReportWorkflow"" onAction=""OnReportWorkflow"" />
+              <button id=""btnReportWorkflow"" label=""报表生成并链接"" getImage=""GetImage_btnReportWorkflow"" getEnabled=""GetBusinessEnabled"" onAction=""OnReportWorkflow"" />
             </menu>
           </menu>
         </group>
         <group id=""grpAction"" label=""操作"">
-          <menu id=""menuOneClickConversion"" label=""一键转换"" size=""large"" getImage=""GetImage_menuOneClickConversion"" itemSize=""normal"">
-            <button id=""btnTextExtractFilter"" label=""文本提取与过滤"" getImage=""GetImage_btnTextExtractFilter"" onAction=""OnTextExtractFilter"" />
-            <button id=""btnBatchInsertTrimDelete"" label=""批量插入与删截"" getImage=""GetImage_btnBatchInsertTrimDelete"" onAction=""OnBatchInsertTrimDelete"" />
-            <button id=""btnWorksheetBatch"" label=""工作表批量操作"" getImage=""GetImage_btnWorksheetBatch"" onAction=""OnWorksheetBatch"" />
+          <menu id=""menuOneClickConversion"" label=""一键转换"" size=""large"" getImage=""GetImage_menuOneClickConversion"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnTextExtractFilter"" label=""文本提取与过滤"" getImage=""GetImage_btnTextExtractFilter"" getEnabled=""GetBusinessEnabled"" onAction=""OnTextExtractFilter"" />
+            <button id=""btnBatchInsertTrimDelete"" label=""批量插入与删截"" getImage=""GetImage_btnBatchInsertTrimDelete"" getEnabled=""GetBusinessEnabled"" onAction=""OnBatchInsertTrimDelete"" />
+            <button id=""btnWorksheetBatch"" label=""工作表批量操作"" getImage=""GetImage_btnWorksheetBatch"" getEnabled=""GetBusinessEnabled"" onAction=""OnWorksheetBatch"" />
           </menu>
-          <menu id=""menuOneClickFormula"" label=""一键公式"" size=""large"" getImage=""GetImage_menuOneClickFormula"" itemSize=""normal"">
-            <menu id=""menuWrapFormula"" label=""进行公式封装"" getImage=""GetImage_menuWrapFormula"" itemSize=""normal"">
-              <button id=""menuIFErrorWrap"" label=""IFERROR封装"" getImage=""GetImage_menuIFErrorWrap"" onAction=""OnIFErrorWrap"" />
-              <button id=""menuRoundWrap"" label=""ROUND封装"" getImage=""GetImage_menuRoundWrap"" onAction=""OnRoundWrap"" />
-              <button id=""btnWrapAbs"" label=""ABS封装"" getImage=""GetImage_btnWrapAbs"" onAction=""OnWrapAbs"" />
-              <button id=""btnCustomFunction"" label=""自定义函数"" getImage=""GetImage_btnCustomFunction"" onAction=""OnCustomFunction"" />
+          <menu id=""menuOneClickFormula"" label=""一键公式"" size=""large"" getImage=""GetImage_menuOneClickFormula"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <menu id=""menuWrapFormula"" label=""进行公式封装"" getImage=""GetImage_menuWrapFormula"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <button id=""menuIFErrorWrap"" label=""IFERROR封装"" getImage=""GetImage_menuIFErrorWrap"" getEnabled=""GetBusinessEnabled"" onAction=""OnIFErrorWrap"" />
+              <button id=""menuRoundWrap"" label=""ROUND封装"" getImage=""GetImage_menuRoundWrap"" getEnabled=""GetBusinessEnabled"" onAction=""OnRoundWrap"" />
+              <button id=""btnWrapAbs"" label=""ABS封装"" getImage=""GetImage_btnWrapAbs"" getEnabled=""GetBusinessEnabled"" onAction=""OnWrapAbs"" />
+              <button id=""btnCustomFunction"" label=""自定义函数"" getImage=""GetImage_btnCustomFunction"" getEnabled=""GetBusinessEnabled"" onAction=""OnCustomFunction"" />
             </menu>
-            <button id=""btnUnwrapFormula"" label=""移除公式封装"" getImage=""GetImage_btnUnwrapFormula"" onAction=""OnUnwrapFormula"" />
-            <button id=""menuArithmetic"" label=""数值计算"" getImage=""GetImage_menuArithmetic"" onAction=""OnArithmetic"" />
-            <button id=""btnReferenceStyleConversion"" label=""相对-绝对转换"" getImage=""GetImage_btnReferenceStyleConversion"" onAction=""OnReferenceStyleConversion"" />
-            <menu id=""menuFormulaValueConversion"" label=""公式-数值转换"" getImage=""GetImage_menuFormulaValueConversion"" itemSize=""normal"">
-              <menu id=""menuFormulaFormat"" label=""转公式格式"" getImage=""GetImage_menuFormulaFormat"" itemSize=""normal"">
-                <button id=""btnFormulaAsText"" label=""转为公式文本"" getImage=""GetImage_btnFormulaAsText"" onAction=""OnFormulaAsText"" />
-                <button id=""btnRestoreTextFormula"" label=""还原文本公式"" getImage=""GetImage_btnRestoreTextFormula"" onAction=""OnRestoreTextFormula"" />
+            <button id=""btnUnwrapFormula"" label=""移除公式封装"" getImage=""GetImage_btnUnwrapFormula"" getEnabled=""GetBusinessEnabled"" onAction=""OnUnwrapFormula"" />
+            <button id=""menuArithmetic"" label=""数值计算"" getImage=""GetImage_menuArithmetic"" getEnabled=""GetBusinessEnabled"" onAction=""OnArithmetic"" />
+            <button id=""btnReferenceStyleConversion"" label=""相对-绝对转换"" getImage=""GetImage_btnReferenceStyleConversion"" getEnabled=""GetBusinessEnabled"" onAction=""OnReferenceStyleConversion"" />
+            <menu id=""menuFormulaValueConversion"" label=""公式-数值转换"" getImage=""GetImage_menuFormulaValueConversion"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <menu id=""menuFormulaFormat"" label=""转公式格式"" getImage=""GetImage_menuFormulaFormat"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+                <button id=""btnFormulaAsText"" label=""转为公式文本"" getImage=""GetImage_btnFormulaAsText"" getEnabled=""GetBusinessEnabled"" onAction=""OnFormulaAsText"" />
+                <button id=""btnRestoreTextFormula"" label=""还原文本公式"" getImage=""GetImage_btnRestoreTextFormula"" getEnabled=""GetBusinessEnabled"" onAction=""OnRestoreTextFormula"" />
               </menu>
-              <button id=""btnResultAsText"" label=""转文本格式"" getImage=""GetImage_btnResultAsText"" onAction=""OnResultAsText"" />
-              <button id=""btnValuesOnly"" label=""仅保留数值"" getImage=""GetImage_btnValuesOnly"" onAction=""OnValuesOnly"" />
+              <button id=""btnResultAsText"" label=""转文本格式"" getImage=""GetImage_btnResultAsText"" getEnabled=""GetBusinessEnabled"" onAction=""OnResultAsText"" />
+              <button id=""btnValuesOnly"" label=""仅保留数值"" getImage=""GetImage_btnValuesOnly"" getEnabled=""GetBusinessEnabled"" onAction=""OnValuesOnly"" />
             </menu>
           </menu>
-          <menu id=""menuFileOperations"" label=""文件操作"" size=""large"" getImage=""GetImage_menuFileOperations"" itemSize=""normal"">
-            <menu id=""menuBatchProcessing"" label=""批量处理"" getImage=""GetImage_menuBatchProcessing"" itemSize=""normal"">
-              <button id=""btnOrganizeFiles"" label=""文件批量整理"" getImage=""GetImage_btnOrganizeFiles"" onAction=""OnOrganizeFiles"" />
-              <button id=""btnRenameFiles"" label=""文件批量命名"" getImage=""GetImage_btnRenameFiles"" onAction=""OnRenameFiles"" />
-              <button id=""btnFileNames"" label=""文件提取名称"" getImage=""GetImage_btnFileNames"" onAction=""OnFileNames"" />
+          <menu id=""menuFileOperations"" label=""文件操作"" size=""large"" getImage=""GetImage_menuFileOperations"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <menu id=""menuBatchProcessing"" label=""批量处理"" getImage=""GetImage_menuBatchProcessing"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <button id=""btnOrganizeFiles"" label=""文件批量整理"" getImage=""GetImage_btnOrganizeFiles"" getEnabled=""GetBusinessEnabled"" onAction=""OnOrganizeFiles"" />
+              <button id=""btnRenameFiles"" label=""文件批量命名"" getImage=""GetImage_btnRenameFiles"" getEnabled=""GetBusinessEnabled"" onAction=""OnRenameFiles"" />
+              <button id=""btnFileNames"" label=""文件提取名称"" getImage=""GetImage_btnFileNames"" getEnabled=""GetBusinessEnabled"" onAction=""OnFileNames"" />
             </menu>
-            <menu id=""menuFileConversion"" label=""PDF 工具"" getImage=""GetImage_menuFileConversion"" itemSize=""normal"">
-              <button id=""btnCurrentPdf"" label=""转为 PDF"" getImage=""GetImage_btnCurrentPdf"" onAction=""OnCurrentPdf"" />
-              <button id=""btnWatermarkPdf"" label=""编辑 PDF"" getImage=""GetImage_btnWatermarkPdf"" onAction=""OnWatermarkPdf"" />
+            <menu id=""menuFileConversion"" label=""PDF 工具"" getImage=""GetImage_menuFileConversion"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <button id=""btnCurrentPdf"" label=""转为 PDF"" getImage=""GetImage_btnCurrentPdf"" getEnabled=""GetBusinessEnabled"" onAction=""OnCurrentPdf"" />
+              <button id=""btnWatermarkPdf"" label=""编辑 PDF"" getImage=""GetImage_btnWatermarkPdf"" getEnabled=""GetBusinessEnabled"" onAction=""OnWatermarkPdf"" />
             </menu>
           </menu>
-          <button id=""btnLinkAssistant"" label=""链接助手"" size=""large"" getImage=""GetImage_btnLinkAssistant"" onAction=""OnLinkAssistant"" />
-          <menu id=""menuWorkbookTools"" label=""簿表工具"" size=""large"" getImage=""GetImage_menuWorkbookTools"" itemSize=""normal"">
-            <button id=""btnGenerateDirectory"" label=""生成目录"" getImage=""GetImage_btnGenerateDirectory"" onAction=""OnGenerateDirectory"" />
-            <button id=""btnSaveSheetsAs"" label=""另存簿表"" getImage=""GetImage_btnSaveSheetsAs"" onAction=""OnSaveSheetsAs"" />
-            <button id=""btnRenameSheets"" label=""命名簿表"" getImage=""GetImage_btnRenameSheets"" onAction=""OnRenameSheets"" />
+          <button id=""btnLinkAssistant"" label=""链接助手"" size=""large"" getImage=""GetImage_btnLinkAssistant"" getEnabled=""GetBusinessEnabled"" onAction=""OnLinkAssistant"" />
+          <menu id=""menuWorkbookTools"" label=""簿表工具"" size=""large"" getImage=""GetImage_menuWorkbookTools"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnGenerateDirectory"" label=""生成目录"" getImage=""GetImage_btnGenerateDirectory"" getEnabled=""GetBusinessEnabled"" onAction=""OnGenerateDirectory"" />
+            <button id=""btnSaveSheetsAs"" label=""另存簿表"" getImage=""GetImage_btnSaveSheetsAs"" getEnabled=""GetBusinessEnabled"" onAction=""OnSaveSheetsAs"" />
+            <button id=""btnRenameSheets"" label=""命名簿表"" getImage=""GetImage_btnRenameSheets"" getEnabled=""GetBusinessEnabled"" onAction=""OnRenameSheets"" />
           </menu>
         </group>
         <group id=""grpExtension"" label=""扩展"">
-          <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
+          <toggleButton id=""btnAgentExtension"" label=""Agent扩展"" size=""large"" getImage=""GetImage_btnAgentExtension"" getEnabled=""GetBusinessEnabled"" onAction=""OnToggleAgentExtension"" getPressed=""GetAgentExtensionPressed"" />
           <button id=""btnUpdateCheck"" label=""检查更新"" size=""large"" getImage=""GetImage_btnUpdateCheck"" onAction=""OnCheckForUpdates"" />
           <button id=""btnAboutAuthor"" label=""关于作者"" size=""large"" getImage=""GetImage_btnAboutAuthor"" onAction=""OnOpenUrl_btnAboutAuthor"" />
+          <button id=""btnAccountLogin"" label=""登录账号"" size=""large"" getImage=""GetImage_btnAccountLogin"" getVisible=""GetAccountLoginVisible"" onAction=""OnAccountLogin"" />
         </group>
       </tab>
       <tab id=""tabAgentEvo"" label=""Agent-Evo"" getVisible=""GetAgentTabVisible"">
         <group id=""grpAgentResources"" label=""详情"">
-          <menu id=""menuAgentApi"" label=""调用API"" size=""large"" getImage=""GetImage_menuAgentApi"" itemSize=""normal"">
-            <menu id=""menuAgentCloud"" label=""智能云-API"" getImage=""GetImage_menuAgentCloud"" itemSize=""normal"">
-              <button id=""btnAgentBaidu"" label=""百度智能云"" getImage=""GetImage_btnAgentBaidu"" onAction=""OnOpenUrl_btnAgentBaidu"" />
-              <button id=""btnAgentAliyun"" label=""阿里智能云"" getImage=""GetImage_btnAgentAliyun"" onAction=""OnOpenUrl_btnAgentAliyun"" />
+          <menu id=""menuAgentApi"" label=""调用API"" size=""large"" getImage=""GetImage_menuAgentApi"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <menu id=""menuAgentCloud"" label=""智能云-API"" getImage=""GetImage_menuAgentCloud"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <button id=""btnAgentBaidu"" label=""百度智能云"" getImage=""GetImage_btnAgentBaidu"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentBaidu"" />
+              <button id=""btnAgentAliyun"" label=""阿里智能云"" getImage=""GetImage_btnAgentAliyun"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentAliyun"" />
             </menu>
-            <menu id=""menuAgentSites"" label=""Agent-API"" getImage=""GetImage_menuAgentSites"" itemSize=""normal"">
-              <menu id=""menuAgentChina"" label=""国内Agent"" getImage=""GetImage_menuAgentChina"" itemSize=""normal"">
-                <button id=""btnAgentWorkBuddy"" label=""WorkBuddy"" getImage=""GetImage_btnAgentWorkBuddy"" onAction=""OnOpenUrl_btnAgentWorkBuddy"" />
-                <button id=""btnAgentTrae"" label=""TRAE"" getImage=""GetImage_btnAgentTrae"" onAction=""OnOpenUrl_btnAgentTrae"" />
-                <button id=""btnAgentQoder"" label=""Qoder"" getImage=""GetImage_btnAgentQoder"" onAction=""OnOpenUrl_btnAgentQoder"" />
-                <button id=""btnAgentDeepSeek"" label=""DeepSeek"" getImage=""GetImage_btnAgentDeepSeek"" onAction=""OnOpenUrl_btnAgentDeepSeek"" />
-                <button id=""btnAgentDoubao"" label=""豆包"" getImage=""GetImage_btnAgentDoubao"" onAction=""OnOpenUrl_btnAgentDoubao"" />
-                <button id=""btnAgentKimi"" label=""Kimi"" getImage=""GetImage_btnAgentKimi"" onAction=""OnOpenUrl_btnAgentKimi"" />
+            <menu id=""menuAgentSites"" label=""Agent-API"" getImage=""GetImage_menuAgentSites"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+              <menu id=""menuAgentChina"" label=""国内Agent"" getImage=""GetImage_menuAgentChina"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+                <button id=""btnAgentWorkBuddy"" label=""WorkBuddy"" getImage=""GetImage_btnAgentWorkBuddy"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentWorkBuddy"" />
+                <button id=""btnAgentTrae"" label=""TRAE"" getImage=""GetImage_btnAgentTrae"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentTrae"" />
+                <button id=""btnAgentQoder"" label=""Qoder"" getImage=""GetImage_btnAgentQoder"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentQoder"" />
+                <button id=""btnAgentDeepSeek"" label=""DeepSeek"" getImage=""GetImage_btnAgentDeepSeek"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentDeepSeek"" />
+                <button id=""btnAgentDoubao"" label=""豆包"" getImage=""GetImage_btnAgentDoubao"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentDoubao"" />
+                <button id=""btnAgentKimi"" label=""Kimi"" getImage=""GetImage_btnAgentKimi"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentKimi"" />
               </menu>
-              <menu id=""menuAgentOverseas"" label=""国外Agent"" getImage=""GetImage_menuAgentOverseas"" itemSize=""normal"">
-                <button id=""btnAgentChatGPT"" label=""ChatGPT"" getImage=""GetImage_btnAgentChatGPT"" onAction=""OnOpenUrl_btnAgentChatGPT"" />
-                <button id=""btnAgentClaude"" label=""Claude"" getImage=""GetImage_btnAgentClaude"" onAction=""OnOpenUrl_btnAgentClaude"" />
-                <button id=""btnAgentGemini"" label=""Gemini"" getImage=""GetImage_btnAgentGemini"" onAction=""OnOpenUrl_btnAgentGemini"" />
+              <menu id=""menuAgentOverseas"" label=""国外Agent"" getImage=""GetImage_menuAgentOverseas"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+                <button id=""btnAgentChatGPT"" label=""ChatGPT"" getImage=""GetImage_btnAgentChatGPT"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentChatGPT"" />
+                <button id=""btnAgentClaude"" label=""Claude"" getImage=""GetImage_btnAgentClaude"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentClaude"" />
+                <button id=""btnAgentGemini"" label=""Gemini"" getImage=""GetImage_btnAgentGemini"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenUrl_btnAgentGemini"" />
               </menu>
             </menu>
           </menu>
-          <menu id=""menuAgentWorkflow"" label=""开发流程"" size=""large"" getImage=""GetImage_menuAgentWorkflow"" itemSize=""normal"">
-            <button id=""btnAgentReadme"" label=""开发预览"" getImage=""GetImage_btnAgentReadme"" onAction=""OnOpenAgentReadme"" />
-            <button id=""btnAgentUserGuide"" label=""用户预览"" getImage=""GetImage_btnAgentUserGuide"" onAction=""OnOpenAgentUserGuide"" />
-            <button id=""btnAgentHome"" label=""XyCabin"" getImage=""GetImage_btnAgentHome"" onAction=""OnAgentHome"" />
+          <menu id=""menuAgentWorkflow"" label=""开发流程"" size=""large"" getImage=""GetImage_menuAgentWorkflow"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnAgentReadme"" label=""开发预览"" getImage=""GetImage_btnAgentReadme"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenAgentReadme"" />
+            <button id=""btnAgentUserGuide"" label=""用户预览"" getImage=""GetImage_btnAgentUserGuide"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenAgentUserGuide"" />
+            <button id=""btnAgentHome"" label=""XyCabin"" getImage=""GetImage_btnAgentHome"" getEnabled=""GetBusinessEnabled"" onAction=""OnAgentHome"" />
           </menu>
         </group>
         <group id=""grpAgentOperations"" label=""操作"">
-          <menu id=""menuAgentCustomization"" label=""自定配置"" size=""large"" getImage=""GetImage_menuAgentCustomization"" itemSize=""normal"">
-            <button id=""btnAgentSort"" label=""自定排序"" getImage=""GetImage_btnAgentSort"" onAction=""OnAgentSort"" />
-            <button id=""btnAgentNames"" label=""自定名称"" getImage=""GetImage_btnAgentNames"" onAction=""OnAgentNames"" />
-            <button id=""btnAgentFormats"" label=""自定格式"" getImage=""GetImage_btnAgentFormats"" onAction=""OnAgentFormats"" />
-            <button id=""btnAgentDialogSizes"" label=""交互弹窗"" getImage=""GetImage_btnAgentDialogSizes"" onAction=""OnOpenAgentDialogSizes"" />
+          <menu id=""menuAgentCustomization"" label=""自定配置"" size=""large"" getImage=""GetImage_menuAgentCustomization"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
+            <button id=""btnAgentSort"" label=""自定排序"" getImage=""GetImage_btnAgentSort"" getEnabled=""GetBusinessEnabled"" onAction=""OnAgentSort"" />
+            <button id=""btnAgentNames"" label=""自定名称"" getImage=""GetImage_btnAgentNames"" getEnabled=""GetBusinessEnabled"" onAction=""OnAgentNames"" />
+            <button id=""btnAgentFormats"" label=""自定格式"" getImage=""GetImage_btnAgentFormats"" getEnabled=""GetBusinessEnabled"" onAction=""OnAgentFormats"" />
+            <button id=""btnAgentDialogSizes"" label=""交互弹窗"" getImage=""GetImage_btnAgentDialogSizes"" getEnabled=""GetBusinessEnabled"" onAction=""OnOpenAgentDialogSizes"" />
           </menu>
-          <menu id=""menuAgentExperiments"" label=""实验计划"" size=""large"" getImage=""GetImage_menuAgentExperiments"" itemSize=""normal"">
+          <menu id=""menuAgentExperiments"" label=""实验计划"" size=""large"" getImage=""GetImage_menuAgentExperiments"" getEnabled=""GetBusinessEnabled"" itemSize=""normal"">
             <button id=""btnAgentOcrPlaceholder"" label=""OCR识别"" getImage=""GetImage_btnAgentOcrPlaceholder"" enabled=""false"" onAction=""OnAgentOcrPlaceholder"" />
-            <button id=""btnAgentRequirements"" label=""需求记录"" getImage=""GetImage_btnAgentRequirements"" onAction=""OnAgentRequirements"" />
+            <button id=""btnAgentRequirements"" label=""需求记录"" getImage=""GetImage_btnAgentRequirements"" getEnabled=""GetBusinessEnabled"" onAction=""OnAgentRequirements"" />
           </menu>
-          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" screentip=""开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"" onAction=""OnOpenUrl_btnFeedback"" />
+          <button id=""btnFeedback"" label=""问题反馈"" size=""large"" getImage=""GetImage_btnFeedback"" getEnabled=""GetBusinessEnabled"" screentip=""开发者邮箱：2783935558@qq.com；若有建议，欢迎来信"" onAction=""OnOpenUrl_btnFeedback"" />
+          <button id=""btnCurrentAccount"" label=""当前账号"" size=""large"" getImage=""GetImage_btnCurrentAccount"" getEnabled=""GetBusinessEnabled"" getVisible=""GetCurrentAccountVisible"" getScreentip=""GetCurrentAccountTip"" onAction=""OnCurrentAccount"" />
         </group>
       </tab>
     </tabs>
@@ -319,6 +321,7 @@ namespace Excel_Iterate
             d["btnAgentExtension"] = 32;
             d["btnUpdateCheck"] = 32;
             d["btnAboutAuthor"] = 32;
+            d["btnAccountLogin"] = 32;
             d["menuAgentApi"] = 32;
             d["menuAgentCloud"] = 16;
             d["btnAgentBaidu"] = 16;
@@ -348,6 +351,7 @@ namespace Excel_Iterate
             d["btnAgentOcrPlaceholder"] = 16;
             d["btnAgentRequirements"] = 16;
             d["btnFeedback"] = 32;
+            d["btnCurrentAccount"] = 32;
             return d;
         }
 
@@ -407,6 +411,7 @@ namespace Excel_Iterate
             d["btnAgentExtension"] = BuiltinAgent;
             d["btnUpdateCheck"] = BuiltinUpdate;
             d["btnAboutAuthor"] = BuiltinWeb;
+            d["btnAccountLogin"] = BuiltinAgent;
             d["menuAgentApi"] = BuiltinWeb;
             d["menuAgentCloud"] = BuiltinWeb;
             d["btnAgentBaidu"] = BuiltinWeb;
@@ -436,6 +441,7 @@ namespace Excel_Iterate
             d["btnAgentOcrPlaceholder"] = BuiltinDocument;
             d["btnAgentRequirements"] = BuiltinDocument;
             d["btnFeedback"] = BuiltinMail;
+            d["btnCurrentAccount"] = BuiltinAgent;
             return d;
         }
 

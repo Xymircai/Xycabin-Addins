@@ -39,6 +39,7 @@ namespace Excel_Iterate
             {"btnBatchInsertTrimDelete","conversion.batchInsertTrimDelete"},{"btnWorksheetBatch","conversion.worksheetBatch"},
             {"btnCompanyWorkbooks","company.workbooks"},{"btnConsolidatedWorkbooks","company.consolidated"},{"btnNotesLinks","notes.links"},{"btnSingleSummary","summary.single"},
             {"btnUpdateCheck","extension.updateCheck"},
+            {"btnAccountLogin","AddinAccount"},{"btnCurrentAccount","AddinAccount"},
             {"btnCurrentPdf","file.pdf.current"},{"btnConvertPdf","file.pdf.convert"},{"btnWatermarkPdf","file.pdf.watermark"},{"btnSplitPdf","file.pdf.split"},{"btnMergePdf","file.pdf.merge"},
             {"btnTableFormat","word.tableFormat"},{"btnCleanFinalize","word.cleanFinalize"},
             {"btnViewLinks","word.links"},{"btnAgentReadme","agent.developer"},{"btnAgentUserGuide","agent.user"},

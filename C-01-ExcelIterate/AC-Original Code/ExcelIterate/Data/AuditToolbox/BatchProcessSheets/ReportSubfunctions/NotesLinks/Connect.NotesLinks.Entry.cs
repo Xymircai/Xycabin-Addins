@@ -9,6 +9,7 @@ namespace Excel_Iterate
         internal static void CloseNotesLinksForm(){if(_notesLinksForm!=null&&!_notesLinksForm.IsDisposed)_notesLinksForm.Shutdown();}
         public void OnNotesLinks(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if(_busy)return;if(_notesLinksForm!=null&&!_notesLinksForm.IsDisposed){_notesLinksForm.Activate();return;}
             try
             {

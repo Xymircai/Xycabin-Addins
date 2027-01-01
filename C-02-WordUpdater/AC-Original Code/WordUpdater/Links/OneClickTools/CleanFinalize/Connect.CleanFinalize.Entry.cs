@@ -7,6 +7,7 @@ namespace WordUpdater
     {
         public void OnCleanFinalize(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             _busy = true;
             object document = null;

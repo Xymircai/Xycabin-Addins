@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnAgentKimi(object control) { OpenAgentUrl("btnAgentKimi"); }
+        public void OnOpenUrl_btnAgentKimi(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentUrl("btnAgentKimi"); }
 
         public IPictureDisp GetImage_btnAgentKimi(object control) { return GetAgentImage("btnAgentKimi"); }
     }

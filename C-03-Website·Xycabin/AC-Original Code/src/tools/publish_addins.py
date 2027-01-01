@@ -39,6 +39,7 @@ def literal(path, name):
 
 def release_notes(summary):
     notes = re.sub(r'[；。]\s*(?=\d+\.\s)', '。\n', summary.strip())
+    notes = re.sub(r'(?<=\S)[ \t]+(?=\d+\.\s)', '\n', notes)
     lines = notes.splitlines()
     require(lines and len(notes) <= 4000 and all(re.fullmatch(rf'{i}\. \S.*', line)
             for i, line in enumerate(lines, 1)), '更新说明编号应从 1 开始且连续')

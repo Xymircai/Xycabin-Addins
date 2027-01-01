@@ -12,6 +12,7 @@ namespace Excel_Iterate
         }
         public void OnCompanyWorkbooks(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return;
             if (_companyWorkbookForm != null && !_companyWorkbookForm.IsDisposed)
             {

@@ -15,6 +15,7 @@ namespace Excel_Iterate
     {
         public void OnQuickAdvancedFilter(object control)
         {
+            if (!AddinAccount.IsLoggedIn) return;
             if (_busy) return; _busy = true;
             try { if (!EnsureApplication()) throw new InvalidOperationException("请先打开 WPS 表格。"); int count = QuickAdvancedFilter.Run(_app); string summary = "快捷高筛：已输出 " + count + " 条记录至新工作表"; ShowStatus(summary); if (DialogPopups.ShouldShow("btnQuickAdvancedFilter")) UiDialog.Show(summary + "。", "快捷高筛", MessageBoxButtons.OK, MessageBoxIcon.Information); }
             catch (Exception ex) { Log("快捷高筛：" + ex); UiDialog.Show(ex.Message, "快捷高筛", MessageBoxButtons.OK, MessageBoxIcon.Warning); }

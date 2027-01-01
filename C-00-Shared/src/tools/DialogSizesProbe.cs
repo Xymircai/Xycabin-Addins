@@ -265,9 +265,10 @@ internal static class DialogSizesProbe
             Check((Size)Field(Call(catalog,"Find","agent.dialogsizes"),"Default")==new Size(1520,640),"settings default is 1520 logical client width");
             // 检查更新与 5 个 PDF 工具窗口位于 #endif 之后的公共区段，两个宿主都会加载。
             bool isExcel = !ns.StartsWith("Word");
-            Check(definitions.Length==(isExcel?57:20),"complete host-specific catalog count");
+            Check(definitions.Length==(isExcel?58:21),"complete host-specific catalog count");
             foreach (string id in new[] { "company.consolidated", "notes.links" })
                 Check((Call(catalog,"Find",id)!=null)==isExcel,"batch workbook window registered only for Excel: "+id);
+            Check(Call(catalog,"Find","AddinAccount")!=null,"account dialog registered for both hosts");
             Check(Call(catalog,"Find","extension.updateCheck")!=null,"update check dialog registered for both hosts");
             foreach (string id in new[] { "formula.add", "formula.abs", "formula.unwrap", "formula.formulaAsText",
                 "formula.restoreTextFormula", "formula.resultAsText", "formula.valuesOnly" })

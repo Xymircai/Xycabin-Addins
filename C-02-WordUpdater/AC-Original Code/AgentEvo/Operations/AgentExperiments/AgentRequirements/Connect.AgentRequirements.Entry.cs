@@ -13,7 +13,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnAgentRequirements(object control) {OpenCustomization("notes");}
+        public void OnAgentRequirements(object control) { if (!AddinAccount.IsLoggedIn) return; OpenCustomization("notes");}
 
         public IPictureDisp GetImage_btnAgentRequirements(object control) {return GetAgentImage("btnAgentRequirements");}
     }

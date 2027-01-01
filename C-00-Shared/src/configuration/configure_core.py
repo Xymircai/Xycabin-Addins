@@ -46,6 +46,7 @@ def _connect_parts():
 
 ICON_TARGET_SIZE = {"large": 32, "normal": 16}
 _VALID_ACTION = ("feature", "url")
+_PUBLIC_CONTROLS = frozenset(("btnAccountLogin", "btnAboutAuthor", "btnUpdateCheck"))
 _ID_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
 _HEX_RE = re.compile(r"^#?[0-9A-Fa-f]{6}$")
 
@@ -316,6 +317,14 @@ def _build_single_model():
                     connect_src):
                 die(tag + " 的回调 " + b["callback"] + " 在 Connect.cs 里找不到，"
                     "请先在 Connect.cs 实现该回调，并生成对应包装方法")
+        for field, result in (("get_visible", "bool"), ("get_screentip", "string")):
+            if b.get(field):
+                if b["type"] != "button" or not _ID_RE.fullmatch(b[field]):
+                    die(tag + " 的 " + field + " 必须是普通按钮回调名")
+                if connect_src:
+                    require_callback(connect_src, b[field], result)
+        if b.get("get_screentip") and b.get("screentip"):
+            die(tag + " 只能选择静态或动态悬停提示之一")
         if b["type"] == "splitButton" and connect_src:
             require_callback(connect_src, b["callback"], "void")
             require_callback(connect_src, "OnManage" + b["choices"]["prefix"], "void")
@@ -409,6 +418,7 @@ def _build_single_model():
             "screentip": screentip,
             "supertip": supertip,
             "action": b["action"], "callback": b.get("callback"), "get_pressed": b.get("get_pressed"),
+            "get_visible": b.get("get_visible"), "get_screentip": b.get("get_screentip"),
             "url": (b.get("url") or "").strip(),
             "builtin": b.get("builtin_icon"),
             "hidden": bool(b.get("hidden")),
@@ -714,6 +724,7 @@ def build_model():
         source += "\n".join(f.read_text(encoding="utf-8-sig") for f in _connect_parts())
     onload = globals().get("RIBBON_ON_LOAD")
     if onload and source: require_callback(source, onload, "void")
+    if source: require_callback(source, "GetBusinessEnabled", "bool")
     used = set()
     def reserve(value):
         if value in used: die("所有选项卡、分组、容器和控件 id 必须全局唯一：" + value)
@@ -760,6 +771,10 @@ def build_xml(groups, tab):
         if m["parent"] is None and m["type"] != "splitButton": attrs.append('size="%s"' % m["size"])
         attrs.append('getImage="GetImage_%s"' % m["id"])
         if not m.get('enabled',True): attrs.append('enabled="false"')
+        elif m["id"] not in _PUBLIC_CONTROLS and m["type"] != "splitButton":
+            attrs.append('getEnabled="GetBusinessEnabled"')
+        if m.get("get_visible"): attrs.append('getVisible="%s"' % m["get_visible"])
+        if m.get("get_screentip"): attrs.append('getScreentip="%s"' % m["get_screentip"])
         for key in ("screentip", "supertip"):
             if m[key]: attrs.append('%s="%s"' % (key, tip_attr(m[key])))
         if m["type"] == "splitButton":
@@ -767,14 +782,14 @@ def build_xml(groups, tab):
             # when a WPS proxy cannot return IRibbonControl.Id for network files.
             choices = m["choices"]
             prefix = choices["prefix"]
-            lines.append(indent + '<splitButton id="split%s" size="%s">' % (prefix, m["size"]))
+            lines.append(indent + '<splitButton id="split%s" size="%s" getEnabled="GetBusinessEnabled">' % (prefix, m["size"]))
             lines.append(indent + '  <button ' + ' '.join(attrs) + ' onAction="%s" />' % m["callback"])
             lines.append(indent + '  <menu id="choices%s" itemSize="normal">' % prefix)
             for i in range(choices["limit"]):
                 name = prefix + str(i)
-                lines.append(indent + f'    <button id="{name}" getVisible="Show{name}" getLabel="Label{name}" onAction="Choose{name}" />')
+                lines.append(indent + f'    <button id="{name}" getVisible="Show{name}" getEnabled="GetBusinessEnabled" getLabel="Label{name}" onAction="Choose{name}" />')
             lines.append(indent + '    <menuSeparator />')
-            lines.append(indent + f'    <button id="btnManage{prefix}" getLabel="Manage{prefix}Label" getImage="GetImage_btnManage{prefix}" onAction="OnManage{prefix}" />')
+            lines.append(indent + f'    <button id="btnManage{prefix}" getEnabled="GetBusinessEnabled" getLabel="Manage{prefix}Label" getImage="GetImage_btnManage{prefix}" onAction="OnManage{prefix}" />')
             lines.append(indent + '  </menu>')
             lines.append(indent + '</splitButton>')
         elif m["type"] == "menu":
@@ -1156,7 +1171,8 @@ def main():
     # Dedicated callback names remain reliable in WPS proxy dispatch.
     callbacks = ['// Generated; canonical command identities are never renamed.', 'namespace ' + __import__('json').loads(Path(os.path.join(ROOT, 'AC-Original Code', 'project.json')).read_text(encoding='utf-8-sig'))['namespace'], '{', '    public partial class Connect', '    {']
     for command in model:
-        callbacks.append('        public string GetLabel_%s(object control) { return RibbonCustomization.Label("%s"); }' % (command['id'], command['id']))
+        if command["id"] not in ("btnAccountLogin", "btnCurrentAccount"):
+            callbacks.append('        public string GetLabel_%s(object control) { return RibbonCustomization.Label("%s"); }' % (command['id'], command['id']))
         if command['type'] == 'splitButton':
             choices = command['choices']
             prefix = choices['prefix']
@@ -1167,7 +1183,7 @@ def main():
                 callbacks.extend([
                     '        public bool Show%s(object control) { return %sVisible(%d); }' % (slot, prefix, i),
                     '        public string Label%s(object control) { return %sLabel(%d); }' % (slot, prefix, i),
-                    '        public void Choose%s(object control) { Choose%s(%d); }' % (slot, prefix, i),
+                    '        public void Choose%s(object control) { if (!AddinAccount.IsLoggedIn) return; Choose%s(%d); }' % (slot, prefix, i),
                 ])
         if command['type'] == 'menu' and command['parent'] is None:
             callbacks.append('        public string GetContent_%s(object control) { return RibbonCustomization.Content("%s"); }' % (command['id'], command['id']))

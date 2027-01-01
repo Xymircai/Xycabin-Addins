@@ -13,7 +13,7 @@ namespace Excel_Iterate
 {
     public partial class Connect
     {
-        public void OnOpenUrl_btnAgentGemini(object control) { OpenAgentUrl("btnAgentGemini"); }
+        public void OnOpenUrl_btnAgentGemini(object control) { if (!AddinAccount.IsLoggedIn) return; OpenAgentUrl("btnAgentGemini"); }
 
         public IPictureDisp GetImage_btnAgentGemini(object control) { return GetAgentImage("btnAgentGemini"); }
     }

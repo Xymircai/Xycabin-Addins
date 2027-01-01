@@ -4,7 +4,7 @@ namespace WordUpdater
 {
     public partial class Connect
     {
-        public void OnAddWan(object control) { ApplyNumberFormat(NumberOperation.AddWan, "添加万字"); }
+        public void OnAddWan(object control) { if (!AddinAccount.IsLoggedIn) return; ApplyNumberFormat(NumberOperation.AddWan, "添加万字"); }
         public IPictureDisp GetImage_btnAddWan(object control) { return GetButtonImageCore("btnAddWan"); }
     }
 }

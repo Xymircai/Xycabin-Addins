@@ -401,6 +401,58 @@ function cabinLibraryArchive(doc,win,api,{library,items,source,transfers,access,
  prepare();
 }
 
+// Centered modal asking whether to download with attachments or only the main file.
+// Shared by library rows and invoice management rows; core bundle loads site_shared.js first.
+function cabinDownloadChoiceDialog(doc,win,options){
+ "use strict";
+ const opts=options||{},count=Math.max(0,Number(opts.count)||0),isInvoice=!!opts.invoice;
+ const el=(tag,cls,text)=>{const e=doc.createElement(tag);if(cls)e.className=cls;if(text!==undefined&&text!==null)e.textContent=text;return e};
+ const box=el("dialog","dl-choice-dialog"),titleId="dl-choice-title-"+Date.now().toString(36);
+ box.setAttribute("aria-labelledby",titleId);
+ const head=el("div","dl-choice-head"),title=el("h3","",opts.title||"选择下载方式");title.id=titleId;
+ const closeBtn=el("button","icon-btn dl-choice-close","×");closeBtn.type="button";closeBtn.setAttribute("aria-label","关闭");
+ head.append(title,closeBtn);
+ const fileLine=el("p","dl-choice-file"),strong=el("strong","",opts.name||"");fileLine.append(strong);
+ const meta=el("p","dl-choice-meta","当前含 "+count+" 份关联附件");
+ const descText=isInvoice
+  ?(opts.fallback
+    ?"「连同附件一起下载」将合并可转换内容为 PDF，因含 OFD / Office 等不可直接合并格式，会自动打包为 ZIP（含已合并 PDF 与其余原件）。"
+    :"「连同附件一起下载」将主发票与 "+count+" 份附件按顺序合并为一个 PDF（图片附件自动转为 PDF 页）。")
+  :"「连同附件一起下载」将把主文件与 "+count+" 份附件打包为一个 ZIP 文件，保留各自原始格式。";
+ const desc=el("p","dl-choice-desc",descText);
+ const actions=el("div","dl-choice-actions");
+ const mergeBtn=el("button","dl-choice-btn primary dl-choice-merge"),mergeSmall=el("small","",isInvoice?"合并 PDF（不可合并格式自动回落 ZIP）":"打包 ZIP（含全部附件原件）");
+ mergeBtn.type="button";mergeBtn.append(el("span","","连同附件一起下载"),mergeSmall);
+ const origBtn=el("button","dl-choice-btn dl-choice-original"),origSmall=el("small","","仅下载原文件，不附带任何附件");
+ origBtn.type="button";origBtn.append(el("span","",isInvoice?"只下载发票":"只下载主文件"),origSmall);
+ actions.append(mergeBtn,origBtn);
+ const foot=el("div","dl-choice-foot"),cancelBtn=el("button","btn ghost sm dl-choice-cancel","取消");cancelBtn.type="button";
+ foot.append(cancelBtn);
+ box.append(head,fileLine,meta,desc,actions,foot);
+
+ const onHash=()=>{if(box.open)box.close()};
+ box.addEventListener("close",()=>{
+  win.removeEventListener("hashchange",onHash);
+  box.remove();
+  if(opts.source&&opts.source.isConnected)opts.source.focus({preventScroll:true});
+ });
+ box.addEventListener("cancel",e=>{e.preventDefault();box.close()});
+ box.addEventListener("click",e=>{
+  if(e.target!==box)return;
+  const r=box.getBoundingClientRect();
+  if(e.clientX<r.left||e.clientX>r.right||e.clientY<r.top||e.clientY>r.bottom)box.close();
+ });
+ closeBtn.addEventListener("click",()=>box.close());
+ cancelBtn.addEventListener("click",()=>box.close());
+ mergeBtn.addEventListener("click",()=>{box.close();if(typeof opts.onMerge==="function")opts.onMerge()});
+ origBtn.addEventListener("click",()=>{box.close();if(typeof opts.onOriginal==="function")opts.onOriginal()});
+ win.addEventListener("hashchange",onHash);
+ doc.body.append(box);
+ box.showModal();
+ mergeBtn.focus({preventScroll:true});
+ return box;
+}
+
 // A small, DOM-only renderer. Limit constructed nodes even for marker-heavy input.
 function cabinAttachmentText(doc,content,text,markdown,filename){
  function el(tag,value){

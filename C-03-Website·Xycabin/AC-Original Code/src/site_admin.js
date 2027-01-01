@@ -1635,7 +1635,10 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    bulk=action('打包下载',async()=>{
     if(!picked.size)throw Error('请先勾选要下载的文件');
     save(await apply('index_zip',{ids:[...picked]},true),'站内资源.zip');
-   },'primary'),clearPicked=action('清空选择',()=>{picked.clear();renderIndex()});
+   },'primary'),
+   legacyPickedBtn=action('删除已选旧包',()=>confirmLegacyCleanup(pickedOrphanRows(),'批量删除未上架旧包'),'sf-danger-ghost'),
+   legacyAllBtn=action('一键清理未上架旧包',()=>confirmLegacyCleanup(orphanRowsInScope(),'一键清理未上架旧包'),'sf-danger-ghost'),
+   clearPicked=action('清空选择',()=>{picked.clear();renderIndex()});
   switchView.setAttribute('role','switch');
   switchView.setAttribute('aria-checked','false');
   catTabs.setAttribute('role','tablist');
@@ -1656,7 +1659,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   indexQuery.setAttribute('aria-label',indexQuery.placeholder);
   indexQuery.oninput=()=>{page=0;renderIndex()};
   expandAllBtn.hidden=true;
-  indexTools.append(indexQuery,expandAllBtn,bulk,clearPicked);
+  indexTools.append(indexQuery,expandAllBtn,bulk,legacyPickedBtn,legacyAllBtn,clearPicked);
   index.append(catTabs,indexTools,indexScope,gridHost,indexPager);
   tabs.append(action('站内资源索引',()=>simpleTab('index')),action('专用整理区',()=>simpleTab('area')));
   body.append(nav,paths,crumbs,filters,tools,drop,queue,table,foot);
@@ -1740,23 +1743,73 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    for(const d of dirs){if(allOpen)expanded.delete(d.id);else expanded.add(d.id)}
    renderIndex();
   }
-  function confirmDeleteLegacy(row){
-   const d=modal('删除未上架旧包');
-   const detail=row.name+'\n所属产品：'+(row.title||'—')+'\n文件大小：'+bytes(row.size)+'\n物理路径：'+row.path;
-   const warn=note('该文件为未上架的历史旧包，未被当前上架版本或历史版本记录引用。删除后不可恢复，不影响前台下载与已有版本。');
+  function orphanRowsInScope(){
+   if(!catalog)return[];
+   return catalog.items.filter(r=>r.kind==='file'&&r.status==='未上架旧包'&&r.deletable&&(!category||r.category===category));
+  }
+  function pickedOrphanRows(){
+   if(!catalog)return[];
+   return catalog.items.filter(r=>r.kind==='file'&&r.status==='未上架旧包'&&r.deletable&&picked.has(r.id));
+  }
+  function confirmLegacyCleanup(rows,titleText,scopeText){
+   if(!rows.length){tell('当前范围内没有可清理的未上架旧包');return}
+   const sorted=rows.slice().sort((a,b)=>a.slug===b.slug?a.name.localeCompare(b.name):String(a.title).localeCompare(String(b.title)));
+   const total=sorted.reduce((sum,r)=>sum+r.size,0);
+   const d=modal(titleText||'删除未上架旧包');
+   d.classList.add('sf-legacy-confirm');
+   const scope=scopeText||('当前范围：'+(category?(catalog.categories[category]||category):'全部分类'));
+   const summary=n('p','sf-legacy-summary','范围：'+scope+'　|　共 '+sorted.length+' 个文件　|　预计释放 '+bytes(total));
+   const warn=note('以下未上架旧包未被当前上架版本或历史版本记录引用。删除后不可恢复，不影响前台在架下载与已有历史版本。确认前请核对清单：');
+   const lines=sorted.map((r,i)=>(i+1)+'. ['+(catalog.categories[r.category]||r.category)+'] '+r.name+'（'+(r.title||'—')+'，'+bytes(r.size)+'）\n    '+r.path);
+   const list=n('pre','sf-legacy-list',lines.join('\n'));
    const errBox=note('');errBox.className='admin-error';errBox.hidden=true;
    const bar=n('div','sf-line sf-modal-actions');
    const cancel=action('取消',()=>d.close());
-   const confirmBtn=b('确认删除','ac-btn sf-danger-solid',async e=>{
-    const btn=e.currentTarget;btn.disabled=true;errBox.hidden=true;
+   const confirmBtn=b('确认删除 '+sorted.length+' 个旧包','ac-btn sf-danger-solid',async e=>{
+    const btn=e.currentTarget;btn.disabled=true;cancel.disabled=true;errBox.hidden=true;
+    let done=0,freed=0,failed='';
     try{
-     const res=await apply('index_delete',{ids:[row.id]});
+     for(let i=0;i<sorted.length;i+=500){
+      const chunk=sorted.slice(i,i+500).map(r=>r.id);
+      const res=await apply('index_delete',{ids:chunk});
+      done+=res.deleted_count||chunk.length;freed+=res.freed_bytes||0;
+     }
+    }catch(err){failed=err.message||String(err)}
+    if(failed){
+     try{await refreshIndex(true)}catch(_){}
+     if(done>0){d.close();tell('已删除 '+done+' 个旧包（释放 '+bytes(freed)+'），后续操作中断：'+failed,true)}
+     else{errBox.textContent=failed;errBox.hidden=false;btn.disabled=false;cancel.disabled=false}
+     return;
+    }
+    for(const r of sorted)picked.delete(r.id);
+    d.close();
+    tell('已删除 '+done+' 个未上架旧包，释放 '+bytes(freed)+(done>0?'（不影响在架及历史版本）':''));
+    await refreshIndex(true);
+   });
+   bar.append(cancel,confirmBtn);
+   d.append(summary,warn,list,errBox,bar);
+  }
+  function confirmDeleteLegacy(row){
+   confirmLegacyCleanup([row],'删除未上架旧包');
+  }
+  function confirmDeleteHistory(row){
+   const d=modal('删除历史版本');
+   d.classList.add('sf-history-confirm');
+   const detail='文件名称：'+row.name+'\n版本号：'+row.version+'\n所属资源：'+(row.title||'—')+'\n文件大小：'+bytes(row.size)+'\n物理路径：'+row.path;
+   const warn=note('删除后将同步从前台「历史版本回退」列表移除该版本，并删除服务器磁盘上的安装包文件（不可恢复）。当前在架最新版本不受影响。');
+   const errBox=note('');errBox.className='admin-error';errBox.hidden=true;
+   const bar=n('div','sf-line sf-modal-actions');
+   const cancel=action('取消',()=>d.close());
+   const confirmBtn=b('确认删除此历史版本','ac-btn sf-danger-solid',async e=>{
+    const btn=e.currentTarget;btn.disabled=true;cancel.disabled=true;errBox.hidden=true;
+    try{
+     const res=await apply('index_delete_release',{ids:[row.id]});
      picked.delete(row.id);
      d.close();
-     tell('已删除未上架旧包：'+res.name+'（释放 '+bytes(res.size)+'）');
+     tell('已删除历史版本 '+res.version+'（释放 '+bytes(res.size)+'），已同步从前台回退列表移除。');
      await refreshIndex(true);
     }catch(err){errBox.textContent=err.message;errBox.hidden=false}
-    finally{btn.disabled=false}
+    finally{btn.disabled=false;cancel.disabled=false}
    });
    bar.append(cancel,confirmBtn);
    d.append(n('pre','',detail),warn,errBox,bar);
@@ -1764,6 +1817,14 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   function selectionLabel(){
    bulk.textContent='打包下载'+(picked.size?'（'+picked.size+'）':'');
    bulk.disabled=!picked.size;clearPicked.hidden=!picked.size;
+   const selLegacy=pickedOrphanRows(),scopeLegacy=orphanRowsInScope();
+   const selBytes=selLegacy.reduce((s,r)=>s+r.size,0),scopeBytes=scopeLegacy.reduce((s,r)=>s+r.size,0);
+   legacyPickedBtn.textContent='删除已选旧包'+(selLegacy.length?'（'+selLegacy.length+'）':'');
+   legacyPickedBtn.disabled=!selLegacy.length;
+   legacyPickedBtn.title=selLegacy.length?'删除已勾选的 '+selLegacy.length+' 个未上架旧包（可释放 '+bytes(selBytes)+'）':'请先勾选未上架旧包状态的文件';
+   legacyAllBtn.textContent='一键清理未上架旧包'+(category?'（'+(catalog?.categories[category]||category)+'）':'（全部）');
+   legacyAllBtn.disabled=!scopeLegacy.length;
+   legacyAllBtn.title=scopeLegacy.length?'清理当前范围内全部 '+scopeLegacy.length+' 个未上架旧包（可释放 '+bytes(scopeBytes)+'）':'当前范围内没有未上架旧包';
   }
   function statusRank(r){
    if(r.status==='已发布'||r.status==='已启用')return 0;
@@ -1892,11 +1953,12 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
      if(showTrail)name.append(n('small','',r.trail.join(' / ')));
      const details=n('details'),pathText=n('small','',r.path);
      details.append(n('summary','','物理路径'),pathText);name.append(details);
+     const gotoManage=['前往管理',()=>{win.location.hash=r.manage+(r.manage.startsWith('#admin/resources/')&&r.parent?'/'+r.parent:'')}];
      fileMenu(line,buttons,[
       r.size<=8*1024**2&&['预览',()=>preview(r,true),'quick'],
       ['下载',async()=>save(await apply('index_download',{ids:[r.id]},true),r.name),'quick'],'-',
-      r.deletable?['删除未上架旧包',()=>confirmDeleteLegacy(r),'danger']:
-       ['前往管理',()=>{win.location.hash=r.manage+(r.manage.startsWith('#admin/resources/')&&r.parent?'/'+r.parent:'')}]
+      ...(r.deletable?[['删除未上架旧包',()=>confirmDeleteLegacy(r),'danger']]
+         :r.status==='历史版本'?[['删除此历史版本',()=>confirmDeleteHistory(r),'danger'],gotoManage]:[gotoManage])
      ]);
     }else{
      const isOpen=!q&&expanded.has(r.id),stats=folderStats(r.id);

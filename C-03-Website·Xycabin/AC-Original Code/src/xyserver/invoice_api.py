@@ -1118,7 +1118,10 @@ def download(request,kind,identity):
             raise Http404
         folder=p.folder_for(user,d.folder_id)
         admin=p.allowed(user,folder,'invoice_original')
-        check(admin or d.owner_id==user.pk)
+        library_access=not (admin or d.owner_id==user.pk)
+        if library_access and (kind not in ('bundle','original') or not d.published or d.stage!='released'):
+            raise PermissionDenied
+        check(admin or d.owner_id==user.pk or library_access)
         if d.published and not user.is_superuser:
             from .download_policy import permitted_resources,permitted_learning
             prefix,ident=d.published.split(':',1)
@@ -1127,6 +1130,8 @@ def download(request,kind,identity):
             else:
                 item=permitted_learning(p.LearningItem.active().filter(pk=ident,review_status='approved'),user).first()
             check(item)
+            if library_access:
+                p.guard_file(item)
             denial=require_password(request,item)
             if denial is not None:
                 return denial
@@ -1165,7 +1170,8 @@ def download(request,kind,identity):
         raise Http404
     if kind=='bundle':
         from . import invoice_bridge
-        ch,sp=invoice_bridge.bundle_files_for_doc(user,folder,d,admin)
+        ch,sp=(invoice_bridge.library_bundle_files(request,folder,d) if library_access
+               else invoice_bridge.bundle_files_for_doc(user,folder,d,admin))
         if not ch and not sp:
             return FileResponse(path.open('rb'),as_attachment=True,filename=name,content_type='application/octet-stream')
         body,fname,ctype=invoice_bridge.merge_or_zip_bundle((name,path),ch,sp)

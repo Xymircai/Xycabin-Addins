@@ -309,6 +309,75 @@ def bundle_files_for_doc(user, folder, d, admin):
     return channel_items, supp_items
 
 
+def enrich_library_invoice_bundle(items, user, *, resource_key=None):
+    """Mark released main invoice documents for library-authorized merge/original downloads.
+
+    Runs for every authenticated viewer (not only invoice_correct users). Channel
+    attachments must already be merged into ``item['attachments']`` by the caller.
+    """
+    if not items or not user or not user.is_authenticated:
+        return
+    key_map = {}
+    for item in items:
+        if item.get('kind') == 'folder':
+            continue
+        ident = ('res:' + item[resource_key]) if resource_key and item.get(resource_key) else ('file:' + str(item['id']))
+        key_map[ident] = item
+    if not key_map:
+        return
+    docs = InvoiceDocument.objects.filter(published__in=key_map.keys(), stage='released').values('pk', 'published')
+    for row in docs:
+        item = key_map.get(row['published'])
+        if item is None:
+            continue
+        item['has_invoice_doc'] = True
+        item['invoice_bundle_doc'] = str(row['pk'])
+        item['bundle_fallback_hint'] = bundle_fallback_hint(item.get('attachments'))
+
+
+def library_bundle_files(request, folder, d):
+    """Collect (channel_items, supp_items) restricted to files this library user can download."""
+    user = request.user
+    from .views import visible_learning_files
+    inv_pks = list(d.pages.filter(kind='invoice').values_list('pk', flat=True))
+    atts = invoice_jobs.linked_attachment_records(inv_pks, folder_id=d.folder_id) if inv_pks else []
+    child_targets = set()
+    rows_by_doc = []
+    seen_docs = {d.pk}
+    for a in sorted(atts, key=lambda r: (r.document.created, r.pk)):
+        ad = a.document
+        ct = ad.published or ''
+        if ad.pk in seen_docs or ':' not in ct:
+            continue
+        seen_docs.add(ad.pk)
+        prefix, ident = ct.split(':', 1)
+        child_targets.add((ct, prefix, ident, ad))
+    visible_l = {}
+    visible_r = {}
+    l_uuids = [ident for _, prefix, ident, _ in child_targets if prefix == 'file']
+    r_slugs = [ident for _, prefix, ident, _ in child_targets if prefix == 'res']
+    if l_uuids:
+        visible_l = {str(m.pk): m for m in visible_learning_files(
+            LearningItem.active().filter(kind='file', pk__in=l_uuids), user)}
+    if r_slugs:
+        visible_r = {m.slug: m for m in published_resources(user).filter(slug__in=r_slugs, visible=True)}
+    channel_items = []
+    for _, prefix, ident, ad in sorted(child_targets, key=lambda t: (t[3].created, t[3].pk)):
+        model = visible_l.get(ident) if prefix == 'file' else visible_r.get(ident)
+        if model is None or download_policy.require_password(request, model) is not None:
+            continue
+        path = p.original(ad)
+        if path.is_file():
+            channel_items.append((ad.filename or ad.original, path))
+    supp_items = []
+    if d.published:
+        for e in supp_entries_for_targets([d.published]).get(d.published, ()):
+            blob_path = file_attachments.blob(e['id'])
+            if blob_path.is_file():
+                supp_items.append((e.get('name') or '附件', blob_path))
+    return channel_items, supp_items
+
+
 def inline_file_preview(request, identity):
     user = request.user
     d, folder = _get_doc_and_folder(request, identity)

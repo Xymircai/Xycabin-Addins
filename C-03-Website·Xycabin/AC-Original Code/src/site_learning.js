@@ -685,12 +685,54 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
      controls.append(action(T.learning_preview,event=>extra.preview(event.currentTarget)));
      menu.push({label:T.learning_preview,run:extra.preview});
     }
-    const download=catalog?resourceDownload(item.resource,item.name):link(T.learning_download,"/downloads/learning/"+item.id,"text-link button-quiet");
-    if(download){
-     if(!catalog)download.download=item.name;
-     controls.append(download);
-     menu.push({label:T.learning_download,run:()=>download.click()});
-    }
+    const mainHref=catalog?"/downloads/resources/"+encodeURIComponent(item.resource):"/downloads/learning/"+item.id;
+    const authKind=item.resource?"resource":"learning",authId=item.resource||item.id;
+    const triggerUrl=(href,filename)=>{
+     const a=doc.createElement("a");a.href=href;if(filename)a.download=filename;
+     doc.body.append(a);a.click();a.remove();
+    };
+    const downloadFiles=item.attachments||[];
+    const openDownloadChoice=source=>{
+     const files=Array.isArray(item.attachments)?item.attachments:[];
+     if(!files.length){
+      if(catalog)resourceDownload(item.resource,item.name).click();
+      else triggerUrl(mainHref,item.name);
+      return;
+     }
+     const isInv=!!item.invoice_bundle_doc;
+     cabinDownloadChoiceDialog(doc,win,{
+      name:item.name,count:files.length,invoice:isInv,fallback:!!item.bundle_fallback_hint,source,
+      onMerge:()=>{
+       if(isInv){
+        access.authorize(authKind,authId,item.name,source,()=>{
+         triggerUrl("/downloads/invoices/bundle/"+item.invoice_bundle_doc+"/","");
+         notice(item.bundle_fallback_hint
+          ?"部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包 ZIP（含已合并 PDF 与其余原件）开始下载。"
+          :"正在下载合并 PDF：主文件与 "+files.length+" 份附件已合并为单个 PDF 文件。");
+        });
+       }else downloadArchive([item],source);
+      },
+      onOriginal:()=>{
+       if(isInv){
+        access.authorize(authKind,authId,item.name,source,()=>{
+         triggerUrl("/downloads/invoices/original/"+item.invoice_bundle_doc+"/",item.name);
+         notice("正在下载发票原件（不含附件）。");
+        });
+       }else if(catalog)access.authorize("resource",item.resource,item.name,source,()=>triggerUrl(mainHref,item.name));
+       else triggerUrl(mainHref,item.name);
+      }
+     });
+    };
+    const download=catalog?node("button",T.learning_download,"text-link button-quiet"):link(T.learning_download,mainHref,"text-link button-quiet");
+    if(catalog)download.type="button";
+    else download.download=item.name;
+    download.classList.add("dl-row-download");
+    download.addEventListener("click",event=>{
+     if(!catalog&&!(item.attachments&&item.attachments.length))return;
+     event.preventDefault();event.stopPropagation();openDownloadChoice(download);
+    });
+    controls.append(download);
+    menu.push({label:T.learning_download,run:source=>openDownloadChoice(source||download)});
     if(open)menu.push({label:"打开说明页",run:()=>open.click()});
     menu.push(...extra.actions);
    }

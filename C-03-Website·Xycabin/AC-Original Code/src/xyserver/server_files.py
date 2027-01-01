@@ -120,10 +120,15 @@ def desk(request):
     data['actor'] = str(request.user.pk)+':'+hashlib.sha256(session.encode()).hexdigest()
     if op in resource_index.OPS:
         try:
-            response = resource_index.respond(data, preview)
+            response = resource_index.respond(data, preview, user=request.user)
             if op == 'index_delete':
                 deleted = json.loads(response.content)
-                audit(request, 'server.files.index_delete', f"{deleted['slug']}/{deleted['name']}"[:100])
+                target = (f"{deleted['slug']}/{deleted['name']}" if deleted.get('deleted_count', 1) == 1
+                          else f"{deleted['deleted_count']} 个未上架旧包（释放 {deleted['freed_bytes']} 字节）")
+                audit(request, 'server.files.index_delete', target[:100])
+            elif op == 'index_delete_release':
+                deleted = json.loads(response.content)
+                audit(request, 'server.files.index_delete_release', f"{deleted['slug']}/{deleted['version']}"[:100])
             elif op != 'index':
                 audit(request, 'server.files.' + op, str(len(data['ids'])) + ' / ' + data['ids'][0])
             response['Cache-Control'] = 'private, no-store'

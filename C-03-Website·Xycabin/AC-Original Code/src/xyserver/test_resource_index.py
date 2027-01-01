@@ -208,3 +208,94 @@ class VersionDeskTests(TestCase):
         self.assertTrue(AuditEvent.objects.filter(action='server.files.index_delete', target='excel/Excel_Iterate_Setup.exe').exists())
         # Active package remains intact.
         self.assertEqual(b''.join(self.client.get('/downloads/resources/excel').streaming_content), b'active-excel')
+
+    def _orphan(self, slug, folder_hash, filename, body):
+        bucket = self.root / 'release-downloads' / slug / folder_hash
+        bucket.mkdir(parents=True, exist_ok=True)
+        path = bucket / filename
+        path.write_bytes(body)
+        return path
+
+    def test_batch_index_delete_unlisted_and_atomic_guards(self):
+        from .models import AuditEvent
+        self.upload('1.0.0', b'active-word', slug='word')
+        active_id = next(r['id'] for r in self.post().json()['items'] if r['status'] == '已发布' and r['slug'] == 'word')
+        p1 = self._orphan('word', 'a' * 64, 'WordUpdater_Setup.exe', b'orphan-1')
+        p2 = self._orphan('word', 'b' * 64, 'WordUpdater_Setup.exe', b'orphan-2')
+        p3 = self._orphan('excel', 'c' * 64, 'Excel_Iterate_Setup.exe', b'orphan-3')
+
+        # Mixed orphan + active is rejected atomically (orphan untouched)
+        mixed = self.post('index_delete', ids=[next(r['id'] for r in self.post().json()['items'] if r['path'] == str(p1)), active_id])
+        self.assertEqual(mixed.status_code, 400)
+        self.assertTrue(p1.is_file())
+
+        # Batch non-superuser forbidden
+        items = self.post().json()['items']
+        orphan_ids = [next(r['id'] for r in items if r['path'] == str(p)) for p in (p1, p2, p3)]
+        self.client.force_login(self.publisher)
+        self.assertEqual(self.post('index_delete', ids=orphan_ids).status_code, 403)
+        self.assertTrue(all(p.is_file() for p in (p1, p2, p3)))
+        self.client.force_login(self.owner)
+
+        # Fingerprint change on one item prevents ALL from being deleted (validate-before-unlink)
+        p2.write_bytes(b'orphan-2-modified')
+        resp = self.post('index_delete', ids=orphan_ids)
+        self.assertEqual(resp.status_code, 400)
+        self.assertTrue(p1.is_file(), 'first orphan must not be deleted when batch validation fails')
+        self.assertTrue(p2.is_file() and p3.is_file())
+
+        # Fresh ids delete all three in one call, with summary fields and audit log
+        items = self.post().json()['items']
+        orphan_ids = [next(r['id'] for r in items if r['path'] == str(p)) for p in (p1, p2, p3)]
+        ok = self.post('index_delete', ids=orphan_ids)
+        self.assertEqual(ok.status_code, 200, ok.content)
+        data = ok.json()
+        self.assertEqual(data['deleted_count'], 3)
+        self.assertEqual(data['freed_bytes'], len(b'orphan-1') + len(b'orphan-2-modified') + len(b'orphan-3'))
+        self.assertFalse(any(p.exists() for p in (p1, p2, p3)))
+        self.assertFalse(p1.parent.exists(), 'empty hash bucket removed')
+        self.assertTrue(AuditEvent.objects.filter(action='server.files.index_delete').exists())
+        self.assertEqual(b''.join(self.client.get('/downloads/resources/word').streaming_content), b'active-word')
+
+    def test_index_delete_history_version_only_and_frontend_sync(self):
+        from django.core.exceptions import ValidationError
+        from . import resource_index
+        from .models import AuditEvent
+        self.upload('1.0.0')
+        self.upload('1.0.1')
+        self.upload('1.0.2')
+        rows = self.post().json()['items']
+        hist = {r['version']: r for r in rows if r['status'] == '历史版本'}
+        head = next(r for r in rows if r['version'] == '1.0.2')
+        self.assertEqual(set(hist), {'1.0.1', '1.0.0'})
+        self.assertFalse(head['deletable'])
+        old_file = Path(hist['1.0.1']['path'])
+        self.assertTrue(old_file.is_file())
+
+        # Non-superuser cannot call index_delete_release
+        self.client.force_login(self.publisher)
+        self.assertEqual(self.post('index_delete_release', ids=[hist['1.0.1']['id']]).status_code, 403)
+        self.assertTrue(old_file.is_file())
+        self.client.force_login(self.owner)
+
+        # Head row rejected via endpoint, and forged head release_id rejected by service guard
+        self.assertEqual(self.post('index_delete_release', ids=[head['id']]).status_code, 400)
+        with self.assertRaises(ValidationError):
+            resource_index.delete_history_version(
+                {'status': '历史版本', 'kind': 'file', 'slug': 'word', 'release_id': head['release_id'],
+                 'size': head['size'], 'name': head['name']},
+                (Path(head['path']), (Path(head['path']).stat().st_dev, Path(head['path']).stat().st_ino,
+                                     Path(head['path']).stat().st_size, Path(head['path']).stat().st_mtime_ns)),
+                self.owner)
+        self.assertEqual([v['version'] for v in self.releases('word')], ['1.0.2', '1.0.1', '1.0.0'])
+
+        # Delete 1.0.1 historical version: registry, public rollback list and file all updated
+        with self.captureOnCommitCallbacks(execute=True):
+            resp = self.post('index_delete_release', ids=[hist['1.0.1']['id']])
+        self.assertEqual(resp.status_code, 200, resp.content)
+        self.assertTrue(resp.json()['removed'])
+        self.assertFalse(old_file.exists())
+        self.assertEqual([v['version'] for v in self.releases('word')], ['1.0.2', '1.0.0'])
+        self.assertEqual([v['version'] for v in self.public()['download_versions']], ['1.0.2', '1.0.0'])
+        self.assertTrue(AuditEvent.objects.filter(action='server.files.index_delete_release', target='word/1.0.1').exists())
+        self.assertEqual(b''.join(self.client.get('/downloads/resources/word').streaming_content), b'1.0.2')

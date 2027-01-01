@@ -921,8 +921,9 @@ def catalog_items(request, library):
             invoice_bridge.merge_channel_into_items(listing['items'], fold_plan, request.user, library=library,
                                                     query=request.GET.get('q', '').strip()[:160])
         inv_policy = bills.public(folder)
-        from . import invoice_correct
+        from . import invoice_bridge, invoice_correct
         invoice_correct.enrich_invoice_flags(listing['items'], request.user, resource_key='resource', invoice_policy=inv_policy)
+        invoice_bridge.enrich_library_invoice_bundle(listing['items'], request.user, resource_key='resource')
         if not request.user.is_authenticated:
             listing.pop('active_rule', None)
             return JsonResponse(listing)
@@ -1146,8 +1147,9 @@ def learning_items(request):
             file_attachments.enrich(items, request.user)
             invoice_bridge.merge_channel_into_items(items, fold_plan, request.user, library='learning', query=query)
             inv_policy = bills.public(folder)
-            from . import invoice_correct
+            from . import invoice_bridge, invoice_correct
             invoice_correct.enrich_invoice_flags(items, request.user, invoice_policy=inv_policy)
+            invoice_bridge.enrich_library_invoice_bundle(items, request.user)
             counts = nested_group_counts(rows, [item['group_path'] for item in items], columns)
             if not request.user.is_authenticated:
                 return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,

@@ -1403,6 +1403,11 @@ dialog.ivf-panel::backdrop{background:rgb(12 24 42 / 10%);backdrop-filter:none;a
 .sf-empty-folder{display:inline-block;padding-left:calc(4px + var(--depth,1) * 22px)}
 .sf-modal .ac-btn.sf-danger-solid{background:var(--coral);color:#fff;border-color:transparent}
 .sf-modal .ac-btn.sf-danger-solid:hover{filter:brightness(.92)}
+.sf-index .ac-btn.sf-danger-ghost{color:var(--coral);border-color:color-mix(in srgb,var(--coral) 45%,var(--line-2));background:var(--surface)}
+.sf-index .ac-btn.sf-danger-ghost:hover:not(:disabled){background:var(--coral-soft)}
+.sf-index .ac-btn.sf-danger-ghost:disabled{opacity:.45}
+.sf-modal .sf-legacy-summary{font-weight:600;color:var(--ink)}
+.sf-modal pre.sf-legacy-list{max-height:34vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;font-size:12px;line-height:1.55;background:var(--surface-2,var(--bg));border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin:10px 0;user-select:text}
 .sf-modal-actions{justify-content:flex-end;margin-top:12px}
 .admin-pill.sf-pill-legacy{color:light-dark(#9a5200,#f5b971);background:var(--amber-soft);border-color:transparent}
 .sf-legend button[aria-pressed=true]{font-weight:700;text-decoration:underline;text-underline-offset:4px}

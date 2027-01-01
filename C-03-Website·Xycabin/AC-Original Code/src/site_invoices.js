@@ -2832,10 +2832,26 @@ function cabinInvoiceDesk(doc,win,api){
     }));
     if(r.original||mine&&r.stage==='released'){
      const dl=link('下载',url('bundle',r.doc));dl.dataset.bundleDownload='1';
-     dl.addEventListener('click',()=>{
-      if(r.bundle_fallback_hint){feedback.textContent='部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包 ZIP（含已合并 PDF 与其余原件）开始下载。';return}
-      if(atts.length)feedback.textContent='正在下载合并 PDF：主文件与 '+atts.length+' 份附件已合并为单个 PDF 文件。';
-     });
+     const startBundle=()=>{
+      const a=el('a');a.href=url('bundle',r.doc);a.download='';doc.body.append(a);a.click();a.remove();
+      if(r.bundle_fallback_hint)feedback.textContent='部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包 ZIP（含已合并 PDF 与其余原件）开始下载。';
+      else if(atts.length)feedback.textContent='正在下载合并 PDF：主文件与 '+atts.length+' 份附件已合并为单个 PDF 文件。';
+     };
+     const startOriginal=()=>{
+      const a=el('a');a.href=url('original',r.doc);a.download='';doc.body.append(a);a.click();a.remove();
+      feedback.textContent='正在下载发票原件（不含附件）。';
+     };
+     if(atts.length){
+      dl.addEventListener('click',e=>{
+       e.preventDefault();
+       cabinDownloadChoiceDialog(doc,win,{name:r.name,count:atts.length,invoice:true,fallback:!!r.bundle_fallback_hint,
+        source:dl,onMerge:startBundle,onOriginal:startOriginal});
+      });
+     }else{
+      dl.addEventListener('click',()=>{
+       if(r.bundle_fallback_hint)feedback.textContent='部分附件格式（如 OFD / Office 等）无法直接合并为 PDF，已自动打包 ZIP（含已合并 PDF 与其余原件）开始下载。';
+      });
+     }
      ops.append(dl);
     }
     if(!mine&&r.can_delete)ops.append(btn('删除',async()=>{

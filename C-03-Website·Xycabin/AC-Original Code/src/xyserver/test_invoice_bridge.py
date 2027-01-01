@@ -384,11 +384,18 @@ class InvoiceBridgeTests(TestCase):
         self.assertEqual(rsingle.status_code, 200)
         self.assertEqual(b''.join(rsingle.streaming_content), Path(p.original(ad)).read_bytes()); rsingle.close()
 
-        # Permission: stranger without invoice_original and not owner cannot download bundle
+        # Released library-published invoice is bundle-downloadable by an authorized library viewer
+        # (folder visibility + unlocked password); non-released/unpublished docs remain 403.
         self.login(self.other)
         rd = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
-        self.assertEqual(rd.status_code, 403)
+        self.assertEqual(rd.status_code, 200)
+        self.assertEqual(rd['Content-Type'], 'application/zip')
+        b''.join(rd.streaming_content)
         rd.close()
+        unpub_d, _, _, _ = self.make_invoice(name='未发布票据.pdf', published=False, state='pending', number='26347000000309819999')
+        rd2 = self.client.get(f'/downloads/invoices/bundle/{unpub_d.pk}/')
+        self.assertEqual(rd2.status_code, 403)
+        rd2.close()
         # Staff with invoice_original can download bundle and gets colleague-uploaded channel attachments too
         self.login(self.staff)
         rst = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
@@ -494,3 +501,120 @@ class InvoiceBridgeTests(TestCase):
         self.assertIsNotNone(Resource.objects.get(slug=ch_r.slug).trashed_at)
         self.assertEqual(InvoiceDocument.objects.get(pk=main_d.pk).stage, 'trashed')
         self.assertEqual(InvoiceDocument.objects.get(pk=ch_d.pk).stage, 'trashed')
+
+    def test_library_invoice_bundle_for_ordinary_viewer_permissions_and_flags(self):
+        d, rec, litem, raw_main = self.make_invoice(pages=2)
+        self.add_channel_att(rec)  # 1-page pdf channel
+        self.upload_supp(self.uploader, litem, '补充说明.pdf', make_pdf_bytes(1), tag='说明')
+
+        # Ordinary logged-in user without invoice_original/invoice_correct flags
+        self.login(self.other)
+        listing = self.client.get(f'/api/learning/?parent={self.folder.pk}').json()
+        item = next(x for x in listing['items'] if x['id'] == str(litem.pk))
+        self.assertEqual(item['invoice_bundle_doc'], str(d.pk))
+        self.assertTrue(item['has_invoice_doc'])
+        self.assertFalse(item['bundle_fallback_hint'])
+        self.assertEqual(item['attachment_count'], 2)
+
+        rb = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
+        self.assertEqual(rb.status_code, 200, getattr(rb, 'content', b''))
+        self.assertEqual(rb['Content-Type'], 'application/pdf')
+        self.assertEqual(pdf_pages_of(b''.join(rb.streaming_content)), 4)
+        rb.close()
+
+        ro = self.client.get(f'/downloads/invoices/original/{d.pk}/')
+        self.assertEqual(ro.status_code, 200)
+        self.assertEqual(b''.join(ro.streaming_content), raw_main)
+        ro.close()
+
+        # Invoice page rendering endpoint is still restricted for non-invoice-cap users
+        rp = self.client.get(f'/downloads/invoices/page/{d.pk}/?page=1')
+        self.assertEqual(rp.status_code, 403)
+        rp.close()
+
+        # Unconvertible supplementary triggers bundle_fallback_hint and ZIP output
+        self.upload_supp(self.uploader, litem, '凭证压缩包.zip', b'PK\x05\x06' + b'0' * 18)
+        self.login(self.other)
+        item = next(x for x in self.client.get(f'/api/learning/?parent={self.folder.pk}').json()['items']
+                    if x['id'] == str(litem.pk))
+        self.assertTrue(item['bundle_fallback_hint'])
+        rz = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
+        self.assertEqual(rz['Content-Type'], 'application/zip')
+        b''.join(rz.streaming_content)
+        rz.close()
+
+        # Folder download password: 423 until unlocked via download-access API, then 200
+        folder = self.folder
+        from django.contrib.auth.hashers import make_password
+        folder.download_password = make_password('folder-pass-9')
+        folder.save(update_fields=['download_password'])
+        rl = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
+        self.assertEqual(rl.status_code, 423)
+        rl.close()
+        ru = self.client.post(f'/api/download-access/learning/{litem.pk}/',
+                              {'password': 'folder-pass-9'}, content_type='application/json')
+        self.assertEqual(ru.status_code, 200, ru.content)
+        ra = self.client.get(f'/downloads/invoices/original/{d.pk}/')
+        self.assertEqual(ra.status_code, 200)
+        ra.close()
+
+        # Audience SELECTED excluding this user -> 403
+        litem.audience = 'selected'
+        litem.save(update_fields=['audience'])
+        rr = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
+        self.assertEqual(rr.status_code, 403)
+        rr.close()
+        litem.audience = 'all'
+        litem.save(update_fields=['audience'])
+
+        # Channel attachment with its own still-locked password is excluded from library merge
+        _, _, ch2_l, _ = self.add_channel_att(rec, filename='加密行程附件.pdf', tag='加密行程')
+        ch2_l.download_password = make_password('att-pass-8')
+        ch2_l.save(update_fields=['download_password'])
+        # Fresh session so only folder password (re-unlocked below) is present
+        sess = self.client.session
+        sess['cabin_download_unlocks'] = {}
+        sess.save()
+        self.assertEqual(self.client.post(f'/api/download-access/learning/{litem.pk}/',
+                         {'password': 'folder-pass-9'}, content_type='application/json').status_code, 200)
+        rf = self.client.get(f'/downloads/invoices/bundle/{d.pk}/')
+        self.assertEqual(rf.status_code, 200, getattr(rf, 'content', b''))
+        # Locked channel excluded -> merged inner PDF = main 2 + ch1 1 + supp pdf 1 = 4 pages, plus ZIP
+        raw = b''.join(rf.streaming_content)
+        rf.close()
+        # zip supp is still present so result is ZIP containing merged pdf (4 pages) + zip
+        with ZipFile(BytesIO(raw)) as zf:
+            inner = next(n for n in zf.namelist() if n.endswith('-含附件.pdf'))
+            self.assertEqual(pdf_pages_of(zf.read(inner)), 4)
+
+        # Non-released document has no library bundle doc flag and cannot be bundled by library user
+        pd, _, plitem, _ = self.make_invoice(name='待审发票.pdf', state='draft', number='26347000000309818888')
+        pitem = next(x for x in self.client.get(f'/api/learning/?parent={self.folder.pk}').json()['items']
+                     if x['id'] == str(plitem.pk))
+        self.assertNotIn('invoice_bundle_doc', pitem)
+        self.assertEqual(self.client.get(f'/downloads/invoices/bundle/{pd.pk}/').status_code, 403)
+
+    def test_catalog_library_invoice_bundle_doc_for_ordinary_user(self):
+        cat = Category.objects.get(slug='skills')
+        cat.visible = True
+        cat.save(update_fields=['visible'])
+        folder = LearningItem.objects.create(name='技能发票目录2', name_key='技能发票目录2', kind='folder',
+                                             library='skills', owner=self.admin, review_status='approved')
+        main_d, main_rec, main_r, _ = self._make_catalog_resource_invoice(cat, folder, 'inv-cat-main', '目录主票.pdf')
+        self._make_catalog_resource_invoice(
+            cat, folder, 'att-cat-ch', '目录附件—行程.pdf', kind='attachment', matched_id=f'rec:{main_rec.pk}')
+        self.login(self.uploader)
+        self.client.post(f'/api/file-attachments/resource/{main_r.slug}/', {
+            'file': SimpleUploadedFile('目录补充.pdf', make_pdf_bytes(1)), 'tag': '补充',
+        })
+        self.login(self.other)
+        listing = self.client.get(f'/api/catalog/skills/?parent={folder.pk}').json()
+        mitem = next(x for x in listing['items'] if x.get('resource') == main_r.slug)
+        self.assertEqual(mitem['invoice_bundle_doc'], str(main_d.pk))
+        self.assertEqual(mitem['attachment_count'], 2)
+        self.assertFalse(mitem['bundle_fallback_hint'])
+        rb = self.client.get(f'/downloads/invoices/bundle/{main_d.pk}/')
+        self.assertEqual(rb.status_code, 200, getattr(rb, 'content', b''))
+        self.assertEqual(rb['Content-Type'], 'application/pdf')
+        self.assertEqual(pdf_pages_of(b''.join(rb.streaming_content)), 3)
+        rb.close()

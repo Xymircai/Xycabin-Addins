@@ -16,13 +16,14 @@ from django.http import FileResponse, HttpResponse, JsonResponse
 from . import archives, file_attachments, music_library
 from .learning import learning_path
 from .models import AuditEvent, Category, InvoiceDocument, LearningItem, Resource, SiteSettings, UploadSubmission
-from .release_assets import REGISTRY_KEY, RELEASE_ASSETS, registry, release_entries, release_file
+from .release_assets import (REGISTRY_KEY, RELEASE_ASSETS, publish_release, registry,
+                             release_entries, release_file, release_id)
 from .submissions import storage_path
 
 MIB = 1024 ** 2
 CATEGORIES = {'addins': 'WPS 插件', 'skills': 'Skill 仓库', 'tools': '效率工具',
               'learning': '启学指南', 'music': '音乐盒'}
-OPS = {'index', 'index_preview', 'index_download', 'index_zip', 'index_delete'}
+OPS = {'index', 'index_preview', 'index_download', 'index_zip', 'index_delete', 'index_delete_release'}
 
 
 def fingerprint(stat):
@@ -38,7 +39,8 @@ def build_index():
     parents = {}
     invoices = set(InvoiceDocument.objects.exclude(published='').values_list('published', flat=True))
 
-    def add(category, path, name, state, owner='', parent='', manage='', version='', title='', deletable=False):
+    def add(category, path, name, state, owner='', parent='', manage='', version='', title='', deletable=False,
+            slug='', version_id=''):
         if category not in labels or not path.is_relative_to(root):
             return
         try:
@@ -55,7 +57,7 @@ def build_index():
         sizes[category] += stat.st_size
         rows.append(dict(id=identity, kind='file', category=category, parent=str(parent or ''), name=name,
                          title=title, size=stat.st_size, time=stat.st_mtime, path=str(path), owner=owner or '未记录',
-                         status=state, version=version, deletable=bool(deletable),
+                         status=state, version=version, deletable=bool(deletable), slug=slug, release_id=version_id,
                          manage=manage or '#admin/resources/' + category))
 
     for item in LearningItem.active().filter(library__in=labels).select_related('owner'):
@@ -104,7 +106,8 @@ def build_index():
         for i, entry in enumerate(release_entries(releases.get(row.slug), row.data)):
             add(row.category.slug, release_file(row.slug, entry), entry['filename'],
                 '历史版本' if i else ('已发布' if row.visible else '未公开'), entry.get('uploader'),
-                row.library_folder_id, version=entry['tag'], title=row.data['name'])
+                row.library_folder_id, version=entry['tag'], title=row.data['name'],
+                slug=row.slug, version_id=release_id(entry))
 
     # Old single-version publishers left some unregistered packages. Never infer a
     # public version from the directory, or scan other parts of the runtime root.
@@ -120,7 +123,7 @@ def build_index():
                 continue
             for path in bucket.iterdir():
                 if path not in registered and not path.name.startswith('.'):
-                    add(category, path, path.name, '未上架旧包', title=slug, deletable=True)
+                    add(category, path, path.name, '未上架旧包', title=slug, deletable=True, slug=slug)
 
     tracks = music_library.music_entries()
     owners = {}
@@ -162,38 +165,85 @@ def open_indexed(source):
     raise ValidationError('文件已变更，请刷新后再试。')
 
 
-def delete_unlisted(item, source):
-    slug = item.get('title', '')
-    path, signature = source
-    if slug not in RELEASE_ASSETS or item.get('status') != '未上架旧包' or not item.get('deletable'):
-        raise ValidationError('仅允许删除未上架旧包。')
-    base = (settings.RUNTIME_ROOT / 'release-downloads' / slug).resolve()
-    bucket = path.parent
-    if (not re.fullmatch('[a-f0-9]{64}', bucket.name) or bucket.is_symlink() or bucket.parent != base
-            or path.is_symlink() or path.resolve() != path or not path.is_file()):
-        raise ValidationError('文件路径异常，已拒绝删除。')
+def delete_unlisted_batch(pairs):
+    """Atomically delete verified unlisted packages after checking every item and reference."""
+    if not 1 <= len(pairs) <= 500:
+        raise ValidationError('每次请选择 1 至 500 个未上架旧包。')
     with transaction.atomic():
         if connection.vendor == 'sqlite':
             SiteSettings.objects.filter(key=REGISTRY_KEY).update(key=REGISTRY_KEY)
         row = SiteSettings.objects.select_for_update().filter(key=REGISTRY_KEY).first()
-        active = {release_file(slug, entry) for entry in release_entries((row.data if row else {}).get(slug))}
-        if path in active:
-            raise ValidationError('该安装包已被版本记录引用，无法删除。')
+        data = (row.data if row else {}) or {}
+        active = {release_file(s, entry) for s in RELEASE_ASSETS for entry in release_entries(data.get(s))}
+        checked = []
+        for item, source in pairs:
+            slug = item.get('title', '')
+            path, signature = source
+            if slug not in RELEASE_ASSETS or item.get('status') != '未上架旧包' or not item.get('deletable'):
+                raise ValidationError('仅允许删除未上架旧包。')
+            base = (settings.RUNTIME_ROOT / 'release-downloads' / slug).resolve()
+            bucket = path.parent
+            if (not re.fullmatch('[a-f0-9]{64}', bucket.name) or bucket.is_symlink() or bucket.parent != base
+                    or path.is_symlink() or path.resolve() != path or not path.is_file()):
+                raise ValidationError('文件路径异常，已拒绝删除。')
+            if path in active:
+                raise ValidationError('该安装包已被版本记录引用，无法删除。')
+            try:
+                stat = path.lstat()
+            except FileNotFoundError:
+                raise ValidationError('文件已不存在，请刷新后再试。') from None
+            if fingerprint(stat) != signature:
+                raise ValidationError('文件已变更，请刷新后再试。')
+            checked.append((slug, path, bucket, item))
+        results = []
+        for slug, path, bucket, item in checked:
+            try:
+                path.unlink()
+            except FileNotFoundError:
+                raise ValidationError('文件已不存在，请刷新后再试。') from None
+            try:
+                bucket.rmdir()
+            except OSError:
+                pass
+            results.append(dict(deleted=True, slug=slug, name=item['name'], size=item['size'], path=str(path)))
+    return results
+
+
+def delete_unlisted(item, source):
+    return delete_unlisted_batch([(item, source)])[0]
+
+
+def delete_history_version(item, source, user):
+    """Remove one non-head release version via publish_release and free its unreferenced file."""
+    if user is None or not user.is_superuser or not user.is_active:
+        raise ValidationError('仅超级管理员可删除历史版本。')
+    slug = item.get('slug') or ''
+    target = item.get('release_id') or ''
+    path, signature = source
+    if (item.get('status') != '历史版本' or item.get('kind') != 'file' or slug not in RELEASE_ASSETS
+            or not re.fullmatch('[0-9a-f]{32}', target)):
+        raise ValidationError('仅允许按此入口删除历史版本，当前在架版本不可删除。')
+    with transaction.atomic():
+        if connection.vendor == 'sqlite':
+            SiteSettings.objects.filter(key=REGISTRY_KEY).update(key=REGISTRY_KEY)
+        row = SiteSettings.objects.select_for_update().filter(key=REGISTRY_KEY).first()
+        entries = release_entries((row.data if row else {}).get(slug))
+        # Search strictly after the head so the current active release can never match.
+        entry = next((e for e in entries[1:] if release_id(e) == target), None)
+        if entry is None or release_file(slug, entry) != path:
+            raise ValidationError('该历史版本已变更，请刷新后再试。')
         try:
             stat = path.lstat()
             if fingerprint(stat) != signature:
                 raise ValidationError('文件已变更，请刷新后再试。')
-            path.unlink()
         except FileNotFoundError:
             raise ValidationError('文件已不存在，请刷新后再试。') from None
-        try:
-            bucket.rmdir()
-        except OSError:
-            pass
-    return dict(deleted=True, slug=slug, name=item['name'], size=item['size'], path=str(path))
+        tag, filename, size = entry['tag'], entry['filename'], item['size']
+        publish_release(slug, None, user, target=target, delete=True)
+    return dict(removed=True, deleted=True, slug=slug, version=tag, name=filename, size=size, path=str(path))
 
 
-def respond(data, preview):
+def respond(data, preview, user=None):
     rows, sizes, sources = build_index()
     op = data['op']
     if op == 'index':
@@ -202,12 +252,16 @@ def respond(data, preview):
     ids = data.get('ids')
     if (not isinstance(ids, list) or not 1 <= len(ids) <= 500
             or not all(isinstance(key, str) and key in sources for key in ids)
-            or len(set(ids)) != len(ids) or (op != 'index_zip' and len(ids) != 1)):
+            or len(set(ids)) != len(ids) or (op not in ('index_zip', 'index_delete') and len(ids) != 1)):
         raise ValidationError('文件不存在、已变更或选择无效，请刷新后再试。')
     by_id = {row['id']: row for row in rows}
     item = by_id[ids[0]]
     if op == 'index_delete':
-        return JsonResponse(delete_unlisted(item, sources[item['id']]))
+        results = delete_unlisted_batch([(by_id[key], sources[key]) for key in ids])
+        return JsonResponse(dict(results[0], results=results, deleted_count=len(results),
+                                 freed_bytes=sum(r['size'] for r in results)))
+    if op == 'index_delete_release':
+        return JsonResponse(delete_history_version(item, sources[item['id']], user))
     if op == 'index_download':
         return FileResponse(open_indexed(sources[item['id']]), as_attachment=True, filename=item['name'],
                             content_type='application/octet-stream')

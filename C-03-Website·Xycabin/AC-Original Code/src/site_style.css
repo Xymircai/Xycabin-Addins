@@ -3793,3 +3793,38 @@ body:has(.case-viewer[open]){overflow:hidden}
   .fa-markdown { padding:6px; }
   .fa-footer { gap:6px; }
 }
+.dl-choice-dialog {
+  width:min(480px,calc(100vw - 24px));max-width:none;max-height:calc(100dvh - 24px);
+  padding:22px;border:1px solid var(--line);border-radius:var(--radius);
+  background:var(--surface);color:var(--ink);box-shadow:var(--shadow-lg);
+  overflow:auto;overscroll-behavior:contain;
+}
+.dl-choice-dialog::backdrop { background:rgb(8 15 32 / .48); }
+.dl-choice-head { display:flex;align-items:center;justify-content:space-between;gap:12px; }
+.dl-choice-head h3 { margin:0;font-size:19px;min-width:0;overflow-wrap:anywhere; }
+.dl-choice-close { flex:none;font-size:20px;line-height:1; }
+.dl-choice-file { margin:14px 0 4px;font-size:15px;overflow-wrap:anywhere;line-height:1.45; }
+.dl-choice-file strong { font-weight:600; }
+.dl-choice-meta { margin:0 0 10px;color:var(--muted);font-size:13px; }
+.dl-choice-desc { margin:0 0 16px;color:var(--muted);font-size:13px;line-height:1.65;overflow-wrap:anywhere; }
+.dl-choice-actions { display:grid;gap:10px; }
+.dl-choice-btn {
+  display:flex;flex-direction:column;align-items:flex-start;gap:3px;width:100%;
+  padding:12px 15px;border-radius:11px;border:1px solid var(--line-2);
+  background:var(--surface);color:var(--ink);text-align:left;cursor:pointer;font:inherit;
+  transition:border-color .15s,background .15s,filter .15s;
+}
+.dl-choice-btn span { font-weight:600;font-size:15px; }
+.dl-choice-btn small { color:var(--muted);font-size:12px;line-height:1.45; }
+.dl-choice-btn:not(.primary):hover { border-color:var(--accent);background:var(--accent-soft); }
+.dl-choice-btn.primary { background:var(--accent);border-color:var(--accent);color:#fff; }
+.dl-choice-btn.primary small { color:rgba(255,255,255,.88); }
+.dl-choice-btn.primary:hover { filter:brightness(1.08); }
+:root[data-theme=dark] .dl-choice-btn.primary { color:#0b0f17; }
+:root[data-theme=dark] .dl-choice-btn.primary small { color:rgba(11,15,23,.82); }
+.dl-choice-foot { display:flex;justify-content:flex-end;margin-top:12px; }
+@media(max-width:600px) {
+  .dl-choice-dialog { padding:16px;width:calc(100vw - 20px);max-height:calc(100dvh - 20px); }
+  .dl-choice-btn { padding:12px 14px; }
+  .dl-choice-btn span { font-size:16px; }
+}

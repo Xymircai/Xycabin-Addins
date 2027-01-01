@@ -336,7 +336,7 @@ INSTALLER_FEATURE_TEXT = (
     "「操作」批量套用表格模板、格式化所选数字。\r\n"
     "「一键工具」清洁定稿或去除空白。"
 )
-INSTALLER_VERSION = "1.0.8"
+INSTALLER_VERSION = "1.0.9"
 
 # --- 项目统一签名证书（指纹，不含私钥）---
 # 两产品共用 C-00-Shared/signing/ 内的共享 PFX，主题 CN=Xymircai WPS Addins Dev。

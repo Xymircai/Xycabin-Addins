@@ -114,6 +114,7 @@ def upload(request, file, limit_mib):
         key = node['id']
         if output:
             state = row.progress.get('nodes', {}).get(key, {})
+            graph.require(not state.get('audit'), '成套文件请修改任务要求后重跑。')
             graph.require(state.get('status') in ('manual', 'review'), '仅待确认或人工任务可替换文件。')
             files = state.setdefault('files', [])
             state.pop('warning', None)
@@ -160,8 +161,11 @@ def download(request, identity, file_id):
         raise Http404
     kind = Path(file.name).suffix[1:].lower()
     if request.GET.get('preview') == '1':
-        if kind == 'xlsx' and any(n['id'] == file.node and expense_spec.special(n)
-                                  for n in file.project.graph['nodes']):
+        financial = file.project.progress.get('nodes', {}).get(file.node, {}).get('audit')
+        if kind == 'xlsx' and (financial and file.output or any(
+                n['id'] == file.node and (expense_spec.special(n) or any(
+                    f.get('id') == file_id and f.get('role') for f in n.get('files', [])))
+                for n in file.project.graph['nodes'])):
             from .project_expenses import preview
             return private(JsonResponse(preview(path, file.name)))
         if kind == 'pdf':
@@ -190,8 +194,12 @@ def archive(request, identity):
     nodes = {n['id']: n for n in row.graph['nodes']}
     linked = {n['id']: sources[0]['id'] for n in nodes.values()
               if n.get('provider') == expense_spec.WORD and len(sources := expense_spec.source_for(n, nodes)) == 1}
-    flat = not only and (len(nodes) == 1 and expense_spec.special(selected[0]) or
-                         len(nodes) == 2 and len(linked) == 1)
+    for k, state in states.items():
+        parent = state.get('audit', {}).get('parent')
+        if parent and parent in nodes:
+            linked[k] = parent
+    flat = bool(only) or (len(nodes) == 1 and (expense_spec.special(selected[0]) or
+            states.get(selected[0]['id'], {}).get('audit')) or len(nodes) == 2 and len(linked) == 1)
     folders = {}
     for i, n in enumerate(nodes.values(), 1):
         label = re.sub(r'[\\/:*?"<>|\x00-\x1f]', '_', n['name']).strip('. ')[:60]
@@ -214,7 +222,8 @@ def archive(request, identity):
                 together = parent and not only
                 if together:
                     prefix = folders[parent] + ('' if flat else '过程表/')
-                word = node.get('provider') == expense_spec.WORD
+                audit = state.get('audit', {})
+                word = node.get('provider') == expense_spec.WORD or audit.get('stage') == 'word'
                 if word:
                     # The exact workbook basename is embedded in Word's LINK fields.
                     for link in state.get('audit', {}).get('rows', []):
@@ -231,8 +240,9 @@ def archive(request, identity):
                     item = files.get(ref['id'])
                     if not item or not item.output or item.node != node['id']:
                         raise Http404
-                    if expense_spec.special(node):
-                        sub = '过程表/' if not flat and not word and j > 1 and item.name.lower().endswith('.xlsx') else ''
+                    if expense_spec.special(node) or audit:
+                        linked_file = j > 1 and item.name.lower().endswith(('.xlsx', '.docx'))
+                        sub = '过程表/' if not flat and not word and linked_file else ''
                         name = sub + item.name
                         if together and not flat and list(linked.values()).count(parent) > 1:
                             name = f'{i:02d}-' + name

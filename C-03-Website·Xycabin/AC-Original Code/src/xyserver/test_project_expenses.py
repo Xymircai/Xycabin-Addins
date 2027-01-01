@@ -206,7 +206,7 @@ class ExpenseEngineTests(SimpleTestCase):
             graph.definition(dict(mode="auto", nodes=[book_node(word=False, month=13)]))
 
 
-class ExpenseAPITests(TestCase):
+class ExpenseFixtures:
     def setUp(self):
         Category.objects.update_or_create(slug="tools", defaults={"name": "效率工具", "visible": True})
         self.owner = User.objects.create_user("process", project_access=True)
@@ -278,6 +278,9 @@ class ExpenseAPITests(TestCase):
             "n1",
         )
 
+
+
+class ExpenseAPITests(ExpenseFixtures, TestCase):
     def test_pair_runs_both_nodes_and_download_contains_one_copy_per_firm(self):
         self.pair()
         states = self.run_book()

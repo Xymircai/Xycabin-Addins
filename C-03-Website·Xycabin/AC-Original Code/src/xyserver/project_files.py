@@ -269,6 +269,7 @@ def _string(node):
 
 
 def _xlsx(package, out):
+    reader = getattr(out, 'capture', None)
     book = package.xml('xl/workbook.xml', _X + 'workbook')
     sheets = book.findall(_X + 'sheets/' + _X + 'sheet')
     shared = []
@@ -294,10 +295,11 @@ def _xlsx(package, out):
         rows = []
         out.preview.append({'name': sheet.get('name'), 'rows': rows})
         heading = True
-        for row in page.findall(_X + 'sheetData/' + _X + 'row'):
+        for pos, row in enumerate(page.findall(_X + 'sheetData/' + _X + 'row'), 1):
             if row.get('hidden') in _TRUE or row.get('ht') == '0':
                 continue
             values = []
+            cells = {}
             column = 0
             line = _Output()
             for cell in row.findall(_X + 'c'):
@@ -323,10 +325,17 @@ def _xlsx(package, out):
                     value = shared[index]
                 elif kind == 'b' and value:
                     value = 'TRUE' if value == '1' else 'FALSE'
+                if reader:
+                    if value:
+                        cells[column] = value
+                    continue
                 if column <= 100 and len(rows) < 500 and value:
                     values.extend([''] * (column - len(values)))
                     values[column - 1] = value
                 line.add(value, '\t')
+            if reader:
+                reader(sheet.get('name'), int(row.get('r', pos)), cells)
+                continue
             if values:
                 rows.append(values)
             if line.parts:
@@ -388,6 +397,12 @@ def _worker(kind):
         spec = json.loads(sys.stdin.buffer.readline(500000))
         raw = sys.stdin.buffer.read(INPUT_CEILING + 1)
         _check(len(raw) <= INPUT_CEILING, 'size')
+        if kind == 'document-xlsx' and spec.get('action') == 'read':
+            from project_table_read import VisibleRows
+            reader = VisibleRows(spec.get('query'))
+            with ZipFile(BytesIO(raw)) as archive:
+                _xlsx(_Package(archive), reader)
+            return reader.result()
         return render(raw, kind[9:], spec, sys.modules[__name__])
     raw = sys.stdin.buffer.read(INPUT_CEILING + 1)
     _check(len(raw) <= INPUT_CEILING, 'size')

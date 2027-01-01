@@ -309,13 +309,13 @@ ResizeGuide 在窗口客户区显示蓝色参考线。输入框、分区、格�
 29. FinAxis 的 SVG 与动态 favicon 共用 site_template.html 中的图形，默认星枢双轴与 site_favicon.ico 一致。主页设置的图标卡片通过 PATCH /api/admin/brand-icon/ 单独保存 SiteSettings 中的 brand_icon，后端校验 welcome 权限，仅接受 axis、ribbon、prism。保存成功后更新当前页面并通知同源标签页，已登录的其他会话随原有会话检查同步。旧配置快照缺少图标字段时保留当前选择。回归覆盖八套配色、深浅模式、减少动态效果、保存失败和刷新重入。
 30. 使用旧快照时，xyserver/site_startup.py 在拆分登录页、主站内联页和分包前映射 AuditCabin、XyCabin 及首页导航 Cabin。默认标题为 Hub · FinAxis，保留自定义站名。旧快照中的 site-data 与 installer-assets 原样保留。核对生产短目录中合并的 site_learning.js 包含最新 site_session.js，并分别核验登录页、主站、通知邮件和导出文件名。
 31. site_learning.js 仅在原有移动权限生效时允许从 .learning-title-link 开始鼠标拖动。移动达到 6 像素后才接管，拖动结束或取消时抑制同次点击。核验文件、文件夹、上级目录、面包屑、多选、无效落点和 Esc，兼顾修饰键、键盘与触屏点击。
-32. 项目入口为 #tools/projects。site_core 将 site_projects.js 编入 library，site_projects.css 编入 style。生产短目录的脚本和样式合并在 site_learning.js 与 site_style.css。游客和离线用户只读示例，私有导图用账号过滤、修订号防止覆盖。project_graph 拒绝循环、失效连线和未声明字段。修改输入清除本节点及下游状态。project_jobs 按依赖派发，每个账号同时运行一张图，每图最多三项并发。汇总框等待所有前置节点完成，转交结果且不调用模型。project_agents 只连接预设 HTTPS 服务商，禁止从导图接收地址。仅传递该任务、提取的附件文字和所需前置结果，密钥限请求及运行内存。回归用模拟传输覆盖并发、人工确认、重试、停止与迟到结果，见 test_projects.py 和 test_project_files.py。
+32. 项目入口为 #tools/projects。site_core 将 site_projects.js 编入 library，site_projects.css 编入 style。生产短目录的脚本和样式合并在 site_learning.js 与 site_style.css。线上入口与接口按 User.can_use_projects 校验，离线页面仅展示示例。私有导图用账号过滤、修订号防止覆盖。project_graph 拒绝循环、失效连线和未声明字段。修改输入清除本节点及下游状态。project_jobs 按依赖派发，每个账号同时运行一张图，每图最多三项并发。汇总框等待所有前置节点完成，转交结果且不调用模型。project_agents 只连接预设 HTTPS 服务商，禁止从导图接收地址。按任务传递提示词、所需文本、表格数据和前置结果。节点密钥优先于服务商密钥，密钥仅用于当前页面、请求与运行内存，禁止写入导图和执行结果。回归用模拟传输覆盖并发、人工确认、重试、停止与迟到结果，见 test_projects.py 和 test_project_files.py。
 33. 超级管理员登录先验图形验证码及账号密码。device_login.py 用待验证会话绑定账号状态，验证绑定邮箱的一次性验证码后才建立登录会话，签发 30 天有效、限本主机且带签名的 Secure、HttpOnly、SameSite=Strict 浏览器 Cookie。密码、邮箱或会话代际变化时原信任失效。仅超级管理员能更改发信设置，换绑经个人设置验证。启用前须核对超级管理员账号、已验证邮箱与可用发信配置，缺失时不能跳过验证。test_device_login.py 和隔离浏览器测试使用内存邮箱。生产只做无敏感内容的就绪检查。
 34. 桌面端空白左键框选，Shift 按框选起点的选择集切换，鼠标仅中键拖动平移。为兼容 Edge 手势，不捕获右键指针，单击右键按空白区和节点分别显示菜单。测试触屏单指与双指、滚轮方向、键盘焦点、Alt 临时取消吸附、整组选区的边缘与等间距标尺。标签顺序通过 ProjectMap.position 和账号范围内的排序接口持久化，切换前须成功保存。仅超级管理员可写入 11 项主备按键与 7 家模型预设，普通主页管理员只读。兼容旧版三项快捷键与配置备份。服务商模型列表经 project_agents 使用固定地址查询，密钥和实时结果不写入配置。
 35. project_store 将上传原件和产出按导图、文件 UUID 保存至 RUNTIME_ROOT/project-files，由 ProjectFile 记录归属，下载、预览及 ZIP 查询均校验导图所有者。站点配置备份不含业务文件。另行备份业务数据时应同步保护数据库和此目录。旧附件没有原件时只能读取文字。project_delivery 仅接受结构化数据，在限定的原件和上游引用中选择副本。project_files 在隔离进程内调用 project_documents 和 project_pdf，拒绝任意路径、代码和超限内容。文件指令失败最多重试一次，再失败进入待确认，保留摘要。回归覆盖八种格式、跨账号访问、确认替换、下游引用、取消后迟到结果和事务提交后的文件清理。
-36. 主页设置中的 project_attachment_mib 存放单份原件上限。默认 5 MiB，可由超级管理员在 1 至 20 MiB 之间调整，保留每节点 5 份和每份正文 3 万字符限制。后端以当前配置校验上传，预览和已保存的引用按处理器上限读取，单份产出保持 10 MiB。站点配置快照含此字段，旧快照缺失时保留当前值。
+36. 主页设置中的 project_attachment_mib 存放单份原件上限。默认 5 MiB，可由超级管理员在 1 至 20 MiB 之间调整，每节点最多 66 份、合计 64 MiB，其中非工作簿附件最多 5 份，普通附件提取正文最多 3 万字符。XLSX 支持按需读取。后端以当前配置校验上传，预览和已保存的引用按处理器上限读取，普通文件单份产出上限为 10 MiB。站点配置快照含此字段，旧快照缺失时保留当前值。
 37. 工作台折叠栏的一级菜单按可见根目录查询，接口只返回文件夹和资料的名称、类型、标识，以及可见资源的 slug。切换栏目时丢弃过期响应。直达页面不弹出同名菜单。启学指南只展示有权限的根目录文件夹，加载中、空列表和请求失败时不展示浮层，键盘打开后聚焦首项。侧栏及浮层显示“项目集成管理”，A-1 保留在表格索引列。入口使用同级工具图标，表格上传人显示向宇，账号匹配时沿用用户头像。修改专属脚本和样式后，按 UTF-8、LF 计入 site_projects.js 和 site_projects.css 的字节数，更新 site_learning.js 中 projectEntry 的时间和大小。生产短目录打包时将两个脚本的补丁依次合入 site_learning.js。
-38. 任务节点支持可选 thinking 与 max_tokens 字段。缺省或 default、0 均表示跟随模型思考设置和站点默认 4096 tokens。project_agents.PROFILES 同时供后端验证与前端筛选。模型标识由服务商和准确 ID 共同决定，文档链接固定，实时候选仅供当前密钥使用。连接测试单独选择较低开销的参数。单次调用等待 300 秒，文件指令可重试一次，任务回收阈值为 15 分钟。思考内容仅取服务商明文返回的 reasoning_content 或 thinking 块，独立存入个人结果，确认时保留，禁止拼入下游、报告或文件指令。上线前以模拟传输分别检查 7 家请求和思考隔离。
+38. 任务节点支持可选 thinking 与 max_tokens 字段。缺省或 default、0 采用模型默认思考和输出设置。未指定输出上限时省略该参数，要求上限的 Anthropic 通道使用 16384 tokens。单次自定上限、响应体、工具执行时间和文件大小仍受校验。project_agents.PROFILES 同时供后端验证与前端筛选。模型标识由服务商和准确 ID 共同决定，文档链接固定，实时候选仅供当前密钥使用。连接测试单独选择较低开销的参数。单次调用等待 300 秒，文件指令可重试一次，任务回收阈值为 15 分钟。思考内容仅取服务商明文返回的 reasoning_content 或 thinking 块，独立存入个人结果，确认时保留，禁止拼入下游、报告或文件指令。上线前以模拟传输分别检查 7 家请求和思考隔离。
 39. 节点和加号使用同级按钮。点左侧插入前置，汇总框左侧增加输入，拖左侧始终接入前置。其他方向拖出下游。修改已有结果前检查下游影响。共享路径按光标下全部命中线列出起止点，明确选择后再断开。验收含双浏览器、触屏、回路、汇总限制、撤销、重叠线和已完成结果保护。
 
 ## 3. 下载字节与离线验收
@@ -493,7 +493,9 @@ if ($LASTEXITCODE -ne 0) { throw '请核对本轮构建结果' }
 
 **0029 历史基线**。r44 从 0028_project_files_and_order 升至 0029_project_model_presets。仅替换已保存的 project_models，未自定义的站点继续读取内置值。发布前备份文件和 SQLite，核对项目未运行，并按[本轮探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/probe.py>)比较迁移前后的账号、邮件、其他设置、资源、导图与文件记录。仅在迁移时核对预设与内置清单相等，后续复验允许超管再次修改。恢复旧清单需从备份取回，禁止在已开放写入后直接覆盖数据库。r45 沿用 0029。
 
-**0030 现场基线**。r46 增加 0030_user_project_access。使用 ops-v1 和当前原包执行 verify，后续更新按 0030 核对账号字段与导图索引。停服前确认没有运行中的导图，参考[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/probe.py>)核对未改动的数据。仅首次迁移确认所有账号的 project_access 均为假，后续复验允许超管按人授权。
+**0030 历史基线**。r46 增加 0030_user_project_access。停服前确认没有运行中的导图，参考[迁移探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/probe.py>)核对未改动的数据。仅首次迁移确认所有账号的 project_access 均为假，后续复验允许超管按人授权。
+
+**0031 现场基线**。r49 增加 0031_addin_devices。r50 用原包和 ops-v1 做 verify，核对设备、别名、访问、用户授权与导图索引，迁移计划为空。执行前确保没有正在运行的导图。线上 r48、r49 的原始改动归另一工作区，合入主线前请先验证 B1 所列原包，再对照[本轮发布源码清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/scope.json>)、[前序完整清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/baseline-sha.json>)和 build/unified-50/inputs/w/AC-Original Code/src。前端合并时保留发票操作，项目资源大小与时间单独更新。切勿从旧分支整站重建覆盖现网。
 
 ### (5). 用户明确要求上线，由 AI 通过 SSH 发布
 
@@ -561,13 +563,14 @@ r45 沿用 0029 和 ops-v1 原包复验。访问明细基集由 xyserver/visits.
 
 **项目集成管理（内测中）**。由 User.can_use_projects 汇总账号状态、管理员身份与普通用户的独立授权。该授权不进入管理员权限模板。账号状态正常且通过审核的管理员默认可以使用，只有超管能单独授权普通用户。前端侧栏、资源入口、搜索、直达路由与会话刷新共用提示，后端每个导图与文件接口均检查访问资格。撤权时中断任务，保留个人导图和文件。回归同时测试访客、普通用户、管理员和超管，覆盖授权、撤销及正在运行的任务。
 
-**多公司管理费用与 Notes 附注。** r47 沿用 0030_user_project_access。工作台入口在 site_projects.js 的 workflowMenu 和 bookEditor。普通任务走原模型或人工处理，expense 与 notes_word 使用 expense_spec 校验节点和文件用途。项目权限、图版本、所有者校验、下游失效、私有文件保留和停止机制由原有项目接口统一执行。不要把上游文件正文隐式转成通用模型输入。
+**统一任务节点与多公司管理费用。** r50 中普通 AI 节点和“审计工作流”快捷创建的节点共用附件、任务要求、服务商、模型 ID 和 API Key 输入，输出交付、思考强度和上限收在“更多设置”。旧 expense 和 notes_word 导图保留原处理方式，明确确认转换后才重置关联结果。新节点不要求上传主体与分类规则。汇总框仍只传递前置结果。
 
-1. project_expenses 在私有临时目录中按编号放置原件副本，调用独立的 expense_worker。生产环境的 openpyxl、et_xmlfile 和 defusedxml 随站点以 wheel 存放。隔离进程用 expense_spec.office_runtime 加载它们，源码环境使用 requirements-server.txt。运行时在 Linux 限制时长、内存和文件大小。工作进程不接收 API 密钥。批量上传按用途校验整批并在提交时复查版本号。
-2. expense_ledger 划分主体、期间和发生方向。expense_notes 交叉核对文件名、别名、Lead 及 PL，按年度列和公式定位 Notes，不写死模板行号。expense_paper 和 expense_reports 生成底稿及差异定位。用两个独立的 Check 验证每个公司年度，核对 PL、原公式和外链未被更改。未取得完整比较期的公司保留本期结果，暂缓相应 Word 交付。差异、缺资料与模型分类建议进入人工复核。
-3. 启用 DeepSeek 时，分类仅处理规则未能匹配的前 40 组科目，每组最多 3 条摘要。区域选择只允许返回候选编号。分类必须存在于模板。模型响应不参与金额计算、路径构造或任意单元格写入。伪造编号、无效 JSON、未分类科目和模板歧义均须覆盖回归。
-4. expense_word 根据 Notes 表头、相邻两年、披露项目和合计计算 R1C1 坐标，按金额生成 Excel.Sheet.12 链接域和显示值。默认使用带点和目录分隔符的相对路径，可指定本机盘符目录。浏览器填写的目录只进入导图参数及域文本。project_store.archive 把过程表与报告打包到同一层，保留引用的工作簿文件名。WPS 实测要分别覆盖工作簿打开和关闭两种情况，在临时副本中改错一个缓存金额再更新域。
-5. 发布按[第四章第 5 节](#5-自动化发布规范)执行。当前[正式包构建脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/release.py>)合并网站脚本与样式，保留线上站点数据和安装包区。[部署验证脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/probe.py>)检查无迁移计划并使用临时合成文件实跑两家公司，不发模型请求，不创建业务记录。回归入口为[工作流测试](<../C-03-Website·Xycabin/AC-Original Code/src/xyserver/test_project_expenses.py>)。生产复验用当前原包，下一轮以 B1 记录的网页摘要为基准。
+1. project_graph 与 project_api 对批量附件校验所有者、修订号、格式、配额和输入变更。角色以服务端识别为准。expense_profiles 识别工作簿中的可见表、底稿、序时账和公司过程表。普通大表由 project_tables 和 project_table_read 按限定的工作表、列和范围读取或汇总，无法完整回答时提示缩小范围。
+2. project_workflows 和 project_planner 按节点的模型设置解析任务，校验期间、动作、分类、候选区域编号和摘要例外。模型只能从候选项中选择，文件路径、金额计算、公式及单元格写入由程序控制。模型请求可能包含公司、账户、摘要和金额。按账户归类是默认方式，用户明确要求按摘要拆分时才使用更细粒度。按批处理，超出容量时提示拆分，禁止跳过后续科目。金额对平不等于分类正确。未知企业口径要保留草稿、依据和重点复核项，不能代签结论。
+3. 单节点可生成底稿、Notes 与链接 Word，也可分步执行。分步时第一节点接收序时账与底稿，第二节点接收过程表并读取已确认的前置底稿，第三节点引用前置过程表。通过汇总框解析已完成任务的引用，按账号、导图和节点校验文件，不能隐式导入无关附件。若 Word 阶段单独失败，保留已产出的工作簿并标记未完成。
+4. project_expenses 在私有临时目录执行 expense_worker。生产环境的 openpyxl、et_xmlfile 和 defusedxml 由 expense_spec.office_runtime 加载现有 wheel。工作进程不接收 API 密钥。管理费用支持与样本结构兼容的底稿和每节点最多 32 家公司的过程表。expense_ledger 解析主体、期间和发生方向，expense_notes 根据文件名、别名、Lead、PL、年度列及公式定位 Notes，保留模板原有链接。每个主体每年独立核对明细与汇总。不跨主体抵销差异，缺少比较期时保留可用结果并提示补充。
+5. expense_word 根据 Notes 表头、相邻两年、披露项目与合计生成 Excel.Sheet.12 原生链接域和显示值。默认相对路径，project_store.archive 将报告和对应过程表放在同一目录。应完整解压，保留源文件名。XML 校验、缓存核对和桌面端真实刷新分别记录，测试刷新只使用临时副本。
+6. [工作流回归](<../C-03-Website·Xycabin/AC-Original Code/src/xyserver/test_project_workflows.py>)覆盖普通任务、私有密钥、整套交付、确认后分步执行和异常保护。[正式包构建脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/release.py>)从验证过的现场基线生成增量包，保护站点与安装包数据。[部署验证脚本](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/probe.py>)检查无迁移计划，用临时合成文件实跑两家公司，不调用模型，不创建业务记录。下一轮以 B1 的生产网页摘要和原包为准。
 
 ## 6. 发票总览表头筛选与导出
 

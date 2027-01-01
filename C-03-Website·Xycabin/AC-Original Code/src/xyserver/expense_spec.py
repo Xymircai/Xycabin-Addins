@@ -10,6 +10,8 @@ WORD = "notes_word"
 SPECIAL = (EXPENSE, WORD)
 MAX_COMPANIES = 32
 MAX_TOTAL = 64 * 1024**2
+MAX_FILES = MAX_COMPANIES * 2 + 2
+AUTO_ROLES = ("ledger", "paper", "process", "workbook", "rules")
 ROLES = {
     "ledger": ("序时账", 32),
     "paper": ("管理费用底稿模板", 1),

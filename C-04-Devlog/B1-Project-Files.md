@@ -463,33 +463,43 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 #### a. 【现场基线】
 
-线上 FinAxis 使用腾讯云上海实例，生产短目录 src，SQLite，服务为 auditcabin.service。当前站点通过 cabinops 的 ops-v1 发布并复验，数据库已迁移至 0030_user_project_access。保留 site-v2 与独立文件服务。文件入口仅允许在 /data/auditcabin-files 内整理，详见 [B2 第四章第 10 节](B2-DevExperience.md#10-服务器文件盘点和专用整理区)。线上基线见[发布回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/ssh-deploy.log>)与[公网检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/production.json>)。
+线上 FinAxis 使用腾讯云上海实例，生产短目录 src，SQLite，服务为 auditcabin.service。当前站点通过 cabinops 的 ops-v1 发布并复验，现网数据库已迁移至 0031_addin_devices。保留 site-v2 与独立文件服务。文件入口仅允许在 /data/auditcabin-files 内整理，详见 [B2 第四章第 10 节](B2-DevExperience.md#10-服务器文件盘点和专用整理区)。线上基线见[发布回执](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/ssh-deploy.log>)与[公网检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/production.json>)。
 
 | 生产基线字段 | 已核验值 |
 | --- | --- |
-| 当前网站版本 | 20270101-ops-expenses-r47 |
-| 线上原包 SHA-256 | 1d7d755e76ca1ad5a7c17b5abf4fb95ae59dc0c93579b5b257efc1cb38e0be47 |
-| 生产网页 SHA-256 | 7d74fe490bd08651501db7bfd1caf7f7d3bb88ed3074d1200616fcc894a33f40 |
+| 当前网站版本 | 20270101-ops-workflow-r50 |
+| 线上原包 SHA-256 | 7c7387641dd9a03c40838018e9dfb4d7a7d38cfe254c53d7dd0724cea520c61c |
+| 生产网页 SHA-256 | 88d20c50fd87b39c10a9ab325ebc0b69281962a5e8a8dc959ff5f1e1d7f47abf |
 
 [B2 第四章第 5 节](B2-DevExperience.md#5-自动化发布规范)按这三项字段名读取数据。每次确认上线后保留表格结构，同时更新三项值、回执和检查链接。
 
 #### b. 【目标与验收】
 
-线上 WordUpdater 1.0.7 与 Excel-Iterate 1.2.1 已通过签名接口上架。顶栏和页脚的三款品牌图标持续流光，尊重减少动态效果。访问明细只允许超级管理员查看超级管理员记录，历史无编号记录按用户名匹配。公开访问汇总沿用原口径。项目集成管理（内测中）默认对管理员开放，超管可在用户信息管理中单独授权普通用户。发票批量导出默认使用标准明细式，关联附件不重复计入价税合计和不含税金额。导图支持连线、模型预设、思考与输出设置、八种格式文件处理。审计工作流可分公司填制管理费用底稿和过程表，按主体与年度核对，在差异表说明原因，并按 Notes 披露区域为各公司生成带 Excel 链接的 Word 报告。两类任务均可单独使用，DeepSeek 辅助默认关闭。保留新设备登录验证、个人导图隔离、资源权限、资料附件与发票管理。每日配置备份定于北京时间 00:05，留存与恢复见 B2 第四章第 9 节。
+线上 WordUpdater 1.0.8 与 Excel-Iterate 1.2.2 已通过签名清单和公开更新入口复验。顶栏和页脚的三款品牌图标持续流光，尊重减少动态效果。访问明细只允许超级管理员查看超级管理员记录，历史无编号记录按用户名匹配。公开访问汇总沿用原口径。项目集成管理（内测中）默认对管理员开放，超管可在用户信息管理中单独授权普通用户。发票批量导出默认使用标准明细式，关联附件不重复计入价税合计和不含税金额。导图支持连线、模型预设、思考与输出设置、八种格式文件处理。普通任务统一收取附件、任务要求、服务商、模型 ID 和密钥。管理费用可在一个节点打包完成，或按底稿、Notes 和 Word 分步执行，不要求上传规则模板。分类建议附依据并标出重点复核项。逐公司、逐年度勾稽，差异在底稿列明，Word 金额链接到对应过程表。保留旧导图的服务器处理方式。保留新设备登录验证、个人导图隔离、资源权限、资料附件与发票管理。每日配置备份定于北京时间 00:05，留存与恢复见 B2 第四章第 9 节。
 
 #### c. 【执行规范】
 
-用 [publish_addins.py](<../C-03-Website·Xycabin/AC-Original Code/src/tools/publish_addins.py>) 独立发布加载项。新安装包与 C1、C2、C3 和 B1 交付记录一致。本机 AA-Program/XyCabin.html 仍内嵌 Excel-Iterate 1.2.0 与 WordUpdater 1.0.6。站点隔离预览使用 r44 配套归档输入，不能用旧页覆盖新安装包。当前设备缺少四份原始素材包，测试沿用归档样本。仅按明确要求执行网站联合打包选项 2。
+用 [publish_addins.py](<../C-03-Website·Xycabin/AC-Original Code/src/tools/publish_addins.py>) 独立发布加载项。新安装包上架前应核对 C1、C2、C3 和 B1 交付记录。当前 main 的加载项版本早于线上，不得据此覆盖现网。本机 AA-Program/XyCabin.html 仍内嵌 Excel-Iterate 1.2.0 与 WordUpdater 1.0.6。站点隔离预览使用 r44 配套归档输入，不能用旧页覆盖新安装包。当前设备缺少四份原始素材包，测试沿用归档样本。仅按明确要求执行网站联合打包选项 2。
 
 #### d. 【起手动作】
 
-按 [B2 第四章第 5 节自动化发布规范](B2-DevExperience.md#5-自动化发布规范)执行。按现场版本类型选用对应的设备密钥和当前原包完成只读预检，已授权设备按本轮更新需求冻结基线、开发、验收，在收到部署指令后使用 SSH 发布。普通入口与兼容入口均验收后登记生产状态。
+按 [B2 第四章第 5 节自动化发布规范](B2-DevExperience.md#5-自动化发布规范)执行。按现场版本类型选用对应的设备密钥和当前原包完成只读预检，已授权设备按本轮更新需求冻结基线、开发、验收，在收到部署指令后使用 SSH 发布。普通入口与兼容入口均验收后登记生产状态。现网 r48 的发票纠错与 r49 的设备登录来自另一工作区，本轮只提交 r50 改动。两版源码合入 main 前，后续发布请使用本机 build/unified-50/inputs/w/AC-Original Code/src 中的完整网站源码核对，勿将 main 的 0030 当作线上迁移终点。
 
 ### (2). 最近十轮交付证据
 
 本节按时间倒序只保留最近十轮的交付证据和记录。每轮以「**第 N 轮 · M 月 D 日 · 主题**」起头并连续编号 1～N；新增一轮超过十轮时删除最旧一轮及其全部附属记录，`build/` 中的日志、摘要与安装包不在裁剪范围内。
 
-**第 1 轮 · 1 月 1 日 · 多公司管理费用、逐户核对及 Word 链接报告（r47 已上线）**
+**第 1 轮 · 1 月 1 日 · 统一任务节点与多公司管理费用工作流（r50 已上线）**
+
+[旧候选预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-48/check-candidate.log>)发现现网已升版，未执行覆盖。[独立复验 r49](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/baseline.log>)并[冻结源码](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/baseline-sha.json>)，在 r49 上[隔离构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/prepare.log>)本轮改动。保留线上 r48 的发票纠错与 r49 的设备管理、登录及访问记录。[当前 main 的 348 项回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-48/suite.log>)、[合并现网后的 372 项回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/suite.log>)、[隔离依赖](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/offline-worker.log>)、[账号权限与导出](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/access.log>)和[统一节点交互](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/browser.log>)通过。Chrome、Edge 覆盖[混合附件](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/shots/chrome-files.png>)、[模型设置](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/shots/chrome-settings.png>)和[执行结果](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/shots/chrome-result.png>)。
+
+[DeepSeek Flash 实测汇总](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/live-aggregate.log>)来自本机隔离网站的四组成功工作流。无特殊口径时分类与样本相符 300/328，Notes 匹配 112/117。提示词补充五项企业口径后，单节点与三节点均匹配 328/328、117/117 和 Word 64/64 个文本节点。另以四家模拟公司验证年度换列、不同区域、正负差异逐户留存及 160 个链接域。此轮核验了域代码和缓存金额，未重新在 WPS 刷新。未将企业样本及模型密钥写入 Git。
+
+[候选预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/check-candidate.log>)和[故障恢复演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/rehearsal.log>)通过。[正式构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/release.log>)、[归档比对](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/archive-check.log>)和[正式预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/check-release.log>)确认 20270101-ops-workflow-r50.json 共 188731 字节，SHA-256 为 7c7387641dd9a03c40838018e9dfb4d7a7d38cfe254c53d7dd0724cea520c61c。[腾讯云发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/ssh-deploy.log>)于北京时间 1 月 1 日 15:28 完成，备份在 /var/backups/auditcabin-20270101-ops-workflow-r50/。保持 0031_addin_devices，生产网页 SHA-256 为 88d20c50fd87b39c10a9ab325ebc0b69281962a5e8a8dc959ff5f1e1d7f47abf。
+
+[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/verify.log>)在腾讯云使用两家模拟公司核验 80 个链接域，未调用付费模型或写入业务记录。[两入口及六份资源](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/production.json>)、[浏览器](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/public-browser.log>)、[加载项清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/addins-check.log>)、[服务状态](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/status-final.log>)和[发布对照](<../C-03-Website·Xycabin/AD-Temporary Space/build/unified-50/post-check.log>)通过。访问两入口均返回 HTTP 200，游客读取项目返回 401。保留现网站点数据、附件及安装包，未重打 AA-Program 离线网页，未更新 GitHub Release。
+
+**第 2 轮 · 1 月 1 日 · 多公司管理费用、逐户核对及 Word 链接报告（r47 已上线）**
 
 [复验 r46](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/baseline.log>)并冻结基线。[隔离构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/prepare.log>)、[338 项 Django 回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/suite.log>)、[两阶段接口实测](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/roundtrip.log>)和[浏览器验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/browser.log>)通过。[录入面板](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/shots/chrome-start.png>)可分别上传序时账、底稿、各自过程表和可选规则。[差异复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/shots/chrome-review.png>)按公司列示相反方向的差额，确认后继续。[移动端下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/shots/edge-result.png>)可同时取得链接源与报告。[模拟 DeepSeek](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/shots/edge-review-ai.png>)只使用本地响应，未提交真实密钥或产生本轮 API 费用。
 
@@ -499,7 +509,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 [独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/verify.log>)在腾讯云用两家虚拟主体核对两年金额及 80 个链接域，未创建业务记录。[服务状态](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/status-final.log>)正常。[普通与兼容入口](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/production.json>)均为 HTTP 200，[公网验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/public-check.log>)核对六份资源，游客访问导图与规则模板均为 401。[Chrome、Edge 公网游客](<../C-03-Website·Xycabin/AD-Temporary Space/build/expenses-47/public-browser.log>)保留内测授权提示。已登录的上传与确认界面在本地隔离账号验收。
 
-**第 2 轮 · 1 月 1 日 · 项目内测授权与发票标准明细导出（r46 已上线）**
+**第 3 轮 · 1 月 1 日 · 项目内测授权与发票标准明细导出（r46 已上线）**
 
 [原包复验 r45](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/baseline.log>)后冻结基线。[隔离构建与前端探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/prepare.log>)、[328 项 Django 回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/suite.log>)及[Chrome、Edge 四类身份和导出流程](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/browser.log>)通过。超管可以[单独授权普通用户](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/shots/chrome-grant.png>)，撤权后中断在运行的导图并关闭工作台，已有文件和导图保留。[两款浏览器导出文件与样表对照](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/export-check.log>)核对 21 列、筛选、冻结、合计和两组主票与附件。测试仅使用隔离账号和合成发票，未修改线上用户和业务数据。线上未新增工作流节点。
 
@@ -507,7 +517,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 [独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/verify.log>)确认生产网页 SHA-256 为 ccd6d0670cc059f91761630e98fc7125b74e4dfd83e42ce62dc4b618b1ec6841，[服务正常](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/status-final.log>)。[正式与兼容入口](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/public-check.log>)均返回 200，[六份分包](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/production.json>)摘要与服务器一致。[Chrome 桌面和 Edge 移动视口](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-46/public-browser.log>)验证游客点击与直达均弹出指定提示，未请求私人导图，游客直接读取导图接口返回 401。管理员授权和导出在本地验收，公网保留两款加载项原版本。
 
-**第 3 轮 · 12 月 30 日 · 访问明细、品牌常驻动画与加载项签名发布（r45 已上线）**
+**第 4 轮 · 12 月 30 日 · 访问明细、品牌常驻动画与加载项签名发布（r45 已上线）**
 
 [复验 r44](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/baseline.log>)并冻结源码。本轮仅在访问明细屏蔽超管，公开图表及其他权限不变。顶栏和页脚三款图标常驻流光。[隔离站点探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/prepare.log>)、[324 项 Django 测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/suite.log>)、[Chrome 与 Edge 双角色和三图标测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/browser.log>)通过。覆盖跨标签、键盘、触屏宽度与减少动态效果。[本地签名回环](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/roundtrip.log>)用临时设备和数据库逐字节核对两份安装包。线上未登录管理员页面，使用签名接口、服务器复验和游客浏览器验收。
 
@@ -515,7 +525,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 [发布预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/dry-run.log>)后[自动上传](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/upload.log>) WordUpdater 1.0.7（20:45:03）和 Excel-Iterate 1.2.1（20:45:06）。[服务器复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/verify-addins.log>)确认文件实际 SHA-256、超管归属和设备审计。[附件与三个更新接口](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/published.json>)核对分行说明、时间和各三版，原两版均保留。[同版本复查](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/skip.log>)均跳过。[公网两个入口和六份分包](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/production.json>)、[Chrome 桌面与 Edge 窄屏兼容入口](<../C-03-Website·Xycabin/AD-Temporary Space/build/addins-45/public-browser.log>)通过。本地离线页和打包脚本未改。
 
-**第 4 轮 · 12 月 30 日 · 模型参数、预设与导图四向连线（r44 已上线）**
+**第 5 轮 · 12 月 30 日 · 模型参数、预设与导图四向连线（r44 已上线）**
 
 [复验 r43b](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/baseline.log>)后冻结源码。r44 覆盖 7 家服务商 29 个内置模型 ID，支持检索、自定义输入、文档链接、思考强度和输出上限。个人导图和原结果未改写。加号支持点击建点和拖动连线，重叠处列出起止点。已完成[独立页及站点探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/prepare.log>)、[317 项 Django 测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/suite.log>)、[Chrome 和 Edge 隔离交互及触屏模拟](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/browser.log>)、[侧栏与附件回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/rail.log>)和[安装包、六份分包及本地页面核验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/sync.log>)。模型响应使用隔离样本，未使用生产密钥。图示见[模型设置](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/shots/chrome-settings.png>)、[节点加号](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/shots/edge-ports.png>)和[重叠连线](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/shots/edge-overlap.png>)。
 
@@ -523,7 +533,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 [公网入口及分包校验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/production.json>)核对普通与内联入口均为 200，游客访问私有项目为 401。首次并行检查中登录验证码的限流计数写入遇到 SQLite 写锁，返回一次 500。未修改登录或限流逻辑。复验时按实际脚本与样式核对 127.6 KB，[两款浏览器的游客验证](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/public-browser.log>)和[四次独立验证码请求](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-44/captcha.log>)均通过。生产环境未用正式账号执行付费调用或修改导图。文档与常规布局校验通过。严格证据模式仍缺少历史构建日志，本轮交付的 21 个链接、版本、生产回执及归档摘要单独核验通过。
 
-**第 5 轮 · 12 月 30 日 · 侧栏工具名称与启学指南浮层（r43b 已上线）**
+**第 6 轮 · 12 月 30 日 · 侧栏工具名称与启学指南浮层（r43b 已上线）**
 
 [复验 r42](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/baseline.log>)后仅更改网站源码中的 site_app.js。侧栏和浮层直接显示“项目集成管理”，表格索引保留 A-1。启学指南只列可见的一级文件夹，欢迎上传、开发团队、网址导航和问题反馈保持直达。[构建与探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/prepare.log>)、[312 项测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/suite.log>)、[Chrome 与 Edge 隔离验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/rail.log>)和[独立页及安装包核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/sync.log>)通过。
 
@@ -531,7 +541,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 北京时间 13:53:39 至 13:53:57 在腾讯云[备份并发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/ssh-deploy.log>)，备份目录 /var/backups/auditcabin-20261230-ops-projects-r43b/，数据库仍为 0028。[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/verify.log>)、[服务状态](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/status-final.log>)、[公网入口](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/public-check.log>)、[分包摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/production.json>)与[双浏览器线上验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/public-browser.log>)通过。[启学指南浮层](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-43/shots/desktop-learning-roots.png>)仅列底稿教学、合肥高投和源码文件。
 
-**第 6 轮 · 12 月 30 日 · 导图右键菜单、附件容量与工作台侧栏（r42 已上线）**
+**第 7 轮 · 12 月 30 日 · 导图右键菜单、附件容量与工作台侧栏（r42 已上线）**
 
 [r41 原包独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/baseline.log>)确认生产父页为 1965bd7242447e006e21a5b2f3e7c177f86d55009321b02728669bcbff97c497。[站点构建和探针](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/prepare2.log>)、[312 项 Django 回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/suite-final.log>)和[离线双浏览器下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/offline-final.log>)通过。[离线独立页](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/sync.log>)共 24,609,689 字节，SHA-256 为 3028f39512ad7e80ad08eac21df7f09811a415909c8475a35a7378446473d5d6，内嵌 Excel-Iterate 1.2.0 和 WordUpdater 1.0.6 与本机安装包逐字节一致。另行保留线上原有下载区。今日小站的四份缺失素材仍只在隔离测试中使用归档样本。
 
@@ -543,7 +553,7 @@ Chrome 与 Edge 在隔离站点验证[画布和节点菜单、中键平移、框
 
 [公网检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/public-check.log>)和[资源摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/production.json>)确认登录页与游客页的普通和内联入口均返回 200，游客访问私有导图返回 401。[Chrome 桌面和 Edge 移动布局](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/public-browser.log>)及[Edge 桌面复测](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-42/avatar.log>)通过。确认中键平移、只读菜单、A-1 与 EasLoginHelper.exe 为同一上传人且头像加载成功，WPS 插件、Skill 仓库、效率工具和启学指南分别显示 2、2、2、3 个一级条目。
 
-**第 7 轮 · 12 月 30 日 · 导图交互、文件交付与模型选择（r41 已上线）**
+**第 8 轮 · 12 月 30 日 · 导图交互、文件交付与模型选择（r41 已上线）**
 
 [r40d 原包复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/baseline.log>)及[运行环境核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/readiness.log>)确认生产父页为 ad18cff7e763de5dabaa2ea2ba7bb84c4e1bf778cabf6f40d8638962493677bf，站点已有 PDFium、中文字体和 XML 处理组件。[站点预览](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/prepare2.log>)、[309 项 Django 回归](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/suite-final.log>)和[双浏览器离线下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/offline-final.log>)通过。[本地独立页](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/sync.log>)共 24,603,899 字节，SHA-256 为 47f05988dba5ea4d0800a31e42854accd145b6fce0cd19df7a73df8116410bbc。内嵌的 Excel-Iterate 1.2.0、WordUpdater 1.0.6 与本机安装包逐字节一致。今日小站缺失的四份素材只在隔离测试中使用既有归档样本。
 
@@ -555,7 +565,7 @@ Chrome 和 Edge 使用隔离账号及模拟模型响应，验证[画布、标签
 
 [公网检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/public-check.log>)和[六份资源摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/production.json>)确认正式与内联入口的登录页、游客页均为 HTTP 200，游客读取私有导图返回 401。[公网双浏览器](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-41/public-browser.log>)核对 A-1 入口、示例预览、游客只读、登录入口和移动布局，无脚本错误。
 
-**第 8 轮 · 12 月 30 日 · 项目集成管理、标题拖动与超管新设备验证（r40c、r40d 已上线）**
+**第 9 轮 · 12 月 30 日 · 项目集成管理、标题拖动与超管新设备验证（r40c、r40d 已上线）**
 
 [原包复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/baseline.log>)确认 r39 生产父页为 5d04fc5f996c79c0d312cffa3d2b53f1370d0b51b77856beeeb990fe2eee31e2。[站点构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/prepare-final.log>)、[Django 297 项测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/suite-final.log>)及[双浏览器离线下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/offline-final.log>)通过。沿用原有 Excel-Iterate 1.1.9 与 WordUpdater 1.0.5 安装包，逐字节比较一致。今日小站缺失的四份素材只在隔离测试目录用归档样本补足。[独立页](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40/sync.log>)为 21,775,494 字节，SHA-256 为 7c0c36064764cbe0f16af5c374f517bc7b818ce46f8069420a8c78b131687e5e。
 
@@ -569,7 +579,7 @@ Chrome、Edge 隔离账号验证[名称拖动与点击](<../C-03-Website·Xycabi
 
 [正式构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/release.log>)生成 [20261230-ops-projects-r40d 原包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/20261230-ops-projects-r40d.json>)，10,898 字节，SHA-256 为 30f50f7dd29d66cb09157f1630e072e79c61c6ab014576463df217536b8c5c56。[清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/releases/20261230-ops-projects-r40d/manifest.json>)、[归档核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/archive-check.log>)与[正式预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/check-release.log>)一致。北京时间 07:00:40 至 07:00:55 通过 ops-v1 从 r40c [备份并发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/ssh-deploy.log>)，备份目录为 /var/backups/auditcabin-20261230-ops-projects-r40d，数据库保持 0027。生产页 SHA-256 为 ad18cff7e763de5dabaa2ea2ba7bb84c4e1bf778cabf6f40d8638962493677bf。[复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/verify.log>)、[服务状态](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/status-final.log>)、[双入口与分包检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/production.json>)和[公网桌面及手机实测](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/public-browser.log>)通过。手机端[390 像素](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/shots/public-edge-map.png>)和[320 像素](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/shots/public-edge-guest-320.png>)均可完整点到“效率工具”。[本地独立页](<../C-03-Website·Xycabin/AD-Temporary Space/build/projects-40-mobile/sync.log>)同步为 21,775,561 字节，SHA-256 为 811a29cfd1494210d223b1552f27221e3bac6d95c3d4583012d7e47d982e0916。
 
-**第 9 轮 · 12 月 30 日 · Excel-Iterate 1.2.0 与 WordUpdater 1.0.6 离线站点联合打包交付（本机离线交付）**
+**第 10 轮 · 12 月 30 日 · Excel-Iterate 1.2.0 与 WordUpdater 1.0.6 离线站点联合打包交付（本机离线交付）**
 
 北京时间 02:22:05 至 02:27:27，运行 `C-03-Website·Xycabin/AA-Program/一键重建并打包.bat`（选项 2 完整验证），退出码 0：联合完整构建运行标识 `704fca37725d4c4cabb4572bc167ecd8`（G-01 至 G-22 共 18 个关口全部无缓存通过，含 Node.js 下 G-10 快照网页门禁 4.5 秒与 G-18 下载页网页门禁 4.9 秒，覆盖 39 篇插件指南、122 个演示步骤、音频与离线下载解码检查），独立收尾门禁 G-23 运行标识 `64440f11f0d943658c0992564f2479ac`（6.4 秒，退出码 0）。两款加载项 DLL 内嵌 `WpsShared.Agent.Home.html` 快照逐字节一致，离线页内嵌双安装包与正式安装器逐字节一致。本轮仅更新本地离线网站与双安装包，未连接或部署线上生产服务器（生产基线仍保持 r32）。[联合重建摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/last-run-summary.json>) · [收尾验证摘要](<../C-03-Website·Xycabin/AD-Temporary Space/build/validate-run-summary.json>) · [交付记录](<../C-03-Website·Xycabin/AD-Temporary Space/build/current-delivery.json>) · [独立 G-23 日志](<../C-03-Website·Xycabin/AD-Temporary Space/build/runs/64440f11f0d943658c0992564f2479ac/closing/G-23.log>)
 
@@ -578,15 +588,3 @@ Chrome、Edge 隔离账号验证[名称拖动与点击](<../C-03-Website·Xycabi
 | Excel_Iterate_Setup.exe | 8,895,488 | ba8dc30fe46105543f5c48cca37a46c172ed1570281c2795e49682059cbf8521 |
 | WordUpdater_Setup.exe | 6,666,240 | dd73f06e8c7d42b0fa53c5e3bd40b3207c05ef9c00da0dec78c55ec253bd7d82 |
 | XyCabin.html | 23,826,587 | bbd275939740e8b99a2dabb8c599a5032e44cffd292f3d4c41723b85ffcc60f4 |
-
-**第 10 轮 · 12 月 29 日 · FinAxis、侧栏直达和紧凑页脚（r39 已上线）**
-
-[生产基线只读核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/baseline.log>)确认 r38 与六份分包。部署时本机未找到旧版原包，复用本轮 r38 原包复验回执，与新包只读预检的生产父页、服务、数据库指纹、六份资源和两个受保护区摘要逐项核对一致。[构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/prepare.log>)和[独立页复核](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/sync.log>)通过。XyCabin.html 为 21,687,312 字节，SHA-256 为 e3eb3a2e8f4517351796e20fb2361941adedfc3ce7c8e357bb9c56967ad085ed。沿用 r38 离线页的两份安装包，[双浏览器下载](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/offline.log>)逐字节核对通过。保留本地 C3 已有的功能概览、Claude 和 Qoder 配置。
-
-[站点检查](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/final-probe.log>)与 [Django 256 项测试](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/suite.log>)通过。[Chrome 与 Edge](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/browser.log>)使用隔离账号和内存邮箱，检查只有主页设置权限的管理员切换三款图标、自动保存、模拟失败、刷新和跨标签同步，以及深浅主题和减少动态效果。[导航验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/nav.log>)覆盖前后台首项、键盘、触屏、隐藏分组、320 至 1440 像素九档宽度和横屏。桌面页脚高 121 像素，展开时页面高度不变。今日小站四份缺失素材使用归档测试包，未写入交付页。
-
-[本地候选包](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/candidate.log>) 20261229-ops-finaxis-r39 为 306,090 字节，SHA-256 为 ab161bf5ece335afc0b89e61bfde49d10722973966408e882649cec11ed43688。[隔离演练](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/rehearsal.log>)保留 r38 的站点与安装包数据区，验证旧配置兼容、模拟失败后恢复、拒绝重复更新及保留后续写入。数据库结构保持 0026。
-
-北京时间 21:28:29 至 21:29:00，设备 auditcabin-release-local 经 ops-v1 从 r38 发布 [20261229-ops-finaxis-r39 原包](<../C-03-Website·Xycabin/AD-Temporary Space/build/server-update/20261229-ops-finaxis-r39.json>)，与上述候选包字节一致。[正式构建](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/release.log>)、[清单](<../C-03-Website·Xycabin/AD-Temporary Space/build/releases/20261229-ops-finaxis-r39/manifest.json>)、[两处原包核对](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/archive.log>)、[正式包预检](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/check-final.log>)、[备份与发布](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/ssh-deploy.log>)和 21:29:14 的[独立复验](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/verify.log>)通过。原文件和数据库已备份至 /var/backups/auditcabin-20261229-ops-finaxis-r39。[服务状态](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/status-final.log>)为 active，生产网页 SHA-256 为 5d04fc5f996c79c0d312cffa3d2b53f1370d0b51b77856beeeb990fe2eee31e2。site-data、installer-assets 与数据库连接指纹均未变化。
-
-[公网验收](<../C-03-Website·Xycabin/AD-Temporary Space/build/finaxis-39/production.json>)确认正式与兼容入口的登录页和游客首页均返回 HTTP 200，核对 Hub · FinAxis、默认图标、三组页脚、备案链接和侧栏脚本。五份游客资源按下载内容验证，管理脚本取兼容页的内联代码按站点分包规则封装，六份摘要均匹配独立复验回执。未使用生产管理员账号切换图标或发送测试邮件。

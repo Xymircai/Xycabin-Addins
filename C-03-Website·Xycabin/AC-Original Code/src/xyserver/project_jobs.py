@@ -2,6 +2,7 @@
 from concurrent.futures import FIRST_COMPLETED, ThreadPoolExecutor, wait
 from datetime import timedelta
 from threading import BoundedSemaphore, Event, Thread
+from time import monotonic
 from uuid import uuid4
 
 from django.db import close_old_connections, connections, transaction
@@ -10,7 +11,7 @@ from django.utils import timezone
 
 from . import project_agents as agents
 from .models import Category, ProjectMap, ProjectFile
-from . import expense_spec, project_delivery, project_store, project_expenses
+from . import expense_spec, project_delivery, project_store, project_expenses, project_workflows
 from .project_graph import ordered, prompt_for, ready, record, require, settle, transition
 
 RUN_SLOTS = BoundedSemaphore(4)
@@ -59,7 +60,7 @@ def interrupt_owner(owner):
             save(row)
 
 
-def schedule(row, credentials, single=''):
+def schedule(row, credentials, single='', node_keys=None):
     nodes = row.graph['nodes']
     require(nodes, '请先添加任务。')
     settle(row.graph, row.progress)
@@ -71,16 +72,22 @@ def schedule(row, credentials, single=''):
     for n in pending:
         if expense_spec.special(n):
             expense_spec.validate_start(n, by_id, require)
-    required = {expense_spec.vendor(n) for n in pending} - {''}
     require(isinstance(credentials, dict) and set(credentials) <= agents.PROVIDERS.keys(), '服务商配置无效。')
+    if node_keys is None:
+        node_keys = {}
+    require(isinstance(node_keys, dict) and set(node_keys) <= {n['id'] for n in pending if expense_spec.vendor(n)},
+            '节点密钥与本次运行的任务不匹配，请重新选择任务。')
     secrets = {}
-    for provider in required:
-        key = credentials.get(provider)
+    for n in pending:
+        provider = expense_spec.vendor(n)
+        if not provider:
+            continue
+        key = node_keys.get(n['id'], credentials.get(provider))
         try:
             agents.check_key(key)
         except agents.AgentError:
-            require(False, '请先在模型设置中填写 ' + agents.PROVIDERS[provider][0] + ' 的密钥。')
-        secrets[provider] = key
+            require(False, '请为「' + n['name'] + '」填写 ' + agents.PROVIDERS[provider][0] + ' 的有效密钥。')
+        secrets[n['id']] = key
     require(not ProjectMap.objects.filter(owner_id=row.owner_id, run__isnull=False).exists(),
             '已有导图运行中，请先等待或停止该次运行。')
     row.run = uuid4()
@@ -116,6 +123,8 @@ def compute(node, key, prompt):
     try:
         if expense_spec.special(node):
             return project_expenses.run(node, key)
+        if project_workflows.workbook_task(node):
+            return project_workflows.run(node, key, prompt)
         return project_delivery.run(node, key, prompt)
     except agents.AgentError as exc:
         return {'message': str(exc)}
@@ -145,6 +154,10 @@ def cycle(identity, token, single, results, limit):
             if '_outputs' in result:
                 result['files'] = [project_store.store(row, key, item, item['data'], created, output=True)
                                    for item in result.pop('_outputs')]
+                if result.get('audit', {}).get('links'):
+                    outputs = {f['name']: f['id'] for f in result['files']}
+                    for link in result['audit']['links']:
+                        link['source'] = outputs[link['file']]
             if 'warning' in result:
                 status = 'review'
             transition(progress, n, status, **result)
@@ -178,7 +191,8 @@ def cycle(identity, token, single, results, limit):
                     work.append(({**task, '_sources': refs}, ''))
                 else:
                     prompt = prompt_for(n, nodes, states, files, refs)
-                    work.append(({**n, '_sources': refs}, prompt))
+                    inputs = project_workflows.parents(n, nodes, states, files)
+                    work.append(({**n, '_sources': refs, '_parents': inputs}, prompt))
         if not any(s['status'] == 'running' for s in states.values()):
             row.run = None
             record(progress, 'finish' if all(states.get(k, {}).get('status') == 'done' for k in nodes) else 'wait')
@@ -194,6 +208,7 @@ def dispatch(identity, token, secrets, single):
     try:
         pool = ThreadPoolExecutor(max_workers=PARALLEL, thread_name_prefix='project-task')
         results = []
+        heartbeat = monotonic()
         while True:
             work = cycle(identity, token, single, results, PARALLEL - len(futures))
             if work is None:
@@ -202,7 +217,7 @@ def dispatch(identity, token, secrets, single):
                 if not ProjectMap.objects.filter(pk=identity, run=token).exists():
                     return
                 n['_cancel'] = cancel
-                future = pool.submit(compute, n, secrets.get(expense_spec.vendor(n)), prompt)
+                future = pool.submit(compute, n, secrets.get(n['id']), prompt)
                 futures[future] = n['id']
             if not futures:
                 break
@@ -210,8 +225,13 @@ def dispatch(identity, token, secrets, single):
                 done, _ = wait(futures, timeout=2, return_when=FIRST_COMPLETED)
                 if done:
                     break
-                if not ProjectMap.objects.filter(pk=identity, run=token).exists():
+                active = ProjectMap.objects.filter(pk=identity, run=token)
+                if not active.exists():
                     return
+                # A long, multi-step model run can outlive the stale-job window.
+                if monotonic() - heartbeat >= 60:
+                    active.update(updated=timezone.now())
+                    heartbeat = monotonic()
             results = [(futures.pop(f), f.result()) for f in done]
     except Exception:
         # Avoid logging prompts, keys or raw provider errors. Interrupted work needs explicit restart.

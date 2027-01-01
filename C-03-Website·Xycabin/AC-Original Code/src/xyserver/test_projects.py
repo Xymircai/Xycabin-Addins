@@ -107,7 +107,7 @@ class ProjectTests(TestCase):
             for model in agents.PRESETS[vendor]:
                 self.assertIn(model, info['levels'])
                 for level in info['levels'][model]:
-                    self.assertTrue(agents.options(vendor, model, level))
+                    self.assertIsInstance(agents.options(vendor, model, level), dict)
         for invalid in (dict(thinking='off', provider='glm', model='glm-5.4'),
                         dict(thinking='low', provider='openai', model='gpt-4.1'),
                         dict(thinking='off', provider='openai', model='gpt-6.3-astra'),
@@ -693,10 +693,26 @@ class ProviderTests(SimpleTestCase):
                 self.assertEqual(data['model'], model)
                 self.assertFalse(data['stream'])
 
+    def test_timeout_before_http_can_reconnect_but_no_replay_after_request(self):
+        self.reply(completion('ok'))
+        self.conn.connect.side_effect = [TimeoutError(), None]
+        self.assertEqual(agents.complete('deepseek', 'demo', KEY, '输入')['text'], 'ok')
+        self.assertEqual(self.connect.call_count, 2)
+        self.conn.request.assert_called_once()
+        self.conn.connect.side_effect = None
+        self.conn.request.side_effect = TimeoutError()
+        with self.assertRaisesRegex(agents.AgentError, '可能已计费'):
+            agents.complete('deepseek', 'demo', KEY, '输入')
+        self.assertEqual(self.conn.request.call_count, 2)
+        self.conn.connect.side_effect = TimeoutError()
+        with self.assertRaisesRegex(agents.AgentError, '未发送任务内容'):
+            agents.complete('deepseek', 'demo', KEY, '输入')
+        self.assertEqual(self.conn.request.call_count, 2)
+
     def test_provider_rejects_incomplete_malformed_or_oversized_results(self):
         invalid = completion('未完成')
         invalid['choices'][0]['finish_reason'] = 'length'
-        for response in (invalid, {}, completion(' '), completion('字' * 30001)):
+        for response in (invalid, {}, completion(' '), completion('字' * (agents.MAX_RESULT + 1))):
             self.reply(response)
             with self.assertRaises(agents.AgentError):
                 agents.complete('deepseek', 'demo', KEY, '输入')
@@ -725,7 +741,7 @@ class ProviderTests(SimpleTestCase):
             with self.subTest(model=model):
                 cap = 'max_completion_tokens' if vendor == 'openai' else 'max_tokens'
                 self.assertEqual(agents.options(vendor, model, level, 16384), {cap: 16384, **expected})
-                self.assertEqual(agents.options(vendor, model), {cap: 4096})
+                self.assertEqual(agents.options(vendor, model), {cap: 16384} if vendor == 'anthropic' else {})
         self.assertEqual(agents.options('glm', 'glm-5.4', test=True)['reasoning_effort'], 'low')
         self.assertGreater(jobs.STALE.total_seconds(), 2 * agents.REQUEST_TIMEOUT)
         self.reply(completion('文' * 60000))

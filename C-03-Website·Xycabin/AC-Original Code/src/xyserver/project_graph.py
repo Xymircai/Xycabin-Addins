@@ -124,14 +124,25 @@ def definition(data):
                 raise ValidationError(str(exc)) from None
         require(node['review'] in ('inherit', 'review', 'auto'), '请选择确认模式。')
         files = node['files']
-        require(isinstance(files, list) and len(files) <= 5, '每个节点最多添加 5 份附件。')
+        require(isinstance(files, list) and len(files) <= special.MAX_FILES, '每个节点最多添加 66 份附件。')
+        seen = set()
+        ordinary = 0
         for f in files:
-            require(isinstance(f, dict) and set(f) - {'id'} == {'name', 'size', 'text'})
+            require(isinstance(f, dict) and set(f) - {'id', 'role'} == {'name', 'size', 'text'})
+            if 'role' in f:
+                require('id' in f and f['role'] in special.AUTO_ROLES and special.safe_xlsx(f['name']),
+                        '工作簿记录无效，请重新上传。')
+            else:
+                ordinary += 1
             if 'id' in f:
                 require(isinstance(f['id'], str) and re.fullmatch('[0-9a-f]{32}', f['id']))
+                require(f['id'] not in seen, '同一份文件不能重复添加。')
+                seen.add(f['id'])
             string(f['name'], 255)
             string(f['text'], 30000)
             require(type(f['size']) is int and 0 < f['size'] <= INPUT_CEILING)
+        require(ordinary <= 5, '每个节点最多添加 5 份非工作簿附件。')
+        require(sum(f['size'] for f in files) <= special.MAX_TOTAL, '每个节点的附件合计最多 64 MiB。')
         if node.get('delivery', '').startswith('edit:'):
             require(any(f.get('id') == node['delivery'][5:] for f in files), '请选择已上传原件的附件。')
     for node in nodes:
@@ -213,7 +224,7 @@ def prompt_for(node, nodes, states, files=None, refs=None):
         else:
             item = {'任务': source['name'], '结果': states[key]['text']}
             # Financial workbooks are never implicitly turned into model inputs or model-editable files.
-            for ref in ([] if special.special(source) else states[key].get('files', [])):
+            for ref in ([] if special.special(source) or states[key].get('audit') else states[key].get('files', [])):
                 if files and ref['id'] in files:
                     f = files[ref['id']]
                     refs.append(f)

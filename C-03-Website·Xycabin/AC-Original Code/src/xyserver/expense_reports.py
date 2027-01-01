@@ -249,7 +249,7 @@ def report(ctx, sim=False):
     diff = len([u for u in stats if any(st.status == "有差异" for st in u.states.values())])
     pending = len([u for u in stats if any(st.check is None for st in u.states.values())])
     bar = f"共 {len(stats)} 家    /    已写回 {numok} 份过程表    /    本期 {amount_rows:,} 笔    /    金额有差异 {diff} 家    /    待核实 {pending} 家"
-    status = bar + ("    /    请查看差异表" if ctx.issues else "    /    本次核对相符")
+    status = bar + ("    /    请查看差异表" if ctx.issues else "    /    等待过程表" if getattr(ctx, "paper_only", False) else "    /    本次核对相符")
     summary = Page(
         d,
         "主体核对",
@@ -481,6 +481,21 @@ def report(ctx, sim=False):
         tab.finish()
 
     if getattr(ctx, "suggestions", None):
+        if getattr(ctx, "infer", False):
+            ai = Page(
+                d,
+                "AI 分类建议",
+                prefix + "管理费用分类草稿   /   待人工复核",
+                "依据任务要求、底稿披露项目、可用的比较期记录及序时账摘要判断。重点复核项存在口径不清或资料不足。金额相符不代表分类正确。",
+                [28, 23, 22, 12, 18, 17, 56, 38],
+                ["核算主体", "相关账户", "建议披露明细", "笔数", "审定金额", "复核提示", "分类依据", "来源示例"],
+                f"共 {len(ctx.suggestions)} 项，重点复核 {sum(r[5] == '重点复核' for r in ctx.suggestions)} 项。核对后可在任务要求中补充口径并重新执行，新增分录未签署审计结论。",
+                tone="C47E2B",
+            )
+            for row in sorted(ctx.suggestions, key=lambda r: r[5] != "重点复核"):
+                ai.add(list(row), wr={1, 2, 3, 7, 8}, mn={5}, ct={4, 6}, high={6: "flag"} if row[5] == "重点复核" else {})
+            ai.finish()
+            return
         ai = Page(
             d,
             "AI 分类建议",

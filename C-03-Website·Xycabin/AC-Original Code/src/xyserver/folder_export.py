@@ -177,7 +177,8 @@ def collect(user, params, request=None):
                 continue
             if catalog:
                 name=item.data.get('filename') or item.data.get('name') or item.slug
-                owner=item.data.get('author','')
+                sub=getattr(item,'submission',None)
+                owner=(sub.uploader.username if sub and sub.uploader_id else item.data.get('author',''))
             else:
                 name=item.name
                 owner=item.owner.username if item.owner else ''
@@ -187,6 +188,19 @@ def collect(user, params, request=None):
             else:
                 schema,values,note=parse_old(effective_folder_rule(folders[parent])['rule'],name)
             row=mapped(schema,values)
+            inv_extra=values.get('__invoice__') if isinstance(values,dict) and isinstance(values.get('__invoice__'),dict) else {}
+            if inv_extra:
+                row['_fields']={label:inv_extra[k] for k,label in LABELS.items() if inv_extra.get(k)}
+                for k,label in LABELS.items():
+                    v=inv_extra.get(k,'')
+                    if v and not any(i[0]==label for i in row):
+                        if k in ('total','net','tax'):
+                            val=amounts(v)
+                        elif k=='type':
+                            val=TYPES.get(v,v)
+                        else:
+                            val=v
+                        row[(label,'invoice')]=val
             row.update(zip(BASE,[name,saved.filename if saved else name,'',owner]))
             row['说明']=note
             row['_id']=uid

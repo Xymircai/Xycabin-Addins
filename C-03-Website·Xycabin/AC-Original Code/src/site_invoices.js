@@ -2575,6 +2575,34 @@ function cabinInvoiceDesk(doc,win,api){
    try{await load(query)}catch(error){feedback.textContent=error.message}
   }
   const bulkCount=el('strong','');
+  function openOwnerModal(items){
+   if(!items||!items.length)return;
+   cabinOwnerEditor(doc,win,api,{
+    targets:items.map(x=>({type:'invoice',id:x.id,name:x.name,kind:x.kind,owner:x.owner,person:x.person})),
+    onSaved:async res=>{
+     selectedRows.clear();updateBulk();
+     const parts=['已修改 '+res.updated+' 份票据上传人为 '+(res.owner||'目标账号')];
+     if(res.synced_attachments)parts.push('同步关联附件 '+res.synced_attachments+' 份');
+     if(res.failed)parts.push('失败 '+res.failed+' 项');
+     feedback.textContent=parts.join('，')+'。';
+     await load();
+    }
+   });
+  }
+  function openCorrectModal(recordId){
+   cabinInvoiceCorrector(doc,win,api,{
+    record_id:recordId,
+    onSaved:async res=>{
+     const parts=[res.mode==='attachment'?'附件信息已保存':'发票信息已保存'];
+     if(res.filename)parts.push('文件名：'+res.filename);
+     if(res.synced_attachments&&res.synced_attachments.length)parts.push('同步更新 '+res.synced_attachments.length+' 份关联附件');
+     if(res.verify_warning)parts.push('重新验真提示：'+res.verify_warning);
+     else if(res.verify_results&&res.verify_results.length)parts.push('重新验真：'+res.verify_results.map(v=>v.state_label||v.error||'已完成').join('、'));
+     feedback.textContent=parts.join('；')+'。';
+     await load();
+    }
+   });
+  }
   const bulkVerifyBtn=btn('批量验真',async()=>{
    const verifiable=Array.from(selectedRows.values()).filter(x=>x.can_verify);
    if(!verifiable.length)return;
@@ -2582,8 +2610,13 @@ function cabinInvoiceDesk(doc,win,api){
    selectedRows.clear();updateBulk();
    await runForegroundVerify(verifiable,'批量发票验真进度',load);
   },true);
+  const bulkOwnerBtn=btn('批量修改上传人',()=>{
+   const targets=Array.from(selectedRows.values()).filter(x=>x.can_correct);
+   if(!targets.length)return;
+   openOwnerModal(targets);
+  });
   const bulkClearBtn=btn('取消勾选',()=>{selectedRows.clear();updateBulk();body.querySelectorAll('input[type=checkbox]').forEach(c=>{c.checked=false;c.indeterminate=false})});
-  bulkBar.append(bulkCount,bulkVerifyBtn,bulkClearBtn);
+  bulkBar.append(bulkCount,bulkVerifyBtn,bulkOwnerBtn,bulkClearBtn);
   const batchDeleteBtn=btn('批量删除',async()=>{
    const deletable=Array.from(selectedRows.values()).filter(x=>x.can_delete);
    if(!deletable.length)return;
@@ -2614,9 +2647,16 @@ function cabinInvoiceDesk(doc,win,api){
    const total=selectedRows.size;
    const verifiableCount=Array.from(selectedRows.values()).filter(x=>x.can_verify).length;
    const deletableCount=Array.from(selectedRows.values()).filter(x=>x.can_delete).length;
-   bulkBar.hidden=!verifiableCount;
-   bulkCount.textContent='已勾选 '+total+' 条（其中可验真 '+verifiableCount+' 条）';
+   const correctableCount=Array.from(selectedRows.values()).filter(x=>x.can_correct).length;
+   bulkBar.hidden=!verifiableCount&&!correctableCount;
+   const hints=[];
+   if(verifiableCount)hints.push('可验真 '+verifiableCount+' 条');
+   if(correctableCount)hints.push('可改上传人 '+correctableCount+' 条');
+   bulkCount.textContent='已勾选 '+total+' 条'+(hints.length?'（'+hints.join('，')+'）':'');
+   bulkVerifyBtn.hidden=!verifiableCount;
    bulkVerifyBtn.textContent='批量验真（'+verifiableCount+' 条）';
+   bulkOwnerBtn.hidden=!correctableCount;
+   bulkOwnerBtn.textContent='批量修改上传人（'+correctableCount+' 条）';
    batchDeleteBtn.disabled=!deletableCount;
    batchDeleteBtn.textContent=deletableCount?'批量删除（'+deletableCount+'）':'批量删除';
   }
@@ -2688,7 +2728,7 @@ function cabinInvoiceDesk(doc,win,api){
    const s=res.stats;
    summary.replaceChildren(...Object.entries({明细:s.total,附件:s.attachments??0,已入库:s.ok,待处理:s.waiting,重复:s.duplicate,异常:s.abnormal,有效金额:'¥'+Number(s.amount||0).toFixed(2)})
     .map(([k,v])=>{const a=el('div');a.append(el('small',k),el('strong',v));return a}));
-   const showCheck=!mine&&res.items.some(r=>r.can_verify||r.can_delete);
+   const showCheck=!mine&&res.items.some(r=>r.can_verify||r.can_delete||r.can_correct);
    const table=el('table','','iv-table'),thead=el('thead'),head=el('tr'),tbody=el('tbody');
    let selectAll=null;
    if(showCheck){
@@ -2727,10 +2767,10 @@ function cabinInvoiceDesk(doc,win,api){
     const atts=Array.isArray(r.attachments)?r.attachments:[];
     if(r.auto_expand&&atts.length)expandedIds.add(r.id);
     const isOpen=atts.length>0&&expandedIds.has(r.id);
-    const rowMeta={id:r.id,doc:r.doc,name:r.name,page:r.page,pages:r.pages,published:r.published,number:r.fields?.number||'',folder:r.folder,can_verify:r.can_verify,can_delete:r.can_delete,attachment_count:atts.length};
+    const rowMeta={id:r.id,doc:r.doc,name:r.name,page:r.page,pages:r.pages,published:r.published,kind:r.kind,owner:r.owner,person:r.person,number:r.fields?.number||'',folder:r.folder,can_verify:r.can_verify,can_delete:r.can_delete,can_correct:r.can_correct,attachment_count:atts.length};
     if(showCheck){
      const td=el('td','','iv-col-check');
-     if(r.can_verify||r.can_delete){
+     if(r.can_verify||r.can_delete||r.can_correct){
       pageSelectable.push(rowMeta);
       if(selectedRows.has(r.id))selectedRows.set(r.id,rowMeta);
       const cb=el('input');cb.type='checkbox';cb.checked=selectedRows.has(r.id);cb.setAttribute('aria-label','选择 '+r.name);
@@ -2758,12 +2798,15 @@ function cabinInvoiceDesk(doc,win,api){
      nameTd.append(toggleBtn);
     }
     cell(r.fields.number||(r.kind==='attachment'?'独立附件':'—'),r.fields.date);
-    cell('',new Date(r.created).toLocaleDateString()).prepend(r.person?cabinPerson(r,doc):r.owner||'未记录');
+    const ownerTd=cell('',new Date(r.created).toLocaleDateString());
+    if(!mine&&r.can_correct)ownerTd.prepend(cabinOwnerButton(doc,r,()=>openOwnerModal([rowMeta])));
+    else ownerTd.prepend(r.person?cabinPerson(r,doc):r.owner||'未记录');
     cell(r.kind==='attachment'?'独立附件':res.states[r.state],r.reason,'iv-status '+r.state);
     cell(r.amount??'—',r.effective??(r.kind==='attachment'?'不计入合计':'未计入'));
     cell(r.checked?new Date(r.checked).toLocaleDateString():'—',r.due?'复验 '+new Date(r.due).toLocaleDateString():'');
     const a=cell('','','iv-col-ops'),ops=el('div','','iv-ops-wrap');a.append(ops);
     if(!mine&&r.detail)ops.append(btn('详情',async()=>detail(r,res,load)));
+    if(!mine&&r.can_correct)ops.append(btn('修改发票信息',()=>openCorrectModal(r.id)),btn('修改上传人',()=>openOwnerModal([rowMeta])));
     if(!mine&&r.can_verify)ops.append(btn(r.checked?'复验':'验真',async()=>{
      await runForegroundVerify([rowMeta],'发票真伪核验',load);
     }));
@@ -2789,19 +2832,32 @@ function cabinInvoiceDesk(doc,win,api){
      subTr.hidden=!isOpen;
      subTr.setAttribute('data-parent-invoice',String(r.id));
      const subCell=(value,hint,cls='')=>{const td=el('td',value,cls);if(hint)td.append(el('small',hint));subTr.append(td);return td};
-     if(showCheck)subTr.append(el('td','','iv-col-check iv-att-indent-cell'));
+     const attMeta={id:att.id,doc:att.doc,name:att.name,page:att.page,pages:att.pages,published:att.published,kind:att.kind,owner:att.owner,person:att.person,number:att.fields?.number||'',folder:att.folder,can_verify:false,can_delete:att.can_delete,can_correct:att.can_correct,attachment_count:0};
+     if(showCheck){
+      const td=el('td','','iv-col-check iv-att-indent-cell');
+      if(att.can_correct||att.can_delete){
+       if(selectedRows.has(att.id))selectedRows.set(att.id,attMeta);
+       const cb=el('input');cb.type='checkbox';cb.checked=selectedRows.has(att.id);cb.setAttribute('aria-label','选择 '+att.name);
+       cb.onchange=()=>{if(cb.checked)selectedRows.set(att.id,attMeta);else selectedRows.delete(att.id);updateBulk()};
+       td.append(cb);
+      }
+      subTr.append(td);
+     }
      const attTd=el('td','','iv-col-left iv-att-name-cell');
      const attLine=el('div','','iv-att-name-line');
      attLine.append(el('span','↳','iv-att-branch'),el('span',(att.fields?.tag||'附件'),'iv-att-tag-pill'),el('span',att.name,'iv-att-filename'));
      attTd.append(attLine,el('small',att.folder));
      subTr.append(attTd);
      subCell(att.fields?.number?'关联 '+att.fields.number:'关联附件',att.fields?.date||'');
-     subCell('',new Date(att.created).toLocaleDateString()).prepend(att.person?cabinPerson(att,doc):att.owner||'未记录');
+     const attOwnerTd=subCell('',new Date(att.created).toLocaleDateString());
+     if(!mine&&att.can_correct)attOwnerTd.prepend(cabinOwnerButton(doc,att,()=>openOwnerModal([attMeta])));
+     else attOwnerTd.prepend(att.person?cabinPerson(att,doc):att.owner||'未记录');
      subCell(res.states[att.state]||'已入库',att.reason,'iv-status '+att.state);
      subCell(att.amount??'—','不计入合计');
      subCell('—','');
      const attOpTd=subCell('','','iv-col-ops'),attOps=el('div','','iv-ops-wrap');attOpTd.append(attOps);
      if(!mine&&att.detail)attOps.append(btn('详情',async()=>detail(att,res,load)));
+     if(!mine&&att.can_correct)attOps.append(btn('修改发票信息',()=>openCorrectModal(att.id)),btn('修改上传人',()=>openOwnerModal([attMeta])));
      if(att.original||mine&&att.stage==='released')attOps.append(link('原件',url('original',att.doc)));
      if(!mine&&att.can_delete)attOps.append(btn('删除',async()=>{
       const prompt=att.published
@@ -2821,7 +2877,7 @@ function cabinInvoiceDesk(doc,win,api){
    if(selectAll){
     selectAll.onchange=()=>{
      pageSelectable.forEach(item=>selectAll.checked?selectedRows.set(item.id,item):selectedRows.delete(item.id));
-     tbody.querySelectorAll('td.iv-col-check input[type=checkbox]').forEach(c=>c.checked=selectAll.checked);
+     tbody.querySelectorAll('tr:not(.iv-att-subrow) > td.iv-col-check input[type=checkbox]').forEach(c=>c.checked=selectAll.checked);
      updateBulk();syncSelectAll();
     };
     syncSelectAll();
@@ -2889,16 +2945,52 @@ function cabinInvoiceDesk(doc,win,api){
   thead.append(head);table.append(thead,tbody);
   renderDetailRows();
   info.append(table,el('h3','处理历史'));
-  for(const e of data.events)info.append(msg(new Date(e.created).toLocaleString()+' · '+(e.actor__username||'系统')+' · '+e.note+
-    (e.details.provider?' · '+e.details.provider.code+' '+e.details.provider.sign+' '+e.details.provider.message:'')+(e.details.offset?' · 冲红 '+e.details.offset:'')));
-  if(r.review||r.can_verify||r.can_delete){
-   const tools=box(),note=field(tools,'复核依据 / 人工查验记录（严格模式放行至少六字，立即验真可留空）'),offset=r.state==='partial'?field(tools,'已确认冲红金额'):null;
+  for(const e of data.events){
+   const changes=Array.isArray(e.details?.changes)?e.details.changes:[];
+   const reasonText=typeof e.details?.reason==='string'?e.details.reason.trim():'';
+   if(changes.length||reasonText){
+    const ev=el('div','','ic-event-item');
+    ev.append(el('div',new Date(e.created).toLocaleString()+' · '+(e.actor__username||'系统')+' · '+e.note,'ic-event-head'));
+    if(reasonText&&!String(e.note||'').includes(reasonText))ev.append(el('div','修改原因：'+reasonText,'ic-event-reason'));
+    if(changes.length){
+     const diffs=el('div','','ic-event-diffs');
+     for(const ch of changes){
+      const line=el('div','','ic-event-diff');
+      line.append(el('b',(ch.label||ch.field||'字段')+'：'),el('span',ch.before||'（空）','ic-diff-old'),' → ',el('span',ch.after||'（空）','ic-diff-new'));
+      diffs.append(line);
+     }
+     ev.append(diffs);
+    }
+    info.append(ev);
+   }else{
+    info.append(msg(new Date(e.created).toLocaleString()+' · '+(e.actor__username||'系统')+' · '+e.note+
+      (e.details.provider?' · '+e.details.provider.code+' '+e.details.provider.sign+' '+e.details.provider.message:'')+(e.details.offset?' · 冲红 '+e.details.offset:'')));
+   }
+  }
+  if(r.review||r.can_verify||r.can_delete||r.can_correct){
+   const tools=box();
+   const note=(r.review||r.can_verify)?field(tools,'复核依据 / 人工查验记录（严格模式放行至少六字，立即验真可留空）'):null;
+   const offset=(r.review&&r.state==='partial')?field(tools,'已确认冲红金额'):null;
    const actions=row();
    if(!isAtt){
     const go=link('税务总局查验平台 ↗','https://inv-veri.chinatax.gov.cn/fpcygzfw/national-invoice-check');go.target='_blank';go.rel='noopener noreferrer';
     actions.append(go);
    }
    tools.append(actions);d.append(tools);
+   if(r.can_correct){
+    actions.append(btn('修改发票信息',()=>{
+     cabinInvoiceCorrector(doc,win,api,{
+      record_id:r.id,
+      onSaved:async()=>{d.close();await reload()}
+     });
+    },!r.can_verify&&!r.review));
+    actions.append(btn('修改上传人',()=>{
+     cabinOwnerEditor(doc,win,api,{
+      targets:[{type:'invoice',id:r.id,name:r.name,kind:r.kind,owner:r.owner,person:r.person}],
+      onSaved:async()=>{d.close();await reload()}
+     });
+    }));
+   }
    if(r.can_verify){
     actions.append(btn(r.checked?'立即复验（百度API）':'立即验真（百度API）',async()=>{
      await post('verify',{id:r.id});d.close();await reload();
@@ -2908,7 +3000,7 @@ function cabinInvoiceDesk(doc,win,api){
     for(const [action,label] of Object.entries({link:'关联留档',reject:'拒绝入库',pass:'确认复核通过'})){
      if(action==='link'&&r.state!=='duplicate'||action==='pass'&&!['partial','review','approval','retry','missing','archived'].includes(r.state))continue;
      actions.append(btn(label,async()=>{
-      await post('review',{id:r.id,action,note:note.value,offset:offset?.value||''});d.close();await reload();
+      await post('review',{id:r.id,action,note:note?note.value:'',offset:offset?.value||''});d.close();await reload();
      },action==='pass'&&!r.can_verify));
     }
    }
@@ -3069,7 +3161,7 @@ function cabinInvoiceDesk(doc,win,api){
    return item;
   }
   const has=k=>api.getUser().is_superuser||api.getUser().permissions?.includes(k);
-  const canList=['invoice_review','invoice_stats','invoice_original'].some(has);
+  const canList=['invoice_review','invoice_stats','invoice_original','invoice_correct'].some(has);
   if(canList){
    section('总览与明细',next=>listing(next,false,latestAll,'','overview'));
    const reviewTab=section('异常与复核',next=>listing(next,false,latestAll,subview==='approval'?'approval':'issues','review'));

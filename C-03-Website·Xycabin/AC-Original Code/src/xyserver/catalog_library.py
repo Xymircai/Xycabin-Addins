@@ -68,6 +68,9 @@ def managed_file_metadata(rows, packages):
                 owner = f'GitHub Release · 同步人 {actor}'
             if not owner:
                 owner = '站内上传（历史未记录）' if local else 'GitHub Release'
+        elif row.data.get('owner_id') and row.data.get('author'):
+            owner = row.data['author']
+            data['owner_id'] = row.data['owner_id']
         elif source == 'embedded':
             owner = '系统内置'
         elif source == 'local':
@@ -85,7 +88,8 @@ def resource_entry(row, user, synced, parent_indicators):
     return {
         'id': 'resource-' + row.slug, 'resource': row.slug, 'kind': 'file', 'name': resource['name'], 'filename': filename,
         'index_number': row.library_index, 'file_type': Path(filename).suffix[1:].upper() or '无扩展名',
-        'owner': submission.uploader_name if submission else '',
+        'owner': submission.uploader_name if submission else str(row.data.get('author') or ''),
+        'owner_id': submission.uploader_id if submission else row.data.get('owner_id'),
         'size': size, 'updated_at': row.updated_at.isoformat(), 'can_manage': can(user, 'resources'),
         'preview': mime.split('/')[0] if mime else '',
         **policy_indicators(row, parent_indicators=parent_indicators),
@@ -129,9 +133,13 @@ def catalog_folder_sizes(roots, folders, resources, synced):
 
 
 def resource_people(items, slug_key, releases=None):
+    from .models import Resource
     slugs = {item[slug_key] for item in items if item.get(slug_key)}
     owners = dict(UploadSubmission.objects.filter(resource__slug__in=slugs)
                   .values_list('resource__slug', 'uploader_id'))
+    data_owners = {slug: data.get('owner_id')
+                   for slug, data in Resource.objects.filter(slug__in=slugs).values_list('slug', 'data')
+                   if isinstance(data, dict) and data.get('owner_id')}
     # Never associate a GitHub handle with a local login. Local replacements
     # have a stable actor even if the account was subsequently renamed.
     if releases is None:
@@ -150,7 +158,9 @@ def resource_people(items, slug_key, releases=None):
         if slug in local:
             item['owner_id'] = releases[slug].get('uploader_id') or actors.get(slug, by_name.get(releases[slug].get('uploader')))
         elif slug not in releases:
-            item['owner_id'] = owners.get(slug)
+            item['owner_id'] = owners.get(slug) or data_owners.get(slug)
+        elif data_owners.get(slug):
+            item['owner_id'] = data_owners[slug]
     attach_people(items)
 
 

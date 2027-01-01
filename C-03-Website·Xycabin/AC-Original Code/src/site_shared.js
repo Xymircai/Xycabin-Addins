@@ -493,9 +493,11 @@ function cabinAttachmentText(doc,content,text,markdown,filename){
 function cabinFileAttachments(doc,win,api,options){
  "use strict";
  const {item,title,refresh,access,admin,expanded,library}=options;
+ const selectable=options.selectable!==undefined?!!options.selectable:!admin;
  const kind=item.resource?"resource":"learning",identity=item.resource||item.id,key=kind+":"+identity;
  const endpoint="/api/file-attachments/"+kind+"/"+identity+"/";
  const rows=[],actions=[],files=item.attachments||[],manage=item.can_manage_attachments;
+ const canCorrect=cabinCanCorrect(api);
  const labels={video:"视频教程",audio:"音频",image:"图文说明",markdown:"MD 文档",pdf:"PDF 文档",text:"纯文本"};
  let toggle,opened=expanded?.has(key)||false;
  function node(tag,cls,text){
@@ -704,14 +706,21 @@ function cabinFileAttachments(doc,win,api,options){
     const label=node("span","fa-label");label.append(node("span","fa-tag",file.tag||labels[file.preview]||"附件"),node("bdi","",file.name));
     if(file.note)label.append(node("small","",file.note));
     name.append(branch,label);
-    if(file.person)author.append(cabinPerson(file,doc));else author.textContent=file.owner||"未记录";
+    const editSubOwner=source=>authorize(source,()=>cabinOwnerEditor(doc,win,api,{
+     targets:[{type:"file_attachment",parent_type:kind,parent_id:identity,attachment_id:file.id,name:file.name,kind:"attachment",owner:file.owner,person:file.person}],
+     access,onSaved:()=>{if(refresh)refresh()}
+    }));
+    if(canCorrect)author.append(cabinOwnerButton(doc,file,editSubOwner));
+    else if(file.person)author.append(cabinPerson(file,doc));
+    else author.textContent=file.owner||"未记录";
     const view=source=>authorize(source,()=>showPreview(file)),save=source=>authorize(source,()=>download(file));
     const menu=[{label:"预览",run:view},{label:"下载",run:save}];
+    if(canCorrect)menu.push("-",{label:"修改上传人",run:editSubOwner});
     if(manage)menu.push("-",{label:"重命名",rename:true,run:source=>authorize(source,()=>edit(file,false))},
      {label:"删除",danger:true,run:source=>authorize(source,()=>edit(file,true))});
     controls.append(button("预览",view),button("下载",save),cabinRowMenu(doc,win).bind(row,menu));cell.append(controls);
     const date=new Date(file.updated_at).toLocaleString("zh-CN",{hour12:false,timeZone:"Asia/Shanghai"});
-    if(!admin)row.append(node("td","learning-select-col"));
+    if(selectable)row.append(node("td","learning-select-col"));
     const ext=file.name.match(/\.([a-z0-9]{1,10})$/i)?.[1];
     row.append(node("td"),name,node("td","learning-col-modified",date),node("td","",ext?.toUpperCase()||"附件"),
      node("td","learning-col-size",cabinFileSize(file.size)),author);
@@ -723,4 +732,755 @@ function cabinFileAttachments(doc,win,api,options){
   if(manage)actions.push({label:"添加附件",run:source=>authorize(source,upload)});
  }
  return {rows,actions,preview,archive,sync};
+}
+
+function cabinCanCorrect(api){
+ "use strict";
+ const u=api?.getUser?.();
+ return !!(u?.is_admin&&(u.is_superuser||!Array.isArray(u.permissions)||u.permissions.includes("invoice_correct")));
+}
+
+function cabinOwnerButton(doc,item,onClick){
+ "use strict";
+ const btn=doc.createElement("button");
+ btn.type="button";
+ btn.className="cabin-owner-trigger";
+ btn.title="点击修改上传人";
+ btn.setAttribute("aria-label","修改 "+(item.name||"此项")+" 的上传人");
+ if(item.person&&typeof cabinPerson==="function")btn.append(cabinPerson(item,doc));
+ else{
+  const span=doc.createElement("span");
+  span.textContent=item.owner||item.uploader||"未记录";
+  btn.append(span);
+ }
+ const edit=doc.createElement("span");
+ edit.className="cabin-owner-edit-mark";
+ edit.setAttribute("aria-hidden","true");
+ edit.textContent="✎";
+ btn.append(edit);
+ btn.addEventListener("click",event=>{event.stopPropagation();onClick(btn)});
+ return btn;
+}
+
+function cabinOwnerEditor(doc,win,api,options){
+ "use strict";
+ const targets=(options?.targets||[]).filter(Boolean);
+ if(!targets.length)return;
+ const single=targets.length===1;
+ const isSuper=!!api.getUser()?.is_superuser;
+ const hasFolder=targets.some(t=>t.kind==="folder");
+ const hasInvoiceLike=targets.some(t=>t.type==="invoice"?t.kind!=="attachment":(t.kind!=="folder"&&t.type!=="file_attachment"&&t.invoice_kind!=="attachment"&&(t.has_invoice_doc||t.in_invoice_folder||targets.length>1)));
+ const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+ const dlg=el("dialog","iv-modal iv-modal-compact ic-modal");
+ dlg.setAttribute("aria-label",single?"修改上传人":"批量修改上传人");
+ const alert=el("p","iv-alert");alert.setAttribute("role","alert");
+ const head=el("div","iv-row ic-modal-head");
+ const closeBtn=el("button","iv-btn","关闭");closeBtn.type="button";closeBtn.onclick=()=>dlg.close();
+ head.append(el("h2","",single?"修改上传人":"批量修改上传人（共 "+targets.length+" 项）"),closeBtn);
+ dlg.append(head,alert);
+ const controller=new win.AbortController();
+ dlg.addEventListener("close",()=>{
+  controller.abort();dlg.remove();
+  win.dispatchEvent(new win.Event("cabin-modal-closed"));
+ },{once:true});
+
+ const summary=el("div","ic-summary-box");
+ if(single){
+  const t=targets[0];
+  const kindLabel=t.kind==="folder"?"文件夹":t.type==="file_attachment"?"文件附件":t.type==="invoice"&&t.kind==="attachment"?"关联附件":t.type==="invoice"?"发票":"文件";
+  const line=el("div","ic-summary-line");
+  line.append(el("span","iv-pill",kindLabel),el("strong","",t.name||"未命名"));
+  const cur=el("div","ic-summary-sub");
+  cur.append(el("span","","当前上传人："));
+  if(t.person&&typeof cabinPerson==="function")cur.append(cabinPerson(t,doc));
+  else cur.append(el("span","",t.owner||"未记录"));
+  summary.append(line,cur);
+ }else{
+  const names=targets.slice(0,4).map(t=>t.name||t.id).filter(Boolean);
+  summary.append(
+   el("strong","","已选择 "+targets.length+" 项"),
+   el("small","iv-note",names.join("、")+(targets.length>4?" 等 "+targets.length+" 项":""))
+  );
+ }
+ dlg.append(summary);
+
+ const pickerSection=el("div","ic-section");
+ const searchRow=el("div","ic-search-row");
+ const searchInput=el("input","ic-search-input");
+ searchInput.type="search";searchInput.placeholder="按用户名或昵称搜索目标上传人…";
+ searchInput.setAttribute("aria-label","搜索目标上传人");
+ searchRow.append(searchInput);
+ const scopeHint=el("p","iv-note",isSuper?"可选全站非回收站、注册已通过的账号（含超管、管理员、普通用户及已停用账号）。":"仅可选非超级管理员的已通过账号（含自己、其他管理员、普通用户及已停用非超管账号）。");
+ const userList=el("div","ic-user-list");userList.setAttribute("role","listbox");userList.setAttribute("aria-label","目标上传人列表");
+ pickerSection.append(el("label","ic-section-title","选择目标上传人"),searchRow,scopeHint,userList);
+ dlg.append(pickerSection);
+
+ const optsBox=el("div","ic-options");
+ let syncAttCheck=null,includeChildrenCheck=null;
+ if(hasInvoiceLike){
+  const lbl=el("label","ic-check-row");
+  syncAttCheck=el("input");syncAttCheck.type="checkbox";syncAttCheck.checked=true;
+  lbl.append(syncAttCheck,el("span","","同步修改关联附件（如 —行程单.pdf）的上传人"));
+  optsBox.append(lbl);
+ }
+ if(hasFolder){
+  const lbl=el("label","ic-check-row");
+  includeChildrenCheck=el("input");includeChildrenCheck.type="checkbox";includeChildrenCheck.checked=false;
+  lbl.append(includeChildrenCheck,el("span","","同步修改该文件夹内所有子文件与子文件夹的上传人"));
+  optsBox.append(lbl);
+ }
+ if(optsBox.childElementCount)dlg.append(optsBox);
+
+ const reasonGroup=el("label","iv-field iv-field-full ic-reason-field");
+ reasonGroup.append(el("span","","修改原因（选填）"));
+ const reasonInput=el("input");reasonInput.type="text";reasonInput.maxLength=200;
+ reasonInput.placeholder="选填，将记录到审计日志与发票处理历史";
+ reasonGroup.append(reasonInput);
+ dlg.append(reasonGroup);
+
+ const footer=el("div","iv-modal-footer");
+ const selectedLabel=el("span","iv-footer-hint","请选择目标上传人");
+ const cancelBtn=el("button","iv-btn","取消");cancelBtn.type="button";cancelBtn.onclick=()=>dlg.close();
+ const saveBtn=el("button","iv-btn iv-main","确认修改");saveBtn.type="button";saveBtn.disabled=true;
+ const footBtns=el("div","iv-row");footBtns.append(cancelBtn,saveBtn);
+ footer.append(selectedLabel,footBtns);
+ dlg.append(footer);
+
+ let pickedUser=null,loadSeq=0,searchTimer=0,busy=false;
+ function syncPicked(){
+  saveBtn.disabled=busy||!pickedUser;
+  selectedLabel.textContent=pickedUser
+   ?("将归属给："+pickedUser.display_name+(pickedUser.nickname&&pickedUser.nickname!==pickedUser.username?"（"+pickedUser.username+"）":"")+(pickedUser.active?"":" · 已停用"))
+   :"请选择目标上传人";
+ }
+ function renderCandidates(items){
+  userList.replaceChildren();
+  const visible=items.filter(u=>isSuper||(!u.is_superuser&&u.role!=="superadmin"));
+  if(!visible.length){
+   userList.append(el("p","iv-note ic-empty","没有匹配的账号"));
+   return;
+  }
+  for(const u of visible){
+   const card=el("button","ic-user-item"+(pickedUser?.id===u.id?" is-selected":"")+(u.active?"":" is-disabled-acct"));
+   card.type="button";card.setAttribute("role","option");card.setAttribute("aria-selected",String(pickedUser?.id===u.id));
+   card.dataset.userId=String(u.id);
+   if(typeof cabinAvatar==="function")card.append(cabinAvatar(doc,{name:u.display_name,avatar:u.avatar},"cabin-avatar ic-user-avatar"));
+   const meta=el("div","ic-user-meta");
+   const title=el("strong","",u.display_name);
+   meta.append(title);
+   if(u.nickname&&u.nickname!==u.username)meta.append(el("small","","@"+u.username));
+   const badges=el("div","ic-user-badges");
+   badges.append(el("span","ic-role-pill role-"+u.role,u.role_label));
+   if(!u.active)badges.append(el("span","ic-pill-disabled","已停用"));
+   card.append(meta,badges);
+   card.onclick=()=>{
+    pickedUser=u;
+    userList.querySelectorAll(".ic-user-item").forEach(b=>{
+     const on=b===card;b.classList.toggle("is-selected",on);b.setAttribute("aria-selected",String(on));
+    });
+    syncPicked();
+   };
+   userList.append(card);
+  }
+ }
+ async function loadCandidates(){
+  const ticket=++loadSeq;
+  userList.replaceChildren(el("p","iv-note ic-empty","正在加载可选账号…"));
+  try{
+   const res=await api.request("/api/invoices/uploader_candidates/",{method:"POST",data:{q:searchInput.value.trim(),limit:120},signal:controller.signal});
+   if(ticket!==loadSeq||!dlg.open)return;
+   renderCandidates(res.items||[]);
+  }catch(err){
+   if(ticket===loadSeq&&dlg.open)userList.replaceChildren(el("p","iv-note iv-err-text",err.message||"加载账号列表失败"));
+  }
+ }
+ searchInput.addEventListener("input",()=>{win.clearTimeout(searchTimer);searchTimer=win.setTimeout(loadCandidates,200)});
+
+ async function submit(){
+  if(busy||!pickedUser)return;
+  if(!isSuper&&(pickedUser.is_superuser||pickedUser.role==="superadmin")){
+   alert.textContent="普通管理员不能将上传人修改为超级管理员";
+   return;
+  }
+  busy=true;alert.textContent="";saveBtn.disabled=true;saveBtn.textContent="保存中…";
+  const payload={
+   owner_id:pickedUser.id,
+   reason:reasonInput.value.trim(),
+   sync_attachments:syncAttCheck?syncAttCheck.checked:true,
+   include_children:includeChildrenCheck?includeChildrenCheck.checked:false,
+   targets:targets.map(t=>t.type==="file_attachment"
+    ?{type:"file_attachment",parent_type:t.parent_type,parent_id:t.parent_id,attachment_id:t.attachment_id}
+    :{type:t.type,id:t.id})
+  };
+  try{
+   const res=await api.request("/api/invoices/change_owner/",{method:"POST",data:payload,signal:controller.signal});
+   if(!dlg.open)return;
+   dlg.close();
+   if(options.onSaved)await options.onSaved(res);
+  }catch(err){
+   if(!dlg.open)return;
+   if(err.status===423&&single&&options.access){
+    const t=targets[0];
+    const lockKind=t.type==="resource"?"resource":t.type==="file_attachment"?t.parent_type:"learning";
+    const lockId=t.type==="file_attachment"?t.parent_id:t.id;
+    busy=false;saveBtn.textContent="确认修改";syncPicked();
+    if(t.type!=="invoice"){
+     options.access.authorize(lockKind,lockId,t.name||"受保护文件",saveBtn,submit);
+     return;
+    }
+   }
+   alert.textContent=err.message||"修改上传人失败";
+   busy=false;saveBtn.textContent="确认修改";syncPicked();
+  }
+ }
+ saveBtn.onclick=submit;
+ doc.body.append(dlg);
+ dlg.showModal();
+ loadCandidates();
+ searchInput.focus({preventScroll:true});
+}
+
+function cabinInvoiceCorrector(doc,win,api,options){
+ "use strict";
+ const el=(tag,cls,text)=>{const n=doc.createElement(tag);if(cls)n.className=cls;if(text!==undefined)n.textContent=text;return n};
+ const dlg=el("dialog","iv-modal ic-modal ic-invoice-modal");
+ dlg.setAttribute("aria-label","修改发票信息");
+ const alert=el("p","iv-alert");alert.setAttribute("role","alert");
+ const head=el("div","iv-row ic-modal-head");
+ const titleEl=el("h2","","修改发票信息");
+ const closeBtn=el("button","iv-btn","关闭");closeBtn.type="button";closeBtn.onclick=()=>dlg.close();
+ head.append(titleEl,closeBtn);
+ const body=el("div","ic-correct-body");
+ dlg.append(head,alert,body);
+ const controller=new win.AbortController();
+ dlg.addEventListener("close",()=>{
+  controller.abort();dlg.remove();
+  win.dispatchEvent(new win.Event("cabin-modal-closed"));
+ },{once:true});
+ doc.body.append(dlg);
+ dlg.showModal();
+
+ function makeField(parent,label,value,opts){
+  opts=opts||{};
+  const group=el("label","iv-field"+(opts.full?" iv-field-full":""));
+  const headEl=el("span","iv-field-head");
+  headEl.append(el("span","iv-field-title",label));
+  if(typeof opts.req==="boolean"){
+   headEl.append(el("span","iv-req-tag "+(opts.req?"is-req":"is-opt"),opts.req?"必填":"选填"));
+  }
+  const input=el(opts.choices?"select":"input");
+  if(opts.choices){
+   if(opts.emptyLabel!==undefined){
+    const opt=el("option","",opts.emptyLabel);opt.value="";input.append(opt);
+   }
+   for(const [k,v] of Object.entries(opts.choices)){
+    const opt=el("option","",v);opt.value=k;input.append(opt);
+   }
+  }else{
+   input.type=opts.type||"text";
+  }
+  input.value=value??"";
+  if(opts.placeholder)input.placeholder=opts.placeholder;
+  if(opts.maxLength)input.maxLength=opts.maxLength;
+  input.setAttribute("aria-label",label);
+  group.append(headEl,input);
+  parent.append(group);
+  return input;
+ }
+
+ function previewFilename(rule,filename,values,isAttachment,tag){
+  if(!rule||!Array.isArray(rule.fields)||!rule.fields.length)return filename||"";
+  const sep=rule.separator||"—";
+  const parts=[];
+  for(const f of rule.fields){
+   const v=String(values[f.key]||"").trim();
+   if(v)parts.push(v);
+   else if(f.required)parts.push("["+f.label+"]");
+  }
+  const extInfo=cabinRuleHelpers.splitExt(filename||"",rule.allowed_extensions);
+  let base=parts.join(sep);
+  if(isAttachment){
+   let clean=String(tag||"").trim().replace(/^[—\-_－·•\s]+/,"").replace(/[\\/:*?"<>|（）()\r\n\t]+/g,"").trim().slice(0,20);
+   base=(base||"附件")+sep+(clean||"行程单");
+  }
+  return (base||extInfo.stem)+(extInfo.extDot||"");
+ }
+
+ async function load(){
+  body.replaceChildren(el("p","iv-note","正在加载发票信息…"));
+  alert.textContent="";
+  const req={};
+  if(options.record_id!=null)req.record_id=options.record_id;
+  if(options.doc_id)req.doc_id=options.doc_id;
+  if(options.target_type)req.target_type=options.target_type;
+  if(options.target_id)req.target_id=options.target_id;
+  try{
+   const data=await api.request("/api/invoices/correct_load/",{method:"POST",data:req,signal:controller.signal});
+   if(!dlg.open)return;
+   render(data);
+  }catch(err){
+   if(!dlg.open)return;
+   if(err.status===423&&options.access&&options.lockKind&&options.lockId){
+    options.access.authorize(options.lockKind,options.lockId,options.lockName||"受保护文件",closeBtn,load);
+    return;
+   }
+   body.replaceChildren();
+   alert.textContent=err.message||"加载发票信息失败";
+  }
+ }
+
+ function render(data){
+  body.replaceChildren();
+  const labels=data.labels||{};
+  const rule=data.rule||null;
+  const mapping=data.mapping||{};
+  const topKeys=["number","total","date"];
+  const moreKeys=["type","code","check","net","tax","buyer","buyer_tax","seller","seller_tax"];
+  const fullWidth=new Set(["buyer","seller"]);
+
+  const meta=el("div","ic-summary-box");
+  const modeBadge=data.mode==="ocr_invoice"?"OCR 发票":data.mode==="manual_invoice"?"手动上传发票":"关联附件";
+  const metaLine=el("div","ic-summary-line");
+  metaLine.append(el("span","iv-pill iv-pill-accent",modeBadge),el("strong","",data.filename||""));
+  meta.append(metaLine,el("small","iv-note","所在目录："+(data.folder?.path||"")));
+  body.append(meta);
+
+  if(data.mode==="ocr_invoice"){
+   titleEl.textContent="修改发票信息";
+   const pageStates=data.pages.map(p=>({
+    ...p,
+    origFields:{...p.fields},
+    fields:{...p.fields},
+    values:{...p.values}
+   }));
+   let activeIdx=Math.max(0,pageStates.findIndex(p=>p.id===data.active_page_id));
+   const coreVerify=new Set(data.core_verify_fields||["type","code","number","date","total","net","check","buyer_tax","seller_tax"]);
+
+   const pageTabs=el("div","ic-page-tabs");
+   const editorHost=el("div","ic-page-host");
+   const warnBanner=el("div","ic-warn-banner");warnBanner.hidden=true;
+   if(pageStates.length>1)body.append(pageTabs);
+   body.append(editorHost,warnBanner);
+
+   function isPageDirty(ps){
+    return Object.keys(labels).some(k=>(ps.fields[k]||"")!==(ps.origFields[k]||""))||
+     (rule?.fields||[]).some(f=>(ps.values[f.key]||"")!==(data.pages.find(x=>x.id===ps.id)?.values?.[f.key]||""));
+   }
+   function syncVerifiedWarning(){
+    const affected=pageStates.filter(ps=>ps.is_verified&&[...coreVerify].some(k=>(ps.fields[k]||"")!==(ps.origFields[k]||"")));
+    warnBanner.hidden=!affected.length;
+    if(affected.length){
+     warnBanner.textContent="提示：已变更核心验真字段，保存后将自动清空第 "+affected.map(x=>x.page).join("、")+" 页的「已验真」状态。如需重新查验，请勾选下方「保存后立即重新验真」。";
+    }
+   }
+   function renderTabs(){
+    if(pageStates.length<=1)return;
+    pageTabs.replaceChildren();
+    pageStates.forEach((ps,idx)=>{
+     const b=el("button","ic-page-tab"+(idx===activeIdx?" is-active":"")+(isPageDirty(ps)?" is-dirty":""));
+     b.type="button";
+     b.append(el("span","","第 "+ps.page+" 页"),el("small","",ps.kind==="attachment"?"附件":ps.state_label));
+     b.onclick=()=>{activeIdx=idx;renderTabs();renderActivePage()};
+     pageTabs.append(b);
+    });
+   }
+   function renderActivePage(){
+    const ps=pageStates[activeIdx];
+    editorHost.replaceChildren();
+    if(ps.kind!=="invoice"){
+     editorHost.append(el("p","iv-note","第 "+ps.page+" 页为非发票页面，无需编辑票面字段。"));
+     return;
+    }
+    const layout=el("div",data.can_preview&&ps.preview_url?"iv-grid ic-split-preview":"");
+    if(data.can_preview&&ps.preview_url){
+     const img=el("img","iv-preview");img.src=ps.preview_url;img.alt="第 "+ps.page+" 页原件预览";
+     img.onclick=()=>img.classList.toggle("zoomed");
+     const pBox=el("div","iv-box");pBox.append(img);
+     layout.append(pBox);
+    }
+    const formStack=el("div","ic-form-stack");
+    const statusLine=el("div","ic-page-status");
+    statusLine.append(
+     el("span","iv-pill",ps.state_label),
+     el("span","iv-pill "+(ps.is_verified?"iv-pill-ok":""),ps.is_verified?"已验真":"未验真"),
+     ps.reason?el("small","iv-note",ps.reason):""
+    );
+    formStack.append(statusLine);
+
+    const pinnedBox=el("div","ic-pinned-box");
+    pinnedBox.append(el("strong","ic-box-title","核心票面信息与目录命名字段"));
+    const pinnedGrid=el("div","iv-fields iv-fields-2col");
+    const namePreview=el("div","ic-name-preview");
+    const namePreviewVal=el("strong","");
+    namePreview.append(el("span","","保存后文件名预览："),namePreviewVal);
+
+    function syncMappedValues(){
+     if(rule){
+      for(const f of rule.fields){
+       const target=mapping[f.key];
+       if(target&&Object.prototype.hasOwnProperty.call(labels,target)&&ps.fields[target]){
+        ps.values[f.key]=ps.fields[target];
+       }
+      }
+     }
+     namePreviewVal.textContent=pageStates.length===1?previewFilename(rule,data.filename,ps.values,false,""):(data.filename+"（多页按汇总模板自动更新）");
+     syncVerifiedWarning();
+     renderTabs();
+    }
+
+    for(const k of topKeys){
+     const inp=makeField(pinnedGrid,k==="total"?"金额（价税合计）":(labels[k]||k),ps.fields[k]||"",{req:true,placeholder:k==="date"?"YYYYMMDD":""});
+     inp.dataset.invoiceField=k;
+     inp.oninput=()=>{ps.fields[k]=inp.value;syncMappedValues()};
+    }
+    // Show directory naming rule fields not already bound to the 3 pinned fields
+    const extraRuleInputs={};
+    if(rule){
+     for(const f of rule.fields){
+      const target=mapping[f.key];
+      if(topKeys.includes(target))continue;
+      const val=target&&Object.prototype.hasOwnProperty.call(labels,target)?(ps.fields[target]||ps.values[f.key]||""):(ps.values[f.key]||"");
+      const inp=makeField(pinnedGrid,"目录规则 · "+f.label,val,{req:!!f.required});
+      inp.dataset.ruleField=f.key;
+      inp.oninput=()=>{
+       ps.values[f.key]=inp.value;
+       if(target&&Object.prototype.hasOwnProperty.call(labels,target)&&moreInputs[target]){
+        ps.fields[target]=inp.value;moreInputs[target].value=inp.value;
+       }
+       syncMappedValues();
+      };
+      extraRuleInputs[f.key]=inp;
+     }
+    }
+    pinnedBox.append(pinnedGrid,namePreview);
+    formStack.append(pinnedBox);
+
+    const moreDetails=el("details","ic-more-fields");
+    moreDetails.append(el("summary","","展开编辑完整票面字段（票种、发票代码、校验码、不含税金额、税额、购销方等）"));
+    const moreGrid=el("div","iv-fields iv-fields-2col");
+    const moreInputs={};
+    for(const k of moreKeys){
+     const inp=makeField(moreGrid,labels[k]||k,ps.fields[k]||"",{
+      choices:k==="type"?data.types:null,
+      full:fullWidth.has(k)
+     });
+     inp.dataset.invoiceField=k;
+     const onChg=()=>{
+      ps.fields[k]=inp.value;
+      if(rule){
+       for(const f of rule.fields){
+        if(mapping[f.key]===k&&extraRuleInputs[f.key]){
+         ps.values[f.key]=inp.value;extraRuleInputs[f.key].value=inp.value;
+        }
+       }
+      }
+      syncMappedValues();
+     };
+     inp.oninput=onChg;if(k==="type")inp.onchange=onChg;
+     moreInputs[k]=inp;
+    }
+    moreDetails.append(moreGrid);
+    formStack.append(moreDetails);
+    layout.append(formStack);
+    editorHost.append(layout);
+    syncMappedValues();
+   }
+
+   renderTabs();
+   renderActivePage();
+
+   const optsBox=el("div","ic-options");
+   let syncAttCheck=null,reverifyCheck=null;
+   const linked=data.linked_attachments||[];
+   if(linked.length){
+    const lbl=el("label","ic-check-row");
+    syncAttCheck=el("input");syncAttCheck.type="checkbox";syncAttCheck.checked=true;
+    const sample=linked.slice(0,2).map(a=>a.filename).join("、")+(linked.length>2?" 等 "+linked.length+" 份":"");
+    lbl.append(syncAttCheck,el("span","","同步更新关联附件的关联票号与文件名（"+sample+"）"));
+    optsBox.append(lbl);
+   }
+   if(pageStates.some(p=>p.can_reverify)){
+    const lbl=el("label","ic-check-row");
+    reverifyCheck=el("input");reverifyCheck.type="checkbox";reverifyCheck.checked=false;
+    lbl.append(reverifyCheck,el("span","","保存后立即重新验真（将调用百度验真接口，可能产生费用，默认不勾选）"));
+    optsBox.append(lbl);
+   }
+   if(optsBox.childElementCount)body.append(optsBox);
+
+   const reasonGroup=el("label","iv-field iv-field-full ic-reason-field");
+   reasonGroup.append(el("span","","修改原因（选填）"));
+   const reasonInput=el("input");reasonInput.type="text";reasonInput.maxLength=200;
+   reasonInput.placeholder="选填，将记录到审计日志与发票处理历史";
+   reasonGroup.append(reasonInput);
+   body.append(reasonGroup);
+
+   const footer=el("div","iv-modal-footer");
+   const cancelBtn=el("button","iv-btn","取消");cancelBtn.type="button";cancelBtn.onclick=()=>dlg.close();
+   const saveBtn=el("button","iv-btn iv-main","保存修改");saveBtn.type="button";
+   footer.append(el("span","iv-footer-hint","修改票号或代码将自动按目录查重范围查重，撞号将拦截保存。"),(() => {const r=el("div","iv-row");r.append(cancelBtn,saveBtn);return r})());
+   body.append(footer);
+
+   saveBtn.onclick=async()=>{
+    alert.textContent="";saveBtn.disabled=true;saveBtn.textContent="保存中…";
+    try{
+     const res=await api.request("/api/invoices/correct_save/",{method:"POST",data:{
+      mode:"ocr_invoice",
+      doc_id:data.doc_id,
+      pages:pageStates.filter(p=>p.kind==="invoice").map(p=>({id:p.id,fields:p.fields,values:p.values})),
+      sync_attachments:syncAttCheck?syncAttCheck.checked:true,
+      reverify:reverifyCheck?reverifyCheck.checked:false,
+      reason:reasonInput.value.trim()
+     },signal:controller.signal});
+     if(!dlg.open)return;
+     dlg.close();
+     win.dispatchEvent(new win.Event("cabin-review-changed"));
+     if(options.onSaved)await options.onSaved(res);
+    }catch(err){
+     if(!dlg.open)return;
+     if(/未税|不含税|税额|代码|校验码|票种/.test(err.message||""))dlg.querySelectorAll(".ic-more-fields").forEach(d=>{d.open=true});
+     alert.textContent=err.message||"保存失败";
+     alert.scrollIntoView({block:"nearest"});
+     saveBtn.disabled=false;saveBtn.textContent="保存修改";
+    }
+   };
+   return;
+  }
+
+  if(data.mode==="manual_invoice"){
+   titleEl.textContent="修改发票信息（手动上传）";
+   const invFields={...(data.fields||{})};
+   const ruleValues={...(data.values||{})};
+   const pinnedBox=el("div","ic-pinned-box");
+   pinnedBox.append(el("strong","ic-box-title","核心票面信息与目录命名字段"));
+   const pinnedGrid=el("div","iv-fields iv-fields-2col");
+   const namePreview=el("div","ic-name-preview");
+   const namePreviewVal=el("strong","");
+   namePreview.append(el("span","","保存后文件名预览："),namePreviewVal);
+   const extraRuleInputs={};
+   const moreInputs={};
+
+   function syncManual(){
+    if(rule){
+     for(const f of rule.fields){
+      const target=mapping[f.key];
+      if(target&&Object.prototype.hasOwnProperty.call(labels,target)&&invFields[target]){
+       ruleValues[f.key]=invFields[target];
+      }
+     }
+    }
+    namePreviewVal.textContent=previewFilename(rule,data.filename,ruleValues,false,"");
+   }
+
+   for(const k of topKeys){
+    const mappedRule=rule?.fields?.find(f=>mapping[f.key]===k);
+    const inp=makeField(pinnedGrid,k==="total"?"金额（价税合计）":(labels[k]||k),invFields[k]||"",{
+     req:!!mappedRule?.required,
+     placeholder:k==="date"?"YYYYMMDD":k==="total"?"例如 1280.50":""
+    });
+    inp.dataset.invoiceField=k;
+    inp.oninput=()=>{invFields[k]=inp.value;syncManual()};
+   }
+   if(rule){
+    for(const f of rule.fields){
+     const target=mapping[f.key];
+     if(topKeys.includes(target))continue;
+     const val=target&&Object.prototype.hasOwnProperty.call(labels,target)?(invFields[target]||ruleValues[f.key]||""):(ruleValues[f.key]||"");
+     const inp=makeField(pinnedGrid,"目录规则 · "+f.label,val,{req:!!f.required});
+     inp.dataset.ruleField=f.key;
+     inp.oninput=()=>{
+      ruleValues[f.key]=inp.value;
+      if(target&&Object.prototype.hasOwnProperty.call(labels,target)&&moreInputs[target]){
+       invFields[target]=inp.value;moreInputs[target].value=inp.value;
+      }
+      syncManual();
+     };
+     extraRuleInputs[f.key]=inp;
+    }
+   }
+   pinnedBox.append(pinnedGrid,namePreview,el("p","iv-note","修正后的金额与票面字段会一并保存在快照中（即使目录命名规则不含金额），供 Excel 批量导出与附件金额匹配读取。"));
+   body.append(pinnedBox);
+
+   const moreDetails=el("details","ic-more-fields");
+   moreDetails.append(el("summary","","展开补填其他票面字段（票种、发票代码、校验码、不含税金额、税额、购销方等）"));
+   const moreGrid=el("div","iv-fields iv-fields-2col");
+   for(const k of moreKeys){
+    const inp=makeField(moreGrid,labels[k]||k,invFields[k]||"",{
+     choices:k==="type"?data.types:null,
+     emptyLabel:k==="type"?"未选择":undefined,
+     full:fullWidth.has(k)
+    });
+    inp.dataset.invoiceField=k;
+    const onChg=()=>{
+     invFields[k]=inp.value;
+     if(rule){
+      for(const f of rule.fields){
+       if(mapping[f.key]===k&&extraRuleInputs[f.key]){
+        ruleValues[f.key]=inp.value;extraRuleInputs[f.key].value=inp.value;
+       }
+      }
+     }
+     syncManual();
+    };
+    inp.oninput=onChg;if(k==="type")inp.onchange=onChg;
+    moreInputs[k]=inp;
+   }
+   moreDetails.append(moreGrid);
+   body.append(moreDetails);
+   syncManual();
+
+   let syncAttCheck=null;
+   const linked=data.linked_attachments||[];
+   if(linked.length){
+    const optsBox=el("div","ic-options");
+    const lbl=el("label","ic-check-row");
+    syncAttCheck=el("input");syncAttCheck.type="checkbox";syncAttCheck.checked=true;
+    const sample=linked.slice(0,2).map(a=>a.filename).join("、")+(linked.length>2?" 等 "+linked.length+" 份":"");
+    lbl.append(syncAttCheck,el("span","","同步更新关联附件的关联票号与文件名（"+sample+"）"));
+    optsBox.append(lbl);
+    body.append(optsBox);
+   }
+
+   const reasonGroup=el("label","iv-field iv-field-full ic-reason-field");
+   reasonGroup.append(el("span","","修改原因（选填）"));
+   const reasonInput=el("input");reasonInput.type="text";reasonInput.maxLength=200;
+   reasonInput.placeholder="选填，将记录到站点审计日志";
+   reasonGroup.append(reasonInput);
+   body.append(reasonGroup);
+
+   const footer=el("div","iv-modal-footer");
+   const cancelBtn=el("button","iv-btn","取消");cancelBtn.type="button";cancelBtn.onclick=()=>dlg.close();
+   const saveBtn=el("button","iv-btn iv-main","保存修改");saveBtn.type="button";
+   footer.append(el("span","iv-footer-hint","将按当前目录命名规则重命名文件并写回快照。"),(() => {const r=el("div","iv-row");r.append(cancelBtn,saveBtn);return r})());
+   body.append(footer);
+
+   saveBtn.onclick=async()=>{
+    alert.textContent="";saveBtn.disabled=true;saveBtn.textContent="保存中…";
+    try{
+     const res=await api.request("/api/invoices/correct_save/",{method:"POST",data:{
+      mode:"manual_invoice",
+      target_type:data.target_type,
+      target_id:data.target_id,
+      fields:invFields,
+      values:ruleValues,
+      sync_attachments:syncAttCheck?syncAttCheck.checked:true,
+      reason:reasonInput.value.trim()
+     },signal:controller.signal});
+     if(!dlg.open)return;
+     dlg.close();
+     win.dispatchEvent(new win.Event("cabin-review-changed"));
+     if(options.onSaved)await options.onSaved(res);
+    }catch(err){
+     if(!dlg.open)return;
+     if(/未税|不含税|税额|代码|校验码|票种/.test(err.message||""))dlg.querySelectorAll(".ic-more-fields").forEach(d=>{d.open=true});
+     alert.textContent=err.message||"保存失败";
+     alert.scrollIntoView({block:"nearest"});
+     saveBtn.disabled=false;saveBtn.textContent="保存修改";
+    }
+   };
+   return;
+  }
+
+  // mode === 'attachment'
+  titleEl.textContent="修改关联附件信息";
+  const attValues={...(data.values||{})};
+  const layout=el("div",data.can_preview&&data.preview_url?"iv-grid ic-split-preview":"");
+  if(data.can_preview&&data.preview_url){
+   const img=el("img","iv-preview");img.src=data.preview_url;img.alt="附件预览";
+   img.onclick=()=>img.classList.toggle("zoomed");
+   const pBox=el("div","iv-box");pBox.append(img);
+   layout.append(pBox);
+  }
+  const formStack=el("div","ic-form-stack");
+  const pinnedBox=el("div","ic-pinned-box");
+  pinnedBox.append(el("strong","ic-box-title","附件识别与关联信息"));
+  const grid=el("div","iv-fields iv-fields-2col");
+  const amtInput=makeField(grid,"识别金额",data.amount||"",{placeholder:"例如 154.70"});
+  const dateInput=makeField(grid,"识别日期",data.date||"",{placeholder:"YYYYMMDD"});
+  const tagInput=makeField(grid,"附件后缀标签",data.tag||"",{placeholder:"留空默认「行程单」"});
+  const invChoices={};
+  for(const inv of (data.folder_invoices||[])){
+   invChoices[inv.id]=(inv.filename||inv.number)+" · 票号 "+(inv.number||"无")+" · ¥"+(inv.total||"—")+(inv.seller?" · "+inv.seller:"");
+  }
+  const invSelect=makeField(grid,"关联同目录主发票",data.matched_invoice_id||"",{choices:invChoices,emptyLabel:"不关联发票（作为独立附件）",full:true});
+  const ruleInputs={};
+  if(rule){
+   for(const f of rule.fields){
+    const inp=makeField(grid,"目录规则 · "+f.label,attValues[f.key]||"",{req:!!f.required});
+    inp.dataset.ruleField=f.key;
+    inp.oninput=()=>{attValues[f.key]=inp.value;syncAttPreview()};
+    ruleInputs[f.key]=inp;
+   }
+  }
+  const namePreview=el("div","ic-name-preview");
+  const namePreviewVal=el("strong","");
+  namePreview.append(el("span","","保存后附件文件名预览："),namePreviewVal);
+  function syncAttPreview(){
+   namePreviewVal.textContent=previewFilename(rule,data.filename,attValues,true,tagInput.value);
+  }
+  tagInput.oninput=syncAttPreview;
+  invSelect.onchange=()=>{
+   const inv=(data.folder_invoices||[]).find(x=>x.id===invSelect.value);
+   if(inv&&rule){
+    for(const f of rule.fields){
+     const target=mapping[f.key]||"common";
+     let val="";
+     if(target!=="common"&&target!=="page"&&inv.fields&&inv.fields[target])val=String(inv.fields[target]);
+     else if(inv.values&&inv.values[f.key])val=String(inv.values[f.key]);
+     else if(target==="number"&&inv.number)val=inv.number;
+     else if(target==="date"&&inv.date)val=inv.date;
+     else if(target==="total"&&inv.total)val=inv.total;
+     if(val){
+      attValues[f.key]=val;
+      if(ruleInputs[f.key])ruleInputs[f.key].value=val;
+     }
+    }
+   }
+   syncAttPreview();
+  };
+  pinnedBox.append(grid,namePreview);
+  formStack.append(pinnedBox);
+  layout.append(formStack);
+  body.append(layout);
+  syncAttPreview();
+
+  const reasonGroup=el("label","iv-field iv-field-full ic-reason-field");
+  reasonGroup.append(el("span","","修改原因（选填）"));
+  const reasonInput=el("input");reasonInput.type="text";reasonInput.maxLength=200;
+  reasonInput.placeholder="选填，将记录到审计日志与附件处理历史";
+  reasonGroup.append(reasonInput);
+  body.append(reasonGroup);
+
+  const footer=el("div","iv-modal-footer");
+  const cancelBtn=el("button","iv-btn","取消");cancelBtn.type="button";cancelBtn.onclick=()=>dlg.close();
+  const saveBtn=el("button","iv-btn iv-main","保存修改");saveBtn.type="button";
+  footer.append(el("span","iv-footer-hint","切换关联主发票将自动同步规则字段并重命名附件文件。"),(() => {const r=el("div","iv-row");r.append(cancelBtn,saveBtn);return r})());
+  body.append(footer);
+
+  saveBtn.onclick=async()=>{
+   alert.textContent="";saveBtn.disabled=true;saveBtn.textContent="保存中…";
+   try{
+    const res=await api.request("/api/invoices/correct_save/",{method:"POST",data:{
+     mode:"attachment",
+     record_id:data.record_id,
+     amount:amtInput.value.trim(),
+     date:dateInput.value.trim(),
+     tag:tagInput.value.trim(),
+     matched_invoice_id:invSelect.value,
+     values:attValues,
+     reason:reasonInput.value.trim()
+    },signal:controller.signal});
+    if(!dlg.open)return;
+    dlg.close();
+    win.dispatchEvent(new win.Event("cabin-review-changed"));
+    if(options.onSaved)await options.onSaved(res);
+   }catch(err){
+    if(!dlg.open)return;
+    alert.textContent=err.message||"保存失败";
+    alert.scrollIntoView({block:"nearest"});
+    saveBtn.disabled=false;saveBtn.textContent="保存修改";
+   }
+  };
+ }
+
+ load();
 }

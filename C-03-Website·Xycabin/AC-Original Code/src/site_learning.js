@@ -10,7 +10,72 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
      sortKey="index", direction="asc", headings=new Map(),
      columns=[["index","索引号"],["name","名称"],["modified","修改时间"],["type","文件类型"],["size","文件大小"],["owner","上传人"]];
  var groupNames=new Map(columns);
- var selection=createCabinBatchSelection(doc,"批量删除",trashSelected,{canManage:function(item){return item.can_manage},download:downloadSelected});
+ function formatOwnerNotice(res){
+  var parts=["已修改 "+res.updated+" 项上传人为 "+(res.owner||"目标账号")];
+  if(res.synced_attachments)parts.push("同步关联附件 "+res.synced_attachments+" 份");
+  if(res.synced_children)parts.push("同步子项 "+res.synced_children+" 个");
+  if(res.failed)parts.push("失败 "+res.failed+" 项");
+  return parts.join("，");
+ }
+ function openOwnerEditor(items){
+  if(!items||!items.length||busy||!ready)return;
+  cabinOwnerEditor(doc,win,api,{
+   targets:items.map(function(item){
+    return {
+     type:item.resource?"resource":"learning",
+     id:item.resource||item.id,
+     name:item.name,
+     kind:item.kind,
+     owner:item.owner,
+     person:item.person,
+     has_invoice_doc:!!item.has_invoice_doc,
+     invoice_kind:item.invoice_kind||"",
+     in_invoice_folder:bills.hasPolicy()
+    };
+   }),
+   access:access,
+   onSaved:function(res){
+    notice(formatOwnerNotice(res),!!res.failed);
+    requestReload();
+   }
+  });
+ }
+ function openInvoiceCorrector(item){
+  if(!item||item.kind==="folder"||busy||!ready)return;
+  cabinInvoiceCorrector(doc,win,api,{
+   target_type:item.resource?"resource":"learning",
+   target_id:item.resource||item.id,
+   record_id:item.invoice_record_id||undefined,
+   access:access,
+   lockKind:item.resource?"resource":"learning",
+   lockId:item.resource||item.id,
+   lockName:item.name,
+   onSaved:function(res){
+    if(item.resource&&library!=="learning"&&res.filename){
+     var nextStem=activeRule?cabinRuleHelpers.splitExt(res.filename,activeRule.allowed_extensions).stem.slice(0,100):res.filename.slice(0,100);
+     onResourceChange(item.resource,nextStem);
+    }
+    var parts=["发票信息已保存"];
+    if(res.filename&&res.filename!==item.name)parts.push("文件名已更新为 "+res.filename);
+    if(res.synced_attachments&&res.synced_attachments.length)parts.push("同步更新 "+res.synced_attachments.length+" 份关联附件");
+    if(res.verify_warning)parts.push("重新验真提示："+res.verify_warning);
+    else if(res.verify_results&&res.verify_results.length)parts.push("重新验真："+res.verify_results.map(function(v){return v.state_label||v.error||"已完成"}).join("、"));
+    notice(parts.join("；"),!!res.verify_warning);
+    requestReload();
+   }
+  });
+ }
+ var selection=createCabinBatchSelection(doc,"批量删除",trashSelected,{
+  canManage:function(item){return item.can_manage},
+  download:downloadSelected,
+  extraActions:[{
+   label:"批量修改上传人",
+   className:"batch-owner-btn",
+   visible:function(){return cabinCanCorrect(api)},
+   enabled:function(items){return items.length>0},
+   run:function(items){openOwnerEditor(items)}
+  }]
+ });
  var uploadDialog=$("upload-dialog"), uploadForm=$("upload-form"), selectedUploads=[], uploadRules=null,
      activeRule=null, directPublish=false, availableRules=[], renameRuleEditor=null;
  var uploadInvoiceBtn=node("button","上传发票","button btn"), uploadAttachmentBtn=node("button","上传附件","button btn");
@@ -626,6 +691,12 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
     if(open)menu.push({label:"打开说明页",run:()=>open.click()});
     menu.push(...extra.actions);
    }
+   const canEditOwner=!!(item.can_change_owner||cabinCanCorrect(api));
+   const canEditInv=!isFolder&&canEditOwner&&(item.can_edit_invoice||bills.hasPolicy()||item.has_invoice_doc);
+   if(canEditOwner){
+    menu.push("-",{label:"修改上传人",run:()=>openOwnerEditor([item])});
+    if(canEditInv)menu.push({label:"修改发票信息",run:()=>openInvoiceCorrector(item)});
+   }
    if(item.can_manage){
     item.parent=folder;row.classList.add("learning-draggable");
     row.addEventListener("pointerdown",function(event){beginDrag(event,item,row)});
@@ -645,7 +716,8 @@ function createCabinLearning(doc,win,api,openLogin,motion,T,resourceDownload,onR
    main.append(glyph,title);first.append(main);actions.append(controls);
    var date=node("td","","learning-col-modified");date.append(modified);
    const author=node("td");
-   if(item.person)author.append(cabinPerson(item,doc));
+   if(canEditOwner)author.append(cabinOwnerButton(doc,item,()=>openOwnerEditor([item])));
+   else if(item.person)author.append(cabinPerson(item,doc));
    else author.textContent=item.owner||"未记录";
    row.append(select,indexCell(item,row),first,date,node("td",item.file_type||"无扩展名"),
     node("td",cabinFolderSizeLabel(item),"learning-col-size"),author);

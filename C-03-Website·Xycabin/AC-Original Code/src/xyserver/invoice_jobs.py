@@ -15,7 +15,7 @@ from . import invoice_ocr as ocr
 from .invoice_policy import (RELEASED,LABELS,require,option,original,key,private,folder_for,
                              mapping,effective_folder_rule,stamp)
 from .models import (InvoiceDocument,InvoiceRecord,InvoiceTask,InvoiceEvent,LearningItem,
-                     Resource,SiteSettings,UploadFieldSnapshot,UploadSubmission,Category)
+                     Resource,SiteSettings,UploadFieldSnapshot,UploadSubmission,Category,User)
 from .folder_rules import (allocate_unique_rule_filename, compose_filename, is_single_required_rule,
                            next_timestamp_collision_name, validate_field_value)
 from .learning import insert_item
@@ -39,8 +39,15 @@ def record(r,state,note,actor=None,**details):
 
 
 def eligible(r,opts,reason,actor=None,**details):
-    from .invoice_policy import direct
-    if opts['manual'] and not direct(r.document.owner,r.document.folder) and r.booked is None and r.state!='approval':
+    from .invoice_policy import direct, publication
+    owner=r.document.owner
+    reassigned=bool((r.document.options or {}).get('owner_reassigned'))
+    direct_ok=direct(owner,r.document.folder) or (
+        reassigned and owner is not None and owner.removed_at is None
+        and owner.registration_status==User.RegistrationStatus.APPROVED
+        and (owner.is_staff or publication(r.document.folder)=='direct')
+    )
+    if opts['manual'] and not direct_ok and r.booked is None and r.state!='approval':
         record(r,'approval',reason+'，待投稿审核',actor,**details)
         return
     if r.duplicate_id:
@@ -77,7 +84,7 @@ def _folder_used_name_keys(folder,*,exclude_doc_id=None):
     return used
 
 
-def update_doc(d):
+def update_doc(d,*,actor=None):
     states=set(d.pages.values_list('state',flat=True))
     done=states and states.issubset(RELEASED)
     d.stage='released' if done else 'partial' if states.intersection(RELEASED) else 'pending'
@@ -88,8 +95,17 @@ def update_doc(d):
         require(rule_token(rule)==d.options.get('rule') and
                 all(opts[k]==d.options[k] for k in ('verify','manual','material','mode')),
                 '目标规则已变化，需复核后重新提交')
-        require(d.owner and d.owner.is_active,'上传账号已停用')
-        folder_for(d.owner,d.folder_id)
+        reassigned=bool((d.options or {}).get('owner_reassigned'))
+        if reassigned:
+            require(d.owner and d.owner.removed_at is None and d.owner.registration_status==User.RegistrationStatus.APPROVED,
+                    '上传账号不可用或已被删除')
+            if actor is not None:
+                folder_for(actor,d.folder_id)
+            else:
+                require(LearningItem.active().filter(pk=d.folder_id,kind='folder').exists(),'目标文件夹已不存在')
+        else:
+            require(d.owner and d.owner.is_active,'上传账号已停用')
+            folder_for(d.owner,d.folder_id)
         require(hashlib.sha256(original(d).read_bytes()).hexdigest()==d.digest,'原件校验失败')
         name=d.filename
         suffix=Path(name).suffix
@@ -371,7 +387,7 @@ def confirm_original(r):
     return bool(r.fields.get('buyer') and r.fields.get('seller'))
 
 
-def execute_verify(record_pk,*,manual=False,actor=None,retries_left=0):
+def execute_verify(record_pk,*,manual=False,actor=None,retries_left=0,skip_original_check=False):
     r=InvoiceRecord.objects.select_related('document__folder').get(pk=record_pk)
     if r.document.stage not in ('pending','partial','released'):
         return r
@@ -389,13 +405,14 @@ def execute_verify(record_pk,*,manual=False,actor=None,retries_left=0):
     opts=option(r.document.folder)
     if not manual:
         require(opts['verify'],'文件夹已关闭核验，需人工复核')
-    matches=confirm_original(r)
+    admin_corrected=manual and (skip_original_check or r.events.filter(details__action='correct').exists())
+    matches=True if admin_corrected else confirm_original(r)
     if not manual and opts['mode']=='strict' and not matches:
         with transaction.atomic():
             row=InvoiceRecord.objects.select_for_update().get(pk=r.pk)
             if row.state==prior:
                 record(row,'review','票面与提交信息不一致，需复核原件后再验真',actor)
-                update_doc(row.document)
+                update_doc(row.document,actor=actor)
         return InvoiceRecord.objects.get(pk=r.pk)
     try:
         result,detail=ocr.verify(r.document.folder,r.fields)
@@ -450,7 +467,7 @@ def execute_verify(record_pk,*,manual=False,actor=None,retries_left=0):
             elif opts['mode']=='loose' and status in ('mismatch','missing'):
                 status='archived'
             record(r,status,note,actor,**details)
-        update_doc(doc)
+        update_doc(doc,actor=actor)
         return r
 
 
@@ -460,8 +477,8 @@ def verify_task(task):
                    retries_left=max(0,len(DELAYS)-task.tries))
 
 
-def verify_now(user,record_pk):
-    return execute_verify(record_pk,manual=True,actor=user,retries_left=0)
+def verify_now(user,record_pk,*,skip_original_check=False):
+    return execute_verify(record_pk,manual=True,actor=user,retries_left=0,skip_original_check=skip_original_check)
 
 
 def queue_verify(user,record_pk):
@@ -509,7 +526,7 @@ def review(user,pk,action,note,offset=''):
             eligible(r,opts,note,user,previous=old)
     else:
         raise ValidationError('操作无效')
-    update_doc(doc)
+    update_doc(doc,actor=user)
 
 
 def process(task):

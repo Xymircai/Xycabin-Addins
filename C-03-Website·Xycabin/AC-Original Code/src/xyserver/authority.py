@@ -5,6 +5,7 @@ INVOICE_CAPS = {
     'folder_export': '文件批量导出', 'invoice_ocr': '发票识别管理', 'invoice_verify': '发票核验管理',
     'invoice_review': '发票异常复核', 'invoice_original': '发票原件查看',
     'invoice_stats': '发票统计分析', 'invoice_cost': 'API 费用管理',
+    'invoice_correct': '修改上传人与发票信息',
 }
 CAPS = {
     **INVOICE_CAPS,

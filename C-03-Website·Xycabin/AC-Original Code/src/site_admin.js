@@ -2437,9 +2437,74 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
  function libraryVisibility(item){
   return item.visibility_status==='inherited'?'继承上级':visibilityLabels[item.audience]||visibilityLabels.all;
  }
- function libraryTable(target,sortable,sortState){
+ function openAdminOwner(items,refresh){
+  if(!items||!items.length)return;
+  cabinOwnerEditor(doc,win,api,{
+   targets:items.map(function(item){
+    return {
+     type:item.resource?'resource':'learning',
+     id:item.resource||item.id,
+     name:item.name,
+     kind:item.kind,
+     owner:item.owner,
+     person:item.person,
+     has_invoice_doc:!!item.has_invoice_doc,
+     invoice_kind:item.invoice_kind||'',
+     in_invoice_folder:!!item.can_edit_invoice
+    };
+   }),
+   access:api.downloadAccess,
+   onSaved:async function(res){
+    var parts=['已修改 '+res.updated+' 项上传人为 '+(res.owner||'目标账号')];
+    if(res.synced_attachments)parts.push('同步关联附件 '+res.synced_attachments+' 份');
+    if(res.synced_children)parts.push('同步子项 '+res.synced_children+' 个');
+    if(res.failed)parts.push('失败 '+res.failed+' 项');
+    notify(parts.join('，'));
+    if(refresh)await refresh();
+   }
+  });
+ }
+ function openAdminInvoice(item,refresh){
+  if(!item||item.kind==='folder')return;
+  cabinInvoiceCorrector(doc,win,api,{
+   target_type:item.resource?'resource':'learning',
+   target_id:item.resource||item.id,
+   record_id:item.invoice_record_id||undefined,
+   access:api.downloadAccess,
+   lockKind:item.resource?'resource':'learning',
+   lockId:item.resource||item.id,
+   lockName:item.name,
+   onSaved:async function(res){
+    var parts=['发票信息已保存'];
+    if(res.filename&&res.filename!==item.name)parts.push('文件名已更新为 '+res.filename);
+    if(res.synced_attachments&&res.synced_attachments.length)parts.push('同步更新 '+res.synced_attachments.length+' 份关联附件');
+    if(res.verify_warning)parts.push('重新验真提示：'+res.verify_warning);
+    notify(parts.join('；'));
+    if(refresh)await refresh();
+   }
+  });
+ }
+ function libraryTable(target,sortable,sortState,batchOpts){
+  var batch=null;
+  if(has('invoice_correct')&&batchOpts&&batchOpts.onOwner){
+   batch=createCabinBatchSelection(doc,'',null,{
+    extraActions:[{
+     label:'批量修改上传人',
+     className:'batch-owner-btn',
+     visible:function(){return true},
+     enabled:function(items){return items.length>0},
+     run:function(items){batchOpts.onOwner(items)}
+    }]
+   });
+   target.append(batch.element);
+  }
   var wrap=n('div','learning-listing'),table=n('table','learning-table admin-library-table'),
       head=n('thead'),header=n('tr'),body=n('tbody'),marks=[],state=sortState||{key:'index',direction:'asc'};
+  if(batch){
+   var selTh=n('th','learning-select-col');selTh.scope='col';selTh.setAttribute('aria-label','选择');
+   header.append(selTh);
+   body.batchSelection=batch;
+  }
   [['index','索引号','asc'],['name','名称','asc'],['modified','修改时间','desc'],['type','文件类型','asc'],
    ['size','文件大小','desc'],['owner','上传人','asc'],['visibility','可见度','desc'],['','操作','']].forEach(function(column){
    var th=n('th',column[0]?'learning-col-'+column[0]:'');th.scope='col';
@@ -2457,7 +2522,8 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   const row=n('tr'),actions=n('div','admin-row-actions'),folder=item.kind==='folder';
   // Preserve the expanded branch across a sort, page refresh, upload or rename.
   const expanded=body.expandedAttachments||(body.expandedAttachments=new Set());
-  const extra=cabinFileAttachments(doc,win,api,{item,title,refresh,admin:true,expanded,access:api.downloadAccess,library:category.id,transfers,notify});
+  const selectable=!!body.batchSelection;
+  const extra=cabinFileAttachments(doc,win,api,{item,title,refresh,admin:true,selectable,expanded,access:api.downloadAccess,library:category.id,transfers,notify});
   const menu=[];
   if(folder){
    menu.push({label:'打开文件夹',run:choices.open},{label:'下载文件夹',run:extra.archive});
@@ -2476,6 +2542,13 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    menu.push(...extra.actions);
   }
   const policy=visibility=>source=>editPolicy(source,item.resource?'resource':'learning',item.resource||item.id,item.name,visibility,choices.policy);
+  const canCorrect=has('invoice_correct');
+  if(canCorrect){
+   menu.push('-',{label:'修改上传人',run:()=>openAdminOwner([item],refresh)});
+   if(!folder&&(item.can_edit_invoice||item.has_invoice_doc)){
+    menu.push({label:'修改发票信息',run:()=>openAdminInvoice(item,refresh)});
+   }
+  }
   menu.push('-',{label:'编辑与重命名',rename:true,run:choices.edit},
    has('rules')&&choices.rule&&{label:'文件夹规则',run:choices.rule},
    has('publish')&&choices.downloads&&{label:'下载设置',run:choices.downloads},
@@ -2483,10 +2556,19 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    has('access')&&{label:'下载密码',run:policy(false)},
    has('access')&&{label:'可见度设置',run:policy(true)},
    '-',{label:'移入回收站',danger:true,run:choices.remove});
-  actions.append(cabinRowMenu(doc,win).bind(row,menu,{openFolder:folder&&choices.open}));
+  let checkEl=null;
+  if(selectable){
+   const selTd=n('td','learning-select-col');
+   checkEl=body.batchSelection.add(item,true);
+   selTd.append(checkEl);
+   row.append(selTd);
+  }
+  actions.append(cabinRowMenu(doc,win).bind(row,menu,{checked:checkEl?()=>checkEl.checked:undefined,openFolder:folder&&choices.open}));
   row.append(n('td','num learning-col-index',item.index_number||'—'));
   var name=n('td','admin-library-name');name.append(title);
-  const author=n('td');author.append(cabinPerson(item,doc));
+  const author=n('td');
+  if(canCorrect)author.append(cabinOwnerButton(doc,item,()=>openAdminOwner([item],refresh)));
+  else author.append(cabinPerson(item,doc));
   row.append(name,n('td','',date(item.updated_at)),n('td','',item.file_type||'—'),
    n('td','num',item.size==null&&item.resource?'未记录':cabinFolderSizeLabel(item)),author,visibility);
   var controls=n('td');controls.append(actions);row.append(controls);body.append(row,...extra.rows);
@@ -3159,7 +3241,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    var addinSort={key:'',direction:'asc'};
    var body=libraryTable(list,function(key,th,dir){
     addinSort.key=key;addinSort.direction=dir;renderAddins();
-   },addinSort);
+   },addinSort,{onOwner:function(items){openAdminOwner(items,function(){reloadCategory(category.id)})}});
    function renderAddins(){
     var ordered=addinRows.slice();
     if(addinSort.key){
@@ -3176,8 +3258,10 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
       return addinSort.direction==='desc'?-cmp:cmp;
      });
     }
+    body.batchSelection?.reset(true);
     body.replaceChildren();
     ordered.forEach(function(entry){resourceRow(body,entry.item,category,entry.rowData)});
+    body.batchSelection?.sync();
    }
    renderAddins();
   }
@@ -3250,7 +3334,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    var libSortState={key:sort,direction:direction};
    var body=libraryTable(list,function(key,th,dir){
     sort=key;direction=dir;load(1);
-   },libSortState);
+   },libSortState,{onOwner:function(items){openAdminOwner(items,function(){return load(page)})}});
    pager.append(previous,count,next);list.append(pager);pager.hidden=true;
    function go(id){
     folder=id;search.value='';load(1);
@@ -3264,7 +3348,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
      var result=await api.request(endpoint+'?'+params);
      if(ticket!==request||sectionTicket!==sectionSequence)return;
      if(isLearning&&!folder&&!params.get('q'))learningCount.textContent=result.total+' 项';
-     page=result.page;body.replaceChildren();
+     page=result.page;body.batchSelection?.reset(true);body.replaceChildren();
      activeRule=result.active_rule||null;
      cabinRuleHelpers.renderBanner(doc,ruleBanner,activeRule);
      path.replaceChildren(b('根目录','button btn sm',function(){go('')}));
@@ -3311,6 +3395,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
        rule:item.kind==='folder'&&(source=>editFolderRuleAssignment(source,item,()=>load(page)))
       });
      });
+     body.batchSelection?.sync();
      status.textContent=result.items.length?'':'当前文件夹没有符合条件的项目。';
      count.textContent=result.page+' / '+result.pages;pager.hidden=result.pages<=1;
      previous.disabled=result.page<=1;next.disabled=result.page>=result.pages;
@@ -4068,7 +4153,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
   const railList=n('div','admin-rail-list');
   brandRow.prepend(railIcon('admin'));
   rail.append(brand,railList);
-  var required={users:['users'],content:['navigation'],resources:['resources','music','rules'],welcome:['welcome'],uploads:['review'],invoices:['invoice_ocr','invoice_verify','invoice_review','invoice_stats','invoice_cost','invoice_original'],visits:['visits'],recycle:['recycle'],settings:['site','login','mail','formats']};
+  var required={users:['users'],content:['navigation'],resources:['resources','music','rules'],welcome:['welcome'],uploads:['review'],invoices:['invoice_ocr','invoice_verify','invoice_review','invoice_stats','invoice_cost','invoice_original','invoice_correct'],visits:['visits'],recycle:['recycle'],settings:['site','login','mail','formats']};
   tabs.forEach(function(tab){
    if(!required[tab[0]].some(has)&&!(tab[0]==='invoices'&&has('rules')&&has('review')))return;
    var link=a('','#admin/'+tab[0],'admin-tab');
@@ -4086,7 +4171,7 @@ function createCabinAdmin(D,doc,win,api,notify,motion,icon,transfers,onMusicSync
    const items=[[a.title,a.dataset.route]];
    if(a.dataset.tab==='resources'&&has('music')&&(has('rules')||has('resources')))items.push(['音乐盒','#admin/resources/music',1]);
    if(a.dataset.tab==='invoices'){
-    if(['invoice_review','invoice_stats','invoice_original'].some(has))items.push(['异常与复核','#admin/invoices/review',1]);
+    if(['invoice_review','invoice_stats','invoice_original','invoice_correct'].some(has))items.push(['异常与复核','#admin/invoices/review',1]);
     if(has('invoice_ocr')||has('invoice_verify')||has('invoice_cost')||(has('rules')&&has('review')))items.push(['文件夹规则','#admin/invoices/rules',1]);
    }
    if(a.dataset.tab==='uploads')items.push(['待审核','#admin/uploads/pending',1],['已通过','#admin/uploads/approved',1],['未通过','#admin/uploads/rejected',1]);

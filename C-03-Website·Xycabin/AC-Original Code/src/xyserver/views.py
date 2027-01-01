@@ -915,6 +915,9 @@ def catalog_items(request, library):
                 attach_people([entry])
             listing['project_author'] = entry
         file_attachments.enrich(listing['items'], request.user, resource_key='resource', manage=manage)
+        inv_policy = bills.public(folder)
+        from . import invoice_correct
+        invoice_correct.enrich_invoice_flags(listing['items'], request.user, resource_key='resource', invoice_policy=inv_policy)
         if not request.user.is_authenticated:
             listing.pop('active_rule', None)
             return JsonResponse(listing)
@@ -922,7 +925,7 @@ def catalog_items(request, library):
         file_types = (active_rule['allowed_extensions'] if active_rule and active_rule.get('allowed_extensions')
                       else submission_file_types(category.slug))
         extra = {'available_rules': folder_rules.available_rule_choices()} if can(request.user, 'rules') else {}
-        return JsonResponse({**listing, **extra, 'direct_publish': bills.direct(request.user,folder), 'invoice_policy': bills.public(folder), 'upload_rules': {
+        return JsonResponse({**listing, **extra, 'direct_publish': bills.direct(request.user,folder), 'invoice_policy': inv_policy, 'upload_rules': {
             'file_types': file_types,
             'max_file_size': settings.SUBMISSION_MAX_BYTES,
         }})
@@ -1123,6 +1126,9 @@ def learning_items(request):
                      for item in page]
             attach_people(items)
             file_attachments.enrich(items, request.user)
+            inv_policy = bills.public(folder)
+            from . import invoice_correct
+            invoice_correct.enrich_invoice_flags(items, request.user, invoice_policy=inv_policy)
             counts = nested_group_counts(rows, [item['group_path'] for item in items], columns)
             if not request.user.is_authenticated:
                 return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
@@ -1132,7 +1138,7 @@ def learning_items(request):
             return JsonResponse({'items': items, 'groups': groups, 'group_counts': counts,
                                  'trail': trail(folder), 'page': page.number, 'pages': page.paginator.num_pages,
                                  'total': page.paginator.count,
-                                 'direct_publish': bills.direct(request.user,folder), 'invoice_policy': bills.public(folder),
+                                 'direct_publish': bills.direct(request.user,folder), 'invoice_policy': inv_policy,
                                  'active_rule': folder_rules.active_rule_payload(folder, effective=parent_rule),
                                  **extra})
         if request.content_type == 'multipart/form-data':
@@ -2099,6 +2105,8 @@ def resources(request):
         items = list(managed_file_metadata(rows, packages))
         resource_people(items, 'id')
         file_attachments.enrich(items, request.user, resource_key='id', manage=True)
+        from . import invoice_correct
+        invoice_correct.enrich_invoice_flags(items, request.user, resource_key='id')
         learning_root_count = LearningItem.active().filter(library='learning', parent__isnull=True).count()
         return JsonResponse({'items': items, 'learning_root_count': learning_root_count})
     return save_resource(request)

@@ -79,13 +79,15 @@ def _serialize_record(r,folders,user,page_counts,*,attachments=None,auto_expand=
     d=r.document
     f=folders[d.folder_id]
     can_review=p.allowed(user,f,'invoice_review')
+    can_correct=p.allowed(user,f,'invoice_correct')
     out=dict(id=r.pk,doc=d.pk,name=d.filename,page=r.page,pages=page_counts.get(d.pk,1),
         published=bool(d.published),kind=r.kind,owner=d.owner.username if d.owner else '',owner_id=d.owner_id,
         folder=f.name,state=r.state,reason=r.reason,fields=r.fields,amount=r.amount,effective=r.effective,
         booked=r.booked,checked=r.checked,created=d.created,due=r.due,stage=d.stage,
-        original=p.allowed(user,f,'invoice_original'),detail=p.allowed(user,f,'invoice_stats') or can_review,
+        original=p.allowed(user,f,'invoice_original'),detail=p.allowed(user,f,'invoice_stats') or can_review or can_correct,
         review=can_review and (r.state!='approval' or can(user,'review')),
         can_delete=can_review,
+        can_correct=can_correct,
         can_verify=can_review and r.kind=='invoice' and r.state not in ('draft','pending','blocked','rejected','void','duplicate','linked'))
     if attachments is not None:
         out['attachments']=attachments
@@ -94,7 +96,7 @@ def _serialize_record(r,folders,user,page_counts,*,attachments=None,auto_expand=
     return out
 
 
-REPORT_CAPS = ('invoice_review', 'invoice_stats', 'invoice_original')
+REPORT_CAPS = ('invoice_review', 'invoice_stats', 'invoice_original', 'invoice_correct')
 
 
 def accessible(request, folder):
@@ -131,7 +133,7 @@ def report(request,data,*,operation='list'):
         check(user.is_staff and data.get('mine') is not True)
         require(isinstance(key,str) and (key in columns.COLUMNS or not key and not facet),'筛选字段无效')
     folders=p.tree(user) if data.get("mine") is True else visible_folders(request)
-    ids=[k for k,f in folders.items() if any(p.allowed(user,f,i) for i in ('invoice_review','invoice_stats','invoice_original'))]
+    ids=[k for k,f in folders.items() if any(p.allowed(user,f,i) for i in REPORT_CAPS)]
     mine=data.get('mine') is True
     base_qs=InvoiceRecord.objects.exclude(document__stage__in=['reading','draft','cancelled','failed','trashed'])
     if mine:
@@ -499,6 +501,11 @@ def _folder_invoice_candidates(folder):
                 v=str(vals.get(f.get('key',''),'') or '').strip()
                 if mapped_key and v:
                     inferred[mapped_key]=v
+            extra_inv=vals.get('__invoice__') if isinstance(vals,dict) and isinstance(vals.get('__invoice__'),dict) else {}
+            for k,v in extra_inv.items():
+                val=str(v or '').strip()
+                if k in p.LABELS and val:
+                    inferred[k]=val
             if not inferred.get('total') and not inferred.get('number'):
                 continue
             amt=folder_export.amounts(inferred.get('total',''))
@@ -512,7 +519,7 @@ def _folder_invoice_candidates(folder):
                 'original':snap.filename if snap else fname,
                 'page':1,
                 'owner':owner_name, 'owner_id':item.owner_id if isinstance(item, LearningItem) else
-                    getattr(getattr(item, 'submission', None), 'uploader_id', None),
+                    (getattr(getattr(item, 'submission', None), 'uploader_id', None) or item.data.get('owner_id')),
                 'number':inferred.get('number',''),
                 'date':inferred.get('date',''),
                 'total':total_str,
@@ -1027,12 +1034,24 @@ def api(request,op):
         if op=='report_export':
             audit(request,'invoice.report.export',data.get('column') or 'details')
         return response
+    if op=='uploader_candidates':
+        from . import invoice_correct
+        return invoice_correct.uploader_candidates(request, data)
+    if op=='change_owner':
+        from . import invoice_correct
+        return invoice_correct.change_owner(request, data)
+    if op=='correct_load':
+        from . import invoice_correct
+        return invoice_correct.correct_load(request, data)
+    if op=='correct_save':
+        from . import invoice_correct
+        return invoice_correct.correct_save(request, data)
     if op in ('review','detail'):
         r=InvoiceRecord.objects.select_related('document').filter(pk=num(data.get('id'))).first()
         if not r:
             raise Http404
         folder=managed_folder(request,r.document.folder_id)
-        check(p.allowed(user,folder,'invoice_review') or (op=='detail' and p.allowed(user,folder,'invoice_stats')))
+        check(p.allowed(user,folder,'invoice_review') or (op=='detail' and (p.allowed(user,folder,'invoice_stats') or p.allowed(user,folder,'invoice_correct'))))
         check(r.document.stage in ('released','partial','pending'))
         if op=='detail':
             return result(initial=r.initial,values=r.values,events=list(r.events.order_by('-created').values(

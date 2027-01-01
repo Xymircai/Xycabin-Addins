@@ -26,6 +26,7 @@ from .models import AuditEvent, Resource, SiteSettings, Throttle, User
 # Public keys only. Additional devices must be enrolled via a reviewed website release.
 DEVICES = (
     b'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAICUjD4DT2anxR3xAY0g9RubGvigkDlAMR49+cPk4lMUv',
+    b'ssh-ed25519 AAAAC3NzaC1lZDI1NTE5AAAAILGdeY+osmA4dupG8Jd/P4sfHiYXWcJFDCrerB2CZ1Cn',
 )
 
 

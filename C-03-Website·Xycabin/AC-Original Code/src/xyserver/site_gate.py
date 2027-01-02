@@ -14,7 +14,8 @@ from django.conf import settings
 _GATE_RULE = re.compile(
     r'(?:(?:^|,)\s*(?:\*|html\b|body\b|:root(?:\[[^\]]+\])*\s*(?:,|$)|'
     r'(?:a|h[1-6]|p|small|strong|img|button|form|input|label|footer|dialog)\b(?![.#-])|'
-    r'::selection|@property\b)|^:focus|^\[hidden\]|[.#](?:auth-|login-|register-|reset-|activation-|day-birth|site-registration\b|sr\b))'
+    r'::selection|@property\b)|^:focus|^\[hidden\]|'
+    r'[.#](?:auth-|login-|register-|reset-|activation-|day-birth\b|glass-slide|glass-reel|site-registration\b|sr\b))'
 )
 
 
@@ -34,11 +35,12 @@ def gate_styles(css):
         if len(stack) == 1:
             return css
         selector, children = stack.pop()
-        if selector.startswith(('@media', '@supports', '@container', '@starting-style', '@keyframes auth-')):
+        if selector.startswith(('@media', '@supports', '@container', '@starting-style',
+                                '@keyframes auth-', '@keyframes glass-')):
             if not children:
                 continue
             text = ''.join(children)
-        elif not stack[-1][0].startswith('@keyframes auth-') and not _GATE_RULE.search(selector):
+        elif not stack[-1][0].startswith(('@keyframes auth-', '@keyframes glass-')) and not _GATE_RULE.search(selector):
             continue
         stack[-1][1].append(selector + '{' + text + '}')
     subset = '\n'.join(stack[0][1])
@@ -58,7 +60,7 @@ def login_page(snapshot):
     labels = {key: value for key, value in json.loads(data)['text'].items() if key.startswith('auth_')}
     payload = json.dumps({'text': labels}, ensure_ascii=False).replace('<', '\\u003c')
     scripts = '\n'.join((settings.SITE_ROOT / 'AC-Original Code/src' / path).read_text(encoding='utf-8')
-                        for path in ('site_api.js', 'site_auth.js', 'site_gate.js'))
+                        for path in ('site_motion.js', 'site_api.js', 'site_auth.js', 'site_gate.js'))
     # No account header, avatars or profile editor on the signed-out gate.
     scripts = re.sub(r' *// gate:member-start\n.*? *// gate:member-end\n', '', scripts, flags=re.S)
     return (head + '</head><body id="login-gate"><div id="welcome-view" aria-hidden="true"></div>'

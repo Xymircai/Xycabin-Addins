@@ -102,12 +102,16 @@ class HomePerformanceTests(TestCase):
     def test_gate_budget_and_controls(self):
         self.client.logout()
         page = self.client.get('/')
-        self.assertLess(len(page.content), 110 * 1024)
+        # Gate includes the LiquidGlass slide-to-enter control and 5-column 3D date reel,
+        # while excluding the signed-in WebGL2 wave shader and workspace modules.
+        self.assertLess(len(page.content), 160 * 1024)
         for token in ('#auth-dialog', '.auth-field', '.activation-dialog', 'id="login-form"',
-                      'id="register-form"', 'id="reset-form"', 'id="gate-data"'):
+                      'id="register-form"', 'id="reset-form"', 'id="gate-data"',
+                      'createCabinGlassSlider(', 'createCabinDateReel('):
             self.assertContains(page, token)
         self.assertNotContains(page, 'id="site-data"')
         self.assertNotContains(page, 'createCabinAdmin(')
+        self.assertNotContains(page, 'createCabinGlassSweep(')
         self.assertNotContains(page, '.cabin-row-menu')
         self.assertNotContains(page, '.footer-actions')
         self.assertContains(page, '@keyframes auth-wave')

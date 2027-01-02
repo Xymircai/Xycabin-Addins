@@ -44,6 +44,35 @@ async function loginProbe(){
  env.matchMedia=()=>({matches:true});
  await env.success({id:1});
  check(env.reloads===2&&dialog.animations.length===1&&!storage.size,'Reduced motion skips the gate animation');
+
+ // Verify login gate in-place glass slider morph & wave-enter handoff without cabin-arrive.
+ const sliderStorage=new Map(),sliderRoot={dataset:{role:'user',palette:'lagoon',theme:'dark'}};
+ let confirmedCallback=null,replacedUrl='';
+ const mockNode=()=>({hidden:false,disabled:false,textContent:'',className:'',children:[],
+  classList:{set:new Set(),add(c){this.set.add(c)},contains(c){return this.set.has(c)}},
+  appendChild(c){this.children.push(c)},after(n){this.afterNode=n},querySelectorAll:()=>[],
+  getBoundingClientRect:()=>({left:120,top:420,width:280,height:54})});
+ const sDialog=mockNode(),sPanel=mockNode(),sSubmit=Object.assign(mockNode(),{parentElement:sPanel}),sGuest=mockNode();
+ const sEnv={
+  document:{documentElement:sliderRoot,head:mockNode(),createElement:()=>mockNode(),querySelectorAll:()=>[],
+   getElementById:id=>id==='auth-dialog'?sDialog:id==='login-panel'?sPanel:id==='login-submit'?sSubmit:id==='guest-enter'?sGuest:{textContent:'{}'}},
+  createCabinAPI:()=>({bootstrap:async()=>({public:{}})}),
+  createCabinAuth:(config,doc,win,before,api,success)=>{sEnv.success=success;return {open(){}}},
+  createCabinGlassSlider:(doc,win,opts)=>{confirmedCallback=opts.onConfirm;return {element:mockNode(),focus(){}}},
+  sessionStorage:{setItem:(k,v)=>sliderStorage.set(k,v),getItem:k=>sliderStorage.get(k),removeItem:k=>sliderStorage.delete(k)},
+  location:{href:'https://www.gyrsmsj.com/',pathname:'/',search:'',hash:'',replace:u=>{replacedUrl=u},reload:()=>{}},
+  history:{replaceState(){}},
+  matchMedia:()=>({matches:false}),URL,URLSearchParams,setTimeout,clearTimeout,onpagereveal:null,addEventListener(){},
+ };
+ sEnv.window=sEnv;
+ await vm.runInNewContext(gate,sEnv);
+ const res=await sEnv.success({id:2},{mode:'login',dialog:sDialog,panel:sPanel,submit:sSubmit});
+ check(res==='slide'&&sSubmit.hidden&&sGuest.hidden&&sDialog.classList.contains('is-slide-ready'),'Login gate morphs submit into glass slider');
+ await confirmedCallback(mockNode());
+ check(replacedUrl.includes('cabin_enter=1')&&replacedUrl.endsWith('#welcome')&&sliderStorage.has('xy-cabin-wave-enter'),'Slider confirmation stores wave cue and navigates to welcome');
+ sliderRoot.dataset={role:'user'};sEnv.location.hash='#welcome';
+ vm.runInNewContext(head,sEnv);
+ check('cabinWaveEnter' in sliderRoot.dataset&&!('cabinArrival' in sliderRoot.dataset),'Wave enter suppresses legacy cabin-arrive animation');
 }
 async function main(){
  await loginProbe();

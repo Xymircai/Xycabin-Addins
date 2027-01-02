@@ -124,7 +124,7 @@ def main():
                         ignore=shutil.ignore_patterns('*.zip'))
         scripts = root / 'AC-Original Code/src'
         scripts.mkdir(parents=True)
-        for name in ('site_api.js', 'site_auth.js', 'site_gate.js'):
+        for name in ('site_motion.js', 'site_api.js', 'site_auth.js', 'site_gate.js'):
             shutil.copyfile(SRC / name, scripts / name)
         os.environ.update(XYCABIN_ENV='test', XYCABIN_DB_ENGINE='sqlite', XYCABIN_RUNTIME=tmp,
                           DJANGO_SETTINGS_MODULE='xyserver.settings', XYCABIN_ALLOWED_HOSTS='testserver')

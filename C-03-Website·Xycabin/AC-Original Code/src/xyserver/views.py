@@ -411,7 +411,14 @@ def register(request):
     if not throttle(request, 'register', 12, 3600):
         return JsonResponse({'message': '注册尝试过于频繁，请稍后重试'}, status=429)
     data = read_json(request)
-    birth = daily.birthday(data['birthday']) if data.get('birthday') not in ('', None) else None
+    birth_raw = data.get('birthday')
+    time_raw = data.get('time')
+    birth_profile = None
+    if birth_raw not in ('', None):
+        birth_input = {'birthday': birth_raw}
+        if time_raw not in ('', None):
+            birth_input['time'] = time_raw
+        birth_profile = daily.profile(birth_input)
     consume_captcha(request, 'register', data)
     username = clean_username(data.get('username'))
     password = data.get('password', '')
@@ -437,8 +444,8 @@ def register(request):
                         registration_status=User.RegistrationStatus.PENDING)
             user.set_password(password)
             user.save()
-            if birth:
-                daily.save(user, daily.profile({'birthday': birth.isoformat()}))
+            if birth_profile:
+                daily.save(user, birth_profile)
             AuditEvent.objects.create(actor=user, action='register', target=str(user.pk))
     if email_error:
         raise ValidationError({'email_code': email_error})

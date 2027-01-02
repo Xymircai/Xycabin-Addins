@@ -122,6 +122,13 @@
 .day-body :is(input,select){font:inherit;width:100%;min-width:0;padding:8px 11px;background:var(--bg);color:var(--ink);min-height:42px;border-radius:11px;border:1px solid var(--day-edge)}
 .day-body label{font-weight:600;display:block}
 .day-body label input{display:block;margin-top:5px;font-weight:400}
+.day-birth-reel{display:grid;gap:6px}
+.day-body .glass-reel-time-opt{display:inline-flex;align-items:center;gap:6px;font-weight:500}
+.day-body .glass-reel-time-opt input{display:inline-block;width:15px;height:15px;min-height:0;margin:0;padding:0;border:0;background:transparent}
+.day-dialog .glass-reel-trigger{justify-content:flex-start;font-weight:500;padding:8px 12px}
+.day-dialog .glass-reel-btn{min-height:34px;padding:5px 14px;border-radius:10px;font-size:13px}
+.day-dialog .glass-reel-confirm{background:var(--action-fill,var(--word));color:var(--board-cta-text,#fff);border-color:transparent}
+.day-dialog .glass-reel-confirm:hover:not(:disabled){background:var(--action-fill,var(--word));color:var(--board-cta-text,#fff);filter:brightness(1.08)}
 .day-body .day-primary{background:var(--word);color:var(--surface);border-color:transparent}
 .day-body .day-primary:hover:not(:disabled){background:var(--word);color:var(--surface);filter:brightness(1.07)}
 .day-pair,.day-search{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}

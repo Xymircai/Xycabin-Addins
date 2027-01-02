@@ -753,23 +753,31 @@ function createCabinDaybook(api) {
   const status=body.querySelector("[role=status]"),area=body.querySelector(".day-reading"),banner=body.querySelector(".day-banner");
   function edit(profile){
    const has=!!profile;
-   area.innerHTML='<form><label>公历生日<input type="date" autocomplete="bday"></label>'+
-    '<details class="day-extra"><summary>补充信息 <small>选填 · 出生时间或八字</small></summary>'+
-    '<label>出生时间（北京时间）<input type="time"></label><small>配合生日按节气换算，零点换日。</small>'+
-    '<label>或直接填写八字<input type="text" autocomplete="off" maxlength="20" placeholder="年柱 月柱 日柱 时柱"></label><small>直接填八字可不填生日，无需再填时间。</small></details>'+
+   area.innerHTML='<form><div class="day-birth-reel"><label for="day-birthday-trigger">公历生日与时间</label><div id="day-birthday-reel"></div></div>'+
+    '<details class="day-extra"><summary>补充信息 <small>选填 · 或直接填写八字</small></summary>'+
+    '<label>直接填写八字<input type="text" autocomplete="off" maxlength="20" placeholder="年柱 月柱 日柱 时柱"></label><small>直接填八字可不填生日与出生时间。</small></details>'+
     '<small>加密存入账号，默认仅用于模拟人生。周运和月运需另行开启，可修改或删除。</small><button class="day-primary">保存并查看</button></form>';
-   const form=area.querySelector("form"),[date,time,pillars]=form.querySelectorAll("input");
+   const form=area.querySelector("form"),pillars=form.querySelector(".day-extra input[type=text]");
+   const reelHost=form.querySelector("#day-birthday-reel");
+   const reel=createCabinDateReel(document,window,{
+    triggerId:"day-birthday-trigger",
+    placeholder:"点击选择公历生日与时间",
+    includeTimeDefault:true,
+    initialDate:has?profile.birthday:"",
+    initialTime:has?profile.time:""
+   });
+   reelHost.replaceChildren(reel.element);
    if(!has&&!status.textContent)status.textContent="填写生日即可查看模拟人生。";
-   date.max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
    if(has){
-    date.value=profile.birthday;time.value=profile.time;pillars.value=profile.pillars;
-    form.querySelector("details").open=!!(time.value||pillars.value);
+    pillars.value=profile.pillars;
+    form.querySelector("details").open=!!pillars.value;
    }
    form.onsubmit=e=>{
     e.preventDefault();
-    if(time.value&&pillars.value.trim()){status.textContent="出生时间和八字任选一项即可";return}
-    if(!date.value&&!pillars.value.trim()){status.textContent="请填写生日或直接补充八字";return}
-    if(form.reportValidity())request("POST",{birthday:date.value,time:time.value,pillars:pillars.value});
+    const picked=reel.getValue(),manual=pillars.value.trim();
+    if(picked.time&&manual){status.textContent="出生时间和八字任选一项即可";return}
+    if(!picked.birthday&&!manual){status.textContent="请填写生日或直接补充八字";return}
+    if(form.reportValidity())request("POST",{birthday:picked.birthday,time:picked.time,pillars:manual});
    };
    if(has){
     const back=document.createElement("button");back.textContent="取消修改";back.type="button";

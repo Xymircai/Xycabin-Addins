@@ -152,7 +152,20 @@ function cabinDevicePanel(doc,win,api,holder,user,personal){
 // gate:member-end
 function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  "use strict";
- var T=D.text,el=function(id){return doc.getElementById(id)},dialog=el("auth-dialog"),mode="register",ids={},generation=0,busy=false,opener=null,emailRequest=null,emailTimer=null,resendUntil=0,sentEmail="",requiresEmail=D.email_verification_enabled!==false;
+ var T=D.text,el=function(id){return doc.getElementById(id)},dialog=el("auth-dialog"),mode="register",ids={},generation=0,busy=false,opener=null,emailRequest=null,emailTimer=null,resendUntil=0,sentEmail="",requiresEmail=D.email_verification_enabled!==false,gateSlideLocked=false;
+ const makeDateReel=typeof win.createCabinDateReel==="function"?win.createCabinDateReel:(typeof createCabinDateReel==="function"?createCabinDateReel:null);
+ const birthHost=el("register-birthday-reel");
+ const birthReel=makeDateReel&&birthHost?makeDateReel(doc,win,{
+  triggerId:"register-birthday-trigger",
+  placeholder:"选填 · 点击选择公历生日与时间",
+  includeTimeDefault:true,
+  onChange(value){
+   const b=el("register-birthday"),t=el("register-birth-time");
+   if(b)b.value=value.birthday||"";
+   if(t)t.value=value.time||"";
+  }
+ }):null;
+ if(birthReel&&birthHost)birthHost.replaceChildren(birthReel.element);
  var fields={
   register:["username","password","confirm","email","email-code","captcha"],
   login:["username","password","captcha"],
@@ -401,6 +414,7 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
   n.classList.toggle("auth-status-error",!!message&&!success);
  }
  function buttons(){
+  if(gateSlideLocked)return;
   var blocked=!api.isOnline()||busy||!!emailRequest||
    (mode==="device"?deviceInput.readOnly||deviceInput.value.length!==6:mode==="reset"?!sentEmail:!ids[mode])||
    (mode==="register"&&D.registration_enabled===false);
@@ -488,7 +502,12 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
  });
  async function signedIn(user){
   if(!user)throw Error("请重新登录。");
-  api.setUser(user);syncHeader();if(onChange)await onChange(user);close();
+  api.setUser(user);syncHeader();
+  if(onChange){
+   const outcome=await onChange(user,{mode:mode,submit:el(mode+"-submit"),panel:el(mode+"-panel"),dialog:dialog});
+   if(mustSignIn&&outcome==="slide"){gateSlideLocked=true;return}
+  }
+  close();
  }
  async function device(sending){
   if(mode!=="device"||!dialog.open||busy||el(sending?"device-send-code":"device-submit").disabled)return;
@@ -562,8 +581,10 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    el(m+"-status").hidden=true;el(m+"-status").textContent="";
   });
   concealPasswords.forEach(resetEye=>resetEye());
-  const birthday=el("register-birthday");
-  if(birthday)birthday.max=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+  const birthday=el("register-birthday"),birthTime=el("register-birth-time");
+  if(birthday)birthday.value="";
+  if(birthTime)birthTime.value="";
+  if(birthReel)birthReel.reset();
   el("register-email-code-field").hidden=!requiresEmail;el("register-email-code").required=requiresEmail;
  }
  function display(which,challenge){
@@ -621,10 +642,19 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
    if(requiresEmail&&!codes.register.valid())fail("email-code","请先完成邮箱验证。");
   }
   if(m==="register"){
-   const birthday=el("register-birthday");
-   if(birthday?.value){
-    if(!birthday.checkValidity()){status("请填写有效的公历生日");birthday.focus();return}
-    data.birthday=birthday.value;
+   const picked=birthReel?birthReel.getValue():{birthday:el("register-birthday")?.value||"",time:el("register-birth-time")?.value||""};
+   if(picked.birthday){
+    const today=new Date(Date.now()-new Date().getTimezoneOffset()*60000).toISOString().slice(0,10);
+    if(!/^\d{4}-\d{2}-\d{2}$/.test(picked.birthday)||picked.birthday>today){
+     status("请填写有效的公历生日");(birthReel?.trigger||el("register-birthday"))?.focus();return;
+    }
+    data.birthday=picked.birthday;
+    if(picked.time){
+     if(!/^(?:[01]\d|2[0-3]):[0-5]\d$/.test(picked.time)){
+      status("请填写有效的出生时间");(birthReel?.trigger||el("register-birthday"))?.focus();return;
+     }
+     data.time=picked.time;
+    }
    }
   }
   if(!data.captcha.trim())fail("captcha",T.auth_captcha_invalid);
@@ -743,7 +773,13 @@ function createCabinAuth(D,doc,win,beforeOpen,api,onChange,motion,mustSignIn){
     closeProfile();win.location.hash="#upload";
     win.requestAnimationFrame(function(){el("upload-history-title").scrollIntoView({block:"center"})});
    });
-   var theme=entry("theme","切换主题",themeName(),function(){el("theme-toggle").click();theme.querySelector("small").textContent=themeName()});
+   var theme=entry("theme","切换主题",themeName(),function(){
+    if(typeof win.cabinToggleTheme==="function"){
+     win.cabinToggleTheme(theme,function(){theme.querySelector("small").textContent=themeName()});
+    }else{
+     el("theme-toggle").click();theme.querySelector("small").textContent=themeName();
+    }
+   });
    entry("logout","退出登录","",async function(){
     lock(true);
     try{

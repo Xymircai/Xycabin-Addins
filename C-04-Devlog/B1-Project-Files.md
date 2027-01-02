@@ -31,7 +31,7 @@ Agent 修改后的正式成果生成入口、完整验证方式及交付证据�
 
 ## 3. 源码与资源目录
 
-三个项目统一为 `AA-Program`（配置器、启动器、正式产物）、`AC-Original Code`（project.json、薄入口、加载与生成源码、工具、必要 lib 依赖及按菜单归档的功能源码）和 `AD-Temporary Space`（build、scr、缓存、日志及其他临时文件）；资源目录按产品分工：两款 WPS 加载项（C-01/C-02）使用 `AB-Graphic`（界面截图、功能区图标、示意 SVG），网站（C-03）使用 `AB-Resource`（下设 `D1-Graphic`、`D2-Solution`、`D3-Video`、`D4-Music` 四分区，分别存放图片、按钮与页面实现方案的 `.html`/`.md` 成对资产、视频和音乐）。公共实现只在同级 `C-00-Shared` 维护。完整功能导航只在 [B4-Code Index](<B4-Code Index.md>) 维护。文档只在仓库根 `C-04-Devlog` 维护，项目内不再保留副本；后续新增文件必须先按 B3 的 R-02 分类归位并同步引用。
+三个项目统一为 `AA-Program`（配置器、启动器、正式产物）、`AC-Original Code`（project.json、薄入口、加载与生成源码、工具、必要 lib 依赖及按菜单归档的功能源码）和 `AD-Temporary Space`（build、scr、缓存、日志、截图及其他可再生成临时文件；整目录在 `.gitignore` 中排除，不纳入 Git 提交与推送，开发者可随时清空且不影响从源码重新构建，但执行 `layout_probe.py --strict-evidence` 严格审计或本机网站原包换机预检时需按需重建或保留对应 `build/` 证据）；资源目录按产品分工：两款 WPS 加载项（C-01/C-02）使用 `AB-Graphic`（界面截图、功能区图标、示意 SVG），网站（C-03）使用 `AB-Resource`（下设 `D1-Graphic`、`D2-Solution`、`D3-Video`、`D4-Music` 四分区，分别存放图片、按钮与页面实现方案的 `.html`/`.md` 成对资产、视频和音乐）。公共实现只在同级 `C-00-Shared` 维护。完整功能导航只在 [B4-Code Index](<B4-Code Index.md>) 维护。文档只在仓库根 `C-04-Devlog` 维护，项目内不再保留副本；后续新增文件必须先按 B3 的 R-02 分类归位并同步引用。
 
 ## 4. 项目状态维护
 

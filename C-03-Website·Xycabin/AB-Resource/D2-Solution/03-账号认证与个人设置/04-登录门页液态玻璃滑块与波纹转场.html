@@ -1,0 +1,664 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 · 登录门页液态玻璃滑块与波纹转场 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --action-fill: #2f5bd3;
+  --board-cta-text: #ffffff;
+  --shadow: 0 2px 10px rgb(27 33 48 / 6%), 0 20px 54px -22px rgb(27 33 48 / 22%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --action-fill: #82a2ff;
+  --board-cta-text: #0b0f17;
+  --shadow: 0 24px 64px -18px rgb(0 0 0 / 56%);
+  color-scheme: dark;
+}
+:root[data-palette="warm"] { --word:#405d90; --word-soft:#eaf0f9; --action-fill:#a53d2a; }
+:root[data-palette="warm"][data-theme="dark"] { --word:#a1b9ea; --word-soft:#2d374a; --action-fill:#f2a491; }
+:root[data-palette="green"] { --word:#25634d; --word-soft:#e1f1e7; --action-fill:#25634d; }
+:root[data-palette="green"][data-theme="dark"] { --word:#a4d9b7; --word-soft:#294237; --action-fill:#a4d9b7; }
+:root[data-palette="purple"] { --word:#674795; --word-soft:#eee5fa; --action-fill:#674795; }
+:root[data-palette="purple"][data-theme="dark"] { --word:#cfb1f6; --word-soft:#3b2d51; --action-fill:#cfb1f6; }
+:root[data-palette="rose"] { --word:#a13060; --word-soft:#fbe1ec; --action-fill:#a13060; }
+:root[data-palette="rose"][data-theme="dark"] { --word:#ff9fc1; --word-soft:#4e2239; --action-fill:#ff9fc1; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 68% 46% at 50% 42%, color-mix(in srgb, var(--word) 14%, transparent), transparent 76%),
+    radial-gradient(ellipse 46% 36% at 88% 82%, color-mix(in srgb, var(--excel) 10%, transparent), transparent 80%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.6 var(--font);
+  transition: background-color .2s ease, color .2s ease;
+}
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+
+.stage {
+  max-width: 1040px;
+  margin: 0 auto;
+  padding: 28px 20px 84px;
+  display: grid;
+  gap: 20px;
+}
+.toolbar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border-radius: 16px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px);
+}
+.toolbar-title { font-size: 16px; font-weight: 720; letter-spacing: -.02em; }
+.toolbar-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.chip-btn, .palette-select {
+  min-height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.chip-btn.primary { background: var(--action-fill); border-color: transparent; color: var(--board-cta-text); }
+.chip-btn:hover { border-color: var(--word); }
+
+.split {
+  display: grid;
+  grid-template-columns: minmax(0, 480px) minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+@media (max-width: 880px) { .split { grid-template-columns: 1fr; } }
+
+/* 门页登录弹窗（真实生产结构与拉拽反馈） */
+.auth-dialog {
+  width: 100%;
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 94%, transparent);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+  will-change: transform;
+}
+.auth-dialog.is-slide-ready {
+  transition: transform .16s cubic-bezier(.2, .8, .2, 1), box-shadow .22s ease;
+  box-shadow: 0 22px 64px -18px color-mix(in srgb, var(--word) calc(22% + var(--glass-pull, 0) * 32%), #050d2455),
+    0 0 0 1px color-mix(in srgb, var(--word) calc(18% + var(--glass-pull, 0) * 36%), var(--line));
+}
+.auth-dialog-head {
+  padding: 22px 26px 18px;
+  border-bottom: 1px solid var(--line);
+  display: flex; align-items: flex-start; justify-content: space-between; gap: 12px;
+}
+.auth-badge {
+  display: inline-flex; align-items: center; gap: 6px; padding: 3px 10px; border-radius: 999px;
+  background: var(--word-soft); color: var(--word); font-size: 12px; font-weight: 650;
+}
+.auth-dialog-head h1 { margin: 8px 0 4px; font-size: 21px; letter-spacing: -.02em; }
+.auth-dialog-head p { margin: 0; color: var(--muted); font-size: 13px; }
+.auth-dialog-body { padding: 22px 26px 24px; display: grid; gap: 14px; }
+.auth-form { display: grid; gap: 13px; }
+.auth-field { display: grid; gap: 6px; }
+.auth-field label { font-size: 13px; font-weight: 600; color: var(--ink-2); }
+.auth-field input {
+  height: 43px; padding: 10px 12px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--bg); color: var(--ink);
+}
+.auth-dialog.is-slide-ready .auth-field { opacity: .66; transition: opacity .24s ease; }
+.auth-submit {
+  width: 100%; min-height: 46px; border: 0; border-radius: 12px;
+  background: var(--action-fill); color: var(--board-cta-text);
+  font-size: 15px; font-weight: 650; cursor: pointer;
+}
+.auth-guest {
+  width: 100%; min-height: 42px; border-radius: 10px;
+  border: 1px solid color-mix(in srgb, var(--word) 25%, var(--line));
+  background: color-mix(in srgb, var(--word) 4%, var(--surface));
+  color: var(--word); font-weight: 600; cursor: pointer;
+}
+.auth-disclaimer { margin: 2px 0 0; font-size: 12.5px; color: var(--muted); }
+
+/* 生产同源液态玻璃滑块样式 */
+.glass-slide-slot {
+  margin-top: 2px;
+  animation: glass-slide-morph .34s cubic-bezier(.22, 1, .36, 1) both;
+}
+@keyframes glass-slide-morph {
+  from { opacity: 0; transform: scale(.94, .88); filter: blur(4px); }
+  to { opacity: 1; transform: none; filter: none; }
+}
+.glass-slide {
+  position: relative; isolation: isolate; display: block; width: 100%; height: 54px;
+  border-radius: 999px; cursor: grab; touch-action: pan-y; user-select: none;
+  -webkit-tap-highlight-color: transparent;
+  font: 600 15px/1 var(--font); color: var(--ink);
+}
+.glass-slide.is-dragging { cursor: grabbing; }
+.glass-slide[data-state="pending"], .glass-slide[data-state="success"] { cursor: default; }
+.glass-slide:has(:focus-visible) { outline: 2px solid var(--word); outline-offset: 3px; }
+.glass-slide-range { position: absolute; inset: 0; width: 100%; height: 100%; margin: 0; opacity: 0; pointer-events: none; }
+.glass-slide-track {
+  position: absolute; inset: 0; border-radius: 999px; overflow: hidden;
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface) 74%, var(--word) 8%),
+    color-mix(in srgb, var(--surface-2) 82%, var(--word) 12%));
+  border: 1px solid color-mix(in srgb, var(--word) 30%, var(--line-2));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .58),
+    inset 0 -1px 0 color-mix(in srgb, var(--word) 16%, transparent),
+    0 8px 26px -10px color-mix(in srgb, var(--word) 34%, transparent);
+  backdrop-filter: blur(18px) saturate(1.45); -webkit-backdrop-filter: blur(18px) saturate(1.45);
+}
+:root[data-theme="dark"] .glass-slide-track {
+  background: linear-gradient(180deg,
+    color-mix(in srgb, var(--surface-2) 76%, rgb(255 255 255 / .09)),
+    color-mix(in srgb, var(--bg) 78%, var(--word) 16%));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22),
+    inset 0 -1px 0 rgb(0 0 0 / .42),
+    0 10px 28px -10px color-mix(in srgb, var(--word) 42%, transparent);
+}
+.glass-slide-fill {
+  position: absolute; inset: 0 auto 0 0; width: 0; border-radius: 999px; opacity: 0;
+  background: linear-gradient(90deg, color-mix(in srgb, var(--action-fill) 82%, var(--word)), var(--action-fill));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .36);
+}
+.glass-slide-label, .glass-slide-status {
+  position: absolute; inset: 0 16px 0 56px; display: flex; align-items: center; justify-content: center;
+  pointer-events: none; white-space: nowrap; overflow: hidden; letter-spacing: .01em;
+}
+.glass-slide-label { transition: opacity .16s ease; }
+.glass-slide-label-text { color: color-mix(in srgb, var(--ink) 58%, transparent); }
+.glass-slide-label-sheen {
+  position: absolute; inset: 0; display: flex; align-items: center; justify-content: center;
+  color: var(--ink);
+  -webkit-mask-image: linear-gradient(90deg, transparent 0%, #000 44%, #000 56%, transparent 100%);
+  mask-image: linear-gradient(90deg, transparent 0%, #000 44%, #000 56%, transparent 100%);
+  -webkit-mask-size: 55% 100%; mask-size: 55% 100%;
+  -webkit-mask-repeat: no-repeat; mask-repeat: no-repeat;
+  animation: glass-slide-sheen 2.4s ease-in-out infinite;
+}
+@keyframes glass-slide-sheen {
+  0% { -webkit-mask-position: -65% 0; mask-position: -65% 0; }
+  100% { -webkit-mask-position: 165% 0; mask-position: 165% 0; }
+}
+.glass-slide-status { inset: 0 56px 0 16px; color: var(--board-cta-text); opacity: 0; transition: opacity .2s ease; }
+.glass-slide-thumb {
+  position: absolute; top: 4px; left: 4px; z-index: 2; width: 46px; height: 46px; border-radius: 50%;
+  display: grid; place-items: center; color: var(--word); pointer-events: none; will-change: transform;
+}
+.glass-slide-disc {
+  position: absolute; inset: 0; border-radius: 50%;
+  background: linear-gradient(155deg, #fff, color-mix(in srgb, #fff 84%, var(--word-soft)));
+  box-shadow: 0 2px 6px rgb(8 18 42 / .18), 0 6px 16px -4px rgb(8 18 42 / .16),
+    inset 0 1.5px 1px rgb(255 255 255 / .95), inset 0 -1px 2px rgb(0 0 0 / .08);
+  transition: background .18s ease, box-shadow .18s ease, backdrop-filter .18s ease;
+}
+:root[data-theme="dark"] .glass-slide-disc {
+  background: linear-gradient(155deg, rgb(255 255 255 / .94), rgb(228 236 250 / .84));
+}
+.glass-slide.is-moving:not(.is-confirmed) .glass-slide-disc {
+  background: radial-gradient(circle at 30% 24%, rgb(255 255 255 / .72), rgb(255 255 255 / .24) 52%, color-mix(in srgb, var(--word) 24%, rgb(255 255 255 / .12)));
+  box-shadow: 0 4px 18px color-mix(in srgb, var(--word) 34%, rgb(0 0 0 / .24)),
+    inset 0 1.5px 2px rgb(255 255 255 / .92), inset 0 -1.5px 3px color-mix(in srgb, var(--word) 38%, transparent);
+  backdrop-filter: blur(5px) saturate(1.85); -webkit-backdrop-filter: blur(5px) saturate(1.85);
+}
+.glass-slide.is-confirmed .glass-slide-disc {
+  background: #fff;
+  box-shadow: 0 3px 16px color-mix(in srgb, var(--word) 42%, transparent), inset 0 1px 0 #fff;
+}
+.glass-slide-thumb svg { position: relative; z-index: 1; width: 20px; height: 20px; }
+
+/* 已进入工作台演示态 + 遥测面板 */
+.info-panel, .hub-card {
+  padding: 20px 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 14px;
+}
+.info-panel h2, .hub-card h2 { margin: 0; font-size: 16px; }
+.kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kv { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 2px; font-size: 12px; }
+.kv span { color: var(--muted); }
+.kv strong { color: var(--word); font-family: Consolas, monospace; font-size: 13.5px; }
+.tips { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; display: grid; gap: 6px; }
+.hub-banner {
+  padding: 18px; border-radius: 14px; background: linear-gradient(135deg, var(--word-soft), var(--excel-soft));
+  border: 1px solid color-mix(in srgb, var(--word) 24%, var(--line));
+  display: grid; gap: 6px;
+}
+.hub-banner strong { font-size: 16px; color: var(--ink); }
+.status-bar { padding: 10px 14px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; color: var(--ink-2); }
+
+/* 扩散波纹覆盖层 */
+.cabin-sweep-fallback {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; pointer-events: none; z-index: 2147483647;
+  view-transition-name: cabin-sweep-wave;
+  background: radial-gradient(circle at var(--sweep-x, 50%) var(--sweep-y, 50%),
+    transparent max(0px, calc(var(--sweep-r, 0px) - 58px)),
+    rgb(var(--sweep-rgb, 47 91 211) / calc(var(--sweep-o, 0) * .36)) calc(var(--sweep-r, 0px) - 10px),
+    rgb(255 255 255 / calc(var(--sweep-o, 0) * .56)) var(--sweep-r, 0px),
+    rgb(var(--sweep-rgb, 47 91 211) / calc(var(--sweep-o, 0) * .22)) calc(var(--sweep-r, 0px) + 24px),
+    transparent calc(var(--sweep-r, 0px) + 78px));
+}
+html[data-sweep]::view-transition-old(root),
+html[data-sweep]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-sweep]::view-transition-old(root) { z-index: 2; }
+html[data-sweep]::view-transition-new(root) { z-index: 1; }
+html[data-sweep]::view-transition-group(cabin-sweep-wave) { z-index: 2147483647; animation: none; }
+html[data-sweep]::view-transition-old(cabin-sweep-wave) { display: none; }
+html[data-sweep]::view-transition-new(cabin-sweep-wave) { animation: none; }
+
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 45;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-slide-slot, .glass-slide-label-sheen { animation: none !important; }
+  .glass-slide-label-sheen { display: none; }
+  .glass-slide-label-text { color: var(--ink); }
+  .auth-dialog.is-slide-ready { transition: none; }
+}
+</style>
+</head>
+<body>
+<main class="stage">
+  <div class="toolbar">
+    <div class="toolbar-title">04 · 登录门页液态玻璃滑块与波纹转场（r55 独立离线预览）</div>
+    <div class="toolbar-actions">
+      <select id="palette-select" class="palette-select" aria-label="预览配色">
+        <option value="blue">蓝白（默认）</option>
+        <option value="warm">暖灰</option>
+        <option value="green">青绿</option>
+        <option value="purple">雾紫</option>
+        <option value="rose">玫瑰</option>
+      </select>
+      <button type="button" id="btn-to-slide" class="chip-btn primary">切至滑块就绪态</button>
+      <button type="button" id="btn-reset" class="chip-btn">重置回登录门页</button>
+    </div>
+  </div>
+
+  <div class="split" id="gate-view">
+    <section id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title">
+      <div class="auth-dialog-head">
+        <div>
+          <span class="auth-badge">FinAxis 独立门禁</span>
+          <h1 id="auth-title">登录 FinAxis</h1>
+          <p>验证通过后原提交按钮原地化为液态玻璃滑块，右滑波纹进入工作台。</p>
+        </div>
+      </div>
+      <div class="auth-dialog-body" id="login-panel">
+        <form id="login-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="login-username">用户名</label>
+            <input id="login-username" value="Xymircai">
+          </div>
+          <div class="auth-field">
+            <label for="login-password">密码</label>
+            <input id="login-password" type="password" value="FinAxis#2027">
+          </div>
+          <button id="login-submit" class="auth-submit" type="submit">登录（演示：点击验证通过）</button>
+        </form>
+        <button id="guest-enter" class="auth-guest" type="button">以游客身份浏览 →</button>
+        <p id="auth-disclaimer" class="auth-disclaimer">当前为登录门页态：点击「登录」触发身份验证并展开液态玻璃滑块。</p>
+      </div>
+    </section>
+
+    <aside class="info-panel">
+      <h2>弹簧物理与状态机实时遥测</h2>
+      <div class="kv-grid">
+        <div class="kv"><span>当前阶段</span><strong id="t-phase">slide-ready</strong></div>
+        <div class="kv"><span>滑块进度 data-glass-value</span><strong id="t-val">0%</strong></div>
+        <div class="kv"><span>弹窗拉拽系数 --glass-pull</span><strong id="t-pull">0.000</strong></div>
+        <div class="kv"><span>控件状态 data-state</span><strong id="t-state">idle</strong></div>
+      </div>
+      <ul class="tips">
+        <li><strong>拖到 88%+ 或快速右甩（进度 ≥ 50% 且速度 ≥ 0.55 px/ms）</strong>即锁定确认并形变为对勾。</li>
+        <li><strong>未达阈值松手</strong>按 <code>ω=21, ζ=0.78</code> 弹性回弹归零；超出两端带 <code>cabinRubberBand</code> 橡皮筋阻力。</li>
+        <li><strong>键盘无障碍</strong>：聚焦滑块后按 <code>ArrowRight</code> 步进 35%，或直接按 <code>Enter / Space / End</code> 确认进入。</li>
+        <li><strong>4.2 秒静置轻推</strong>：未操作时圆钮自动施加 <code>v=260</code> 轻推提示（减动效模式下自动关闭）。</li>
+      </ul>
+      <div class="status-bar" id="status-log" role="status" aria-live="polite">提示：可直接拖拽下方液态玻璃圆钮，或按 Enter 体验波纹转场进入主站。</div>
+    </aside>
+  </div>
+
+  <section class="hub-card" id="hub-view" hidden>
+    <h2>FinAxis 主工作台 · 波纹转场已落地</h2>
+    <div class="hub-banner">
+      <strong>欢迎回来，Xymircai</strong>
+      <span>你已通过液态玻璃滑块与有机波前波纹转场进入主站（生产环境同时复用静默预热的首页 HTML 与前 3 个分包）。</span>
+    </div>
+    <div>
+      <button type="button" id="btn-back-gate" class="chip-btn primary">返回登录门页再次演示</button>
+    </div>
+  </section>
+</main>
+
+<button type="button" class="floating-theme" id="theme-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const root = document.documentElement;
+  const dialog = document.getElementById("auth-dialog");
+  const panel = document.getElementById("login-panel");
+  const form = document.getElementById("login-form");
+  const submitBtn = document.getElementById("login-submit");
+  const guestBtn = document.getElementById("guest-enter");
+  const disclaimer = document.getElementById("auth-disclaimer");
+  const gateView = document.getElementById("gate-view");
+  const hubView = document.getElementById("hub-view");
+  const statusLog = document.getElementById("status-log");
+
+  const PALETTE_RGB = { blue: "47 91 211", warm: "196 78 52", green: "34 132 96", purple: "112 76 178", rose: "176 52 102" };
+  let activeSlider = null, activeSlot = null;
+
+  function cabinStepSpring(state, target, cfg, dt) {
+    const { omega, zeta } = cfg;
+    const x = state.x - target, v = state.v;
+    let nx, nv;
+    if (zeta < 1) {
+      const wd = omega * Math.sqrt(1 - zeta * zeta);
+      const decay = Math.exp(-zeta * omega * dt);
+      const c = Math.cos(wd * dt), s = Math.sin(wd * dt), b = (v + zeta * omega * x) / wd;
+      nx = target + decay * (x * c + b * s);
+      nv = decay * ((b * wd - zeta * omega * x) * c - (x * wd + zeta * omega * b) * s);
+    } else if (zeta > 1) {
+      const r = omega * Math.sqrt(zeta * zeta - 1), r1 = -zeta * omega + r, r2 = -zeta * omega - r;
+      const c1 = (v - r2 * x) / (r1 - r2), c2 = x - c1;
+      const e1 = Math.exp(r1 * dt), e2 = Math.exp(r2 * dt);
+      nx = target + c1 * e1 + c2 * e2;
+      nv = c1 * r1 * e1 + c2 * r2 * e2;
+    } else {
+      const decay = Math.exp(-omega * dt), b = v + omega * x;
+      nx = target + decay * (x + b * dt);
+      nv = decay * (v - omega * b * dt);
+    }
+    state.x = nx; state.v = nv;
+    if (Math.abs(nx - target) < 0.0015 && Math.abs(nv) < 0.008) {
+      state.x = target; state.v = 0; return false;
+    }
+    return true;
+  }
+
+  function cabinRubberBand(d, limit, resistance) {
+    const a = Math.abs(d);
+    return Math.sign(d) * (limit * (1 - 1 / (1 + (a * resistance) / Math.max(limit, 1e-4))));
+  }
+
+  // 波纹转场演示（支持 View Transition 有机波前镂空，无 VT 时自动走光环覆盖层）
+  let cutStyle = null;
+  function playEnterWave(originEl, swapDom) {
+    const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (reduced || document.hidden) { swapDom(); return; }
+    const W = innerWidth || 1280, H = innerHeight || 720;
+    const rect = originEl.getBoundingClientRect();
+    const ox = rect.left + rect.width / 2, oy = rect.top + rect.height / 2;
+    const reach = Math.max(Math.hypot(ox, oy), Math.hypot(W - ox, oy), Math.hypot(ox, H - oy), Math.hypot(W - ox, H - oy)) + 90;
+    const ring = document.createElement("div");
+    ring.className = "cabin-sweep-fallback";
+    ring.style.setProperty("--sweep-x", ox + "px");
+    ring.style.setProperty("--sweep-y", oy + "px");
+    ring.style.setProperty("--sweep-rgb", PALETTE_RGB[root.dataset.palette] || PALETTE_RGB.blue);
+    document.body.appendChild(ring);
+    if (!cutStyle) { cutStyle = document.createElement("style"); document.head.appendChild(cutStyle); }
+    let vt = null;
+    if (typeof document.startViewTransition === "function") {
+      try { root.setAttribute("data-sweep", "navigation"); vt = document.startViewTransition(() => swapDom()); }
+      catch (_) { root.removeAttribute("data-sweep"); swapDom(); }
+    } else {
+      swapDom();
+    }
+    let t0 = 0;
+    const dur = 920;
+    function step(now) {
+      if (!t0) t0 = now;
+      const p = Math.min(1, (now - t0) / dur);
+      const ease = 1 - Math.pow(1 - p, 3);
+      const r = 24 + reach * ease;
+      const glow = Math.sin(p * Math.PI);
+      ring.style.setProperty("--sweep-r", r.toFixed(1) + "px");
+      ring.style.setProperty("--sweep-o", glow.toFixed(3));
+      if (vt) {
+        const pts = [`-20px -20px`, `${W + 20}px -20px`, `${W + 20}px ${H + 20}px`, `-20px ${H + 20}px`, `-20px -20px`];
+        for (let i = 0; i <= 48; i++) {
+          const a = (i / 48) * Math.PI * 2;
+          const bend = 0.62 * Math.sin(2 * a + p * 3.2) + 0.38 * Math.sin(3 * a - p * 4.1 + 1.7);
+          const rr = Math.max(0, r - 11 * bend);
+          pts.push(`${(ox + Math.cos(a) * rr).toFixed(1)}px ${(oy + Math.sin(a) * rr).toFixed(1)}px`);
+        }
+        cutStyle.textContent = `html[data-sweep]::view-transition-old(root){clip-path:polygon(evenodd,${pts.join(",")});}`;
+      }
+      if (p < 1) requestAnimationFrame(step);
+      else {
+        cutStyle.textContent = "";
+        root.removeAttribute("data-sweep");
+        ring.remove();
+        try { vt?.skipTransition?.(); } catch (_) {}
+      }
+    }
+    if (vt?.ready) vt.ready.then(() => requestAnimationFrame(step), () => { vt = null; requestAnimationFrame(step); });
+    else requestAnimationFrame(step);
+  }
+
+  function createCabinGlassSlider(doc, win, opts) {
+    const labelText = opts.label || "滑动进入 FinAxis";
+    const pendingText = opts.pendingLabel || "正在进入…";
+    const threshold = opts.threshold || 0.88;
+    const pullTarget = opts.pullTarget || null;
+    const reduced = () => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    const wrap = doc.createElement("div");
+    wrap.className = "glass-slide"; wrap.dataset.state = "idle"; wrap.dataset.glassValue = "0";
+    const range = doc.createElement("input");
+    range.type = "range"; range.min = "0"; range.max = "100"; range.step = "1"; range.value = "0";
+    range.className = "glass-slide-range"; range.setAttribute("aria-label", labelText);
+
+    const track = doc.createElement("span"); track.className = "glass-slide-track"; track.setAttribute("aria-hidden", "true");
+    const fill = doc.createElement("span"); fill.className = "glass-slide-fill";
+    const label = doc.createElement("span"); label.className = "glass-slide-label";
+    const labelBase = doc.createElement("span"); labelBase.className = "glass-slide-label-text"; labelBase.textContent = labelText;
+    const labelSheen = doc.createElement("span"); labelSheen.className = "glass-slide-label-sheen"; labelSheen.textContent = labelText;
+    label.append(labelBase, labelSheen);
+    const statusEl = doc.createElement("span"); statusEl.className = "glass-slide-status"; statusEl.textContent = pendingText;
+    track.append(fill, label, statusEl);
+
+    const thumb = doc.createElement("span"); thumb.className = "glass-slide-thumb"; thumb.setAttribute("aria-hidden", "true");
+    const disc = doc.createElement("span"); disc.className = "glass-slide-disc";
+    const ns = "http://www.w3.org/2000/svg";
+    const svg = doc.createElementNS(ns, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24"); svg.setAttribute("fill", "none");
+    svg.setAttribute("stroke", "currentColor"); svg.setAttribute("stroke-width", "2.3");
+    svg.setAttribute("stroke-linecap", "round"); svg.setAttribute("stroke-linejoin", "round");
+    const markPathEl = doc.createElementNS(ns, "path");
+    const CHEVRON = [9.5, 5.5, 16, 12, 9.5, 18.5], CHECK = [4.5, 12.75, 10.5, 18.75, 19.5, 5.25];
+    const setMark = k => {
+      const p = CHEVRON.map((a, i) => (a + (CHECK[i] - a) * k).toFixed(2));
+      markPathEl.setAttribute("d", "M" + p[0] + " " + p[1] + "L" + p[2] + " " + p[3] + "L" + p[4] + " " + p[5]);
+    };
+    setMark(0); svg.appendChild(markPathEl); thumb.append(disc, svg);
+    const live = doc.createElement("span"); live.className = "sr"; live.setAttribute("role", "status");
+    wrap.append(range, track, thumb, live);
+
+    const pos = { x: 0, v: 0 }, tail = { x: 0, v: 0 }, morph = { x: 0, v: 0 }, pop = { x: 0, v: 0 };
+    let travel = 1, dragging = false, pointerId = -1, startX = 0, startPos = 0, samples = [];
+    let locked = false, touched = false, raf = 0, lastT = 0, destroyed = false;
+
+    function measure() { travel = Math.max(1, (wrap.getBoundingClientRect().width || 280) - (thumb.getBoundingClientRect().width || 46) - 8); }
+    function applyPull(p) {
+      const g = Math.pow(Math.max(0, Math.min(1, p)), 2.2);
+      document.getElementById("t-pull").textContent = g.toFixed(3);
+      if (!pullTarget || reduced()) return;
+      if (g < 0.002) { pullTarget.style.removeProperty("--glass-pull"); pullTarget.style.removeProperty("transform"); return; }
+      pullTarget.style.setProperty("--glass-pull", g.toFixed(3));
+      pullTarget.style.transform = "translate3d(0," + (3.5 * g).toFixed(2) + "px,0) scale(" + (1 - 0.022 * g).toFixed(4) + ")";
+    }
+    function draw() {
+      const p = Math.max(0, Math.min(1, pos.x / travel));
+      const pct = String(Math.round(p * 100));
+      wrap.dataset.glassValue = pct; range.value = pct; range.setAttribute("aria-valuenow", pct);
+      document.getElementById("t-val").textContent = pct + "%";
+      document.getElementById("t-state").textContent = wrap.dataset.state;
+      wrap.classList.toggle("is-moving", dragging || Math.abs(pos.v) > 2 || pos.x > 1);
+      wrap.classList.toggle("is-dragging", dragging);
+      const speed = Math.min(1, Math.abs(pos.v) / 1100);
+      let sx = 1 + 0.18 * speed + 0.12 * pop.x, sy = 1 - 0.10 * speed + 0.12 * pop.x, tx = pos.x;
+      if (tx < 0) { const sq = Math.min(0.2, Math.abs(tx) / 44 * 0.2); sx *= 1 - sq; sy *= 1 + sq * 0.6; tx *= 0.28; }
+      else if (tx > travel) tx = travel + cabinRubberBand(tx - travel, 12, 0.55);
+      thumb.style.transform = "translate3d(" + tx.toFixed(2) + "px,0,0) scale(" + sx.toFixed(4) + "," + sy.toFixed(4) + ")";
+      fill.style.width = Math.max(0, Math.min(travel + 50, Math.max(pos.x, tail.x) + 48)).toFixed(1) + "px";
+      fill.style.opacity = Math.min(1, Math.max(0, (pos.x + tail.x) / 24)).toFixed(3);
+      label.style.opacity = locked ? "0" : Math.max(0, 1 - p * 1.45).toFixed(3);
+      statusEl.style.opacity = locked ? "1" : "0";
+      setMark(Math.max(0, Math.min(1, morph.x)));
+      applyPull(locked ? 1 : p);
+    }
+    function wake() { if (raf || destroyed) return; lastT = performance.now(); raf = win.requestAnimationFrame(tick); }
+    function tick(now) {
+      raf = 0; if (destroyed) return;
+      const dt = Math.min(0.05, Math.max(0.001, (now - lastT) / 1000)); lastT = now;
+      let busy = false;
+      if (!dragging && cabinStepSpring(pos, locked ? travel : 0, locked ? { omega: 19, zeta: 0.95 } : { omega: 21, zeta: 0.78 }, dt)) busy = true;
+      if (cabinStepSpring(tail, pos.x, { omega: 17, zeta: 0.82 }, dt)) busy = true;
+      if (cabinStepSpring(morph, locked ? 1 : 0, { omega: 20, zeta: 1 }, dt)) busy = true;
+      if (cabinStepSpring(pop, 0, { omega: 24, zeta: 0.62 }, dt)) busy = true;
+      draw();
+      if (busy || dragging) wake();
+    }
+    function confirm(triggerSource) {
+      if (locked || destroyed) return;
+      locked = true; touched = true; dragging = false;
+      wrap.dataset.state = "pending"; wrap.classList.add("is-confirmed"); live.textContent = pendingText; range.disabled = true;
+      statusLog.textContent = "已通过「" + triggerSource + "」锁定确认，正在播放对勾弹跳与波纹转场…";
+      if (reduced()) { pos.x = tail.x = travel; morph.x = 1; pop.x = 0; draw(); }
+      else { pop.v = 3.4; wake(); }
+      setTimeout(() => {
+        if (destroyed) return;
+        wrap.dataset.state = "success";
+        document.getElementById("t-state").textContent = "success";
+        opts.onConfirm?.(wrap);
+      }, reduced() ? 0 : 220);
+    }
+    wrap.addEventListener("pointerdown", e => {
+      if (locked || destroyed || e.button !== 0) return;
+      measure(); touched = true; dragging = true; pointerId = e.pointerId; startX = e.clientX; startPos = pos.x;
+      samples = [{ t: performance.now(), x: e.clientX }];
+      try { wrap.setPointerCapture(e.pointerId); } catch (_) {}
+      e.preventDefault(); range.focus({ preventScroll: true }); draw(); wake();
+    });
+    wrap.addEventListener("pointermove", e => {
+      if (!dragging || e.pointerId !== pointerId) return;
+      samples.push({ t: performance.now(), x: e.clientX });
+      if (samples.length > 8) samples.shift();
+      const raw = startPos + (e.clientX - startX);
+      pos.x = raw < 0 ? cabinRubberBand(raw, 10, 0.45) : raw > travel ? travel + cabinRubberBand(raw - travel, 14, 0.45) : raw;
+      if (samples.length >= 2) {
+        const a = samples[samples.length - 2], b = samples[samples.length - 1];
+        pos.v = (b.x - a.x) / (Math.max(1, b.t - a.t) / 1000);
+      }
+      draw();
+      if (pos.x >= travel * 0.97) confirm("拖拽至终点");
+    });
+    function endDrag(e) {
+      if (!dragging || e.pointerId !== pointerId) return;
+      dragging = false; pointerId = -1;
+      const now = performance.now(), recent = samples.filter(s => now - s.t < 85);
+      let speed = 0;
+      if (recent.length >= 2) { const span = recent[recent.length - 1].t - recent[0].t; if (span > 4) speed = (recent[recent.length - 1].x - recent[0].x) / span; }
+      const ratio = pos.x / travel;
+      if (ratio >= threshold) confirm("超过 88% 阈值");
+      else if (ratio >= 0.5 && speed >= 0.55) confirm("快速右甩手势");
+      else { statusLog.textContent = "未达阈值（" + Math.round(ratio * 100) + "%），弹簧回弹归零。"; wake(); }
+    }
+    wrap.addEventListener("pointerup", endDrag); wrap.addEventListener("pointercancel", endDrag);
+    range.addEventListener("keydown", e => {
+      if (locked || destroyed) return;
+      if (e.key === "Enter" || e.key === " " || e.key === "End") { e.preventDefault(); measure(); confirm("键盘 " + (e.key === " " ? "Space" : e.key)); }
+      else if (e.key === "ArrowRight") {
+        e.preventDefault(); measure(); touched = true; pos.x = Math.min(travel, pos.x + travel * 0.35);
+        if (pos.x >= travel * threshold) confirm("键盘方向键步进"); else { draw(); wake(); }
+      }
+    });
+    const nudgeTimer = win.setInterval(() => {
+      if (destroyed || locked || touched || dragging || reduced() || doc.hidden) return;
+      measure(); pos.v = 260; wake();
+    }, 4200);
+    win.requestAnimationFrame(() => { if (!destroyed) { measure(); draw(); } });
+    return { element: wrap, focus: () => range.focus({ preventScroll: true }), destroy: () => { destroyed = true; cancelAnimationFrame(raf); clearInterval(nudgeTimer); applyPull(0); } };
+  }
+
+  function enterSlideReady() {
+    if (activeSlider) return;
+    dialog.classList.add("is-slide-ready");
+    panel.querySelectorAll("input,button").forEach(el => { el.disabled = true; });
+    guestBtn.hidden = true;
+    submitBtn.hidden = true;
+    disclaimer.textContent = "身份验证已通过，向右滑动进入 FinAxis。";
+    activeSlot = document.createElement("div");
+    activeSlot.className = "glass-slide-slot";
+    activeSlider = createCabinGlassSlider(document, window, {
+      label: "滑动进入 FinAxis",
+      pendingLabel: "正在进入…",
+      pullTarget: dialog,
+      onConfirm: sliderEl => {
+        playEnterWave(sliderEl, () => {
+          gateView.hidden = true;
+          hubView.hidden = false;
+        });
+      }
+    });
+    activeSlot.appendChild(activeSlider.element);
+    submitBtn.after(activeSlot);
+    document.getElementById("t-phase").textContent = "slide-ready";
+    activeSlider.focus();
+  }
+
+  function resetGate() {
+    if (activeSlider) { activeSlider.destroy(); activeSlider = null; }
+    if (activeSlot) { activeSlot.remove(); activeSlot = null; }
+    gateView.hidden = false; hubView.hidden = true;
+    dialog.classList.remove("is-slide-ready");
+    panel.querySelectorAll("input,button").forEach(el => { el.disabled = false; });
+    guestBtn.hidden = false; submitBtn.hidden = false;
+    disclaimer.textContent = "当前为登录门页态：点击「登录」触发身份验证并展开液态玻璃滑块。";
+    document.getElementById("t-phase").textContent = "login-form";
+    document.getElementById("t-val").textContent = "0%";
+    document.getElementById("t-pull").textContent = "0.000";
+    document.getElementById("t-state").textContent = "idle";
+    statusLog.textContent = "已重置为登录门页表单态，点击「登录」或顶部「切至滑块就绪态」再次体验。";
+  }
+
+  form.addEventListener("submit", e => { e.preventDefault(); enterSlideReady(); });
+  document.getElementById("btn-to-slide").addEventListener("click", () => { if (!activeSlider) enterSlideReady(); else activeSlider.focus(); });
+  document.getElementById("btn-reset").addEventListener("click", resetGate);
+  document.getElementById("btn-back-gate").addEventListener("click", () => { resetGate(); enterSlideReady(); });
+  document.getElementById("palette-select").addEventListener("change", e => { root.dataset.palette = e.target.value; });
+  document.getElementById("theme-btn").addEventListener("click", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; });
+
+  // 默认直接进入滑块就绪态方便开箱体验
+  enterSlideReady();
+})();
+</script>
+</body>
+</html>

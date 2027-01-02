@@ -439,6 +439,29 @@ button { cursor: pointer; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation: none !important; transition: none !important; }
 }
+
+/* Shared WebGL2 distortion wave sweep overlay & View Transition layer isolation (r55). */
+.cabin-sweep-canvas,
+.cabin-sweep-fallback {
+  position: fixed; inset: 0; width: 100vw; height: 100dvh; max-width: none; max-height: none;
+  margin: 0; padding: 0; border: 0; background: transparent; pointer-events: none;
+  z-index: 2147483647; view-transition-name: cabin-sweep-wave;
+}
+.cabin-sweep-fallback {
+  background: radial-gradient(circle at var(--sweep-x, 50%) var(--sweep-y, 50%),
+    transparent max(0px, calc(var(--sweep-r, 0px) - 56px)),
+    rgb(var(--sweep-rgb, 72 140 255) / calc(var(--sweep-o, 0) * .36)) calc(var(--sweep-r, 0px) - 10px),
+    rgb(255 255 255 / calc(var(--sweep-o, 0) * .52)) var(--sweep-r, 0px),
+    rgb(var(--sweep-rgb, 72 140 255) / calc(var(--sweep-o, 0) * .22)) calc(var(--sweep-r, 0px) + 22px),
+    transparent calc(var(--sweep-r, 0px) + 72px));
+}
+html[data-sweep]::view-transition-old(root),
+html[data-sweep]::view-transition-new(root) { animation: none; mix-blend-mode: normal; }
+html[data-sweep]::view-transition-old(root) { z-index: 2; }
+html[data-sweep]::view-transition-new(root) { z-index: 1; }
+html[data-sweep]::view-transition-group(cabin-sweep-wave) { z-index: 2147483647; animation: none; }
+html[data-sweep]::view-transition-old(cabin-sweep-wave) { display: none; }
+html[data-sweep]::view-transition-new(cabin-sweep-wave) { animation: none; }
 </style>
 </head>
 <body>
@@ -491,11 +514,11 @@ button { cursor: pointer; }
 
 <main class="page">
   <section class="hero-card">
-    <h1 id="view-title">首页 · 玻璃态 Sticky 顶栏与八套配色系统</h1>
-    <p id="view-desc">点击顶栏标签观察双边差速弹性指示条；点右上角调色板切换 8 套配色（切换至「黑白」将自动切入深色并独立持久化记忆 <code>xy-home-theme-mono</code>，切回彩色配色自动恢复原先浅/深偏好）。向下滚动可体验顶栏毛玻璃透视。</p>
+    <h1 id="view-title">首页 · 玻璃态 Sticky 顶栏、八套配色与扩散波纹转场</h1>
+    <p id="view-desc">点击顶栏标签观察双边差速弹性指示条；点右上角日月开关或调色板中的任意色卡，均会从被点击控件中心发出 WebGL2 液态光晕扩散波纹（配合 View Transition 有机波前镂空，无 WebGL2 时自动降级径向光环）。切换至「黑白」自动切入深色并独立持久化 <code>xy-home-theme-mono</code>。</p>
     <div class="btn-row">
       <button type="button" class="btn primary" id="open-palette-demo">打开 8 套配色面板</button>
-      <button type="button" class="btn" id="jump-mono-demo">一键验证「黑白默认深色」</button>
+      <button type="button" class="btn" id="jump-mono-demo">一键波纹切「黑白默认深色」</button>
       <button type="button" class="btn" id="reset-pref-demo">重置本地主题记忆</button>
     </div>
   </section>
@@ -533,6 +556,375 @@ button { cursor: pointer; }
 <script>
 (function () {
   "use strict";
+
+  // 生产同源 WebGL2 Distortion Wave 扩散波纹引擎（含 View Transition 有机波前镂空与 CSS 光环回落）
+  function createCabinGlassSweep(doc, win) {
+    const COVER_ZONE = 60, LUMPS = 7, PHONE = 402 * 874;
+    const clamp = (v, a, b) => Math.min(Math.max(v, a), b);
+    const smooth = (a, b, x) => { const t = clamp((x - a) / Math.max(b - a, 1e-6), 0, 1); return t * t * (3 - 2 * t); };
+    function bezierEase(x1, y1, x2, y2) {
+      const bez = (s, a, c) => { const r = 1 - s; return 3 * r * r * s * a + 3 * r * s * s * c + s * s * s; };
+      return x => {
+        if (x <= 0) return 0; if (x >= 1) return 1;
+        let lo = 0, hi = 1;
+        for (let i = 0; i < 22; i++) { const m = (lo + hi) / 2; if (bez(m, x1, x2) < x) lo = m; else hi = m; }
+        return bez((lo + hi) / 2, y1, y2);
+      };
+    }
+    const FRONT_EASE = bezierEase(0.22, 1, 0.36, 1);
+    const RIM_EASE = bezierEase(0.42, 0, 0.58, 1);
+    function oklab(c) {
+      const lin = v => { const x = v / 255; return x <= 0.04045 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); };
+      const r = lin(c[0]), g = lin(c[1]), b = lin(c[2]);
+      const l = Math.cbrt(0.4122214708 * r + 0.5363325363 * g + 0.0514459929 * b);
+      const m = Math.cbrt(0.2119034982 * r + 0.6806995451 * g + 0.1073969566 * b);
+      const s = Math.cbrt(0.0883024619 * r + 0.2817188376 * g + 0.6299787005 * b);
+      return [
+        0.2104542553 * l + 0.793617785 * m - 0.0040720468 * s,
+        1.9779984951 * l - 2.428592205 * m + 0.4505937099 * s,
+        0.0259040371 * l + 0.7827717662 * m - 0.808675766 * s
+      ];
+    }
+    const PALETTES_DARK = {
+      blue: { colors: [[52,124,255],[118,196,255],[36,92,226],[140,224,250],[78,148,255],[146,174,255],[30,186,238]], ahead: [162,228,255], behind: [36,82,218] },
+      warm: { colors: [[232,108,74],[248,158,108],[194,76,52],[255,196,138],[236,126,90],[214,98,112],[246,172,102]], ahead: [255,212,158], behind: [168,58,42] },
+      green: { colors: [[46,178,128],[118,224,168],[28,142,102],[162,240,192],[62,194,142],[102,214,174],[38,166,112]], ahead: [178,248,202], behind: [22,118,86] },
+      purple: { colors: [[148,104,228],[204,168,255],[114,76,188],[224,192,255],[164,122,242],[192,140,248],[132,108,224]], ahead: [232,204,255], behind: [96,62,164] },
+      lagoon: { colors: [[18,176,204],[110,226,240],[0,136,168],[156,244,250],[46,196,220],[92,214,234],[14,162,188]], ahead: [174,248,252], behind: [0,108,138] },
+      honey: { colors: [[236,164,46],[255,208,106],[196,124,22],[255,230,152],[246,182,70],[252,196,98],[214,142,32]], ahead: [255,236,168], behind: [164,98,14] },
+      rose: { colors: [[224,84,138],[255,158,194],[182,54,108],[255,194,218],[238,108,160],[248,136,184],[204,70,124]], ahead: [255,204,224], behind: [156,42,92] },
+      mono: { colors: [[240,242,248],[200,206,218],[255,255,255],[170,176,192],[226,230,238],[192,198,210],[246,248,252]], ahead: [255,255,255], behind: [156,162,178] }
+    };
+    const PALETTES_LIGHT = {
+      blue: { colors: [[40,106,236],[64,148,246],[26,76,204],[12,148,216],[52,118,232],[86,128,240],[18,158,224]], ahead: [64,148,246], behind: [28,74,204] },
+      warm: { colors: [[196,78,52],[222,114,72],[165,61,42],[214,132,68],[188,88,60],[178,68,84],[206,118,56]], ahead: [222,114,72], behind: [146,50,36] },
+      green: { colors: [[34,132,96],[48,158,112],[25,99,77],[64,174,118],[28,120,88],[56,166,126],[38,144,94]], ahead: [48,158,112], behind: [22,88,68] },
+      purple: { colors: [[112,76,178],[144,104,212],[92,62,152],[158,116,220],[126,88,194],[138,94,204],[102,74,172]], ahead: [144,104,212], behind: [82,54,140] },
+      lagoon: { colors: [[0,118,148],[22,156,182],[0,96,122],[34,172,192],[12,136,164],[28,148,176],[0,108,134]], ahead: [22,156,182], behind: [0,86,112] },
+      honey: { colors: [[176,108,16],[204,138,28],[148,84,10],[214,156,42],[188,120,22],[196,132,34],[160,96,12]], ahead: [204,138,28], behind: [136,76,8] },
+      rose: { colors: [[176,52,102],[212,84,134],[148,40,84],[220,104,150],[188,64,114],[202,76,126],[162,46,92]], ahead: [212,84,134], behind: [134,34,76] },
+      mono: { colors: [[148,152,162],[118,124,134],[172,176,186],[104,108,118],[138,142,152],[162,166,176],[126,130,140]], ahead: [172,176,186], behind: [98,102,112] }
+    };
+    function styleFor(paletteName, isLight, k) {
+      const key = PALETTES_DARK[paletteName] ? paletteName : "blue";
+      const s = {
+        travel: 1.68, linger: 0, rimFade: 1.2, hairlineLinger: 0.22, hairlineFade: 1.12,
+        swell: 11, lead: 88, tail: 196, strength: 0.92, rimWidth: 16, rimUnevenness: 1,
+        rimStrength: 0.82, rimSoftness: 215, rimPulse: 0.65,
+        hairlineWidth: 1.9 / Math.sqrt(k), hairlineOpacity: 0.95, hairlineWhite: 0.96,
+        particleCount: 44, particleSize: 2.3 / Math.sqrt(k), particleLife: 1.5, particleSpread: 0.74,
+        palette: isLight ? PALETTES_LIGHT[key] : PALETTES_DARK[key]
+      };
+      if (isLight) { s.strength *= 0.72; s.rimStrength *= 0.7; s.hairlineOpacity = key === "mono" ? 0 : s.hairlineOpacity * 0.66; }
+      return s;
+    }
+    const totalDuration = s => Math.max(s.travel * 0.66, s.linger + s.rimFade, s.linger + s.hairlineLinger + s.hairlineFade, s.particleLife);
+    function computeFront(progress, src, w, h, s, out) {
+      const dur = totalDuration(s), t = clamp(progress, 0, 1) * dur;
+      const x = clamp(t / s.travel, 0, 1), moved = FRONT_EASE(x);
+      const midX = src.x + src.w / 2, midY = src.y + src.h / 2, startR = Math.min(src.w, src.h) / 2;
+      let reach = 0;
+      for (let i = 0; i < 4; i++) reach = Math.max(reach, Math.hypot((i & 1 ? w : 0) - midX, (i & 2 ? h : 0) - midY));
+      const crossed = reach + s.swell + COVER_ZONE;
+      const radius = startR + (crossed + 96 - startR) * moved;
+      const clearStart = startR - s.rimSoftness, clearEnd = reach + s.rimSoftness + s.swell;
+      out.ox = midX; out.oy = midY; out.radius = radius; out.time = t;
+      out.swell = s.swell * smooth(0, 0.3, moved);
+      out.glow = smooth(0, 0.06, x) * (1 - smooth(0.2, 0.58, x));
+      out.clearRadius = clearStart + (clearEnd - clearStart) * RIM_EASE((t - s.linger) / Math.max(s.rimFade, 0.01));
+      out.hairClearRadius = clearStart + (clearEnd - clearStart) * RIM_EASE((t - s.linger - s.hairlineLinger) / Math.max(s.hairlineFade, 0.01));
+      out.rim = s.rimStrength * smooth(0, 0.1, x) * (1 - smooth(0.88, 1, t / dur));
+      out.flying = t; out.hasCleared = radius > crossed; out.hold = startR;
+      return out;
+    }
+    const lumpBuf = new Float32Array(LUMPS * 3);
+    const lumpHash = (i, a, b) => { const v = Math.sin(i * a + b) * 43758.5453; return v - Math.floor(v); };
+    function computeLumps(time, w, h, pulse) {
+      const perim = 2 * (w + h);
+      for (let i = 0; i < LUMPS; i++) {
+        const a = lumpHash(i, 12.9898, 1.3), b = lumpHash(i, 78.233, 4.1), c = lumpHash(i, 39.425, 2.7);
+        lumpBuf[i * 3] = (perim * (i + 0.35 * a)) / LUMPS + time * (-22 + 44 * b) * (1 + 2 * pulse);
+        lumpBuf[i * 3 + 1] = (perim / LUMPS) * (0.2 + 0.25 * c);
+        lumpBuf[i * 3 + 2] = (0.2 + 2.6 * b) * (1 + (0.25 + 0.3 * pulse) * Math.sin(time * (1.1 + 1.2 * a) * (1 + pulse) + i * 2.4));
+      }
+      return lumpBuf;
+    }
+    function makeParticles(s) {
+      const out = [];
+      for (let k = 0; k < s.particleCount; k++) {
+        const i = k + 1, sc = step => (i * step) % 1, small = sc(0.5497004779);
+        out.push({
+          heading: sc(0.7548776662) * 2 * Math.PI, pace: 0.35 + 0.72 * Math.sqrt(sc(0.8191725134)),
+          drift: 15 + 50 * sc(0.6710436067), sway: 3 + 11 * sc(0.4142135624),
+          swayRate: 2.5 + 3.5 * sc(0.7320508076), twinkleRate: 8 + 12 * sc(0.2360679775),
+          phase: sc(0.6180339887) * 2 * Math.PI, life: s.particleLife * (0.4 + 0.6 * sc(0.6457513111)),
+          size: s.particleSize * (0.6 + 0.4 * small * small), brightness: 0.35 + 0.65 * sc(0.6055512755)
+        });
+      }
+      return out;
+    }
+    const VERT = "#version 300 es\nin vec2 aPos;\nvoid main(){gl_Position=vec4(aPos,0.0,1.0);}\n";
+    const MAIN_FRAG = `#version 300 es
+precision highp float;
+uniform vec2 uSize; uniform vec2 uPx; uniform float uF[12]; uniform vec3 uPal[7];
+uniform vec3 uAhead; uniform vec3 uBehind; uniform float uLead; uniform float uTail;
+uniform float uStrength; uniform float uRimWidth; uniform float uRimSoftness;
+uniform float uUneven; uniform float uPulse; uniform float uHairW; uniform float uHairO;
+uniform float uHairWhite; uniform float uLight; uniform vec3 uLumps[${LUMPS}];
+out vec4 outColor;
+const float PI=3.14159265;
+float edgeSDF(vec2 p,vec2 h){vec2 q=abs(p)-h;return length(max(q,0.0))+min(max(q.x,q.y),0.0);}
+vec2 perimeterAt(vec2 p,vec2 h){
+ float ex=h.x,ey=h.y,P=4.0*(ex+ey);
+ if((h.x-abs(p.x))<(h.y-abs(p.y)))return vec2(p.x>=0.0?ex+(p.y+ey):3.0*ex+2.0*ey+(ey-p.y),P);
+ return vec2(p.y<0.0?(p.x>=0.0?p.x:P+p.x):ex+2.0*ey+(ex-p.x),P);
+}
+float rimThickness(float s,float P){
+ float t=0.08;
+ for(int i=0;i<${LUMPS};i++){float ds=s-uLumps[i].x;ds-=P*floor(ds/P+0.5);float k=ds/uLumps[i].y;t+=uLumps[i].z*exp(-k*k);}
+ return t/1.0498;
+}
+float dither(vec2 p){return fract(52.9829189*fract(dot(p,vec2(0.06711056,0.00583715))))-0.5;}
+vec3 paletteAt(float u){float x=fract(u)*7.0;int i=min(int(x),6),j=i==6?0:i+1;float m=fract(x);m=m*m*(3.0-2.0*m);return mix(uPal[i],uPal[j],m);}
+vec3 oklabToSRGB(vec3 c){
+ float l=c.x+0.3963377774*c.y+0.2158037573*c.z,m=c.x-0.1055613458*c.y-0.0638541728*c.z,s=c.x-0.0894841775*c.y-1.2914855480*c.z;
+ l=l*l*l;m=m*m*m;s=s*s*s;
+ vec3 lin=clamp(vec3(4.0767416621*l-3.3077115913*m+0.2309699292*s,-1.2684380046*l+2.6097574011*m-0.3413193965*s,-0.0041960863*l-0.7034186147*m+1.7076147010*s),0.0,1.0);
+ return mix(12.92*lin,1.055*pow(lin,vec3(1.0/2.4))-0.055,step(vec3(0.0031308),lin));
+}
+void main(){
+ vec2 p=vec2(gl_FragCoord.x,uPx.y-gl_FragCoord.y)*(uSize.x/uPx.x);
+ vec2 raw=p-vec2(uF[0],uF[1]);
+ float radius=uF[2],time=uF[3],swell=uF[4],glow=uF[5],rim=uF[6],clearR=uF[7],hairClearR=uF[8],hold=uF[9];
+ float r=max(length(raw),1e-3),turn=atan(raw.y,raw.x);
+ float bend=0.62*sin(2.0*turn+time*1.1)+0.38*sin(3.0*turn-time*1.5+1.7);
+ float d=(r-radius)+swell*bend,held=hold<=0.0?1.0:smoothstep(hold*0.85,hold*1.65,r);
+ vec2 c=p-uSize*0.5;float inset=max(-edgeSDF(c,uSize*0.5),0.0);
+ bool nearEdge=rim>0.0&&inset<max(uRimWidth*2.2*(1.0+1.9*uUneven),uHairW*0.5+0.75);
+ if(glow<=0.0&&!nearEdge){outColor=vec4(0.0);return;}
+ float lobes=0.5+0.5*sin(2.0*turn+time*1.4)*cos(turn-time*0.7+1.2),bandA=0.0;
+ if(glow>0.0&&d<uLead){
+  if(d>=0.0){float k=1.0-d/uLead;bandA=k*k*k*(k*(k*6.0-15.0)+10.0);}
+  else{bandA=pow(1.0-clamp(-d/(uTail*mix(0.6,1.3,lobes)),0.0,1.0),2.3);}
+  float crest=exp(-pow(abs((d+6.0)/16.0),2.0))*0.28;
+  bandA=clamp((bandA+crest)*glow*uStrength*mix(0.62,1.0,exp(-inset/140.0))*held,0.0,1.0);
+ }
+ float aroundA=atan(c.y/uSize.y,c.x/uSize.x),rimA=0.0,hairA=0.0,shimmer=0.5;
+ if(nearEdge){
+  vec2 edge=perimeterAt(c,uSize*0.5);
+  float thickness=max(1.0+(rimThickness(edge.x,edge.y)-1.0)*uUneven,0.04);
+  float hk=inset/(uRimWidth*thickness),hug=exp(-hk*hk);
+  float reached=1.0-smoothstep(-uLead*0.7,uLead*0.5,d);
+  float kept=smoothstep(-uRimSoftness,uRimSoftness,d+(radius-clearR));
+  shimmer=0.5+0.5*sin(time*3.4-edge.x/edge.y*4.0*PI);
+  rimA=hug*reached*kept*rim*mix(1.0,0.7+0.3*shimmer,uPulse);
+  if(uHairW>0.0){
+   float line=1.0-smoothstep(uHairW*0.5,uHairW*0.5+0.75,inset);
+   float hairKept=smoothstep(-uRimSoftness,uRimSoftness,d+(radius-hairClearR));
+   hairA=line*reached*hairKept*rim*uHairO*mix(0.5,1.0,smoothstep(0.1,1.5,thickness))*mix(1.0,0.55+0.45*shimmer,uPulse);
+  }
+ }
+ float a=1.0-(1.0-bandA)*(1.0-rimA),total=1.0-(1.0-a)*(1.0-hairA);
+ if(total<=0.0005){outColor=vec4(0.0);return;}
+ vec3 lab=paletteAt(0.62+turn/(2.0*PI)+time*0.13+d*0.0015);
+ lab=mix(lab,uAhead,0.5*exp(-pow(abs((d-28.0)/48.0),2.0)));
+ lab=mix(lab,uBehind,0.5*exp(-pow(abs((d+80.0)/70.0),2.0)));
+ lab.yz*=1.32;
+ lab=mix(lab,vec3(0.99,0.0,0.0),0.72*(1.0-uLight)*exp(-pow(abs((d+8.0)/24.0),2.0)));
+ vec3 rimLab=paletteAt(aroundA/(2.0*PI)+time*(0.12+0.25*uPulse)+inset*0.0012);rimLab.yz*=1.1;
+ lab=mix(lab,rimLab,rimA/(rimA+bandA+1e-4));
+ vec3 rgb=oklabToSRGB(lab);
+ if(hairA>0.0){
+  vec3 hair=mix(oklabToSRGB(rimLab),mix(vec3(1.0),vec3(0.05),uLight),uHairWhite*(0.5+0.5*shimmer));
+  rgb=(rgb*a*(1.0-hairA)+hair*hairA)/total;
+ }
+ float noise=dither(gl_FragCoord.xy)*2.0/255.0,over=clamp(total+noise,0.0,1.0);
+ outColor=vec4(clamp(rgb+noise,0.0,1.0)*over,over);
+}`;
+    const DOT_VERT = `#version 300 es\nin vec3 aDot;uniform vec2 uSize;uniform float uPoint;out float vA;\nvoid main(){gl_Position=vec4(aDot.x/uSize.x*2.0-1.0,1.0-aDot.y/uSize.y*2.0,0.0,1.0);gl_PointSize=uPoint;vA=aDot.z;}`;
+    const DOT_FRAG = `#version 300 es\nprecision highp float;in float vA;uniform float uScale;uniform float uPoint;uniform float uLight;out vec4 outColor;\nvoid main(){float a=fract(vA),size=floor(vA)/10.0,r=length(gl_PointCoord-0.5)*uPoint,cov=clamp(size*uScale*0.5-r+0.5,0.0,1.0);outColor=vec4(mix(vec3(1.0),vec3(0.06),uLight)*a*cov,a*cov);}`;
+
+    let glHost = null, cutStyle = null, active = null;
+    function ensureGL() {
+      if (glHost && !glHost.gl.isContextLost()) return glHost;
+      try {
+        const canvas = doc.createElement("canvas");
+        canvas.className = "cabin-sweep-canvas"; canvas.setAttribute("aria-hidden", "true");
+        try { canvas.setAttribute("popover", "manual"); } catch (_) {}
+        const gl = canvas.getContext("webgl2", { antialias: false, premultipliedAlpha: true, alpha: true, depth: false, stencil: false });
+        if (!gl) return null;
+        const build = (vs, fs) => {
+          const p = gl.createProgram();
+          for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) {
+            const sh = gl.createShader(t); gl.shaderSource(sh, src); gl.compileShader(sh);
+            if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) { gl.deleteShader(sh); gl.deleteProgram(p); return null; }
+            gl.attachShader(p, sh); gl.deleteShader(sh);
+          }
+          gl.bindAttribLocation(p, 0, "aPos"); gl.bindAttribLocation(p, 0, "aDot"); gl.linkProgram(p);
+          if (!gl.getProgramParameter(p, gl.LINK_STATUS)) { gl.deleteProgram(p); return null; }
+          const cache = Object.create(null);
+          return { p, loc: n => (n in cache ? cache[n] : cache[n] = gl.getUniformLocation(p, n)) };
+        };
+        const main = build(VERT, MAIN_FRAG), dot = build(DOT_VERT, DOT_FRAG);
+        if (!main || !dot) return null;
+        const quad = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, quad);
+        gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+        glHost = { canvas, gl, main, dot, quad, dots: gl.createBuffer(), field: new Float32Array(12), pal: new Float32Array(21), ahead: new Float32Array(3), behind: new Float32Array(3), dotsBuf: new Float32Array(192), dotsCap: 0 };
+        return glHost;
+      } catch (_) { return null; }
+    }
+    function setCut(clip) {
+      if (!cutStyle) { cutStyle = doc.createElement("style"); cutStyle.id = "cabin-sweep-cut"; (doc.head || doc.documentElement).appendChild(cutStyle); }
+      cutStyle.textContent = clip ? "html[data-sweep]::view-transition-old(root){clip-path:" + clip + ";}" : "";
+    }
+    function showOverlay(el) { if (!el.isConnected) doc.body.appendChild(el); try { if (el.showPopover && !el.matches(":popover-open")) el.showPopover(); } catch (_) {} }
+    function hideOverlay(el) { if (!el) return; try { if (el.hidePopover && el.matches(":popover-open")) el.hidePopover(); } catch (_) {} el.remove(); }
+    function originRect(origin, W, H) {
+      if (origin && typeof origin.getBoundingClientRect === "function") {
+        const r = origin.getBoundingClientRect();
+        if (r.width > 0 || r.height > 0) return { x: r.left, y: r.top, w: Math.max(r.width, 24), h: Math.max(r.height, 24) };
+      }
+      return { x: W / 2 - 28, y: H / 2 - 28, w: 56, h: 56 };
+    }
+    function polygonCut(front, k, W, H) {
+      const l = front.radius - COVER_ZONE * 0.2;
+      if (l <= 0) return "";
+      const x0 = (-0.02 * W).toFixed(1) + "px", x1 = (1.02 * W).toFixed(1) + "px";
+      const y0 = (-0.02 * H).toFixed(1) + "px", y1 = (1.02 * H).toFixed(1) + "px";
+      const pts = [x0 + " " + y0, x1 + " " + y0, x1 + " " + y1, x0 + " " + y1, x0 + " " + y0];
+      for (let i = 0; i <= 56; i++) {
+        const a = (i / 56) * Math.PI * 2;
+        const bend = 0.62 * Math.sin(2 * a + front.time * 1.1) + 0.38 * Math.sin(3 * a - front.time * 1.5 + 1.7);
+        const r = Math.max(0, l - front.swell * bend) * k;
+        pts.push((front.ox * k + Math.cos(a) * r).toFixed(1) + "px " + (front.oy * k + Math.sin(a) * r).toFixed(1) + "px");
+      }
+      return "polygon(evenodd," + pts.join(",") + ")";
+    }
+    const reduced = () => !!(win.matchMedia && win.matchMedia("(prefers-reduced-motion: reduce)").matches);
+    function cancelActive() { if (active) { const cur = active; active = null; cur.cancel(); } }
+    function playWave(opts) {
+      const W = win.innerWidth || 1280, H = win.innerHeight || 720, dpr = Math.min(win.devicePixelRatio || 1, 2);
+      const k = clamp(Math.sqrt((W * H) / PHONE), 0.65, 2.1), vw = W / k, vh = H / k;
+      const rect = originRect(opts.origin, W, H), src = { x: rect.x / k, y: rect.y / k, w: rect.w / k, h: rect.h / k };
+      const palette = opts.palette || doc.documentElement.dataset.palette || "blue";
+      const isLight = opts.dark === undefined ? doc.documentElement.dataset.theme !== "dark" : !opts.dark;
+      const style = styleFor(palette, isLight, k), dur = totalDuration(style) * 1000, parts = makeParticles(style);
+      const host = ensureGL(), rootEl = doc.documentElement;
+      let cssRing = null, vt = opts.existingTransition || null, raf = 0, ended = false, t0 = 0;
+      const front = { ox: 0, oy: 0, radius: 0, time: 0, swell: 0, glow: 0, clearRadius: 0, hairClearRadius: 0, rim: 0, flying: 0, hasCleared: false, hold: 0 };
+      if (host) {
+        const pw = Math.max(1, Math.round(W * dpr)), ph = Math.max(1, Math.round(H * dpr));
+        host.canvas.width = pw; host.canvas.height = ph; host.canvas.style.width = W + "px"; host.canvas.style.height = H + "px";
+        for (let i = 0; i < 7; i++) host.pal.set(oklab(style.palette.colors[i]), i * 3);
+        host.ahead.set(oklab(style.palette.ahead)); host.behind.set(oklab(style.palette.behind));
+        showOverlay(host.canvas);
+      } else {
+        cssRing = doc.createElement("div"); cssRing.className = "cabin-sweep-fallback"; cssRing.setAttribute("aria-hidden", "true");
+        const c = style.palette.colors[0];
+        cssRing.style.setProperty("--sweep-x", (rect.x + rect.w / 2) + "px");
+        cssRing.style.setProperty("--sweep-y", (rect.y + rect.h / 2) + "px");
+        cssRing.style.setProperty("--sweep-rgb", c[0] + " " + c[1] + " " + c[2]);
+        try { cssRing.setAttribute("popover", "manual"); } catch (_) {}
+        showOverlay(cssRing);
+      }
+      function cleanup() {
+        if (ended) return; ended = true;
+        if (raf) win.cancelAnimationFrame(raf); raf = 0; setCut(""); rootEl.removeAttribute("data-sweep");
+        if (host) {
+          const gl = host.gl;
+          if (!gl.isContextLost()) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, host.canvas.width, host.canvas.height); gl.clearColor(0, 0, 0, 0); gl.clear(gl.COLOR_BUFFER_BIT); }
+          hideOverlay(host.canvas);
+        }
+        hideOverlay(cssRing);
+        if (vt && vt.skipTransition) { try { vt.skipTransition(); } catch (_) {} } vt = null;
+        if (active && active.cleanup === cleanup) active = null;
+      }
+      active = { cancel: cleanup, cleanup }; rootEl.setAttribute("data-sweep", "theme");
+      function drawFrame(now) {
+        if (ended) return; if (!t0) t0 = now;
+        const progress = clamp((now - t0) / dur, 0, 1);
+        computeFront(progress, src, vw, vh, style, front);
+        if (vt) {
+          if (front.hasCleared) { const ref = vt; vt = null; setCut(""); try { ref.skipTransition(); } catch (_) {} }
+          else { const clip = polygonCut(front, k, W, H); if (clip) setCut(clip); }
+        }
+        if (host && !host.gl.isContextLost()) {
+          const gl = host.gl, m = host.main, pw = host.canvas.width, ph = host.canvas.height;
+          gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, pw, ph); gl.disable(gl.BLEND); gl.useProgram(m.p);
+          const f = host.field;
+          f[0] = front.ox; f[1] = front.oy; f[2] = front.radius; f[3] = front.time; f[4] = front.swell;
+          f[5] = front.glow; f[6] = front.rim; f[7] = front.clearRadius; f[8] = front.hairClearRadius; f[9] = front.hold; f[10] = 0; f[11] = 0;
+          gl.uniform2f(m.loc("uSize"), vw, vh); gl.uniform2f(m.loc("uPx"), pw, ph); gl.uniform1fv(m.loc("uF"), f);
+          gl.uniform3fv(m.loc("uPal"), host.pal); gl.uniform3fv(m.loc("uAhead"), host.ahead); gl.uniform3fv(m.loc("uBehind"), host.behind);
+          gl.uniform1f(m.loc("uLead"), style.lead); gl.uniform1f(m.loc("uTail"), style.tail); gl.uniform1f(m.loc("uStrength"), style.strength);
+          gl.uniform1f(m.loc("uRimWidth"), style.rimWidth); gl.uniform1f(m.loc("uRimSoftness"), style.rimSoftness);
+          gl.uniform1f(m.loc("uUneven"), style.rimUnevenness); gl.uniform1f(m.loc("uPulse"), style.rimPulse);
+          gl.uniform1f(m.loc("uHairW"), style.hairlineWidth); gl.uniform1f(m.loc("uHairO"), style.hairlineOpacity);
+          gl.uniform1f(m.loc("uHairWhite"), style.hairlineWhite); gl.uniform1f(m.loc("uLight"), isLight ? 1 : 0);
+          gl.uniform3fv(m.loc("uLumps"), computeLumps(front.time, vw, vh, style.rimPulse));
+          gl.bindBuffer(gl.ARRAY_BUFFER, host.quad); gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 2, gl.FLOAT, false, 0, 0);
+          gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+          let count = 0; const edge = Math.min(src.w, src.h) / 2, spread = style.particleSpread;
+          for (let i = 0; i < parts.length; i++) {
+            const pt = parts[i], burn = 1 - smooth(pt.life * 0.55, pt.life, front.flying); if (burn <= 0.01) continue;
+            const tw = 0.5 + 0.5 * Math.sin(front.time * pt.twinkleRate + pt.phase);
+            const a = clamp(burn * pt.brightness * (0.7 + 0.3 * tw), 0, 0.995);
+            const sw = pt.sway * Math.sin(pt.swayRate * front.flying + pt.phase) * Math.min(front.flying / 0.25, 1);
+            const dist = edge + ((front.radius - edge) * pt.pace + pt.drift * front.flying) * spread;
+            const dx = Math.cos(pt.heading), dy = Math.sin(pt.heading);
+            const px = front.ox + dx * dist - dy * sw, py = front.oy + dy * dist + dx * sw;
+            if (px < -12 || px > vw + 12 || py < -12 || py > vh + 12) continue;
+            host.dotsBuf[count * 3] = px; host.dotsBuf[count * 3 + 1] = py; host.dotsBuf[count * 3 + 2] = Math.round(pt.size * 10) + a; count++;
+          }
+          if (count > 0) {
+            const dp = host.dot, scale = pw / vw;
+            gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.useProgram(dp.p);
+            gl.uniform2f(dp.loc("uSize"), vw, vh); gl.uniform1f(dp.loc("uScale"), scale);
+            gl.uniform1f(dp.loc("uLight"), isLight ? 1 : 0); gl.uniform1f(dp.loc("uPoint"), Math.ceil((style.particleSize + 1) * scale) + 2);
+            gl.bindBuffer(gl.ARRAY_BUFFER, host.dots);
+            if (host.dotsCap < count * 3) { gl.bufferData(gl.ARRAY_BUFFER, host.dotsBuf.byteLength, gl.DYNAMIC_DRAW); host.dotsCap = host.dotsBuf.length; }
+            gl.bufferSubData(gl.ARRAY_BUFFER, 0, host.dotsBuf, 0, count * 3);
+            gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.drawArrays(gl.POINTS, 0, count);
+            gl.disable(gl.BLEND);
+          }
+        } else if (cssRing) {
+          cssRing.style.setProperty("--sweep-r", Math.max(12, front.radius * k).toFixed(1) + "px");
+          cssRing.style.setProperty("--sweep-o", Math.max(0, front.glow).toFixed(3));
+        }
+        if (progress >= 1) { cleanup(); return; }
+        raf = win.requestAnimationFrame(drawFrame);
+      }
+      if (vt && vt.ready) {
+        vt.ready.then(() => { if (!ended) raf = win.requestAnimationFrame(drawFrame); }, () => { if (!ended) { vt = null; raf = win.requestAnimationFrame(drawFrame); } });
+      } else { raf = win.requestAnimationFrame(drawFrame); }
+    }
+    return {
+      sweep(opts) {
+        cancelActive();
+        const apply = typeof opts.change === "function" ? opts.change : () => {};
+        if (reduced() || doc.hidden) { apply(); return false; }
+        const canVt = typeof doc.startViewTransition === "function" && (win.innerWidth || 1) * (win.innerHeight || 1) * Math.pow(win.devicePixelRatio || 1, 2) <= 16e6;
+        if (canVt) {
+          const host = ensureGL();
+          if (host) {
+            const W = win.innerWidth || 1280, H = win.innerHeight || 720, dpr = Math.min(win.devicePixelRatio || 1, 2);
+            host.canvas.width = Math.max(1, Math.round(W * dpr)); host.canvas.height = Math.max(1, Math.round(H * dpr));
+            host.canvas.style.width = W + "px"; host.canvas.style.height = H + "px";
+            if (!host.gl.isContextLost()) { host.gl.viewport(0, 0, host.canvas.width, host.canvas.height); host.gl.clearColor(0, 0, 0, 0); host.gl.clear(host.gl.COLOR_BUFFER_BIT); }
+            showOverlay(host.canvas);
+          }
+          let vt = null;
+          try { doc.documentElement.setAttribute("data-sweep", "theme"); vt = doc.startViewTransition(() => apply()); }
+          catch (_) { doc.documentElement.removeAttribute("data-sweep"); apply(); playWave(opts); return true; }
+          playWave(Object.assign({}, opts, { existingTransition: vt }));
+          return true;
+        }
+        apply(); playWave(opts); return true;
+      }
+    };
+  }
+  const glassSweep = createCabinGlassSweep(document, window);
+
   const root = document.documentElement;
   const nav = document.getElementById("main-nav");
   const paletteToggle = document.getElementById("palette-toggle");
@@ -657,27 +1049,40 @@ button { cursor: pointer; }
     updateInspector();
   }
 
-  function toggleThemeMode() {
+  function toggleThemeMode(originEl) {
     const next = root.dataset.theme === "dark" ? "light" : "dark";
     const isMono = root.dataset.palette === "mono";
     if (isMono) monoTheme = next;
     else standardTheme = next;
     try { localStorage.setItem(isMono ? "xy-home-theme-mono" : "xy-home-theme", next); } catch (_) {}
-    syncTheme();
-    statusMsg.textContent = "已切换为" + (next === "dark" ? "深色" : "浅色") + "主题，已写入 " + (isMono ? "xy-home-theme-mono（仅黑白生效）" : "xy-home-theme（7 套彩色共用）") + "。";
+    glassSweep.sweep({
+      origin: originEl || themeToggle,
+      palette: root.dataset.palette || "blue",
+      dark: next === "dark",
+      change: syncTheme
+    });
+    statusMsg.textContent = "已触发扩散波纹并切换为" + (next === "dark" ? "深色" : "浅色") + "主题，已写入 " + (isMono ? "xy-home-theme-mono（仅黑白生效）" : "xy-home-theme（7 套彩色共用）") + "。";
   }
 
-  function setPalette(id, announce) {
+  function setPalette(id, announce, originEl) {
     if (!Object.hasOwn(PALETTE_NAMES, id)) id = "blue";
-    root.dataset.palette = id;
-    paletteOptions.forEach(opt => { opt.checked = opt.value === id; });
-    syncTheme();
+    const apply = () => {
+      root.dataset.palette = id;
+      paletteOptions.forEach(opt => { opt.checked = opt.value === id; });
+      syncTheme();
+    };
+    const nextDark = (id === "mono" ? monoTheme : standardTheme) === "dark";
+    if (originEl) {
+      glassSweep.sweep({ origin: originEl, palette: id, dark: nextDark, change: apply });
+    } else {
+      apply();
+    }
     try { localStorage.setItem("xy-home-palette", id); } catch (_) {}
     if (announce) {
       const extra = id === "mono"
         ? "（黑白配色启用独立主题记忆 xy-home-theme-mono=" + monoTheme + "）"
         : "（复用标准主题记忆 xy-home-theme=" + standardTheme + "）";
-      statusMsg.textContent = "已切换网页配色「" + PALETTE_NAMES[id] + "」" + extra;
+      statusMsg.textContent = "已触发扩散波纹切换网页配色「" + PALETTE_NAMES[id] + "」" + extra;
     }
   }
 
@@ -699,7 +1104,7 @@ button { cursor: pointer; }
   });
   palettePanel.addEventListener("change", e => {
     if (!paletteOptions.includes(e.target)) return;
-    setPalette(e.target.value, true);
+    setPalette(e.target.value, true, e.target.closest(".theme-choice") || paletteToggle);
   });
   document.addEventListener("click", e => {
     if (!palettePanel.hidden && !palettePanel.contains(e.target) && !paletteToggle.contains(e.target)) {
@@ -714,17 +1119,19 @@ button { cursor: pointer; }
     }
   });
 
-  themeToggle.addEventListener("click", toggleThemeMode);
-  document.getElementById("corner-theme-btn").addEventListener("click", toggleThemeMode);
+  themeToggle.addEventListener("click", () => toggleThemeMode(themeToggle));
+  const cornerThemeBtn = document.getElementById("corner-theme-btn");
+  cornerThemeBtn.addEventListener("click", () => toggleThemeMode(cornerThemeBtn));
   document.getElementById("open-palette-demo").addEventListener("click", e => {
     e.stopPropagation();
     openPalette();
   });
-  document.getElementById("jump-mono-demo").addEventListener("click", () => {
+  const jumpMonoBtn = document.getElementById("jump-mono-demo");
+  jumpMonoBtn.addEventListener("click", () => {
     if (root.dataset.palette === "mono") {
-      setPalette("blue", true);
+      setPalette("blue", true, jumpMonoBtn);
     } else {
-      setPalette("mono", true);
+      setPalette("mono", true, jumpMonoBtn);
     }
   });
   document.getElementById("reset-pref-demo").addEventListener("click", () => {

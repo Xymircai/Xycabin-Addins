@@ -1,0 +1,594 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05 · 五列公历生日滚轮选择器 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --action-fill: #2f5bd3;
+  --board-cta-text: #ffffff;
+  --shadow: 0 2px 10px rgb(27 33 48 / 6%), 0 20px 54px -22px rgb(27 33 48 / 20%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --action-fill: #82a2ff;
+  --board-cta-text: #0b0f17;
+  --shadow: 0 24px 64px -18px rgb(0 0 0 / 56%);
+  color-scheme: dark;
+}
+:root[data-palette="purple"] { --word:#674795; --word-soft:#eee5fa; --action-fill:#674795; }
+:root[data-palette="purple"][data-theme="dark"] { --word:#cfb1f6; --word-soft:#3b2d51; --action-fill:#cfb1f6; }
+:root[data-palette="green"] { --word:#25634d; --word-soft:#e1f1e7; --action-fill:#25634d; }
+:root[data-palette="green"][data-theme="dark"] { --word:#a4d9b7; --word-soft:#294237; --action-fill:#a4d9b7; }
+:root[data-palette="rose"] { --word:#a13060; --word-soft:#fbe1ec; --action-fill:#a13060; }
+:root[data-palette="rose"][data-theme="dark"] { --word:#ff9fc1; --word-soft:#4e2239; --action-fill:#ff9fc1; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100dvh;
+  background: radial-gradient(ellipse 64% 44% at 22% 8%, color-mix(in srgb, var(--word) 14%, transparent), transparent 76%),
+    radial-gradient(ellipse 46% 36% at 88% 82%, color-mix(in srgb, var(--excel) 8%, transparent), transparent 80%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.6 var(--font);
+  transition: background-color .2s ease, color .2s ease;
+}
+button, input, select { font: inherit; color: inherit; }
+[hidden] { display: none !important; }
+
+.wrap { max-width: 1020px; margin: 0 auto; padding: 28px 20px 84px; display: grid; gap: 20px; }
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 14px 18px; border-radius: 16px; border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 88%, transparent); backdrop-filter: blur(14px);
+}
+.bar h1 { margin: 0; font-size: 16px; font-weight: 720; }
+.bar-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.chip, .sel {
+  min-height: 36px; padding: 0 13px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer;
+}
+.chip:hover { border-color: var(--word); color: var(--word); }
+
+.grid { display: grid; grid-template-columns: minmax(0, 490px) minmax(0, 1fr); gap: 22px; align-items: start; }
+@media (max-width: 880px) { .grid { grid-template-columns: 1fr; } }
+
+.card {
+  padding: 22px 24px; border-radius: 20px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 14px;
+}
+.card h2 { margin: 0; font-size: 17px; }
+.card p.sub { margin: 0; font-size: 13px; color: var(--muted); }
+.field-label { font-size: 13px; font-weight: 650; color: var(--ink-2); }
+
+/* 生产同源 3D 圆柱滚轮选择器样式 */
+.glass-reel-field { display: grid; gap: 8px; }
+.glass-reel-trigger {
+  width: 100%; min-height: 42px; padding: 8px 12px; border-radius: 12px;
+  display: flex; align-items: center; gap: 9px; text-align: left; cursor: pointer;
+  font: 500 14px/1.4 var(--font); color: var(--muted);
+  border: 1px solid color-mix(in srgb, var(--word) 20%, var(--line-2));
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface) 90%, var(--word-soft)), color-mix(in srgb, var(--surface) 96%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .45), 0 2px 8px -4px rgb(8 18 42 / .12);
+  transition: border-color .18s ease, box-shadow .18s ease, background .18s ease, color .18s ease;
+}
+:root[data-theme="dark"] .glass-reel-trigger {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--surface-2) 86%, rgb(255 255 255 / .04)), color-mix(in srgb, var(--surface) 92%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .1), 0 2px 10px -4px rgb(0 0 0 / .32);
+}
+.glass-reel-trigger.has-value { color: var(--ink); font-variant-numeric: tabular-nums; }
+.glass-reel-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) {
+  border-color: var(--word);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--word) 16%, transparent), inset 0 1px 0 rgb(255 255 255 / .5);
+}
+.glass-reel-trig-icon { display: grid; place-items: center; color: var(--word); flex: none; }
+.glass-reel-trig-icon svg { width: 17px; height: 17px; }
+.glass-reel-trig-text { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.glass-reel-trig-arrow { display: grid; place-items: center; color: var(--muted); flex: none; transition: transform .22s ease; }
+.glass-reel-trig-arrow svg { width: 16px; height: 16px; }
+.glass-reel-field.is-open .glass-reel-trig-arrow { transform: rotate(180deg); color: var(--word); }
+.glass-reel-drawer {
+  border-radius: 16px; overflow: hidden;
+  border: 1px solid color-mix(in srgb, var(--word) 24%, var(--line-2));
+  background: linear-gradient(160deg, color-mix(in srgb, var(--surface) 88%, var(--word-soft)), color-mix(in srgb, var(--surface) 96%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .55), 0 14px 34px -16px color-mix(in srgb, var(--word) 28%, rgb(5 14 36 / .28));
+  backdrop-filter: blur(18px) saturate(1.35); -webkit-backdrop-filter: blur(18px) saturate(1.35);
+  animation: glass-reel-open .22s cubic-bezier(.22, 1, .36, 1) both;
+}
+:root[data-theme="dark"] .glass-reel-drawer {
+  background: linear-gradient(160deg, color-mix(in srgb, var(--surface-2) 86%, rgb(255 255 255 / .05)), color-mix(in srgb, var(--bg) 90%, transparent));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .12), 0 18px 40px -14px rgb(0 0 0 / .56);
+}
+@keyframes glass-reel-open {
+  from { opacity: 0; transform: translateY(-6px) scale(.985); }
+  to { opacity: 1; transform: none; }
+}
+.glass-reel-drawer-inner { padding: 11px 12px 12px; display: grid; gap: 8px; }
+.glass-reel-head {
+  display: flex; align-items: center; justify-content: space-between; flex-wrap: wrap; gap: 6px 10px;
+  padding-bottom: 6px; border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+}
+.glass-reel-time-opt {
+  display: inline-flex; align-items: center; gap: 6px; margin: 0; cursor: pointer;
+  font-size: 12.5px; font-weight: 500; color: var(--ink-2); user-select: none;
+}
+.glass-reel-time-opt input { width: 15px; height: 15px; min-height: 0; margin: 0; padding: 0; accent-color: var(--word); cursor: pointer; }
+.glass-reel-preview { font-size: 12.5px; font-weight: 600; color: var(--word); font-variant-numeric: tabular-nums; }
+.glass-reel-stage {
+  position: relative; isolation: isolate; display: flex; justify-content: center; align-items: center;
+  gap: 2px; padding: 0 6px; overflow: hidden; user-select: none;
+}
+.glass-reel-lens-bar {
+  position: absolute; left: 4px; right: 4px; z-index: 1; border-radius: 11px; pointer-events: none;
+  background: linear-gradient(180deg, color-mix(in srgb, var(--word) 11%, rgb(255 255 255 / .42)), color-mix(in srgb, var(--word) 7%, rgb(255 255 255 / .18)));
+  border: 1px solid color-mix(in srgb, var(--word) 24%, rgb(255 255 255 / .62));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .72), inset 0 -1px 0 color-mix(in srgb, var(--word) 12%, transparent), 0 4px 14px -6px color-mix(in srgb, var(--word) 28%, transparent);
+  backdrop-filter: blur(6px) saturate(1.4); -webkit-backdrop-filter: blur(6px) saturate(1.4);
+}
+:root[data-theme="dark"] .glass-reel-lens-bar {
+  background: linear-gradient(180deg, color-mix(in srgb, var(--word) 18%, rgb(255 255 255 / .08)), color-mix(in srgb, var(--word) 10%, rgb(255 255 255 / .03)));
+  border-color: color-mix(in srgb, var(--word) 34%, rgb(255 255 255 / .18));
+  box-shadow: inset 0 1px 0 rgb(255 255 255 / .22), inset 0 -1px 0 rgb(0 0 0 / .35);
+}
+.glass-reel-col {
+  position: relative; flex: 1 1 0; min-width: 50px; cursor: grab; touch-action: none;
+  font-size: 15.5px; font-variant-numeric: tabular-nums; outline: none; border-radius: 10px;
+}
+.glass-reel-col[data-reel="year"] { flex: 1.32 1 0; min-width: 68px; }
+.glass-reel-col.is-dragging { cursor: grabbing; }
+.glass-reel-col:focus-visible { box-shadow: inset 0 0 0 2px var(--word); }
+.glass-reel-drum, .glass-reel-lens { position: absolute; left: 0; right: 0; pointer-events: none; }
+.glass-reel-drum { top: 0; bottom: 0; z-index: 0; color: var(--muted); }
+.glass-reel-lens { z-index: 2; overflow: hidden; font-weight: 650; color: var(--ink); }
+.glass-reel-item { position: absolute; left: 0; right: 0; top: 50%; text-align: center; white-space: nowrap; will-change: transform, opacity; }
+.glass-reel-foot { display: flex; align-items: center; justify-content: flex-end; gap: 8px; padding-top: 6px; border-top: 1px solid color-mix(in srgb, var(--line) 80%, transparent); }
+.glass-reel-btn {
+  min-height: 34px; padding: 5px 14px; border-radius: 10px; cursor: pointer;
+  font: 600 13px/1.3 var(--font); border: 1px solid var(--line-2); background: var(--surface); color: var(--ink-2);
+  transition: border-color .15s ease, background .15s ease, filter .15s ease;
+}
+.glass-reel-btn:hover { border-color: var(--word); color: var(--word); }
+.glass-reel-confirm { background: var(--action-fill); border-color: transparent; color: var(--board-cta-text); }
+.glass-reel-confirm:hover { color: var(--board-cta-text); filter: brightness(1.08); }
+
+.kv-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; }
+.kv { padding: 10px 12px; border-radius: 12px; background: var(--surface-2); display: grid; gap: 2px; font-size: 12px; }
+.kv span { color: var(--muted); }
+.kv strong { color: var(--word); font-family: Consolas, monospace; font-size: 13.5px; }
+.tips { margin: 0; padding-left: 18px; color: var(--ink-2); font-size: 13px; display: grid; gap: 6px; }
+.status-bar { padding: 10px 14px; border-radius: 10px; background: var(--surface-2); font-size: 12.5px; color: var(--ink-2); }
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 45;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; cursor: pointer; box-shadow: var(--shadow);
+}
+@media (max-width: 440px) {
+  .glass-reel-col { font-size: 14px; min-width: 44px; }
+  .glass-reel-col[data-reel="year"] { min-width: 60px; }
+  .glass-reel-drawer-inner { padding: 10px 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .glass-reel-drawer { animation: none !important; }
+}
+</style>
+</head>
+<body>
+<main class="wrap">
+  <div class="bar">
+    <h1>05 · 五列公历生日滚轮选择器（r55 独立离线预览）</h1>
+    <div class="bar-actions">
+      <select id="pal-sel" class="sel" aria-label="配色">
+        <option value="blue">蓝白（注册/个人设置）</option>
+        <option value="purple">雾紫（今日小站运势）</option>
+        <option value="green">青绿</option>
+        <option value="rose">玫瑰</option>
+      </select>
+      <button type="button" class="chip" id="preset-leap">载入闰年 2000-02-29 08:30</button>
+      <button type="button" class="chip" id="preset-date-only">仅日期模式 1998-10-15</button>
+      <button type="button" class="chip" id="preset-clear">清空</button>
+    </div>
+  </div>
+
+  <div class="grid">
+    <section class="card">
+      <h2>公历生日与出生时间</h2>
+      <p class="sub">同时用于「账号注册 / 个人设置」与「今日小站 · 运势资料」。支持拖拽甩动、鼠标滚轮、单击上下行快速对齐及键盘方向键。</p>
+      <div class="field-label">公历生日（可选填北京时间）</div>
+      <div id="reel-mount"></div>
+    </section>
+
+    <aside class="card">
+      <h2>结构化提交值与边界验证</h2>
+      <div class="kv-grid">
+        <div class="kv"><span>提交日期 birthday</span><strong id="out-date">2000-02-29</strong></div>
+        <div class="kv"><span>提交时间 time</span><strong id="out-time">08:30</strong></div>
+        <div class="kv"><span>当前月份最大天数</span><strong id="out-maxd">29 天</strong></div>
+        <div class="kv"><span>每列复用 DOM 节点数</span><strong>9（双层透镜）</strong></div>
+      </div>
+      <ul class="tips">
+        <li><strong>闰年联动夹紧</strong>：在 <code>2000-02-29</code> 下把年份拨到 <code>2001</code>，日期列会自动平滑回正到 <code>28日</code>。</li>
+        <li><strong>不得晚于今日</strong>：把年份拨到今年并选择未来月份/日期时，松手后自动夹紧回今天。</li>
+        <li><strong>无障碍键盘控制</strong>：用 <code>Tab</code> 聚焦任意列后按 <code>↑ / ↓</code>（±1）、<code>PageUp / PageDown</code>（±5），年份列支持 <code>Home / End</code>。</li>
+        <li><strong>快速甩动 + 即点即停</strong>：滚轮惯性滑行中直接点「确定」，立即定格至目标整数格并提交，绝不出现半格漂移。</li>
+      </ul>
+      <div class="status-bar" id="status-bar" role="status" aria-live="polite">已展开五列滚轮：可直接拖动、滚轮滚动或点击任意可见项。</div>
+    </aside>
+  </div>
+</main>
+
+<button type="button" class="floating-theme" id="theme-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const root = document.documentElement;
+  const statusBar = document.getElementById("status-bar");
+
+  function cabinStepSpring(state, target, cfg, dt) {
+    const { omega, zeta } = cfg;
+    const x = state.x - target, v = state.v;
+    let nx, nv;
+    if (zeta < 1) {
+      const wd = omega * Math.sqrt(1 - zeta * zeta);
+      const decay = Math.exp(-zeta * omega * dt);
+      const c = Math.cos(wd * dt), s = Math.sin(wd * dt), b = (v + zeta * omega * x) / wd;
+      nx = target + decay * (x * c + b * s);
+      nv = decay * ((b * wd - zeta * omega * x) * c - (x * wd + zeta * omega * b) * s);
+    } else if (zeta > 1) {
+      const r = omega * Math.sqrt(zeta * zeta - 1), r1 = -zeta * omega + r, r2 = -zeta * omega - r;
+      const c1 = (v - r2 * x) / (r1 - r2), c2 = x - c1;
+      const e1 = Math.exp(r1 * dt), e2 = Math.exp(r2 * dt);
+      nx = target + c1 * e1 + c2 * e2;
+      nv = c1 * r1 * e1 + c2 * r2 * e2;
+    } else {
+      const decay = Math.exp(-omega * dt), b = v + omega * x;
+      nx = target + decay * (x + b * dt);
+      nv = decay * (v - omega * b * dt);
+    }
+    state.x = nx; state.v = nv;
+    if (Math.abs(nx - target) < 0.0015 && Math.abs(nv) < 0.008) {
+      state.x = target; state.v = 0; return false;
+    }
+    return true;
+  }
+
+  function cabinRubberBand(d, limit, resistance) {
+    const a = Math.abs(d);
+    return Math.sign(d) * (limit * (1 - 1 / (1 + (a * resistance) / Math.max(limit, 1e-4))));
+  }
+
+  function createCabinDateReel(doc, win, opts) {
+    const DATE_REEL = {
+      row: 36, angle: (20 * Math.PI) / 180, radius: 3.1, depth: 4, fade: 1.5,
+      drag: 40, friction: 3, spring: { omega: 17.5, zeta: 1.04 }, set: { omega: 12.75, zeta: 1.04 },
+      stretch: { limit: 3, resistance: 0.5 }, wheel: 58, wheelSpring: { omega: 52.5, zeta: 1.18 },
+      stagger: 0.065, intro: 5
+    };
+    const SIDE = 4, NODES = SIDE * 2 + 1, HEIGHT = Math.round(2 * DATE_REEL.radius * DATE_REEL.row);
+    const minYear = opts.minYear || 1900;
+    const pad2 = v => String(v).padStart(2, "0");
+    const mod = (a, n) => ((a % n) + n) % n;
+    const daysIn = (y, m) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+    const todayParts = () => { const d = new Date(); return { y: d.getFullYear(), m: d.getMonth() + 1, d: d.getDate() }; };
+    const reduced = () => !!win.matchMedia?.("(prefers-reduced-motion: reduce)").matches;
+
+    let committed = { birthday: "", time: "" }, includeTime = opts.includeTimeDefault !== false;
+    let draft = { y: 2000, m: 1, d: 1, h: 12, min: 0 }, open = false, raf = 0, lastT = 0, destroyed = false;
+    const reels = new Map();
+
+    const field = doc.createElement("div"); field.className = "glass-reel-field";
+    const trigger = doc.createElement("button"); trigger.type = "button"; trigger.className = "glass-reel-trigger"; trigger.setAttribute("aria-expanded", "false");
+    const trigIcon = doc.createElement("span"); trigIcon.className = "glass-reel-trig-icon"; trigIcon.setAttribute("aria-hidden", "true");
+    trigIcon.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><rect x="3" y="4" width="18" height="17" rx="3"/><path d="M8 2v4M16 2v4M3 10h18"/><circle cx="15.5" cy="15.5" r="2.5"/></svg>';
+    const trigText = doc.createElement("span"); trigText.className = "glass-reel-trig-text";
+    const trigArrow = doc.createElement("span"); trigArrow.className = "glass-reel-trig-arrow"; trigArrow.setAttribute("aria-hidden", "true");
+    trigArrow.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="m6 9 6 6 6-6"/></svg>';
+    trigger.append(trigIcon, trigText, trigArrow);
+
+    const drawer = doc.createElement("div"); drawer.className = "glass-reel-drawer"; drawer.hidden = true;
+    const drawerInner = doc.createElement("div"); drawerInner.className = "glass-reel-drawer-inner";
+    const topBar = doc.createElement("div"); topBar.className = "glass-reel-head";
+    const timeLabel = doc.createElement("label"); timeLabel.className = "glass-reel-time-opt";
+    const timeCheck = doc.createElement("input"); timeCheck.type = "checkbox"; timeCheck.checked = includeTime;
+    const timeSpan = doc.createElement("span"); timeSpan.textContent = "填写出生时间（北京时间）";
+    timeLabel.append(timeCheck, timeSpan);
+    const preview = doc.createElement("span"); preview.className = "glass-reel-preview";
+    topBar.append(timeLabel, preview);
+
+    const stage = doc.createElement("div"); stage.className = "glass-reel-stage"; stage.style.height = HEIGHT + "px";
+    const lensBar = doc.createElement("div"); lensBar.className = "glass-reel-lens-bar"; lensBar.setAttribute("aria-hidden", "true");
+    lensBar.style.top = (HEIGHT / 2 - DATE_REEL.row / 2) + "px"; lensBar.style.height = DATE_REEL.row + "px";
+    stage.appendChild(lensBar);
+
+    const footer = doc.createElement("div"); footer.className = "glass-reel-foot";
+    const clearBtn = doc.createElement("button"); clearBtn.type = "button"; clearBtn.className = "glass-reel-btn glass-reel-clear"; clearBtn.textContent = "清空";
+    const confirmBtn = doc.createElement("button"); confirmBtn.type = "button"; confirmBtn.className = "glass-reel-btn glass-reel-confirm"; confirmBtn.textContent = "确定";
+    footer.append(clearBtn, confirmBtn);
+    drawerInner.append(topBar, stage, footer); drawer.appendChild(drawerInner); field.append(trigger, drawer);
+
+    const specs = {
+      year: () => ({ type: "year", min: minYear, count: Math.max(1, todayParts().y - minYear + 1), step: 1, cyclic: false, label: v => v + "年" }),
+      month: () => ({ type: "month", min: 1, count: 12, step: 1, cyclic: true, label: v => v + "月" }),
+      day: () => ({ type: "day", min: 1, count: daysIn(draft.y, draft.m), step: 1, cyclic: true, label: v => pad2(v) + "日" }),
+      hour: () => ({ type: "hour", min: 0, count: 24, step: 1, cyclic: true, label: v => pad2(v) + "时" }),
+      minute: () => ({ type: "minute", min: 0, count: 12, step: 5, cyclic: true, label: v => pad2(v) + "分" })
+    };
+    const colOrder = ["year", "month", "day", "hour", "minute"];
+    const colLabels = { year: "出生年份", month: "出生月份", day: "出生日期", hour: "出生小时", minute: "出生分钟" };
+    const idxOf = (sp, v) => Math.round((v - sp.min) / sp.step);
+    const valAt = (sp, i) => sp.min + (sp.cyclic ? mod(i, sp.count) : Math.max(0, Math.min(sp.count - 1, i))) * sp.step;
+    const draftField = t => t === "year" ? draft.y : t === "month" ? draft.m : t === "day" ? draft.d : t === "hour" ? draft.h : draft.min;
+    const setDraftField = (t, v) => { if (t === "year") draft.y = v; else if (t === "month") draft.m = v; else if (t === "day") draft.d = v; else if (t === "hour") draft.h = v; else draft.min = v; };
+
+    function updateTrigger() {
+      if (committed.birthday) {
+        trigText.textContent = committed.time ? committed.birthday + " · " + committed.time : committed.birthday;
+        trigger.classList.add("has-value");
+      } else {
+        trigText.textContent = opts.placeholder || "选填 · 点击选择公历生日与时间";
+        trigger.classList.remove("has-value");
+      }
+    }
+    function updatePreview() {
+      preview.textContent = draft.y + "年" + pad2(draft.m) + "月" + pad2(draft.d) + "日" + (includeTime ? " " + pad2(draft.h) + ":" + pad2(draft.min) : "");
+      document.getElementById("out-maxd").textContent = daysIn(draft.y, draft.m) + " 天";
+    }
+    function drawReel(r) {
+      const R = DATE_REEL.radius * DATE_REEL.row, D = DATE_REEL.depth * R, base = Math.round(r.pos);
+      for (let k = -SIDE; k <= SIDE; k++) {
+        const i = base + k, slot = mod(i, NODES), theta = (i - r.pos) * DATE_REEL.angle;
+        const inside = r.spec.cyclic || (i >= 0 && i < r.spec.count);
+        const text = inside ? r.spec.label(valAt(r.spec, i)) : "";
+        const vis = Math.abs(theta) < Math.PI / 2 - 1e-3, cos = Math.cos(theta), p = D / (D + R * (1 - cos));
+        const tf = vis ? "translate3d(0," + (R * Math.sin(theta)).toFixed(2) + "px,0) scale(" + p.toFixed(4) + "," + (p * cos).toFixed(4) + ")" : "scale(0)";
+        const op = vis ? Math.pow(cos, DATE_REEL.fade).toFixed(3) : "0";
+        if (r.drum[slot].textContent !== text) r.drum[slot].textContent = text;
+        r.drum[slot].style.transform = tf; r.drum[slot].style.opacity = op;
+        if (r.lens[slot].textContent !== text) r.lens[slot].textContent = text;
+        r.lens[slot].style.transform = tf; r.lens[slot].style.opacity = vis ? "1" : "0";
+      }
+    }
+    function wake() { if (raf || destroyed) return; lastT = performance.now(); raf = win.requestAnimationFrame(frame); }
+    const land = (r, at) => { const i = Math.round(at); return r.spec.cyclic ? i : Math.max(0, Math.min(r.spec.count - 1, i)); };
+    function settle(r, target, pace, wait, commit) { r.target = target; r.pace = pace || DATE_REEL.spring; r.wait = reduced() ? 0 : (wait || 0); r.commit = !!commit; r.motion = "spring"; r.spring.x = r.pos; wake(); }
+
+    function clampDateDraft() {
+      const prevD = draft.d, maxD = daysIn(draft.y, draft.m);
+      let clampedMsg = "";
+      if (draft.d > maxD) { draft.d = maxD; clampedMsg = "已按当月实际天数夹紧至 " + pad2(maxD) + " 日。"; }
+      const now = todayParts();
+      if (draft.y > now.y) draft.y = now.y;
+      if (draft.y === now.y) {
+        if (draft.m > now.m) { draft.m = now.m; draft.d = Math.min(draft.d, now.d); clampedMsg = "生日不得晚于今日，已自动夹紧至今天。"; }
+        else if (draft.m === now.m && draft.d > now.d) { draft.d = now.d; clampedMsg = "生日不得晚于今日，已自动夹紧至今天。"; }
+      }
+      const dayReel = reels.get("day");
+      if (dayReel && dayReel.spec.count !== daysIn(draft.y, draft.m)) dayReel.spec = specs.day();
+      ["year", "month", "day"].forEach(t => {
+        const r = reels.get(t); if (!r || r.motion === "drag") return;
+        const want = idxOf(r.spec, draftField(t)), cur = r.spec.cyclic ? mod(Math.round(r.target), r.spec.count) : r.target;
+        if (want !== cur) {
+          let to = want;
+          if (r.spec.cyclic) { let d = mod(want - cur, r.spec.count); if (d > r.spec.count / 2) d -= r.spec.count; to = r.target + d; }
+          settle(r, to, DATE_REEL.set, 0, false);
+        }
+        r.col.setAttribute("aria-valuenow", String(draftField(t)));
+        r.col.setAttribute("aria-valuetext", r.spec.label(draftField(t)));
+      });
+      if (clampedMsg && prevD !== draft.d) statusBar.textContent = clampedMsg;
+      else if (clampedMsg) statusBar.textContent = clampedMsg;
+      updatePreview();
+    }
+    function rest(r) {
+      r.motion = "rest"; r.spring.v = 0;
+      if (r.spec.cyclic) { const w = mod(r.target, r.spec.count); r.pos += w - r.target; r.target = w; }
+      r.spring.x = r.pos;
+      if (r.commit) {
+        r.commit = false; const v = valAt(r.spec, r.target); setDraftField(r.spec.type, v);
+        r.col.setAttribute("aria-valuenow", String(v)); r.col.setAttribute("aria-valuetext", r.spec.label(v));
+        clampDateDraft();
+      }
+      return false;
+    }
+    function stepReel(r, dt) {
+      if (r.motion === "rest" || r.motion === "drag") return false;
+      if (r.wait > 0) { r.wait -= dt; return true; }
+      if (reduced() && r.motion !== "wheel") { r.pos = r.target; return rest(r); }
+      if (r.motion === "glide") {
+        const left = (r.target - r.pos) * Math.exp(-r.rate * dt); r.pos = r.target - left; r.spring.v = r.rate * left;
+        if (Math.abs(left) < 0.002) { r.pos = r.target; return rest(r); }
+        return true;
+      }
+      if (r.motion === "wheel") {
+        r.wheelIdle += dt; const idle = r.wheelIdle > 0.14;
+        if (idle) r.wheelTarget = land(r, r.wheelTarget);
+        const mv = !reduced() && cabinStepSpring(r.spring, r.wheelTarget, DATE_REEL.wheelSpring, dt);
+        r.pos = reduced() ? land(r, r.wheelTarget) : r.spring.x;
+        if (!mv && idle) { r.target = r.wheelTarget; return rest(r); }
+        return true;
+      }
+      const mv = cabinStepSpring(r.spring, r.target, r.pace, dt); r.pos = r.spring.x;
+      return mv || !rest(r);
+    }
+    function frame(now) {
+      raf = 0; if (destroyed) return;
+      const dt = Math.min(0.05, Math.max(0, (now - lastT) / 1000)); lastT = now;
+      let moving = false;
+      reels.forEach(r => { if (stepReel(r, dt)) moving = true; drawReel(r); });
+      if (moving) wake();
+    }
+
+    colOrder.forEach(type => {
+      const spec = specs[type](), col = doc.createElement("div");
+      col.className = "glass-reel-col"; col.dataset.reel = type; col.tabIndex = 0;
+      col.setAttribute("role", "spinbutton"); col.setAttribute("aria-label", colLabels[type]); col.style.height = HEIGHT + "px";
+      const drum = doc.createElement("span"); drum.className = "glass-reel-drum"; drum.setAttribute("aria-hidden", "true");
+      const lens = doc.createElement("span"); lens.className = "glass-reel-lens"; lens.setAttribute("aria-hidden", "true");
+      lens.style.top = (HEIGHT / 2 - DATE_REEL.row / 2) + "px"; lens.style.height = DATE_REEL.row + "px";
+      const drumNodes = [], lensNodes = [];
+      for (let i = 0; i < NODES; i++) {
+        for (const [host, arr] of [[drum, drumNodes], [lens, lensNodes]]) {
+          const el = doc.createElement("span"); el.className = "glass-reel-item";
+          el.style.height = DATE_REEL.row + "px"; el.style.marginTop = (-DATE_REEL.row / 2) + "px"; el.style.lineHeight = DATE_REEL.row + "px";
+          host.appendChild(el); arr.push(el);
+        }
+      }
+      col.append(drum, lens); stage.appendChild(col);
+      const at = idxOf(spec, draftField(type));
+      const reel = { spec, col, drum: drumNodes, lens: lensNodes, pos: at, target: at, motion: "rest", spring: { x: at, v: 0 }, pace: DATE_REEL.spring, rate: DATE_REEL.friction, wait: 0, commit: false, wheelTarget: at, wheelIdle: 0, drag: null };
+      reels.set(type, reel);
+      col.addEventListener("wheel", e => {
+        e.preventDefault();
+        const dy = e.deltaMode === 1 ? e.deltaY * 16 : e.deltaMode === 2 ? e.deltaY * col.clientHeight : e.deltaY;
+        if (reel.motion !== "wheel") { reel.wheelTarget = reel.motion === "rest" ? reel.target : reel.pos; reel.spring.x = reel.pos; }
+        reel.motion = "wheel"; reel.commit = true; reel.wait = 0; reel.wheelIdle = 0; reel.wheelTarget += dy / DATE_REEL.wheel;
+        if (!reel.spec.cyclic) reel.wheelTarget = Math.max(0, Math.min(reel.spec.count - 1, reel.wheelTarget));
+        wake();
+      }, { passive: false });
+      col.addEventListener("pointerdown", e => {
+        if (e.button !== 0) return; e.preventDefault(); col.focus({ preventScroll: true });
+        try { col.setPointerCapture(e.pointerId); } catch (_) {}
+        reel.motion = "drag"; reel.wait = 0;
+        reel.drag = { y0: e.clientY, pos0: reel.pos, samples: [{ t: performance.now(), y: e.clientY }], moved: 0, id: e.pointerId };
+        col.classList.add("is-dragging");
+      });
+      col.addEventListener("pointermove", e => {
+        const d = reel.drag; if (!d || d.id !== e.pointerId) return;
+        d.moved = Math.max(d.moved, Math.abs(e.clientY - d.y0)); d.samples.push({ t: performance.now(), y: e.clientY });
+        if (d.samples.length > 8) d.samples.shift();
+        const raw = d.pos0 - (e.clientY - d.y0) / DATE_REEL.drag, last = reel.spec.count - 1;
+        reel.pos = reel.spec.cyclic ? raw : raw < 0 ? -cabinRubberBand(-raw, DATE_REEL.stretch.limit, DATE_REEL.stretch.resistance) : raw > last ? last + cabinRubberBand(raw - last, DATE_REEL.stretch.limit, DATE_REEL.stretch.resistance) : raw;
+        drawReel(reel);
+      });
+      function up(e) {
+        const d = reel.drag; if (!d || d.id !== e.pointerId) return;
+        reel.drag = null; col.classList.remove("is-dragging");
+        if (d.moved < 4 && e.type === "pointerup") {
+          const box = col.getBoundingClientRect(), R = DATE_REEL.radius * DATE_REEL.row;
+          const y = Math.max(-1, Math.min(1, (e.clientY - (box.top + box.height / 2)) / R));
+          settle(reel, land(reel, reel.pos + Math.asin(y) / DATE_REEL.angle), DATE_REEL.spring, 0, true); return;
+        }
+        const now = performance.now(), rec = d.samples.filter(s => now - s.t < 65);
+        const span = rec.length >= 2 ? (rec[rec.length - 1].t - rec[0].t) / 1000 : 0;
+        const v = span > 0.004 ? -((rec[rec.length - 1].y - rec[0].y) / DATE_REEL.drag) / span : 0;
+        reel.spring.v = v;
+        const past = !reel.spec.cyclic && (reel.pos < 0 || reel.pos > reel.spec.count - 1);
+        if (!past && Math.abs(v) > 0.5) {
+          const target = land(reel, reel.pos + v / DATE_REEL.friction), rate = v / (target - reel.pos);
+          if (rate > 1 && rate < 8) { reel.target = target; reel.rate = rate; reel.motion = "glide"; reel.commit = true; reel.wait = 0; wake(); return; }
+          settle(reel, target, DATE_REEL.spring, 0, true); reel.spring.v = v; return;
+        }
+        settle(reel, land(reel, reel.pos), DATE_REEL.spring, 0, true);
+      }
+      col.addEventListener("pointerup", up); col.addEventListener("pointercancel", up);
+      col.addEventListener("keydown", e => {
+        const step = { ArrowUp: -1, ArrowDown: 1, PageUp: -5, PageDown: 5 }[e.key];
+        let to = e.key === "Home" && !reel.spec.cyclic ? 0 : e.key === "End" && !reel.spec.cyclic ? reel.spec.count - 1 : step !== undefined ? land(reel, reel.target + step) : null;
+        if (to === null) return; e.preventDefault(); settle(reel, to, DATE_REEL.spring, 0, true);
+      });
+    });
+
+    function syncTimeColumns() {
+      stage.classList.toggle("is-date-only", !includeTime);
+      reels.get("hour").col.hidden = !includeTime;
+      reels.get("minute").col.hidden = !includeTime;
+      updatePreview();
+    }
+    function syncDraftToReels(playIntro) {
+      let order = 0;
+      colOrder.forEach(type => {
+        const r = reels.get(type); r.spec = specs[type](); const to = idxOf(r.spec, draftField(type)); r.target = to;
+        if (playIntro && !reduced()) {
+          let from = to - DATE_REEL.intro - order;
+          if (!r.spec.cyclic && from < 0) from = Math.min(r.spec.count - 1, to + DATE_REEL.intro + order);
+          r.pos = from; r.spring.x = from; r.spring.v = 0; r.motion = "glide"; r.rate = DATE_REEL.friction; r.wait = order * DATE_REEL.stagger + 0.04; r.commit = false;
+        } else { r.pos = to; r.spring.x = to; r.spring.v = 0; r.motion = "rest"; }
+        r.col.setAttribute("aria-valuenow", String(draftField(type)));
+        r.col.setAttribute("aria-valuetext", r.spec.label(draftField(type)));
+        drawReel(r); order++;
+      });
+      if (playIntro && !reduced()) wake();
+    }
+    function loadDraftFromCommitted() {
+      if (committed.birthday && /^\d{4}-\d{2}-\d{2}$/.test(committed.birthday)) {
+        const p = committed.birthday.split("-").map(Number);
+        draft.y = p[0]; draft.m = p[1]; draft.d = p[2];
+        if (committed.time && /^\d{2}:\d{2}$/.test(committed.time)) {
+          const tp = committed.time.split(":").map(Number);
+          draft.h = tp[0]; draft.min = Math.min(55, Math.round(tp[1] / 5) * 5); includeTime = true;
+        } else { draft.h = 12; draft.min = 0; includeTime = false; }
+      } else { draft = { y: 2000, m: 1, d: 1, h: 12, min: 0 }; includeTime = opts.includeTimeDefault !== false; }
+      timeCheck.checked = includeTime; clampDateDraft(); syncTimeColumns();
+    }
+    function setOpen(next) {
+      if (open === next) return;
+      open = next; trigger.setAttribute("aria-expanded", String(open)); field.classList.toggle("is-open", open); drawer.hidden = !open;
+      if (open) { loadDraftFromCommitted(); syncDraftToReels(true); }
+    }
+    trigger.addEventListener("click", () => setOpen(!open));
+    timeCheck.addEventListener("change", () => { includeTime = timeCheck.checked; syncTimeColumns(); statusBar.textContent = includeTime ? "已启用 5 列模式（年 / 月 / 日 / 时 / 分）。" : "已切至 3 列仅公历日期模式（不记录出生时间）。"; });
+    confirmBtn.addEventListener("click", () => {
+      reels.forEach(r => { if (r.motion !== "rest") { const t = land(r, r.motion === "wheel" ? r.wheelTarget : r.target); r.pos = r.target = r.spring.x = t; r.motion = "rest"; setDraftField(r.spec.type, valAt(r.spec, t)); } });
+      clampDateDraft();
+      committed = { birthday: String(draft.y).padStart(4, "0") + "-" + pad2(draft.m) + "-" + pad2(draft.d), time: includeTime ? pad2(draft.h) + ":" + pad2(draft.min) : "" };
+      updateTrigger(); setOpen(false); opts.onChange?.(committed);
+    });
+    clearBtn.addEventListener("click", () => { committed = { birthday: "", time: "" }; updateTrigger(); setOpen(false); opts.onChange?.(committed); });
+    function setValue(birthday, time, silent) {
+      committed = { birthday: birthday || "", time: birthday && time ? time : "" };
+      updateTrigger();
+      if (open) { loadDraftFromCommitted(); syncDraftToReels(false); }
+      if (!silent) opts.onChange?.(committed);
+    }
+    if (opts.initialDate) setValue(opts.initialDate, opts.initialTime || "", true);
+    else updateTrigger();
+    return { element: field, setOpen, setValue, getValue: () => ({ ...committed }) };
+  }
+
+  function renderOutput(val) {
+    document.getElementById("out-date").textContent = val.birthday || "（未填写）";
+    document.getElementById("out-time").textContent = val.time || "（未填写）";
+    statusBar.textContent = val.birthday ? "已提交：" + val.birthday + (val.time ? " " + val.time + "（北京时间）" : "（仅公历日期）") : "已清空公历生日与时间。";
+  }
+
+  const reel = createCabinDateReel(document, window, {
+    initialDate: "2000-02-29",
+    initialTime: "08:30",
+    onChange: renderOutput
+  });
+  document.getElementById("reel-mount").appendChild(reel.element);
+  reel.setOpen(true);
+
+  document.getElementById("preset-leap").addEventListener("click", () => { reel.setValue("2000-02-29", "08:30"); reel.setOpen(true); });
+  document.getElementById("preset-date-only").addEventListener("click", () => { reel.setValue("1998-10-15", ""); reel.setOpen(true); });
+  document.getElementById("preset-clear").addEventListener("click", () => { reel.setValue("", ""); });
+  document.getElementById("pal-sel").addEventListener("change", e => { root.dataset.palette = e.target.value; });
+  document.getElementById("theme-btn").addEventListener("click", () => { root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark"; });
+})();
+</script>
+</body>
+</html>

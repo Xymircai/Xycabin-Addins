@@ -12,8 +12,11 @@ sys.dont_write_bytecode = True
 ROOT = Path(__file__).resolve().parents[3]
 sys.path.insert(0, str(ROOT / 'AC-Original Code/src'))
 from document_assets import collect as collect_document_assets
-from site_core import IMAGE_TYPES, MEDIA_FOLDERS, VIDEO_TYPES
-PROGRAM, DESIGN, CODE, TEMP = 'AA-Program', 'AB-Graphic', 'AC-Original Code', 'AD-Temporary Space'
+from site_core import (AUDIO_TYPES, GRAPHIC_DIR, IMAGE_TYPES, MEDIA_FOLDERS,
+                       MUSIC_DIR, RESOURCE_DIR, RESOURCE_SUBDIRS, SOLUTION_DIR,
+                       VIDEO_DIR, VIDEO_TYPES)
+PROGRAM, DESIGN, SITE_RESOURCE, CODE, TEMP = 'AA-Program', 'AB-Graphic', RESOURCE_DIR, 'AC-Original Code', 'AD-Temporary Space'
+RUNTIME_ARCHIVES = {'daily-v1.zip', 'weather-v2.zip', 'weather-v3.zip', 'atlas-v1.zip'}
 DOCS = {'B0-Entry.md', 'A-UserGuide.md', 'B1-Project-Files.md',
         'B2-DevExperience.md', 'B3-Spec Coding.md', 'B4-Code Index.md'}
 DEVLOG = 'C-04-Devlog'
@@ -56,10 +59,12 @@ def verify(parent=ROOT.parent, source_only=False, folders=None, strict_evidence=
         base = Path(parent) / folder
         if not base.is_dir():
             continue  # An add-in + Website pair is a supported checkout.
+        website = assembly is None
+        asset_dir = SITE_RESOURCE if website else DESIGN
         top_level = {p.name for p in base.iterdir()}
-        allowed_top = {PROGRAM, DESIGN, CODE, TEMP}
-        if not {PROGRAM, DESIGN, CODE}.issubset(top_level) or not top_level.issubset(allowed_top):
-            raise ValueError('产品根目录只允许 AA-Program、AB-Graphic、AC-Original Code、AD-Temporary Space：'
+        allowed_top = {PROGRAM, asset_dir, CODE, TEMP}
+        if not {PROGRAM, asset_dir, CODE}.issubset(top_level) or not top_level.issubset(allowed_top):
+            raise ValueError(f'产品根目录只允许 {PROGRAM}、{asset_dir}、{CODE}、{TEMP}：'
                              + str(base) + '；当前为 ' + ', '.join(sorted(top_level)))
         program = {CONFIGURE[folder], '一键重建并打包.bat',
                    assembly + '_Setup.exe' if assembly else 'XyCabin.html'}
@@ -70,24 +75,80 @@ def verify(parent=ROOT.parent, source_only=False, folders=None, strict_evidence=
                 or any(not p.is_file() or p.is_symlink() for p in path.iterdir()):
             raise ValueError('输出目录必须只包含规定文件：' + str(path) + '；应为 ' + ', '.join(sorted(program)))
         count += len(program)
-        art = base / DESIGN
+        art = base / asset_dir
         if not art.is_dir():
-            raise ValueError('图形目录必须存在：' + str(art))
-        website = assembly is None
-        media_folders = {'00-全站', *MEDIA_FOLDERS.values()}
-        formats = IMAGE_TYPES.keys() | VIDEO_TYPES.keys() | {'.mp3'} if website else {'.png', '.svg'}
-        for item in art.rglob('*') if website else art.iterdir():
-            relative = item.relative_to(art)
-            allowed = not item.is_symlink() and item.resolve().is_relative_to(art.resolve()) and (
-                (item.is_dir() and website and relative.parts[0] in media_folders)
-                or (item.is_file() and (item.name in ('README.txt', '.gitkeep')
-                    or (item.suffix.lower() in formats and (not website or relative.parts[0] in media_folders)))))
-            if not allowed:
-                raise ValueError('图形目录文件类型或栏目位置无效：' + str(item))
-        for obsolete in ('AP1-程序', 'AP2-美工', 'AP3-说明', 'icons', 'src/documentation',
-                         '输出文件—程序整合', '输出文件—美工设计', '输出文件—使用说明', '输出',
-                         'README.md', '开发日志.md', 'AGENTS.md', 'Configure_program.py',
-                         'Configure_Site.py', '一键重建并打包.bat'):
+            raise ValueError(('资源目录必须存在：' if website else '图形目录必须存在：') + str(art))
+        if website:
+            media_folders = {'00-全站', *MEDIA_FOLDERS.values()}
+            for sub in RESOURCE_SUBDIRS:
+                if not (art / sub).is_dir() or (art / sub).is_symlink():
+                    raise ValueError('网站 AB-Resource 缺少规定子目录：' + str(art / sub))
+            solution_pairs = {}
+            for item in art.rglob('*'):
+                relative = item.relative_to(art)
+                if item.is_symlink() or not item.resolve().is_relative_to(art.resolve()):
+                    raise ValueError('资源目录不得包含符号链接或越界路径：' + str(item))
+                if len(relative.parts) == 1:
+                    allowed = (item.is_dir() and relative.parts[0] in RESOURCE_SUBDIRS) or (
+                        item.is_file() and item.name in ('README.txt', '.gitkeep'))
+                    if not allowed:
+                        raise ValueError('AB-Resource 根目录仅允许 D1-Graphic、D2-Solution、D3-Video、D4-Music 及 README.txt：' + str(item))
+                    continue
+                bucket, rest = relative.parts[0], relative.parts[1:]
+                if bucket in (GRAPHIC_DIR, VIDEO_DIR):
+                    formats = IMAGE_TYPES.keys() if bucket == GRAPHIC_DIR else VIDEO_TYPES.keys()
+                    if len(rest) == 1 and item.is_file():
+                        allowed = item.name in ('README.txt', '.gitkeep') or (
+                            bucket == GRAPHIC_DIR and item.name in RUNTIME_ARCHIVES)
+                    else:
+                        allowed = (item.is_dir() and rest[0] in media_folders) or (
+                            item.is_file() and rest[0] in media_folders
+                            and (item.name in ('README.txt', '.gitkeep') or item.suffix.lower() in formats))
+                    if not allowed:
+                        raise ValueError(f'{bucket} 文件类型或栏目位置无效：' + str(item))
+                elif bucket == MUSIC_DIR:
+                    if len(rest) == 1 and item.is_file():
+                        allowed = item.name in ('README.txt', '.gitkeep') or item.suffix.lower() in AUDIO_TYPES
+                    else:
+                        allowed = (item.is_dir() and not rest[0].startswith('.')) or (
+                            item.is_file() and (item.name in ('README.txt', '.gitkeep')
+                                                or item.suffix.lower() in AUDIO_TYPES))
+                    if not allowed:
+                        raise ValueError('D4-Music 文件类型或目录无效：' + str(item))
+                elif bucket == SOLUTION_DIR:
+                    if len(rest) == 1 and item.is_file():
+                        allowed = item.name in ('README.txt', '.gitkeep')
+                    elif item.is_dir():
+                        allowed = len(rest) == 1 and not rest[0].startswith('.')
+                    else:
+                        allowed = len(rest) == 2 and (item.name in ('README.txt', '.gitkeep')
+                                                      or item.suffix.lower() in ('.html', '.md'))
+                        if allowed and item.suffix.lower() in ('.html', '.md'):
+                            entry = solution_pairs.setdefault((rest[0], item.stem), set())
+                            entry.add(item.suffix.lower())
+                    if not allowed:
+                        raise ValueError('D2-Solution 仅允许按功能域建一级子目录并放置 .html/.md 或说明文件：' + str(item))
+                else:
+                    raise ValueError('AB-Resource 未知分区：' + str(item))
+            for (domain, stem), exts in sorted(solution_pairs.items()):
+                if exts != {'.html', '.md'}:
+                    missing = sorted({'.html', '.md'} - exts)
+                    raise ValueError(f'D2-Solution 必须保持 .html 与 .md 同名成对：{domain}/{stem} 缺少 {", ".join(missing)}')
+        else:
+            formats = {'.png', '.svg'}
+            for item in art.iterdir():
+                relative = item.relative_to(art)
+                allowed = not item.is_symlink() and item.resolve().is_relative_to(art.resolve()) and (
+                    item.is_file() and (item.name in ('README.txt', '.gitkeep') or item.suffix.lower() in formats))
+                if not allowed:
+                    raise ValueError('图形目录文件类型或栏目位置无效：' + str(item))
+        obsolete_items = ('AP1-程序', 'AP2-美工', 'AP3-说明', 'icons', 'src/documentation',
+                          '输出文件—程序整合', '输出文件—美工设计', '输出文件—使用说明', '输出',
+                          'README.md', '开发日志.md', 'AGENTS.md', 'Configure_program.py',
+                          'Configure_Site.py', '一键重建并打包.bat')
+        if website:
+            obsolete_items += (DESIGN,)
+        for obsolete in obsolete_items:
             if (base / obsolete).exists():
                 raise ValueError('旧维护位置必须消失：' + str(base / obsolete))
         unique = {name: path / name for name in program}
@@ -280,8 +341,17 @@ def self_test():
 
         site = parent / 'C-03-Website·Xycabin'
         (site / PROGRAM).mkdir(parents=True)
-        (site / DESIGN).mkdir()
+        for sub in RESOURCE_SUBDIRS:
+            (site / SITE_RESOURCE / sub).mkdir(parents=True)
         (site / CODE).mkdir()
+        (site / SITE_RESOURCE / GRAPHIC_DIR / '00-全站').mkdir(parents=True)
+        (site / SITE_RESOURCE / GRAPHIC_DIR / '00-全站' / 'logo.png').write_bytes(b'')
+        (site / SITE_RESOURCE / MUSIC_DIR / '背景音乐').mkdir(parents=True)
+        (site / SITE_RESOURCE / MUSIC_DIR / '背景音乐' / 'bgm.mp3').write_bytes(b'')
+        sol_domain = site / SITE_RESOURCE / SOLUTION_DIR / '00-全局导航与主题'
+        sol_domain.mkdir(parents=True)
+        (sol_domain / '01-示例按钮.html').write_text('<!doctype html>', encoding='utf-8')
+        (sol_domain / '01-示例按钮.md').write_text('# 示例', encoding='utf-8')
         (site / PROGRAM / CONFIGURE[site.name]).write_text('', encoding='utf-8')
         (site / PROGRAM / '一键重建并打包.bat').write_bytes(launcher)
         (site / PROGRAM / 'XyCabin.html').write_text('current', encoding='utf-8')
@@ -290,6 +360,34 @@ def self_test():
             (batch / name).mkdir(parents=True)
             (batch / name / 'XyCabin.html').write_text(content, encoding='utf-8')
         verify(parent)
+        # D2-Solution pairing gate must reject lone .html or lone .md, and loose root files.
+        lone_html = sol_domain / '02-缺少md.html'
+        lone_html.write_text('<!doctype html>', encoding='utf-8')
+        try:
+            verify(parent, folders={site.name})
+        except ValueError as error:
+            assert '同名成对' in str(error)
+        else:
+            raise AssertionError('D2-Solution accepted a lone .html without .md')
+        lone_html.unlink()
+        loose_md = site / SITE_RESOURCE / SOLUTION_DIR / 'loose.md'
+        loose_md.write_text('# loose', encoding='utf-8')
+        try:
+            verify(parent, folders={site.name})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('D2-Solution accepted a top-level .md outside domain folder')
+        loose_md.unlink()
+        legacy_art = site / DESIGN
+        legacy_art.mkdir()
+        try:
+            verify(parent, folders={site.name})
+        except ValueError:
+            pass
+        else:
+            raise AssertionError('Website accepted legacy AB-Graphic alongside AB-Resource')
+        legacy_art.rmdir()
         preserved = site / TEMP / 'build' / 'root-build-preserved-20261214' / 'build'
         (preserved / 'stage-fixture').mkdir(parents=True)
         (preserved / 'README.md').write_text('preserved evidence', encoding='utf-8')
@@ -326,7 +424,7 @@ def self_test():
         else:
             raise AssertionError('Layout gate accepted a root build directory')
         assert sentinel.read_text(encoding='utf-8') == 'old evidence'
-    print('LayoutProbe self-test: 23 PASS, 0 FAIL', flush=True)
+    print('LayoutProbe self-test: 26 PASS, 0 FAIL', flush=True)
 
 
 if __name__ == '__main__':

@@ -1,0 +1,786 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>04 · 可折叠与拖拽调宽工作台侧栏 · FinAxis 资产预览</title>
+<style>
+@property --resource-sidebar-open { syntax: "<number>"; inherits: true; initial-value: 1; }
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --header-height: 64px;
+  --sidebar-width: 248px;
+  --sidebar-rail-width: 64px;
+  --rail-spring: cubic-bezier(.34, 1.45, .64, 1);
+  --rail-shadow: 0 10px 34px #1019320c, 0 2px 6px #10193208;
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 28px -14px rgb(27 33 48 / 14%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --rail-shadow: 0 12px 34px #00000048;
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.6 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 顶栏 */
+.top {
+  position: sticky; top: 0; z-index: 40; height: var(--header-height);
+  border-bottom: 1px solid var(--line); background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(14px);
+}
+.top-inner {
+  height: 100%; padding: 0 20px; display: flex; align-items: center; justify-content: space-between; gap: 12px;
+}
+.brand-area { display: flex; align-items: center; gap: 10px; }
+.brand { font-size: 19px; font-weight: 740; letter-spacing: -.03em; }
+.brand span { color: var(--word); }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center; width: 34px; height: 34px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--surface); color: var(--word);
+}
+.icon-btn:hover { background: var(--word-soft); }
+.mobile-toggle { display: none; }
+.top-tools { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.chip-btn {
+  min-height: 32px; padding: 0 12px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 12px; font-weight: 600;
+}
+.chip-btn[aria-pressed="true"] { border-color: var(--word); background: var(--word-soft); color: var(--word); }
+
+/* 工作台双栏壳体 */
+.shell {
+  --sidebar-full-width: var(--sidebar-resized-width, var(--sidebar-width));
+  --resource-sidebar-open: 1;
+  --sidebar-visible-width: calc(var(--sidebar-rail-width) + (var(--sidebar-full-width) - var(--sidebar-rail-width)) * var(--resource-sidebar-open));
+  display: grid;
+  grid-template-columns: calc(var(--sidebar-visible-width) + 26px) minmax(0, 1fr);
+  min-height: calc(100vh - var(--header-height));
+  align-items: start;
+}
+:root.sidebar-interacted .shell { transition: --resource-sidebar-open .42s var(--rail-spring); }
+:root.sidebar-collapsed .shell { --resource-sidebar-open: 0; }
+:root.sidebar-resizing { cursor: col-resize; user-select: none; }
+:root.sidebar-resizing .shell { transition: none; }
+
+/* 浮动卡片侧栏 */
+.resource-sidebar {
+  position: sticky;
+  top: calc(var(--header-height) + 14px);
+  margin: 14px 12px 14px 14px;
+  height: calc(100dvh - var(--header-height) - 28px);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  background: var(--surface);
+  box-shadow: var(--rail-shadow);
+  z-index: 31;
+}
+.sidebar-controls {
+  position: absolute; top: 50%; right: -13px; transform: translateY(-50%); z-index: 3;
+}
+#desktop-sidebar-toggle {
+  display: grid; place-items: center; width: 26px; height: 26px; padding: 0;
+  border-radius: 50%; border: 1px solid var(--line-2); background: var(--surface);
+  box-shadow: var(--rail-shadow); color: var(--word);
+}
+#desktop-sidebar-toggle svg { width: 16px; height: 16px; transition: transform 200ms ease; }
+#desktop-sidebar-toggle[aria-expanded="false"] svg { transform: rotate(180deg); }
+
+.sidebar-body {
+  width: 100%; height: 100%; overflow-y: auto; overflow-x: hidden;
+  padding: 12px 9px; scrollbar-width: none; border-radius: inherit; overscroll-behavior: contain;
+}
+.sidebar-body::-webkit-scrollbar { display: none; }
+
+.sidebar-home {
+  display: flex; align-items: center; gap: 10px; padding: 4px 6px 14px;
+  border-bottom: 1px solid var(--line); white-space: nowrap; overflow: hidden;
+}
+.sidebar-symbol {
+  width: 32px; height: 32px; border-radius: 9px; flex: none;
+  background: var(--word-soft); color: var(--word); display: grid; place-items: center; font-weight: 800;
+}
+.sidebar-home strong { display: block; font-size: 14px; line-height: 1.3; }
+.sidebar-home small { display: block; color: var(--muted); font-size: 11px; }
+.sidebar-label {
+  display: flex; justify-content: space-between; align-items: center;
+  margin: 14px 10px 8px; font-size: 11px; letter-spacing: 1px; color: var(--muted);
+}
+.sidebar-count-pill { background: var(--surface-2); padding: 0 6px; border-radius: 4px; font-variant-numeric: tabular-nums; }
+
+/* 侧栏树与游动高亮胶囊 */
+#resource-tree { position: relative; isolation: isolate; }
+.rail-highlight {
+  position: absolute; z-index: -1; pointer-events: none; inset: 0 0 auto; border-radius: 11px;
+  background: var(--word-soft); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--word) 14%, transparent);
+  transition: transform .4s var(--rail-spring), height .24s ease;
+}
+.rail-glyph {
+  display: block; width: 19px; height: 19px; flex: none; fill: none;
+  stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round;
+  transition: transform .32s var(--rail-spring);
+}
+#resource-tree summary { list-style: none; }
+#resource-tree summary::-webkit-details-marker { display: none; }
+
+.sidebar-page, .category-title {
+  display: flex; align-items: center; position: relative; gap: 11px;
+  min-height: 40px; margin: 0 0 4px; padding: 7px 10px 7px 12px;
+  font-size: 14px; font-weight: 550; color: var(--ink-2); border-radius: 11px;
+}
+.category-link { display: flex; flex: 1; align-items: center; gap: 11px; min-width: 0; }
+.sidebar-caption-text { min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.category-count {
+  min-width: 19px; line-height: 19px; padding: 0 5px; border-radius: 20px; margin-left: auto;
+  text-align: center; font-size: 11px; font-weight: 600; font-variant-numeric: tabular-nums;
+  color: var(--word); background: color-mix(in srgb, var(--word) 12%, var(--surface));
+}
+.chevron { color: var(--muted); font-size: 18px; line-height: 1; transition: transform .16s ease; }
+details[open] > summary > .chevron { transform: rotate(90deg); }
+.sidebar-children { padding: 2px 0 6px 26px; display: grid; gap: 2px; }
+.sidebar-link {
+  display: block; padding: 7px 10px; border-radius: 9px; font-size: 13px; color: var(--muted);
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.sidebar-page:hover, .category-title:hover, .sidebar-link:hover { background: color-mix(in srgb, var(--word) 7%, transparent); color: var(--ink); }
+.sidebar-page[aria-current="page"], .category-title:has([aria-current="page"]), .sidebar-link[aria-current="page"] {
+  color: var(--word); font-weight: 650;
+}
+#resource-tree a:hover .rail-glyph { transform: translateY(-1px) scale(1.08); }
+.sidebar-foot {
+  margin: 18px 8px 4px; padding-top: 14px; border-top: 1px solid var(--line);
+  font-size: 11px; color: var(--muted); display: flex; align-items: center; gap: 6px;
+}
+.status-dot { width: 6px; height: 6px; border-radius: 50%; background: var(--excel); flex: none; }
+
+/* 窄栏图标模式 */
+:root.sidebar-collapsed:not(.force-mobile) .sidebar-body :is(.sidebar-home > div, .sidebar-label, .sidebar-foot, .sidebar-caption-text, .chevron, .sidebar-children) {
+  display: none;
+}
+:root.sidebar-collapsed:not(.force-mobile) .sidebar-home { justify-content: center; padding-inline: 0; }
+:root.sidebar-collapsed:not(.force-mobile) #resource-tree { margin-top: 10px; }
+:root.sidebar-collapsed:not(.force-mobile) #resource-tree :is(.category-title, .sidebar-page) { justify-content: center; padding: 0; }
+:root.sidebar-collapsed:not(.force-mobile) #resource-tree .category-link { justify-content: center; height: 40px; }
+:root.sidebar-collapsed:not(.force-mobile) #resource-tree .category-count {
+  position: absolute; top: 0; right: 0; font-size: 9px; min-width: 15px; line-height: 15px; padding: 0 4px;
+}
+:root.sidebar-collapsed:not(.force-mobile) #sidebar-resizer { display: none; }
+
+/* 拖拽调宽分隔条 */
+#sidebar-resizer {
+  position: fixed; z-index: 28;
+  top: calc(var(--header-height) + 46px); bottom: 48px;
+  left: calc(var(--sidebar-visible-width) + 12px);
+  width: 10px; cursor: col-resize; touch-action: none;
+}
+#sidebar-resizer::after {
+  content: ""; position: absolute; inset: 50% auto auto 50%; transform: translate(-50%, -50%);
+  width: 3px; height: 38px; border-radius: 3px; background: var(--line-2); transition: background-color 150ms ease, height 150ms ease;
+}
+#sidebar-resizer:hover::after,
+#sidebar-resizer:focus-visible::after,
+:root.sidebar-resizing #sidebar-resizer::after { background: var(--word); height: 54px; }
+
+/* 窄栏浮层子菜单（挂载在 body 下避免被侧栏裁剪） */
+.rail-flyout {
+  position: fixed; z-index: 85; max-height: min(75dvh, 520px); width: min(260px, 70vw);
+  overflow: auto; overscroll-behavior: contain; padding: 9px;
+  border: 1px solid var(--line); border-radius: 18px;
+  background: var(--surface); box-shadow: 0 20px 55px #101c3733; color: var(--ink);
+  animation: fly-in .22s var(--rail-spring) both;
+}
+@keyframes fly-in { from { opacity: 0; transform: translateX(-7px) scale(.97); } to { opacity: 1; transform: none; } }
+.rail-choice { display: block; padding: 9px 12px; font-size: 13px; border-radius: 10px; }
+.rail-choice.level-0 { font-weight: 700; color: var(--word); }
+.rail-choice.level-1 { font-weight: 550; margin-top: 4px; background: var(--surface-2); }
+.rail-choice:is(:hover, :focus-visible, [aria-current="page"]) { background: var(--word-soft); color: var(--word); }
+
+/* 移动端抽屉与遮罩（真 <=1080px 或手动开启模拟移动模式） */
+.sidebar-scrim {
+  position: fixed; inset: var(--header-height) 0 0; z-index: 42;
+  background: #10172580; border: 0;
+}
+@media (max-width: 1080px) {
+  .mobile-toggle { display: inline-flex; }
+  .shell { display: block; }
+  .resource-sidebar {
+    position: fixed; top: var(--header-height); bottom: 0; left: 0; margin: 0; height: auto;
+    width: 268px; border-radius: 0 18px 18px 0; z-index: 45;
+    transform: translateX(-100%); transition: transform 240ms cubic-bezier(.2, .75, .25, 1);
+  }
+  :root.sidebar-open .resource-sidebar { transform: none; }
+  .sidebar-controls, #sidebar-resizer { display: none !important; }
+}
+:root.force-mobile .mobile-toggle { display: inline-flex; }
+:root.force-mobile .shell { display: block; }
+:root.force-mobile .resource-sidebar {
+  position: fixed; top: var(--header-height); bottom: 0; left: 0; margin: 0; height: auto;
+  width: 268px; border-radius: 0 18px 18px 0; z-index: 45;
+  transform: translateX(-100%); transition: transform 240ms cubic-bezier(.2, .75, .25, 1);
+}
+:root.force-mobile.sidebar-open .resource-sidebar { transform: none; }
+:root.force-mobile .sidebar-controls,
+:root.force-mobile #sidebar-resizer { display: none !important; }
+
+/* 主内容区 */
+.shell-main { min-width: 0; padding: 24px clamp(18px, 3vw, 40px) 84px; display: grid; gap: 18px; }
+.card {
+  padding: 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 12px;
+}
+.card h1, .card h2 { margin: 0; font-size: 18px; }
+.card p { margin: 0; color: var(--ink-2); }
+.metrics { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 10px; }
+.metric {
+  padding: 12px; border-radius: 12px; background: var(--surface-2); font-size: 12px;
+  display: grid; gap: 3px;
+}
+.metric span { color: var(--muted); }
+.metric strong { font-size: 15px; color: var(--word); font-family: Consolas, monospace; }
+.status-bar {
+  padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: 13px;
+}
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 50;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+@media (max-width: 720px) { .metrics { grid-template-columns: repeat(2, 1fr); } }
+@media (prefers-reduced-motion: reduce) {
+  .rail-highlight, .rail-glyph, .rail-flyout, :root.sidebar-interacted .shell, .resource-sidebar {
+    animation: none !important; transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand-area">
+      <button id="sidebar-toggle" class="icon-btn mobile-toggle" type="button" aria-label="打开导航窗格" aria-controls="resource-sidebar" aria-expanded="false">
+        <svg viewBox="0 0 24 24" width="18" height="18" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true">
+          <rect x="3" y="4" width="18" height="16" rx="4"/><path d="M10 4v16"/>
+        </svg>
+      </button>
+      <div class="brand">Fin<span>Axis</span> · 工作台侧栏</div>
+    </div>
+    <div class="top-tools">
+      <button type="button" class="chip-btn" id="quick-collapse-btn" aria-pressed="false">切换展开 / 窄栏图标</button>
+      <button type="button" class="chip-btn" id="reset-width-btn">重置宽度 248px</button>
+      <button type="button" class="chip-btn" id="sim-mobile-btn" aria-pressed="false">模拟移动端抽屉</button>
+    </div>
+  </div>
+</header>
+
+<div class="shell">
+  <aside id="resource-sidebar" class="resource-sidebar" aria-label="导航窗格">
+    <div class="sidebar-controls">
+      <button id="desktop-sidebar-toggle" type="button" aria-label="收起导航窗格" aria-controls="sidebar-body" aria-expanded="true" title="收起导航窗格">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="m14 6-6 6 6 6"/></svg>
+      </button>
+    </div>
+    <div id="sidebar-body" class="sidebar-body">
+      <div class="sidebar-home">
+        <span class="sidebar-symbol" aria-hidden="true">⌂</span>
+        <div>
+          <strong>FinAxis 工作台</strong>
+          <small>让日常工作，顺一点。</small>
+        </div>
+      </div>
+      <div class="sidebar-label"><span>导航窗格</span><span class="sidebar-count-pill">7</span></div>
+      <nav id="resource-tree" aria-label="分类与功能目录"></nav>
+      <div class="sidebar-foot"><span class="status-dot"></span><span>持续更新 · 本地可离线阅读</span></div>
+    </div>
+  </aside>
+
+  <button id="sidebar-scrim" class="sidebar-scrim" type="button" aria-label="关闭导航窗格" hidden></button>
+  <div id="sidebar-resizer" role="separator" aria-orientation="vertical" aria-label="调整导航窗格宽度" aria-controls="resource-sidebar" aria-valuemin="208" aria-valuemax="420" aria-valuenow="248" tabindex="0" title="拖动或使用方向键调整宽度，双击重置"></div>
+
+  <main class="shell-main">
+    <section class="card">
+      <h1 id="active-page-title">WPS 加载项 · Excel-Iterate</h1>
+      <p id="active-page-desc">当前处于工作台视图。你可以：① 拖动侧栏右缘分隔条在 208–420px 间调宽（支持键盘 ←/→ 微调与双击重置 248px）；② 点击侧栏右缘圆钮收起至 64px 窄栏图标模式，悬停或聚焦按 → 展开防溢出浮层子菜单；③ 直接点击窄栏图标进入首子页并自动关闭浮层；④ 开启“模拟移动端抽屉”测试抽屉与遮罩。</p>
+      <div class="metrics">
+        <div class="metric"><span>侧栏模式</span><strong id="m-mode">展开模式</strong></div>
+        <div class="metric"><span>当前宽度</span><strong id="m-width">248px</strong></div>
+        <div class="metric"><span>当前路由</span><strong id="m-route">#addins/excel</strong></div>
+        <div class="metric"><span>浮层状态</span><strong id="m-flyout">已收起</strong></div>
+      </div>
+      <div class="status-bar" id="status-msg" role="status" aria-live="polite">就绪：点击左侧分类或拖动中间分隔条体验完整工作台侧栏交互。</div>
+    </section>
+
+    <section class="card">
+      <h2>快捷键与操作提示清单</h2>
+      <p>• <strong>分隔条聚焦</strong>：按 <code>Tab</code> 移至分隔条后，按 <code>←</code>/<code>→</code> 以 16px 步长调宽，<code>Home</code> 缩至 208px，<code>End</code> 扩至上限，双击重置 248px。</p>
+      <p>• <strong>窄栏键盘流</strong>：收起侧栏后，用 <code>↑</code>/<code>↓</code> 移动图标焦点，按 <code>→</code> 弹出分类浮层并聚焦首项，按 <code>←</code> 或 <code>Esc</code> 收起浮层并还原焦点。</p>
+    </section>
+  </main>
+</div>
+
+<button type="button" class="floating-theme" id="theme-switch-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const SVG_NS = ["http:", "//www.w3.org/2000/svg"].join("");
+  const ICON_PATHS = {
+    welcome: "M3 10 12 3l9 7v11H3z M9 21v-8h6v8",
+    addins: "M3 3h7v7H3zM14 3h7v7h-7zM3 14h7v7H3zM17.5 14v7M14 17.5h7",
+    skills: "m12 2 2.7 7.3L22 12l-7.3 2.7L12 22l-2.7-7.3L2 12l7.3-2.7z",
+    tools: "M14 2 4 14h7l-1 8 10-12h-7z",
+    learning: "M12 6Q7 2 2 5v15q5-3 10 0 5-3 10 0V5q-5-3-10 1v14",
+    feedback: "M3 4h18v13H9l-6 4zM7 9h10m-10 4h6"
+  };
+
+  const CATEGORIES = [
+    {
+      id: "addins", name: "WPS 加载项", firstRoute: "#addins/excel",
+      children: [
+        { name: "Excel-Iterate 表格溯源", route: "#addins/excel" },
+        { name: "WordUpdater 报告联动", route: "#addins/word" }
+      ]
+    },
+    {
+      id: "skills", name: "Skill 仓库", firstRoute: "#skills/audit",
+      children: [
+        { name: "财务底稿核对 Skill", route: "#skills/audit" },
+        { name: "年报附注抽取 Skill", route: "#skills/disclosure" }
+      ]
+    },
+    {
+      id: "tools", name: "效率工具", firstRoute: "#tools/projects",
+      children: [
+        { name: "项目集成管理（内测）", route: "#tools/projects" },
+        { name: "批量发票核对工作台", route: "#tools/invoices" },
+        { name: "PDF 审定表切分器", route: "#tools/pdf-split" }
+      ]
+    }
+  ];
+
+  const SINGLE_PAGES = [
+    { id: "learning", name: "启学指南", route: "#learning", flyout: [["启学指南总览", "#learning", 0], ["安装排查手册", "#learning/install", 1], ["高 DPI 清晰度配置", "#learning/dpi", 1]] },
+    { id: "feedback", name: "问题反馈", route: "#feedback" }
+  ];
+
+  const root = document.documentElement;
+  const sidebar = document.getElementById("resource-sidebar");
+  const sidebarBody = document.getElementById("sidebar-body");
+  const tree = document.getElementById("resource-tree");
+  const desktopToggle = document.getElementById("desktop-sidebar-toggle");
+  const mobileToggle = document.getElementById("sidebar-toggle");
+  const scrim = document.getElementById("sidebar-scrim");
+  const resizer = document.getElementById("sidebar-resizer");
+  const statusMsg = document.getElementById("status-msg");
+  const desktopMedia = window.matchMedia("(min-width: 1081px)");
+
+  function makeIcon(id) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    svg.setAttribute("class", "rail-glyph");
+    const p = document.createElementNS(SVG_NS, "path");
+    p.setAttribute("d", ICON_PATHS[id] || ICON_PATHS.addins);
+    svg.append(p);
+    return svg;
+  }
+
+  let activeRoute = "#addins/excel";
+  let sidebarWidth = null;
+  let sidebarCollapsed = false;
+  let forceMobile = false;
+  let drag = null;
+
+  try {
+    const saved = JSON.parse(localStorage.getItem("xy-sidebar-preferences") || "{}");
+    if (Number.isFinite(saved.width)) sidebarWidth = saved.width;
+    if (saved.collapsed === true) sidebarCollapsed = true;
+  } catch (_) {}
+
+  const isDesktop = () => desktopMedia.matches && !forceMobile;
+  const isCompact = () => isDesktop() && sidebarCollapsed;
+  const MIN_W = 208, MAX_W = 420;
+  const maxLimit = () => Math.min(MAX_W, Math.max(MIN_W, Math.floor(window.innerWidth * 0.4)));
+  const clampW = w => Math.max(MIN_W, Math.min(maxLimit(), Math.round(w)));
+
+  // 渲染导航树
+  const flyoutMap = new Map();
+  const pill = document.createElement("span");
+  pill.className = "rail-highlight";
+  pill.setAttribute("aria-hidden", "true");
+  tree.append(pill);
+
+  function createSingleLink(page) {
+    const a = document.createElement("a");
+    a.className = "sidebar-page";
+    a.href = page.route;
+    a.dataset.route = page.route;
+    a.setAttribute("aria-label", page.name);
+    a.append(makeIcon(page.id));
+    const txt = document.createElement("span");
+    txt.className = "sidebar-caption-text";
+    txt.textContent = page.name;
+    a.append(txt);
+    if (page.flyout) flyoutMap.set(a, page.flyout);
+    tree.append(a);
+  }
+
+  createSingleLink({ id: "welcome", name: "首页概览", route: "#welcome" });
+  CATEGORIES.forEach((cat, idx) => {
+    const details = document.createElement("details");
+    details.className = "sidebar-category";
+    if (idx === 0) details.open = true;
+    const summary = document.createElement("summary");
+    summary.className = "category-title";
+    const link = document.createElement("a");
+    link.className = "category-link";
+    link.href = cat.firstRoute;
+    link.dataset.route = cat.firstRoute;
+    link.dataset.category = cat.id;
+    link.setAttribute("aria-label", cat.name);
+    link.append(makeIcon(cat.id));
+    const txt = document.createElement("span");
+    txt.className = "sidebar-caption-text";
+    txt.textContent = cat.name;
+    const count = document.createElement("span");
+    count.className = "category-count";
+    count.textContent = String(cat.children.length);
+    link.append(txt, count);
+    const chev = document.createElement("span");
+    chev.className = "chevron";
+    chev.setAttribute("aria-hidden", "true");
+    chev.textContent = "›";
+    summary.append(link, chev);
+    details.append(summary);
+
+    const list = document.createElement("div");
+    list.className = "sidebar-children";
+    cat.children.forEach(ch => {
+      const a = document.createElement("a");
+      a.className = "sidebar-link";
+      a.href = ch.route;
+      a.dataset.route = ch.route;
+      a.textContent = ch.name;
+      list.append(a);
+    });
+    details.append(list);
+    tree.append(details);
+
+    flyoutMap.set(link, [[cat.name, cat.firstRoute, 0], ...cat.children.map(ch => [ch.name, ch.route, 1])]);
+  });
+  SINGLE_PAGES.forEach(createSingleLink);
+
+  // 浮层子菜单（挂载到 body，避免被侧栏 overflow 裁剪）
+  const fly = document.createElement("nav");
+  fly.className = "rail-flyout";
+  fly.hidden = true;
+  fly.setAttribute("aria-label", "快捷导航");
+  document.body.append(fly);
+
+  let flyTrigger = null, flyTimer = null, pillRaf = 0;
+
+  function closeFlyout() {
+    clearTimeout(flyTimer);
+    if (flyTrigger) flyTrigger.removeAttribute("aria-expanded");
+    flyTrigger = null;
+    fly.hidden = true;
+    fly.replaceChildren();
+    document.getElementById("m-flyout").textContent = "已收起";
+  }
+  function delayCloseFlyout() {
+    clearTimeout(flyTimer);
+    flyTimer = setTimeout(() => { if (!fly.contains(document.activeElement)) closeFlyout(); }, 220);
+  }
+  function openFlyout(anchor, focusFirst) {
+    if (!isCompact()) return;
+    const choices = flyoutMap.get(anchor);
+    if (!choices?.length) return;
+    clearTimeout(flyTimer);
+    if (flyTrigger !== anchor) {
+      closeFlyout();
+      flyTrigger = anchor;
+      anchor.setAttribute("aria-expanded", "true");
+      choices.forEach(([label, route, level]) => {
+        const item = document.createElement("a");
+        item.className = "rail-choice level-" + level;
+        item.href = route;
+        item.dataset.route = route;
+        item.textContent = label;
+        if (route === activeRoute) item.setAttribute("aria-current", "page");
+        fly.append(item);
+      });
+      fly.hidden = false;
+      const r = anchor.getBoundingClientRect();
+      // 防溢出视口边界定位
+      const left = Math.min(window.innerWidth - fly.offsetWidth - 10, r.right + 18);
+      const top = Math.max(8, Math.min(r.top - 8, window.innerHeight - fly.offsetHeight - 10));
+      fly.style.left = left + "px";
+      fly.style.top = top + "px";
+      document.getElementById("m-flyout").textContent = "已展开 · " + anchor.getAttribute("aria-label");
+    }
+    if (focusFirst) fly.querySelector("a")?.focus({ preventScroll: true });
+  }
+
+  function syncPill() {
+    cancelAnimationFrame(pillRaf);
+    pillRaf = requestAnimationFrame(() => {
+      const current = [...tree.querySelectorAll('a[aria-current="page"]')].reverse().find(a => a.offsetWidth && a.offsetHeight);
+      pill.hidden = !current;
+      if (!current) return;
+      const target = current.closest(".category-title") || current;
+      const rect = target.getBoundingClientRect();
+      const parent = tree.getBoundingClientRect();
+      pill.style.height = rect.height + "px";
+      pill.style.transform = "translateY(" + (rect.top - parent.top + tree.scrollTop) + "px)";
+    });
+  }
+
+  function navigateTo(route, label) {
+    activeRoute = route;
+    tree.querySelectorAll("a[data-route]").forEach(a => {
+      const exact = a.dataset.route === route;
+      const parentHit = isCompact() && a.dataset.category && route.startsWith("#" + a.dataset.category);
+      if (exact || parentHit) a.setAttribute("aria-current", "page");
+      else a.removeAttribute("aria-current");
+    });
+    document.getElementById("active-page-title").textContent = label + " · 工作台视图";
+    document.getElementById("m-route").textContent = route;
+    statusMsg.textContent = "已进入「" + label + "」（" + route + "）" + (isCompact() ? "，窄栏浮层已自动收起。" : "。");
+    closeFlyout();
+    setDrawer(false);
+    syncPill();
+  }
+
+  function savePrefs() {
+    try { localStorage.setItem("xy-sidebar-preferences", JSON.stringify({ width: sidebarWidth, collapsed: sidebarCollapsed })); } catch (_) {}
+  }
+
+  function syncWidth() {
+    const width = clampW(sidebarWidth === null ? 248 : sidebarWidth);
+    root.style.setProperty("--sidebar-resized-width", width + "px");
+    resizer.setAttribute("aria-valuemax", String(maxLimit()));
+    resizer.setAttribute("aria-valuenow", String(width));
+    document.getElementById("m-width").textContent = isCompact() ? "64px (窄栏)" : width + "px";
+  }
+
+  function syncControls() {
+    const drawerOpen = root.classList.contains("sidebar-open");
+    sidebarBody.inert = !isDesktop() && !drawerOpen;
+    for (const summary of tree.querySelectorAll(".category-title")) {
+      if (isCompact()) summary.tabIndex = -1;
+      else summary.removeAttribute("tabindex");
+    }
+    desktopToggle.setAttribute("aria-expanded", String(!sidebarCollapsed));
+    desktopToggle.setAttribute("aria-label", sidebarCollapsed ? "展开导航窗格" : "收起导航窗格");
+    desktopToggle.title = sidebarCollapsed ? "展开导航窗格" : "收起导航窗格";
+    mobileToggle.setAttribute("aria-expanded", String(drawerOpen));
+    document.getElementById("quick-collapse-btn").setAttribute("aria-pressed", String(sidebarCollapsed));
+    document.getElementById("m-mode").textContent = !isDesktop() ? (drawerOpen ? "移动抽屉(开)" : "移动抽屉(关)") : (sidebarCollapsed ? "窄栏图标模式" : "桌面展开模式");
+    syncWidth();
+    syncPill();
+  }
+
+  function setCollapsed(next, animate = true) {
+    root.classList.toggle("sidebar-interacted", animate);
+    sidebarCollapsed = next;
+    root.classList.toggle("sidebar-collapsed", next);
+    closeFlyout();
+    navigateTo(activeRoute, document.getElementById("active-page-title").textContent.replace(" · 工作台视图", ""));
+    syncControls();
+    savePrefs();
+  }
+
+  function setDrawer(open) {
+    const show = open && !isDesktop();
+    root.classList.toggle("sidebar-open", show);
+    scrim.hidden = !show;
+    syncControls();
+  }
+
+  // 事件绑定：浮层悬停、直接点击进首子页、键盘方向键
+  tree.querySelectorAll(".category-link, .sidebar-page").forEach(a => {
+    a.addEventListener("pointerenter", e => { if (e.pointerType !== "touch") openFlyout(a, false); });
+    a.addEventListener("pointerleave", delayCloseFlyout);
+  });
+  tree.addEventListener("click", e => {
+    const a = e.target.closest("a[data-route]");
+    if (!a) return;
+    e.preventDefault();
+    const label = a.getAttribute("aria-label") || a.textContent.trim();
+    navigateTo(a.dataset.route, label);
+  });
+  fly.addEventListener("pointerenter", () => clearTimeout(flyTimer));
+  fly.addEventListener("pointerleave", delayCloseFlyout);
+  fly.addEventListener("click", e => {
+    const a = e.target.closest("a[data-route]");
+    if (!a) return;
+    e.preventDefault();
+    navigateTo(a.dataset.route, a.textContent.trim());
+  });
+  fly.addEventListener("focusout", e => { if (!fly.contains(e.relatedTarget)) delayCloseFlyout(); });
+
+  function handleRailKeys(e) {
+    if (e.key === "Escape" && flyTrigger) {
+      flyTrigger.focus({ preventScroll: true });
+      closeFlyout();
+      e.preventDefault();
+      return;
+    }
+    if (!["ArrowUp", "ArrowDown", "ArrowRight", "ArrowLeft", "Home", "End"].includes(e.key)) return;
+    const all = [...e.currentTarget.querySelectorAll("a[data-route]")].filter(a => a.offsetHeight);
+    if (!all.length) return;
+    const i = all.indexOf(e.target);
+    e.preventDefault();
+    if (e.key === "ArrowLeft" || e.key === "ArrowRight") {
+      if (e.currentTarget === fly) {
+        if (e.key === "ArrowLeft") { flyTrigger?.focus({ preventScroll: true }); closeFlyout(); }
+        return;
+      }
+      if (isCompact() && e.key === "ArrowRight") {
+        const target = e.target.closest("a[data-route]");
+        if (target) openFlyout(target, true);
+        return;
+      }
+      const group = e.target.closest("details");
+      if (group) group.open = e.key === "ArrowRight";
+      return;
+    }
+    const nextIdx = e.key === "Home" ? 0 : e.key === "End" ? all.length - 1 : (i + (e.key === "ArrowUp" ? -1 : 1) + all.length) % all.length;
+    all[nextIdx].focus({ preventScroll: true });
+  }
+  tree.addEventListener("keydown", handleRailKeys);
+  fly.addEventListener("keydown", handleRailKeys);
+
+  // 拖拽分隔条调宽 + 键盘微调 + 双击重置
+  resizer.addEventListener("pointerdown", e => {
+    if (e.button !== 0 || !e.isPrimary) return;
+    e.preventDefault();
+    resizer.focus({ preventScroll: true });
+    drag = { id: e.pointerId, x: e.clientX, width: sidebar.getBoundingClientRect().width };
+    resizer.setPointerCapture(e.pointerId);
+    root.classList.add("sidebar-resizing");
+  });
+  resizer.addEventListener("pointermove", e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    sidebarWidth = clampW(drag.width + e.clientX - drag.x);
+    syncWidth();
+    syncPill();
+  });
+  function stopResize(e) {
+    if (!drag || drag.id !== e.pointerId) return;
+    drag = null;
+    root.classList.remove("sidebar-resizing");
+    savePrefs();
+    statusMsg.textContent = "侧栏宽度已调整并保存为 " + clampW(sidebarWidth ?? 248) + "px（双击分隔条可恢复默认 248px）。";
+  }
+  ["pointerup", "pointercancel", "lostpointercapture"].forEach(ev => resizer.addEventListener(ev, stopResize));
+  resizer.addEventListener("keydown", e => {
+    let w = sidebar.getBoundingClientRect().width;
+    if (e.key === "ArrowLeft") w -= 16;
+    else if (e.key === "ArrowRight") w += 16;
+    else if (e.key === "Home") w = MIN_W;
+    else if (e.key === "End") w = maxLimit();
+    else return;
+    e.preventDefault();
+    sidebarWidth = clampW(w);
+    syncWidth();
+    savePrefs();
+    statusMsg.textContent = "键盘微调侧栏宽度至 " + sidebarWidth + "px。";
+  });
+  resizer.addEventListener("dblclick", () => {
+    sidebarWidth = null;
+    syncWidth();
+    savePrefs();
+    statusMsg.textContent = "已双击分隔条重置侧栏宽度为默认 248px。";
+  });
+
+  desktopToggle.addEventListener("click", () => setCollapsed(!sidebarCollapsed));
+  document.getElementById("quick-collapse-btn").addEventListener("click", () => setCollapsed(!sidebarCollapsed));
+  document.getElementById("reset-width-btn").addEventListener("click", () => {
+    sidebarWidth = null;
+    if (sidebarCollapsed) setCollapsed(false);
+    syncWidth();
+    savePrefs();
+    statusMsg.textContent = "已重置侧栏宽度为 248px。";
+  });
+  mobileToggle.addEventListener("click", () => setDrawer(!root.classList.contains("sidebar-open")));
+  scrim.addEventListener("click", () => setDrawer(false));
+
+  const simMobileBtn = document.getElementById("sim-mobile-btn");
+  simMobileBtn.addEventListener("click", () => {
+    forceMobile = !forceMobile;
+    root.classList.toggle("force-mobile", forceMobile);
+    simMobileBtn.setAttribute("aria-pressed", String(forceMobile));
+    closeFlyout();
+    setDrawer(forceMobile);
+    statusMsg.textContent = forceMobile
+      ? "已进入移动端抽屉模拟模式：点击遮罩、按 Esc 或点击左上角汉堡钮可开合抽屉。"
+      : "已恢复桌面工作台侧栏模式。";
+  });
+
+  document.addEventListener("pointerdown", e => { if (!fly.contains(e.target) && !flyTrigger?.contains(e.target)) closeFlyout(); });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape") {
+      if (flyTrigger) { flyTrigger.focus({ preventScroll: true }); closeFlyout(); }
+      else setDrawer(false);
+    }
+  });
+  window.addEventListener("resize", () => { closeFlyout(); syncWidth(); syncControls(); });
+  new MutationObserver(syncPill).observe(tree, { attributes: true, subtree: true, attributeFilter: ["open", "aria-current"] });
+  new ResizeObserver(syncPill).observe(tree);
+
+  document.getElementById("theme-switch-btn").addEventListener("click", () => {
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  });
+
+  root.classList.toggle("sidebar-collapsed", sidebarCollapsed);
+  navigateTo("#addins/excel", "Excel-Iterate 表格溯源");
+  syncControls();
+})();
+</script>
+</body>
+</html>

@@ -1,0 +1,1093 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-product="excel">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>产品版本时间线与分割下载按钮 · FinAxis 资产预览</title>
+<style>
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #178553; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: #e2f3ea; }
+
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --action-fill: var(--accent);
+  --action-hover: color-mix(in srgb, var(--action-fill) 86%, #000000);
+  --board-cta-text: #ffffff;
+  --control-radius: 12px;
+  --control-edge: color-mix(in srgb, var(--line-2) 60%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --control-shade: color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .16);
+  --shadow-lg: 0 4px 12px rgba(27, 33, 48, .08), 0 24px 48px -18px rgba(27, 33, 48, .24);
+  --font: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+  transition: --accent .42s ease, --accent-soft .42s ease;
+}
+
+:root[data-product="excel"] {
+  --accent: var(--excel);
+  --accent-soft: var(--excel-soft);
+}
+:root[data-product="word"] {
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --action-hover: color-mix(in srgb, var(--action-fill) 86%, #ffffff);
+  --board-cta-text: #0b0f17;
+  --control-glint: rgb(255 255 255 / 26%);
+  --control-shade: rgb(0 0 0 / 28%);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 4px 12px rgba(0, 0, 0, .35), 0 24px 48px -18px rgba(0, 0, 0, .7);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 65% 28rem at 18% -6%, color-mix(in srgb, var(--accent) 14%, transparent), transparent),
+    var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--control-glint), var(--shadow);
+}
+.theme-fab:hover { border-color: var(--accent); color: var(--accent); }
+
+.wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 56px 24px 96px;
+}
+
+.product-switch {
+  display: inline-flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  padding: 5px;
+  margin-bottom: 24px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow);
+}
+.product-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: 9px;
+  min-height: 44px;
+  padding: 6px 16px;
+  border: 1px solid transparent;
+  border-radius: 10px;
+  background: transparent;
+  color: var(--ink-2);
+  font-size: 14px;
+  font-weight: 650;
+  transition: background-color .18s, border-color .18s, color .18s;
+}
+.product-tab:hover { background: var(--surface-2); }
+.product-tab[data-product="excel"][aria-pressed="true"] {
+  background: var(--excel-soft);
+  border-color: color-mix(in srgb, var(--excel) 42%, transparent);
+  color: var(--excel);
+}
+.product-tab[data-product="word"][aria-pressed="true"] {
+  background: var(--word-soft);
+  border-color: color-mix(in srgb, var(--word) 42%, transparent);
+  color: var(--word);
+}
+.product-tab small { font-size: 12px; font-weight: 500; opacity: .82; }
+
+.resource-icon {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 7px;
+  font-size: 13px;
+  font-weight: 800;
+  flex: none;
+}
+.resource-icon.excel { background: var(--excel); color: #ffffff; }
+.resource-icon.word { background: var(--word); color: #ffffff; }
+:root[data-theme="dark"] .resource-icon.excel,
+:root[data-theme="dark"] .resource-icon.word { color: #0b0f17; }
+
+.version-heading {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px 18px;
+  margin-bottom: 18px;
+}
+.version-heading h1 {
+  margin: 0 0 4px;
+  font-size: clamp(24px, 2.8vw, 32px);
+  line-height: 1.25;
+  letter-spacing: -.022em;
+}
+.version-heading p { margin: 0; color: var(--muted); font-size: 14px; }
+
+.button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 45px;
+  padding: 9px 18px;
+  border-radius: var(--control-radius);
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  white-space: nowrap;
+  transition: background-color .16s, border-color .16s, color .16s, transform .14s;
+}
+.button:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.button:active:not(:disabled) { transform: translateY(1px); }
+
+#copy-versions {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 30%, var(--line));
+  color: var(--accent);
+}
+#copy-versions:hover {
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent-soft) 80%, var(--surface));
+}
+#copy-versions.is-copied {
+  background: var(--accent);
+  border-color: var(--accent);
+  color: var(--board-cta-text);
+}
+
+.lanes { display: block; }
+.lane {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  padding: 20px 22px 16px;
+  box-shadow: var(--shadow);
+}
+.lane-top {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 20px;
+  font-size: 15px;
+}
+.lane-top strong { font-weight: 700; }
+.lane-host {
+  font-size: 12px;
+  color: var(--muted);
+  padding: 2px 8px;
+  border-radius: 6px;
+  background: var(--surface-2);
+}
+.lane-count { margin-left: auto; color: var(--muted); font-size: 12px; }
+
+.version-track {
+  display: flex;
+  overflow-x: auto;
+  gap: 6px;
+  padding: 4px 4px 10px;
+  scrollbar-width: thin;
+}
+.version-node {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  flex: 1 0 90px;
+  gap: 6px;
+  padding: 8px 6px;
+  border-radius: 10px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--muted);
+  font-size: 14px;
+  transition: background-color .16s, border-color .16s, color .16s;
+}
+.version-node::before {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: -6px;
+  top: 15px;
+  height: 2px;
+  background: var(--line);
+  pointer-events: none;
+}
+.version-node:last-child::before { right: 50%; }
+.version-node:first-child::before { left: 50%; }
+.version-point {
+  width: 14px;
+  height: 14px;
+  border: 3px solid var(--surface);
+  border-radius: 50%;
+  background: var(--line-2);
+  position: relative;
+  z-index: 1;
+  transition: transform .16s, background-color .16s, box-shadow .16s;
+}
+.version-node:hover {
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+  background: color-mix(in srgb, var(--accent-soft) 60%, transparent);
+  color: var(--ink);
+}
+.version-node.active {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+}
+.version-node.active .version-point {
+  background: var(--accent);
+  transform: scale(1.2);
+  box-shadow: 0 0 0 4px color-mix(in srgb, var(--accent) 22%, transparent);
+}
+.version-node strong { font-size: 14px; font-weight: 700; }
+.version-node small { font-size: 11px; opacity: .88; }
+
+.release {
+  margin-top: 14px;
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  background: var(--surface);
+  box-shadow: var(--shadow);
+  overflow: hidden;
+}
+.release-body {
+  padding: 24px 28px;
+}
+.release-body.is-entering { animation: release-enter .22s ease-out; }
+@keyframes release-enter {
+  from { opacity: 0; transform: translateY(6px); }
+  to { opacity: 1; transform: none; }
+}
+.release-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  margin-bottom: 10px;
+}
+.eyebrow {
+  font-size: 11px;
+  font-weight: 700;
+  letter-spacing: .08em;
+  color: var(--accent);
+  background: var(--accent-soft);
+  padding: 3px 9px;
+  border-radius: 999px;
+}
+.release-meta { font-size: 12px; color: var(--muted); }
+.release-body h2 {
+  margin: 0 0 14px;
+  font-size: 19px;
+  letter-spacing: -.015em;
+}
+.release-list {
+  margin: 0;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.9;
+}
+.release-list li { margin: 7px 0; }
+
+.download-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px 18px;
+  margin-top: 20px;
+  padding: 16px 18px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.download-toolbar.align-left { justify-content: flex-start; }
+.download-toolbar.align-center { justify-content: center; }
+.download-toolbar.align-right { justify-content: flex-end; }
+
+.download-split {
+  position: relative;
+  display: inline-flex;
+  align-items: stretch;
+  flex: none;
+}
+#download-main,
+#download-toggle {
+  min-height: 45px;
+  background: var(--action-fill);
+  border-color: var(--action-fill);
+  color: var(--board-cta-text);
+  box-shadow: 0 6px 18px -8px color-mix(in srgb, var(--action-fill) 55%, transparent);
+}
+#download-main:hover,
+#download-toggle:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+  color: var(--board-cta-text);
+}
+.download-split #download-main {
+  border-radius: var(--control-radius) 0 0 var(--control-radius);
+  padding-inline: 22px;
+}
+.download-split #download-toggle {
+  min-width: 45px;
+  padding: 0 12px;
+  border-radius: 0 var(--control-radius) var(--control-radius) 0;
+  border-left: 1px solid color-mix(in srgb, var(--board-cta-text) 28%, transparent);
+}
+.download-toggle-caret {
+  display: inline-block;
+  font-size: 13px;
+  transition: transform .16s ease;
+}
+#download-toggle[aria-expanded="true"] .download-toggle-caret {
+  transform: rotate(180deg);
+}
+
+.download-menu {
+  position: absolute;
+  left: 0;
+  top: calc(100% + 8px);
+  width: 245px;
+  max-width: calc(100vw - 16px);
+  padding: 6px;
+  border-radius: 12px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  z-index: 30;
+  animation: menu-enter 160ms ease-out;
+}
+@keyframes menu-enter {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+.download-option {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  width: 100%;
+  padding: 10px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: transparent;
+  color: var(--ink);
+  text-align: left;
+  font-size: 14px;
+  font-weight: 600;
+  transition: background-color .14s, color .14s;
+}
+.download-option small {
+  font-size: 12px;
+  font-weight: 400;
+  color: var(--muted);
+}
+.download-option:hover:not(:disabled),
+.download-option:focus-visible:not(:disabled) {
+  background: var(--accent-soft);
+  color: var(--accent);
+  outline: none;
+}
+.download-option:disabled {
+  opacity: .45;
+  cursor: not-allowed;
+}
+.download-menu hr {
+  border: 0;
+  border-top: 1px solid var(--line);
+  margin: 5px 6px;
+}
+
+.toolbar-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.boundary-lab {
+  margin-top: 14px;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.lab-btn {
+  min-height: 32px;
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  font-size: 12px;
+  color: var(--ink-2);
+}
+.lab-btn[aria-pressed="true"] {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 600;
+}
+.offset-readout {
+  margin-left: auto;
+  padding: 3px 9px;
+  border-radius: 999px;
+  background: var(--surface-2);
+  font-family: ui-monospace, Consolas, monospace;
+  font-size: 12px;
+}
+
+dialog {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: var(--ink);
+  max-width: none;
+}
+dialog::backdrop {
+  background: rgba(10, 14, 22, .48);
+  backdrop-filter: blur(4px);
+}
+.guide-modal {
+  width: min(460px, calc(100vw - 32px));
+  padding: 24px 26px;
+  border-radius: 18px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+}
+.guide-modal h3 { margin: 0 0 8px; font-size: 20px; }
+.guide-modal p { margin: 0 0 14px; color: var(--muted); font-size: 14px; }
+.guide-steps {
+  margin: 0 0 20px;
+  padding-left: 20px;
+  font-size: 14px;
+  color: var(--ink-2);
+  line-height: 1.85;
+}
+.modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+}
+.modal-primary {
+  background: var(--action-fill);
+  border-color: var(--action-fill);
+  color: var(--board-cta-text);
+}
+.modal-primary:hover {
+  background: var(--action-hover);
+  border-color: var(--action-hover);
+  color: var(--board-cta-text);
+}
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  max-width: calc(100vw - 32px);
+  padding: 11px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  transition: opacity .22s ease, transform .22s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 640px) {
+  .wrap { padding: 56px 14px 72px; }
+  .lane { padding: 16px; }
+  .release-body { padding: 20px; }
+  .version-node { flex-basis: 80px; }
+  .offset-readout { margin-left: 0; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题（深色）</button>
+
+<main class="wrap">
+  <div class="product-switch" role="group" aria-label="切换加载项产品">
+    <button class="product-tab" type="button" data-product="excel" aria-pressed="true">
+      <span class="resource-icon excel" aria-hidden="true">X</span>
+      <span>Excel-Iterate</span>
+      <small class="num">v1.2.3</small>
+    </button>
+    <button class="product-tab" type="button" data-product="word" aria-pressed="false">
+      <span class="resource-icon word" aria-hidden="true">W</span>
+      <span>WordUpdater</span>
+      <small class="num">v1.0.9</small>
+    </button>
+  </div>
+
+  <section id="versions" aria-labelledby="versions-title">
+    <div class="version-heading">
+      <div>
+        <h1 id="versions-title">版本历程</h1>
+        <p id="versions-intro">查看 Excel-Iterate 的历史版本和主要变化，支持键盘方向键逐版切换。</p>
+      </div>
+      <button id="copy-versions" class="button" type="button">版本拷贝</button>
+    </div>
+
+    <div id="version-lanes" class="lanes"></div>
+    <div id="timeline" class="release" aria-live="polite"></div>
+
+    <div id="download-toolbar" class="download-toolbar align-left">
+      <div id="download-split" class="download-split">
+        <button id="download-main" class="button" type="button" aria-haspopup="dialog">点我下载 · v1.2.3</button>
+        <button id="download-toggle" class="button" type="button" aria-label="选择下载方式" aria-haspopup="menu" aria-expanded="false" aria-controls="download-menu">
+          <span class="download-toggle-caret" aria-hidden="true">▾</span>
+        </button>
+        <div id="download-menu" class="download-menu" role="menu" aria-label="下载通道列表" hidden></div>
+      </div>
+      <div class="toolbar-meta">
+        <span id="download-file-meta" class="num">Excel_Iterate_Setup.exe · 4.86 MiB</span>
+      </div>
+    </div>
+
+    <div class="boundary-lab" role="group" aria-label="分割按钮边界对齐测试">
+      <span>边界防溢出测试（左右保留 8px）：</span>
+      <button class="lab-btn" type="button" data-align="left" aria-pressed="true">靠左对齐</button>
+      <button class="lab-btn" type="button" data-align="center" aria-pressed="false">居中对齐</button>
+      <button class="lab-btn" type="button" data-align="right" aria-pressed="false">靠右对齐（触发防溢出）</button>
+      <span id="offset-readout" class="offset-readout">translateX: 0px</span>
+    </div>
+  </section>
+</main>
+
+<dialog id="download-guide-dialog" aria-labelledby="guide-dialog-title">
+  <div class="guide-modal">
+    <h3 id="guide-dialog-title">安装前确认</h3>
+    <p id="guide-dialog-desc">下载安装包前请确认以下三步准备，确保 VSTO 加载项顺利覆盖安装。</p>
+    <ol class="guide-steps">
+      <li>保存正在编辑的文档并完全退出 WPS（含右下角托盘进程）。</li>
+      <li>运行安装包并按官方安装窗口提示完成发布者授权。</li>
+      <li>显示安装成功后重新打开 WPS，即可在功能区使用新版命令。</li>
+    </ol>
+    <div class="modal-actions">
+      <button id="guide-cancel" class="button" type="button">取消</button>
+      <button id="guide-continue" class="button modal-primary" type="button">继续下载</button>
+    </div>
+  </div>
+</dialog>
+
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  var themeBtn = $("theme-toggle");
+  themeBtn.addEventListener("click", function () {
+    var dark = root.dataset.theme !== "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题（浅色）" : "切换主题（深色）";
+  });
+
+  var toastEl = $("toast");
+  var toastTimer = null;
+  function notify(message) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = message;
+    toastEl.classList.add("show");
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove("show");
+    }, 2800);
+  }
+
+  var PRODUCTS = {
+    excel: {
+      id: "excel",
+      badge: "X",
+      name: "Excel-Iterate",
+      host: "WPS 表格",
+      filename: "Excel_Iterate_Setup.exe",
+      size: "4.86 MiB",
+      versions: [
+        { version: "1.2.3", date: "2026-10-18", summary: "1. 使用官网账号登录，两款加载项在同一 Windows 用户下共享登录状态；2. 优化功能的载入效率与使用体验、UI 界面美化与引导升级；3. 本版本为后续大更新的前置测试版本，后续更新即将支持覆盖安装。" },
+        { version: "1.2.2", date: "2026-10-12", summary: "1. 使用官网账号登录，两款加载项在同一 Windows 用户下共享登录状态；2. 优化载入效率与使用体验；3. 后续更新将支持直接覆盖安装，无需前往官网下载后再安装。" },
+        { version: "1.2.1", date: "2026-10-04", summary: "1. Agent-Evo「自定配置 → 交互弹窗」最右侧新增「成功弹窗」开关列，支持一键直达操作独立配置提示方式；2. 开关草稿与窗口尺寸统一保存至 DialogSizes.xml，保存后立即生效。" },
+        { version: "1.2.0", date: "2026-09-25", summary: "1. 重构收入成本抵消为双向配对以小抵大，同步产出收入抵消差异表与结果底稿，支持多层级合并输出与原表合并抵消金额回写；2. 统一重构美化审计工具箱全系窗口工作台界面；3. 共享配置器支持拆分按钮。" },
+        { version: "1.1.9", date: "2026-09-14", summary: "1. 修复「检查更新」当前版本和最新版本发布日期显示「未提供」的问题，支持按版本显示网站上传时间并精确到秒；2. 保留旧版本日期回退。" },
+        { version: "1.1.8", date: "2026-09-02", summary: "1. 往来抵消新增可选列角色「客商主体层级」，原「层级结构」更名为「核算主体层级」；2. 支持单边余额省略对手方零金额行时补全层级，层级列留空或冲突按行阻断。" },
+        { version: "1.1.7", date: "2026-08-22", summary: "1. 批量复制数据更新目标原文件执行结束后，由用户自行选择是否保存更新前的目标工作簿备份；2. 选择取消时立即彻底删除全部临时备份且无残留。" },
+        { version: "1.1.6", date: "2026-08-12", summary: "1. 批量复制数据全方式预检及粘贴链接/只写数值/只写公式执行提速，未加密工作簿走 OOXML 分块读写；2. 预检按钮更名为「开始预检」并新增「停止操作」按钮。" },
+        { version: "1.1.5", date: "2026-08-03", summary: "1. 批量复制数据「方式」表头新增批量下拉框，可一次设置全部映射写入方式；2. 粘贴链接预检与执行改为整块读写并保留逐格回退。" },
+        { version: "1.1.4", date: "2026-07-24", summary: "1. 往来抵消全部输出表头及非金额列居中，金额列保留会计格式；2. 合并抵消弹窗写入空行默认 1 行，表头行默认 2。" }
+      ]
+    },
+    word: {
+      id: "word",
+      badge: "W",
+      name: "WordUpdater",
+      host: "WPS 文字",
+      filename: "WordUpdater_Setup.exe",
+      size: "4.32 MiB",
+      versions: [
+        { version: "1.0.9", date: "2026-10-18", summary: "1. 使用官网账号登录，两款加载项在同一 Windows 用户下共享登录状态；2. 优化功能的载入效率与使用体验、UI 界面美化与引导升级；3. 本版本为后续大更新的前置测试版本，后续更新即将支持覆盖安装。" },
+        { version: "1.0.8", date: "2026-10-12", summary: "1. 使用官网账号登录，两款加载项在同一 Windows 用户下共享登录状态；2. 优化载入效率与使用体验；3. 后续更新将支持直接覆盖安装。" },
+        { version: "1.0.7", date: "2026-10-04", summary: "1. 数字格式「添加万字」仅在末尾加「万」不再除以 10000，「添千分位」统一格式化并保留两位小数；2. 「链接Excel」全部成功时默认状态栏提示不弹窗；3. 「交互弹窗」新增 10 项一键直达成功弹窗开关列。" },
+        { version: "1.0.6", date: "2026-09-21", summary: "1. 新增表格格式，支持模板预览、吸取样式、导入导出及批量应用；2. 新增选区数字格式和一键工具，可清洁定稿或去除空白；3. 扩展分组加入关于作者。" },
+        { version: "1.0.5", date: "2026-09-14", summary: "1. 修复「检查更新」发布日期显示「未提供」的问题，支持精确到秒显示上传时间；2. 保留旧版本日期回退。" },
+        { version: "1.0.4", date: "2026-09-01", summary: "1. 取消功能区按钮的悬停说明浮窗，减少阅读打扰；2. 「问题反馈」悬停仅展示精简开发者邮箱提示。" },
+        { version: "1.0.3", date: "2026-08-20", summary: "1. PDF 工具「添加水印」新增水印设置与实时预览，可调字号、颜色、旋转、不透明度与页码范围；2. PDF 输出设置改为圆角卡片并固定保留目录结构。" },
+        { version: "1.0.2", date: "2026-08-08", summary: "1. PDF 后台转换器改以无窗口模式编译，消除转换时弹出黑框终端；2. 「打开输出目录」改用系统外壳 RPC/COM 打开资源管理器。" },
+        { version: "1.0.1", date: "2026-07-28", summary: "1. 扩展组新增「检查更新」按钮与图标红点提醒，支持跳过版本；2. PDF 工具升级雾蓝极简玻璃页签与三层转换回落；3. 统一采用三段版本号。" },
+        { version: "1.0.0", date: "2026-07-15", summary: "1. 查看链接先显示窗口再读取文档，扫描和更新时展示进度；2. 改用平面图标，三个链接命令并排显示为大图标，统一数值调节与 Agent-Evo 样式。" }
+      ]
+    }
+  };
+
+  var activeProductId = "excel";
+  var selectedVersion = 0;
+  var menuOpen = false;
+  var copyResetTimer = null;
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function currentProduct() {
+    return PRODUCTS[activeProductId];
+  }
+
+  function splitSummary(summary) {
+    return summary
+      .split(/\n+|[；;、，,](?=\s*\d+[.、．])/)
+      .map(function (s) { return s.trim().replace(/^\d+[.、．]\s*/, ""); })
+      .filter(Boolean);
+  }
+
+  function renderVersions(animate) {
+    var product = currentProduct();
+    var latestVersion = product.versions[0].version;
+    var lanesEl = $("version-lanes");
+    lanesEl.replaceChildren();
+
+    var lane = el("div", "lane");
+    var top = el("div", "lane-top");
+    top.append(
+      el("span", "resource-icon " + product.id, product.badge),
+      el("strong", "", product.name),
+      el("span", "lane-host", product.host),
+      el("span", "lane-count num", product.versions.length + " 次迭代")
+    );
+    lane.append(top);
+
+    var track = el("div", "version-track");
+    track.setAttribute("role", "group");
+    track.setAttribute("aria-label", product.name + " 历史版本时间线");
+
+    function chooseVersion(index, moveFocus) {
+      selectedVersion = index;
+      renderVersions(true);
+      var currentNode = $("version-lanes").querySelectorAll(".version-node")[index];
+      if (currentNode) {
+        if (moveFocus) currentNode.focus({ preventScroll: true });
+        currentNode.scrollIntoView({ block: "nearest", inline: "nearest" });
+      }
+    }
+
+    product.versions.forEach(function (item, idx) {
+      var btn = el("button", "version-node");
+      btn.type = "button";
+      btn.classList.toggle("active", idx === selectedVersion);
+      btn.setAttribute("aria-pressed", String(idx === selectedVersion));
+      btn.append(
+        el("span", "version-point"),
+        el("strong", "num", "v" + item.version),
+        el("small", "", item.version === latestVersion ? "当前版本" : "历史版本")
+      );
+      btn.addEventListener("click", function () {
+        chooseVersion(idx, true);
+      });
+      btn.addEventListener("keydown", function (event) {
+        var total = product.versions.length;
+        var next = null;
+        if (event.key === "ArrowRight") next = (idx + 1) % total;
+        else if (event.key === "ArrowLeft") next = (idx - 1 + total) % total;
+        else if (event.key === "Home") next = 0;
+        else if (event.key === "End") next = total - 1;
+        if (next === null) return;
+        event.preventDefault();
+        chooseVersion(next, true);
+      });
+      track.append(btn);
+    });
+
+    lane.append(track);
+    lanesEl.append(lane);
+
+    var active = product.versions[selectedVersion];
+    var box = el("div", "release-body");
+    if (animate && !reduceMotion.matches) box.classList.add("is-entering");
+
+    var head = el("div", "release-head");
+    head.append(
+      el("span", "eyebrow", active.version === latestVersion ? "LATEST RELEASE" : "RELEASE NOTES"),
+      el("span", "release-meta num", "发布日期：" + active.date)
+    );
+    var title = el("h2", "num", product.name + " · v" + active.version);
+    var list = el("ol", "release-list");
+    splitSummary(active.summary).forEach(function (line) {
+      list.append(el("li", "", line));
+    });
+    box.append(head, title, list);
+    $("timeline").replaceChildren(box);
+
+    $("versions-intro").textContent = "查看 " + product.name + " 的历史版本和主要变化，支持键盘方向键逐版切换。";
+    $("download-main").textContent = "点我下载 · v" + latestVersion;
+    $("download-file-meta").textContent = product.filename + " · " + product.size;
+    renderDownloadMenu();
+  }
+
+  var downloadSplit = $("download-split");
+  var downloadMain = $("download-main");
+  var downloadToggle = $("download-toggle");
+  var downloadMenu = $("download-menu");
+  var offsetReadout = $("offset-readout");
+
+  function positionMenu() {
+    if (!menuOpen) return;
+    downloadMenu.style.transform = "";
+    var rect = downloadMenu.getBoundingClientRect();
+    var vv = window.visualViewport;
+    var vw = vv ? vv.width : document.documentElement.clientWidth;
+    var offsetLeft = vv ? vv.offsetLeft : 0;
+    var margin = 8;
+    var shift = 0;
+
+    if (rect.right > offsetLeft + vw - margin) {
+      shift = (offsetLeft + vw - margin) - rect.right;
+    }
+    if (rect.left + shift < offsetLeft + margin) {
+      shift = (offsetLeft + margin) - rect.left;
+    }
+    shift = Math.round(shift);
+    downloadMenu.style.transform = shift ? "translateX(" + shift + "px)" : "";
+    offsetReadout.textContent = "translateX: " + shift + "px";
+  }
+
+  function closeMenu(restoreFocus) {
+    if (!menuOpen) return;
+    menuOpen = false;
+    downloadMenu.hidden = true;
+    downloadMenu.style.transform = "";
+    downloadToggle.setAttribute("aria-expanded", "false");
+    offsetReadout.textContent = "translateX: 0px";
+    if (restoreFocus) downloadToggle.focus({ preventScroll: true });
+  }
+
+  function enabledMenuItems() {
+    return Array.from(downloadMenu.querySelectorAll(".download-option:not(:disabled)"));
+  }
+
+  function openMenu() {
+    menuOpen = true;
+    downloadMenu.hidden = false;
+    downloadToggle.setAttribute("aria-expanded", "true");
+    positionMenu();
+    var first = enabledMenuItems()[0];
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  function renderDownloadMenu() {
+    var product = currentProduct();
+    var latest = product.versions[0].version;
+    var chosen = product.versions[selectedVersion].version;
+    downloadMenu.replaceChildren();
+
+    var options = [
+      {
+        label: "默认下载 · v" + latest,
+        desc: "直接下载 " + product.filename + "（" + product.size + "）",
+        action: function () {
+          closeMenu(true);
+          notify("离线演示：已触发默认通道下载 " + product.filename + "（v" + latest + "）");
+        }
+      },
+      {
+        label: "百度网盘备用通道",
+        desc: "备用分享通道（提取码：yqqx）",
+        action: function () {
+          closeMenu(true);
+          notify("离线演示：已选择百度网盘通道（生产环境打开分享页，提取码 yqqx）");
+        }
+      },
+      {
+        label: "下载当前选中版本 · v" + chosen,
+        desc: chosen === latest ? "与最新版一致" : "历史版本回退安装包",
+        action: function () {
+          closeMenu(true);
+          notify("离线演示：已请求 " + product.name + " v" + chosen + " 归档包");
+        }
+      },
+      { separator: true },
+      {
+        label: "夸克网盘通道",
+        desc: "未配置（空配置自动禁用）",
+        disabled: true
+      }
+    ];
+
+    options.forEach(function (opt) {
+      if (opt.separator) {
+        downloadMenu.append(document.createElement("hr"));
+        return;
+      }
+      var item = el("button", "download-option");
+      item.type = "button";
+      item.setAttribute("role", "menuitem");
+      item.append(document.createTextNode(opt.label), el("small", "", opt.desc));
+      if (opt.disabled) {
+        item.disabled = true;
+      } else {
+        item.addEventListener("click", opt.action);
+      }
+      downloadMenu.append(item);
+    });
+
+    if (menuOpen) positionMenu();
+  }
+
+  downloadToggle.addEventListener("click", function () {
+    if (menuOpen) closeMenu(false);
+    else openMenu();
+  });
+
+  downloadMenu.addEventListener("keydown", function (event) {
+    if (event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+      return;
+    }
+    var items = enabledMenuItems();
+    var idx = items.indexOf(document.activeElement);
+    if (!items.length) return;
+    if (event.key === "ArrowDown") {
+      event.preventDefault();
+      items[(idx + 1 + items.length) % items.length].focus({ preventScroll: true });
+    } else if (event.key === "ArrowUp") {
+      event.preventDefault();
+      items[(idx - 1 + items.length) % items.length].focus({ preventScroll: true });
+    } else if (event.key === "Home") {
+      event.preventDefault();
+      items[0].focus({ preventScroll: true });
+    } else if (event.key === "End") {
+      event.preventDefault();
+      items[items.length - 1].focus({ preventScroll: true });
+    }
+  });
+
+  document.addEventListener("pointerdown", function (event) {
+    if (menuOpen && !downloadSplit.contains(event.target)) {
+      closeMenu(false);
+    }
+  });
+  document.addEventListener("keydown", function (event) {
+    if (menuOpen && event.key === "Escape") {
+      event.preventDefault();
+      closeMenu(true);
+    }
+  });
+  window.addEventListener("resize", positionMenu);
+  window.addEventListener("scroll", positionMenu, true);
+  if (window.visualViewport) {
+    window.visualViewport.addEventListener("resize", positionMenu);
+    window.visualViewport.addEventListener("scroll", positionMenu);
+  }
+
+  var guideDialog = $("download-guide-dialog");
+  downloadMain.addEventListener("click", function () {
+    closeMenu(false);
+    var product = currentProduct();
+    if (typeof guideDialog.showModal === "function") {
+      $("guide-dialog-title").textContent = "下载 " + product.name + " v" + product.versions[0].version;
+      guideDialog.showModal();
+      $("guide-continue").focus({ preventScroll: true });
+    } else {
+      notify("离线演示：已开始下载 " + product.filename);
+    }
+  });
+  $("guide-cancel").addEventListener("click", function () {
+    guideDialog.close();
+  });
+  $("guide-continue").addEventListener("click", function () {
+    var product = currentProduct();
+    guideDialog.close();
+    notify("已请求下载 " + product.filename + "（v" + product.versions[0].version + "），请查看浏览器下载列表。");
+  });
+  guideDialog.addEventListener("click", function (event) {
+    if (event.target === guideDialog) guideDialog.close();
+  });
+  guideDialog.addEventListener("close", function () {
+    downloadMain.focus({ preventScroll: true });
+  });
+
+  function fallbackCopy(text) {
+    var area = document.createElement("textarea");
+    area.value = text;
+    area.setAttribute("readonly", "");
+    area.style.position = "fixed";
+    area.style.opacity = "0";
+    document.body.append(area);
+    area.select();
+    try {
+      document.execCommand("copy");
+    } catch (err) {
+      /* ignore */
+    }
+    area.remove();
+  }
+
+  var copyBtn = $("copy-versions");
+  copyBtn.addEventListener("click", function () {
+    var product = currentProduct();
+    var payload = product.name + "\n" + product.versions.map(function (v) {
+      return "v" + v.version + " (" + v.date + ")\n" + v.summary;
+    }).join("\n\n");
+
+    function markCopied() {
+      clearTimeout(copyResetTimer);
+      copyBtn.classList.add("is-copied");
+      copyBtn.textContent = "已拷贝 ✓";
+      notify("已复制 " + product.name + " 全部 " + product.versions.length + " 条版本记录");
+      copyResetTimer = setTimeout(function () {
+        copyBtn.classList.remove("is-copied");
+        copyBtn.textContent = "版本拷贝";
+      }, 2000);
+    }
+
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+      navigator.clipboard.writeText(payload).then(markCopied, function () {
+        fallbackCopy(payload);
+        markCopied();
+      });
+    } else {
+      fallbackCopy(payload);
+      markCopied();
+    }
+  });
+
+  var productTabs = Array.from(document.querySelectorAll(".product-tab"));
+  productTabs.forEach(function (tab) {
+    tab.addEventListener("click", function () {
+      var nextId = tab.dataset.product;
+      if (nextId === activeProductId) return;
+      closeMenu(false);
+      activeProductId = nextId;
+      selectedVersion = 0;
+      root.dataset.product = activeProductId;
+      productTabs.forEach(function (btn) {
+        btn.setAttribute("aria-pressed", String(btn === tab));
+      });
+      renderVersions(true);
+    });
+  });
+
+  var toolbar = $("download-toolbar");
+  var labBtns = Array.from(document.querySelectorAll(".lab-btn"));
+  labBtns.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      var align = btn.dataset.align;
+      toolbar.classList.remove("align-left", "align-center", "align-right");
+      toolbar.classList.add("align-" + align);
+      labBtns.forEach(function (item) {
+        item.setAttribute("aria-pressed", String(item === btn));
+      });
+      if (menuOpen) positionMenu();
+    });
+  });
+
+  renderVersions(false);
+})();
+</script>
+</body>
+</html>

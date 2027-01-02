@@ -1,5 +1,6 @@
 """FinAxis 网站配置。改对应章节的文字或素材路径后，在 C-03 运行 python "AC-Original Code/src/site_core.py" 生成网页。
-素材按 AB-Graphic 下的栏目和明细归档。视频由网站服务播放，图片、封面与背景音乐可随网页预览。
+素材按 AB-Resource 下的 D1-Graphic（图片）、D3-Video（视频）、D4-Music（音乐）归档；按钮与页面实现方案沉淀在 D2-Solution。
+视频由网站服务播放，图片、封面与背景音乐可随网页预览。
 管理端明确保存的内容优先于配置默认值，投稿和账号由数据库维护。
 保留变量名和字段名；列表可按需要增减。每个栏目的素材列表支持 file、caption、alt。视频可加 poster 封面路径。
 """
@@ -31,15 +32,15 @@ THEME = {
 }
 
 ICONS = {
-    "home": "AB-Graphic/00-全站/导航图标/home.png",       # 首页.png
-    "guide": "AB-Graphic/00-全站/导航图标/guide.png",     # 使用指南.png
-    "feedback": "AB-Graphic/07-问题反馈/联系方式/feedback.png", # 问题反馈.png
-    "addins": "AB-Graphic/02-WPS插件/功能介绍/addins.png",   # 加载项.png
-    "skills": "AB-Graphic/03-Skill仓库/功能介绍/skills.png",   # Skill.png
-    "tools": "AB-Graphic/04-效率工具/功能介绍/tools.png",     # 效率工具.png
-    "theme": "AB-Graphic/00-全站/导航图标/theme.png",     # 夜间.png
-    "music": "AB-Graphic/00-全站/背景音乐/music.png",     # 音乐.png
-    "admin": "AB-Graphic/00-全站/账号与管理/admin.png",     # 管理页面.png
+    "home": "AB-Resource/D1-Graphic/00-全站/导航图标/home.png",       # 首页.png
+    "guide": "AB-Resource/D1-Graphic/00-全站/导航图标/guide.png",     # 使用指南.png
+    "feedback": "AB-Resource/D1-Graphic/07-问题反馈/联系方式/feedback.png", # 问题反馈.png
+    "addins": "AB-Resource/D1-Graphic/02-WPS插件/功能介绍/addins.png",   # 加载项.png
+    "skills": "AB-Resource/D1-Graphic/03-Skill仓库/功能介绍/skills.png",   # Skill.png
+    "tools": "AB-Resource/D1-Graphic/04-效率工具/功能介绍/tools.png",     # 效率工具.png
+    "theme": "AB-Resource/D1-Graphic/00-全站/导航图标/theme.png",     # 夜间.png
+    "music": "AB-Resource/D1-Graphic/00-全站/背景音乐/music.png",     # 音乐.png
+    "admin": "AB-Resource/D1-Graphic/00-全站/账号与管理/admin.png",     # 管理页面.png
 }
 
 CATEGORIES = [
@@ -317,11 +318,13 @@ TEXT_AUDIO = {
 SOUND = {"enabled": True, "waveform": "sine", "frequency_hz": 640, "duration_ms": 70, "gain": 0.40, "max_gain": 1.0}
 
 BACKGROUND = {
-    "default_scene": "tranquility", "volume": 0.25, "max_gain": 0.90, "autoplay": True,
+    "default_scene": "take_me_away_in_september", "volume": 0.20, "max_gain": 0.90, "autoplay": True,
     "play_on_first_interaction": True,  # 自动播放被浏览器阻止后，首次普通功能点击补播一次。
+    # 在线音乐盒完整歌单（5 首）已归档于 AB-Resource/D4-Music/背景音乐/；
+    # 离线单文件默认内嵌算法音景与首播曲目，避免离线 HTML 体积过大。
     "scenes": [
         {"id": "afternoon", "name": "午后暖阳", "description": "柔和琴音 · 慢慢放松"},
-        {"id": "tranquility", "name": "宁静平原", "description": "宁静旋律 · 片刻安歇", "audio_file": "AB-Graphic/00-全站/背景音乐/tranquility.mp3"},
+        {"id": "take_me_away_in_september", "name": "Take me away in September", "description": "网站音乐盒默认首播曲目", "audio_file": "AB-Resource/D4-Music/背景音乐/Take me away in September.mp3"},
     ],
 }
 
@@ -401,14 +404,14 @@ TEXT_HOME_UI = {
     "visits_empty": "这个时间段暂无访问记录。",
 }
 
-# 示例：{"file": "AB-Graphic/01-A-Cabin/联动演示/演示.mp4", "caption": "操作演示"}
+# 示例：{"file": "AB-Resource/D3-Video/01-A-Cabin/联动演示/演示.mp4", "caption": "操作演示"}
 
 HOME_MEDIA = []
 
 # ===== 02 WPS插件 / 插件介绍、下载与版本历程、功能指南及演示 =====
 
-# 功能教程按资源 id 和功能 id 放进 AB-Graphic 对应栏目的「功能介绍」目录。
-# 例如 02-WPS插件/功能介绍/word/02/ 存放「链接 Excel 数据」的 MP4、WebM、GIF 或 WebP。
+# 功能教程按资源 id 和功能 id 放进 AB-Resource/D1-Graphic（图片）或 D3-Video（视频）对应栏目的「功能介绍」目录。
+# 例如 D3-Video/02-WPS插件/功能介绍/word/02/ 存放「链接 Excel 数据」的 MP4、WebM，D1-Graphic 同路径存放 GIF、PNG、WebP。
 # id 保留 word / excel；名称、介绍、功能和指南可编辑。版本源自各加载项配置器，版本历程须与项目档案一致。
 
 TEXT_PROJECTS = {
@@ -826,20 +829,20 @@ TEXT_TEAM = {
     "team_school": "就读院校",
 }
 
-# 头像放入 AB-Graphic/06-开发团队/团队介绍/，photo 填写项目相对路径。
+# 头像放入 AB-Resource/D1-Graphic/06-开发团队/团队介绍/，photo 填写项目相对路径。
 TEAM_MEMBERS = [
     {"name": "向宇", "signature": "工作行稳致远，生活自在圆满",
      "responsibility": "统筹开发与程序设计", "school": "安徽大学",
-     "photo": "AB-Graphic/06-开发团队/团队介绍/向宇.jpg"},
+     "photo": "AB-Resource/D1-Graphic/06-开发团队/团队介绍/向宇.jpg"},
     {"name": "鲁心怡", "signature": "轻舟已过万重山",
      "responsibility": "前端设计和功能开发", "school": "南京审计大学",
-     "photo": "AB-Graphic/06-开发团队/团队介绍/鲁心怡.jpg"},
+     "photo": "AB-Resource/D1-Graphic/06-开发团队/团队介绍/鲁心怡.jpg"},
     {"name": "陈荣超", "signature": "忙有所值，闲有所趣",
      "responsibility": "前端设计和功能开发", "school": "安徽大学",
-     "photo": "AB-Graphic/06-开发团队/团队介绍/陈荣超.jpg"},
+     "photo": "AB-Resource/D1-Graphic/06-开发团队/团队介绍/陈荣超.jpg"},
     {"name": "吴雨萌", "signature": "活着本身就很妙，如果连这道理都不懂，怎么去探索更深的东西呢？",
      "responsibility": "前端设计和功能开发", "school": "南京审计大学",
-     "photo": "AB-Graphic/06-开发团队/团队介绍/吴雨萌.jpg"},
+     "photo": "AB-Resource/D1-Graphic/06-开发团队/团队介绍/吴雨萌.jpg"},
 ]
 
 TEXT_WORKFLOW = {

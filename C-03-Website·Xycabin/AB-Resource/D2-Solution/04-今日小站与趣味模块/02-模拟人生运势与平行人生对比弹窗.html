@@ -1,0 +1,1075 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>模拟人生运势与平行人生对比弹窗 · FinAxis 资产预览</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --shadow:0 1px 2px rgba(27,33,48,.06),0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg:0 2px 4px rgba(27,33,48,.05),0 32px 64px -24px rgba(27,33,48,.28);
+  --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --day-faint:color-mix(in srgb,var(--word) 7%,var(--surface));
+  --day-edge:color-mix(in srgb,var(--word) 16%,var(--line));
+  --day-shadow:0 24px 68px -16px #020b255e,0 2px 6px #020b251a;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(ellipse 75% 55% at 75% 10%,color-mix(in srgb,#905df3 11%,transparent),transparent),var(--bg);
+  color:var(--ink);font:400 14px/1.55 var(--font);-webkit-font-smoothing:antialiased;
+}
+button,input,textarea{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+
+/* 右上角固定主题切换 */
+.theme-toggle{
+  position:fixed;top:16px;right:16px;z-index:120;
+  display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:6px 14px;
+  border-radius:999px;border:1px solid var(--line-2);
+  background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink);
+  font-size:13px;font-weight:600;box-shadow:var(--shadow);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.theme-toggle:hover{border-color:#905df3;color:color-mix(in srgb,#905df3 66%,var(--ink))}
+.theme-toggle i{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#905df3,var(--word))}
+
+/* 底座舞台（关闭弹窗时可一键重开） */
+.stage-bg{
+  min-height:100dvh;display:grid;place-items:center;padding:64px 20px;
+}
+.stage-card{
+  width:min(620px,100%);padding:26px;border-radius:22px;background:var(--surface);
+  border:1px solid var(--line);box-shadow:var(--shadow-lg);display:grid;gap:14px;
+}
+.stage-card h1{margin:0;font-size:22px}
+.stage-card p{margin:0;color:var(--muted);line-height:1.75}
+.stage-actions{display:flex;flex-wrap:wrap;gap:10px}
+.stage-btn{
+  display:inline-flex;align-items:center;gap:7px;min-height:40px;padding:8px 16px;
+  border-radius:12px;border:1px solid var(--line-2);background:var(--surface);font-weight:600;
+}
+.stage-btn.primary{background:linear-gradient(110deg,#55379d,#7852ba);border:0;color:#fff}
+.stage-btn:hover{filter:brightness(1.06)}
+
+/* 模拟人生弹窗外壳（精确沿用 site_fortune.css） */
+.ft-backdrop{
+  position:fixed;inset:0;z-index:50;display:grid;place-items:center;padding:18px;
+  background:#060e2373;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.day-dialog[data-tool="fortune"]{
+  position:relative;display:block;margin:0;padding:0;border:0;background:transparent;
+  width:min(920px,calc(100vw - 32px));max-width:none;max-height:none;
+  color:var(--ink);font-size:14px;line-height:1.55;
+  --ft-accent:color-mix(in srgb,#905df3 56%,var(--ink));
+  --ft-wash:color-mix(in srgb,#9566dc 10%,var(--surface));
+  --ft-stroke:color-mix(in srgb,#a28ada 28%,var(--line));
+}
+.day-dialog[data-tool="fortune"] .day-sheet{
+  display:flex;flex-direction:column;max-height:calc(100dvh - 36px);overflow:hidden;
+  background:var(--surface);color:var(--ink);border:1px solid var(--day-edge);
+  border-radius:23px;box-shadow:var(--day-shadow);
+}
+.day-dialog[data-tool="fortune"] header{
+  flex:none;display:flex;align-items:center;justify-content:space-between;padding:11px 19px;gap:12px;
+}
+.day-dialog[data-tool="fortune"] header h2{font-size:17px;letter-spacing:.02em;margin:0}
+.day-dialog[data-tool="fortune"] header button{
+  display:inline-flex;align-items:center;justify-content:center;
+  border:0;border-radius:50%;height:32px;width:32px;min-height:32px;padding:0;
+  background:var(--day-faint);color:var(--ink);
+}
+.day-dialog[data-tool="fortune"] header button:hover{color:var(--ft-accent);background:var(--ft-wash)}
+.day-dialog[data-tool="fortune"] header svg{width:18px;height:18px}
+.day-dialog[data-tool="fortune"] .day-body{
+  display:flex;min-height:0;flex-direction:column;gap:10px;padding:0 19px 18px;
+}
+.day-dialog[data-tool="fortune"] .day-body *{min-width:0;box-sizing:border-box}
+.day-dialog[data-tool="fortune"] .day-body h3{font-size:18px;font-weight:700;line-height:1.45;margin:0}
+.day-dialog[data-tool="fortune"] .day-body p{color:var(--ink);line-height:1.8;margin:0;overflow-wrap:anywhere}
+.day-dialog[data-tool="fortune"] .day-body button{
+  color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--day-edge);background:var(--surface);border-radius:12px;
+  min-height:40px;padding:8px 13px;font-weight:600;line-height:1.5;
+  transition:background .16s,color .16s,border-color .16s;
+}
+.day-dialog[data-tool="fortune"] .day-body button:disabled{opacity:.45;cursor:default}
+.day-dialog[data-tool="fortune"] .day-body button:is(:hover:not(:disabled),[aria-pressed="true"]){
+  background:var(--ft-wash);border-color:var(--ft-accent);color:var(--ft-accent);
+}
+.day-dialog[data-tool="fortune"] .day-body button:focus-visible{outline:2px solid var(--ft-accent);outline-offset:-2px}
+.day-body input{
+  width:100%;min-height:42px;padding:8px 11px;border-radius:11px;
+  border:1px solid var(--day-edge);background:var(--bg);color:var(--ink);
+}
+.day-body label{font-weight:600;display:block}
+.day-body label input{display:block;margin-top:5px;font-weight:400}
+.day-extra{border-radius:16px;padding:14px;border:1px solid var(--day-edge);background:var(--day-faint)}
+.day-extra summary{cursor:pointer;font-weight:600}
+.day-extra label{margin-top:10px;font-size:13px}
+.day-extra small,.day-body small:not(.day-banner *){color:var(--muted);font-size:12px}
+.day-pair{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px}
+
+/* 四页 Tab 滑动轨道 */
+.ft-tabs{
+  display:grid;position:relative;isolation:isolate;flex:none;grid-template-columns:repeat(4,1fr);
+  padding:4px;background:var(--day-faint);border-radius:15px;--ft-tab:0;
+}
+.ft-tabs:before{
+  position:absolute;z-index:-1;content:"";top:4px;bottom:4px;left:4px;
+  width:calc(25% - 2px);border-radius:11px;background:var(--surface);
+  box-shadow:0 2px 9px #1e294f18;transform:translateX(calc(var(--ft-tab) * 100%));
+  transition:transform .18s ease-out;
+}
+.day-dialog[data-tool="fortune"] .ft-tabs button{background:transparent;border:1px solid transparent;font-size:15px}
+.day-dialog[data-tool="fortune"] .ft-tabs button[aria-selected="true"]{color:var(--ft-accent);font-weight:750}
+.ft-status{display:flex;flex-wrap:wrap;align-items:center;gap:8px;color:var(--ft-accent);font-size:13px}
+.ft-status:empty{display:none}
+#ft-pane{min-height:0;overflow:auto;overscroll-behavior:contain;scrollbar-width:thin;scrollbar-color:var(--ft-stroke) transparent}
+.ft-in{display:grid;grid-template-columns:minmax(0,1fr);gap:14px;padding-bottom:14px;overflow-wrap:anywhere}
+.ft-foot{color:var(--muted);font-size:12px;text-align:center}
+
+/* 星空山峦横幅 */
+.day-banner{
+  position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  gap:4px;min-height:112px;padding:20px 25px;color:#fff;overflow:hidden;border-radius:16px;
+  background:linear-gradient(114deg,#222249,#554782 67%,#9779ac);
+}
+.day-banner small{font-variant-numeric:tabular-nums;color:#f6f9ff;font-size:13px}
+.day-banner b{font-size:25px;font-family:Georgia,"Songti SC","SimSun",serif;letter-spacing:.02em;line-height:1.4}
+.ft-sky svg{
+  position:absolute;z-index:-2;bottom:0;right:0;height:100%;width:auto;
+  mask-image:linear-gradient(90deg,transparent,#000 35%);-webkit-mask-image:linear-gradient(90deg,transparent,#000 35%);
+}
+.ft-sky:before{position:absolute;inset:0;content:"";z-index:-1;background:linear-gradient(94deg,#242248ee 3%,#2422485c 48%,transparent 85%)}
+
+/* 栅格与今日页 */
+.ft-grid{display:grid;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);gap:16px}
+.ft-grid.ft-compare,.ft-grid.ft-archive{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ft-focus,.ft-aside,.ft-shelf,.ft-history{display:grid;grid-template-columns:minmax(0,1fr);align-content:start;gap:12px}
+.ft-focus{padding:10px 6px;outline:none}
+.ft-focus.ft-today{align-content:space-between;min-height:100%;gap:12px}
+.ft-focus.ft-today>p:first-of-type{font-size:16.5px;line-height:1.9}
+.ft-focus>strong,.ft-aside>b{font-size:18px}
+.ft-today-meta{display:flex;flex-wrap:wrap;gap:8px}
+.day-dialog[data-tool="fortune"] .ft-today-meta button{
+  min-height:34px;padding:6px 13px;border:1px solid var(--ft-stroke);border-radius:999px;
+  background:var(--ft-wash);color:var(--ft-accent);font-size:13.5px;
+}
+.day-dialog[data-tool="fortune"] .ft-today-meta button:is(:hover,:focus-visible,[aria-pressed="true"]){
+  border-color:var(--ft-accent);background:var(--ft-accent);color:var(--surface);transform:translateY(-1px);
+}
+.ft-today-detail{
+  min-height:3.2em;margin:0;padding:10px 13px;border-left:3px solid var(--ft-accent);
+  border-radius:0 12px 12px 0;background:var(--ft-wash);color:var(--ink-2);font-size:14.5px;line-height:1.75;
+}
+.ft-today-orbit{
+  position:relative;height:56px;overflow:hidden;border:1px solid var(--day-edge);border-radius:14px;
+  background:linear-gradient(120deg,var(--ft-wash),transparent 72%);
+}
+.ft-today-orbit:before{position:absolute;left:16px;right:16px;top:50%;height:1px;content:"";background:var(--ft-stroke)}
+.day-dialog[data-tool="fortune"] .ft-today-orbit button{
+  position:absolute;top:50%;z-index:1;width:30px;min-height:30px;height:30px;
+  margin:-15px 0 0 -15px;padding:0;border:2px solid var(--ft-accent);border-radius:50%;
+  background:var(--surface);color:var(--ft-accent);font-size:12px;font-weight:700;line-height:1;
+}
+.ft-today-orbit button:nth-of-type(1){left:18%}
+.ft-today-orbit button:nth-of-type(2){left:50%}
+.ft-today-orbit button:nth-of-type(3){left:82%}
+.day-dialog[data-tool="fortune"] .ft-today-orbit button:is(:hover,:focus-visible,[aria-pressed="true"]){
+  background:var(--ft-accent);color:var(--surface);transform:scale(1.12);
+}
+.ft-today-orbit b{position:absolute;right:14px;top:50%;transform:translateY(-50%);color:var(--ft-accent);font-size:24px;line-height:1}
+
+/* 右侧卡片 */
+.ft-aside,.ft-history{padding:16px;border-radius:17px;background:var(--day-faint);border:1px solid var(--day-edge)}
+.ft-card{display:grid;gap:7px;padding:13px;border:1px solid var(--day-edge);border-radius:15px;background:var(--surface)}
+.ft-card>b{font-size:18px;line-height:1.4}
+.ft-card p{color:var(--muted);font-size:13.5px;line-height:1.75}
+.ft-color-line{display:flex;align-items:center;gap:10px}
+.ft-color-line i{width:24px;height:24px;flex:none;border:2px solid color-mix(in srgb,var(--ink) 18%,transparent);border-radius:50%;box-shadow:0 0 0 3px color-mix(in srgb,var(--ink) 7%,transparent)}
+.ft-color-line b{font-size:21px;line-height:1.2}
+.ft-swatch-bar{display:flex;gap:6px;flex-wrap:wrap;margin-top:2px}
+.day-dialog[data-tool="fortune"] .ft-swatch-bar button{
+  width:20px;height:20px;min-height:20px;padding:0;border-radius:50%;border:2px solid transparent;
+}
+.day-dialog[data-tool="fortune"] .ft-swatch-bar button[aria-pressed="true"]{border-color:var(--ink);transform:scale(1.15)}
+.day-dialog[data-tool="fortune"] .ft-task-toggle{
+  justify-self:start;min-height:32px;padding:5px 12px;border:1px solid var(--ft-stroke);
+  border-radius:999px;background:var(--ft-wash);color:var(--ft-accent);font-size:12px;
+}
+.day-dialog[data-tool="fortune"] .ft-task-toggle[aria-pressed="true"]{background:var(--ft-accent);color:var(--surface)}
+.ft-task-card.done>b{text-decoration:line-through;color:var(--muted)}
+.ft-note-card{background:linear-gradient(135deg,var(--ft-wash),var(--surface))}
+
+/* 趋势曲线与主题签 */
+.ft-row,.ft-past,.ft-rank{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px}
+.ft-row em{font-style:normal;color:var(--ft-accent);font-weight:600;font-size:13px}
+.ft-tip{background:var(--ft-wash);padding:13px 15px;line-height:1.75;border-radius:13px}
+.ft-tip strong{color:var(--ft-accent)}
+.ft-tip p{margin-top:4px}
+.ft-graph{display:flex;isolation:isolate;position:relative;padding-top:21px;gap:0}
+.ft-graph svg{z-index:-1;position:absolute;inset:21px 0 auto 0;width:100%;height:82px;color:var(--ft-accent);overflow:visible}
+.day-dialog[data-tool="fortune"] .day-body .ft-graph button{
+  position:relative;height:119px;padding:0;flex:1;border:0;align-items:end;background:none;color:var(--muted);
+}
+.ft-graph button span{position:absolute;transform:translateY(calc(-100% - 8px));line-height:1;font-size:12px;font-variant-numeric:tabular-nums}
+.ft-graph button span:after{
+  content:"";position:absolute;bottom:-13px;left:50%;margin-left:-5px;width:10px;height:10px;
+  border-radius:50%;background:var(--ft-accent);box-shadow:0 0 0 2px var(--surface);
+}
+.day-dialog[data-tool="fortune"] .day-body .ft-graph button:is([aria-pressed="true"],:hover:not(:disabled)){background:transparent}
+.ft-graph button b{padding:6px 0;border-radius:8px;width:100%;font-size:13px;text-align:center}
+.ft-graph button:is([aria-pressed="true"],:hover) b{color:var(--ft-accent);background:var(--ft-wash)}
+.ft-graph button[aria-pressed="true"] span:after{outline:2px solid var(--ft-accent);outline-offset:2px}
+.ft-signs,.ft-wishes,.ft-modes{display:grid;gap:8px;grid-template-columns:repeat(3,minmax(0,1fr))}
+.day-dialog .ft-signs button{flex-wrap:wrap;padding:9px 4px;color:var(--ft-accent);font-size:13px}
+.ft-signs span{font-size:16px}
+.ft-consent{padding:12px 6px 0;border-top:1px solid var(--line)}
+.ft-consent small,.ft-entry small,.ft-past small{display:block;margin-top:3px;line-height:1.55}
+
+/* 人生旅程与平行档案馆 */
+.day-dialog .ft-modes button,.day-dialog .ft-entry{flex-direction:column;gap:2px}
+.day-dialog .ft-modes button{padding:10px 4px}
+.day-dialog .ft-wishes button{font-size:13px;padding:9px 6px}
+.day-dialog .ft-entry{align-items:start;text-align:left}
+.day-dialog .ft-entry[aria-pressed="true"] b:before{content:"●  ";font-size:10px}
+.ft-rank{padding:4px 0}
+.ft-rank b{margin-right:auto}
+.day-dialog .ft-rank button{width:36px;min-height:34px;padding:2px}
+.day-dialog[data-tool="fortune"] .day-body button.ft-primary:not(:disabled){
+  background:linear-gradient(110deg,#55379d,#7852ba);color:#fff;border:0;min-height:44px;
+}
+.day-dialog .ft-primary:hover{filter:brightness(1.12)}
+.day-dialog .ft-delete{background:transparent;color:var(--muted);font-size:13px}
+.day-dialog .ft-option{justify-content:space-between;text-align:left;padding:12px 16px}
+.ft-option i{color:var(--ft-accent);font-style:normal;font-size:18px}
+.ft-story{font-size:15.5px;line-height:1.95}
+.ft-scores{display:grid;gap:9px;grid-template-columns:1fr 1fr}
+.ft-scores b{font-variant-numeric:tabular-nums}
+.ft-bar{height:5px;background:var(--ft-stroke);border-radius:4px;overflow:hidden;margin:4px 0}
+.ft-bar i{display:block;height:100%;border-radius:4px;background:linear-gradient(90deg,#9384e7,#c587c8)}
+.ft-past{border-bottom:1px solid var(--line);padding:6px 0 10px}
+.ft-past:last-of-type{border-bottom:0}
+.ft-history blockquote,.ft-letter blockquote{
+  margin:0;border-left:3px solid var(--ft-accent);padding:10px 14px;background:var(--ft-wash);
+  border-radius:0 10px 10px 0;white-space:pre-wrap;overflow-wrap:anywhere;
+}
+.ft-letter{display:grid;gap:12px;line-height:1.9}
+.ft-letter>div{text-align:right;color:var(--ft-accent);font-weight:600}
+.ft-letter p{font-family:"Songti SC","SimSun",serif;font-size:16.5px}
+#ft-note{
+  width:100%;border:1px solid var(--day-edge);background:var(--day-faint);
+  border-radius:12px;padding:11px;font:inherit;color:var(--ink);resize:vertical;
+}
+.ft-form{display:grid;gap:12px}
+
+@media(max-width:720px){
+  .ft-backdrop{padding:8px}
+  .day-dialog[data-tool="fortune"]{width:calc(100vw - 16px)}
+  .day-dialog[data-tool="fortune"] .day-sheet{max-height:calc(100dvh - 16px)}
+  .day-dialog[data-tool="fortune"] .day-banner{min-height:96px;padding:14px}
+  .day-dialog[data-tool="fortune"] .day-banner b{font-size:20px}
+  .ft-grid,.ft-grid.ft-compare,.ft-grid.ft-archive{grid-template-columns:minmax(0,1fr);gap:10px}
+  .ft-wishes{grid-template-columns:repeat(2,1fr)}
+  .ft-archive .ft-focus{grid-row:1}
+}
+@media(prefers-reduced-motion:no-preference){
+  .day-dialog[data-tool="fortune"] .day-sheet{animation:ft-open .22s ease-out}
+  .day-dialog[data-tool="fortune"].fortune-leave .day-sheet{animation:ft-open .15s ease-in reverse both}
+  .day-dialog[data-tool="fortune"].fortune-leave{pointer-events:none}
+  .ft-flip{animation:ft-flip .3s ease-out}
+  .ft-in{animation:ft-enter .18s ease-out}
+}
+@media(prefers-reduced-motion:reduce){
+  .ft-tabs:before,.day-dialog[data-tool="fortune"] .day-body button{transition:none!important}
+  .ft-flip,.ft-in,.day-dialog[data-tool="fortune"] .day-sheet{animation:none!important}
+}
+@keyframes ft-open{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+@keyframes ft-flip{from{opacity:.1;transform:perspective(460px) rotateY(-80deg)}to{opacity:1;transform:none}}
+@keyframes ft-enter{from{opacity:.2;transform:translateX(calc(8px * var(--ft-dir,1)))}to{opacity:1;transform:none}}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+  <i aria-hidden="true"></i><span>切换主题（浅色）</span>
+</button>
+
+<main class="stage-bg">
+  <section class="stage-card">
+    <h1>模拟人生运势与平行人生对比弹窗</h1>
+    <p>还原「今日小站 → 模拟人生」四页弹窗（今日 / 本周 / 本月 / 人生），覆盖起承合节点键盘与点击说明联动、今日七色映射、周月趋势曲线与六主题翻转签、6/12/30 步分支人生以及平行人生双路线分叉对比。</p>
+    <div class="stage-actions">
+      <button type="button" class="stage-btn primary" id="reopen-ft">打开模拟人生弹窗</button>
+      <button type="button" class="stage-btn" data-jump="0">直达「今日」</button>
+      <button type="button" class="stage-btn" data-jump="1">直达「本周」</button>
+      <button type="button" class="stage-btn" data-jump="2">直达「本月」</button>
+      <button type="button" class="stage-btn" data-jump="3">直达「平行人生对比」</button>
+    </div>
+  </section>
+</main>
+
+<div class="ft-backdrop" id="ft-backdrop">
+  <dialog class="day-dialog" id="ft-dialog" data-tool="fortune" aria-labelledby="day-title" open>
+    <div class="day-sheet">
+      <header>
+        <button type="button" id="ft-back" aria-label="返回小站">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5-7 7 7 7"/></svg>
+        </button>
+        <h2 id="day-title">今日小站 · 运势</h2>
+        <button type="button" id="ft-close" aria-label="关闭">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="day-body" id="ft-body"></div>
+    </div>
+  </dialog>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  const backdrop = document.getElementById("ft-backdrop");
+  const dialog = document.getElementById("ft-dialog");
+  const body = document.getElementById("ft-body");
+  const reopenBtn = document.getElementById("reopen-ft");
+
+  const esc = v => String(v).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;").replaceAll("'", "&#39;");
+  const btn = (key, label, cls = "", extra = "") => `<button type="button" class="${cls}" data-do="${esc(key)}" ${extra}>${label}</button>`;
+  const SKY_ART = '<svg aria-hidden="true" viewBox="0 0 380 116"><circle cx="280" cy="33" r="31" fill="#ffe4bb" opacity=".12"/><circle cx="280" cy="33" r="21" fill="#ffe8bd"/><g fill="#fff5cf"><circle cx="143" cy="31" r="1"/><circle cx="223" cy="39" r="1.3"/><circle cx="170" cy="52" r="1.2"/><circle cx="341" cy="23" r="1"/><circle cx="316" cy="39" r="1.2"/><path d="m200 12 1.6 5 5 1.5-5 1.4-1.6 5-1.4-5-5-1.4 5-1.5ZM364 38l1 3 3 1-3 1-1 3-1-3-3-1 3-1Z"/></g><path d="M0 86 105 42 145 65 200 37 240 62 256 54 275 65 319 48 380 63V110H0Z" fill="#726599"/><path d="m30 87 110-19 41-14 49 21 35-11 25 7 56-16 34 10v45H0Z" fill="#484378"/><path d="M0 77H380V116H0Z" fill="#534b84"/><path d="M248 81h62m-46 5h38m-54 5h44m-30 6h34m-19 8h34" stroke="#f6ccaa" opacity=".7" fill="none" stroke-linecap="round" stroke-width="1.5"/><path d="m0 83 180 2q37 14 94 23l49-25 57-3v36H0Z" fill="#262952"/><g fill="#1d2247"><path d="M298 87v-19l26-20 25 20v19Zm-6-19 32-25 32 25ZM335 53V42h6v17Z"/><path d="m370 26-12 31h6l-13 18h15v15h6V75h13l-10-18h5ZM282 49l-6 16h3l-6 12h8v8h3v-8h8l-7-12h4Z"/></g><g fill="#ffda92"><path d="M303 69h12v10h-12Zm18 0h7v16h-7Zm12 0h10v10h-10Zm-12-13h6v6h-6Z"/></g><path d="M309 68v12m29-12v12M301 74h15m16 0h12" stroke="#724b65"/><path d="m324 86-31 13 14 1-39 16h19l32-17-14-2 23-11Z" fill="#bd91a1"/></svg>';
+  const banner = (line, title) => `<div class="day-banner ft-sky">${SKY_ART}<small>${esc(line)}</small><b>${esc(title)}</b></div>`;
+
+  const COLORS = {
+    "竹青": { color: "#4f9a72", note: "清爽、生长，适合把事情理顺。" },
+    "琥珀": { color: "#c98a1e", note: "温暖、聚焦，适合把注意力收回来。" },
+    "雾蓝": { color: "#6f8fb3", note: "安静、观察，适合先想清楚再行动。" },
+    "月白": { color: "#8ba6c4", note: "留白、柔和，适合给今天留一点呼吸。" },
+    "绛红": { color: "#d0525f", note: "热烈、行动，适合把想法落到现实。" },
+    "松绿": { color: "#4f9a6a", note: "稳定、舒展，适合一步一步推进。" },
+    "暮紫": { color: "#9a7bc8", note: "沉静、想象，适合整理情绪与灵感。" }
+  };
+  const COLOR_KEYS = Object.keys(COLORS);
+
+  /* 模拟本地账号资料与四页状态 */
+  const state = {
+    tab: 0,
+    profile: { birthday: "1996-04-18", time: "09:30", pillars: "" },
+    configured: true,
+    personal: true,
+    todayColor: "竹青",
+    taskDone: false,
+    editingProfile: false,
+    returnTabAfterSave: null,
+    periodPoint: { week: 2, month: 1 },
+    periodSeal: { week: -1, month: -1 },
+    life: {
+      modes: { quick: ["短途快闪", 6, 2], normal: ["标准旅程", 12, 4], epic: ["漫长一生", 30, 10] },
+      wishes: ["远行看世界", "深耕一门手艺", "建一座安静小屋", "守护亲密羁绊", "自由支配时间", "做出有回响的作品"],
+      traits: ["定力", "好奇", "温度", "锋芒"],
+      draft: { mode: "normal", wishes: [1, 0, 2], note: "愿我走过很多地方，也总有时间回家吃饭。" },
+      creating: false,
+      archive: false,
+      compareId: null,
+      selectedStep: null,
+      currentId: "route-a",
+      routes: []
+    }
+  };
+
+  /* 剧情节点模板（支持 6 / 12 / 30 步动态生成与真实分支） */
+  const STORY_POOL = [
+    { chapter: "序幕", title: "清晨的站台", text: "微凉的风吹过站台，面前有两班去向不同的列车，一班驶向熟悉稳定的城郊，另一班直通未曾踏足的海港。", options: ["登上驶向海港的早班车", "先留在城里打磨手头计划", "在站台咖啡馆写完一页备忘再出发"], deltas: [[0,2,0,1],[2,0,1,0],[1,1,1,0]] },
+    { chapter: "初途", title: "意外的邀约", text: "一位老友发来合作邀请，项目周期紧张但主题正好撞上你藏在心底多年的念头。", options: ["立刻应下并接过主笔位置", "提议先做两周原型验证再定", "婉拒喧闹，把时间留给自己的作品"], deltas: [[0,1,0,2],[2,1,1,0],[2,0,2,0]] },
+    { chapter: "转折", title: "雨夜的十字路口", text: "连续忙碌三个月后，一场暴雨让你被迫在灯火通明的书店躲雨。你忽然重新审视接下来三年的方向。", options: ["转向远方：申请跨城驻留与田野采风", "向内扎根：租下安静工作室做长期产品", "联络旧识：一起搭起小型策展与共创空间"], deltas: [[0,2,0,2],[2,0,1,1],[1,1,2,0]] },
+    { chapter: "深行", title: "风浪中的取舍", text: "方案交付前夜出现分歧，坚持细节意味着通宵重构，妥协则能按期落袋。", options: ["守住核心质感，逐项打磨到凌晨", "先推最小可行版本，把精修留在次版", "拉上伙伴复盘，用新思路绕开僵局"], deltas: [[2,0,0,2],[1,1,1,0],[1,1,2,1]] },
+    { chapter: "回声", title: "意料之外的来信", text: "一位素未谋面的读者写信告诉你，你半年前顺手写下的笔记帮他走过低谷。", options: ["认真回信，并把经验整理成公开手册", "悄悄收藏进抽屉，继续低头走自己的路", "约对方喝杯茶，听听另一段人生故事"], deltas: [[1,1,2,1],[2,0,1,0],[0,2,2,0]] },
+    { chapter: "远望", title: "秋日的灯塔", text: "站在高处俯瞰整座城市的灯火，你意识到曾经焦虑的岔路其实都在把你推向此刻。", options: ["把经验化作方法论，带更多人上路", "关掉多余喧嚣，回到海边小屋写下一本书", "继续开启下一段未知航程"], deltas: [[1,0,2,2],[2,1,2,0],[0,2,0,2]] }
+  ];
+
+  function buildStep(idx, total, wishes, prevPick) {
+    const base = STORY_POOL[idx % STORY_POOL.length];
+    const wishName = state.life.wishes[wishes[idx % wishes.length]] || "自由探索";
+    const cycle = Math.floor(idx / STORY_POOL.length);
+    return {
+      key: "step-" + idx + "-" + (wishes[0] ?? 0),
+      chapter: cycle ? `第 ${cycle + 1} 卷 · ${base.chapter}` : base.chapter,
+      track: wishName,
+      title: cycle ? `${base.title}（再遇）` : base.title,
+      text: `${base.text}此刻你记起排在心愿前列的「${wishName}」。`,
+      callback: prevPick ? `上一程你选择了「${prevPick}」，余波正悄然改写此刻的风景。` : "",
+      options: base.options,
+      deltas: base.deltas
+    };
+  }
+
+  function makeEnding(route) {
+    const [d, c, w, e] = route.scores;
+    const lead = [
+      ["守望灯火的造物者", d], ["远渡山海的旅人", c], ["温暖人群的同行者", w], ["破浪前行的开拓者", e]
+    ].sort((a, b) => b[1] - a[1])[0][0];
+    const wishText = route.wishes.map(i => state.life.wishes[i]).join("、");
+    return {
+      title: lead,
+      text: `走完 ${route.total} 步旅程，围绕「${wishText}」形成了独特的生命纹理。`,
+      letter: `你好，此刻的我正坐在窗边翻看你留下的那句寄语。那时候你曾以为每一次转向都会失去另一半风景，但真正走过 ${route.total} 个路口后你会发现：真正让你发光的，从来不是某一条标准答案，而是你在犹豫之后依然愿意为「${state.life.wishes[route.wishes[0]] || "热爱"}」迈出的那一步。慢一点没关系，前方的灯一直亮着。`
+    };
+  }
+
+  function createSeedRoutes() {
+    const makeFinished = (id, title, mode, wishes, picks, note, updatedOffset) => {
+      const total = state.life.modes[mode][1];
+      const scores = [0, 0, 0, 0];
+      const steps = [];
+      let prev = "";
+      for (let i = 0; i < total; i++) {
+        const s = buildStep(i, total, wishes, prev);
+        const choice = picks[i % picks.length];
+        const d = s.deltas[choice];
+        for (let k = 0; k < 4; k++) scores[k] += d[k];
+        steps.push({ ...s, choice, picked: s.options[choice] });
+        prev = s.options[choice];
+      }
+      const r = { id, title, mode, track: state.life.wishes[wishes[0]], wishes, note, total, count: total, scores, steps, now: null, updated: Date.now() - updatedOffset };
+      r.end = makeEnding(r);
+      return r;
+    };
+    state.life.routes = [
+      makeFinished("route-a", "远渡山海的旅人", "quick", [0, 1, 5], [0, 1, 0, 0, 2, 2], "愿我走过很多地方，也总有时间回家吃饭。", 1800000),
+      makeFinished("route-b", "守望灯火的策展人", "quick", [0, 1, 5], [0, 1, 2, 2, 0, 0], "愿我走过很多地方，也总有时间回家吃饭。", 7200000)
+    ];
+    state.life.currentId = "route-a";
+    state.life.compareId = "route-b";
+  }
+  createSeedRoutes();
+
+  function getTodayData() {
+    const hasCustom = state.configured && (state.profile.birthday || state.profile.pillars);
+    const seed = hasCustom ? (state.profile.birthday + state.profile.time + state.profile.pillars).split("").reduce((a, c) => a + c.charCodeAt(0), 0) : 7;
+    const days = ["丙午", "丁未", "戊申", "己酉", "庚戌"];
+    const elements = ["木", "火", "土", "金", "水"];
+    const titles = ["松风正好，宜静水深流", "微光聚处，宜收拢主线", "云开见山，宜落子无悔"];
+    const focuses = ["先完成一件悬而未决的小闭环", "留出三十分钟给真正重要的事", "把零散灵感整理成一张清单"];
+    const smalls = ["倒一杯温水，删掉三个不再需要的待办标签", "给在意的人发一条不求回复的近况问候", "把桌面清理出巴掌大的一块留白"];
+    const mode = state.profile.pillars ? "八字四柱" : state.profile.time ? "节气时辰" : "公历日柱";
+    const todayStr = new Date().toLocaleDateString("zh-CN", { year: "numeric", month: "2-digit", day: "2-digit" });
+    return {
+      date: todayStr,
+      day: days[seed % days.length],
+      mode,
+      element: elements[seed % elements.length],
+      title: titles[seed % titles.length],
+      focus: focuses[seed % focuses.length],
+      advice: "今天适合把注意力收回到眼前这一节，先用十五分钟启动最核心的那一步，不必一次把整张蓝图画满；顺手记下完成的一小步，傍晚会格外轻快。",
+      color: state.todayColor,
+      small: smalls[seed % smalls.length]
+    };
+  }
+
+  function getPeriodData(kind) {
+    const p = state.personal && state.configured;
+    if (kind === "week") {
+      const scores = p ? [74, 82, 91, 79, 86, 88, 84] : [72, 76, 80, 77, 83, 81, 79];
+      const labels = ["周一", "周二", "周三", "周四", "周五", "周六", "周日"];
+      const actions = [
+        "把本周最重要的一件事拆出第一步，避免被琐碎消息牵着走。",
+        "适合深度沟通与方案对齐，把模糊边界一次说清。",
+        "本周高光日，推进关键决策、发布成果或主动开启新对话。",
+        "精力略有起伏，放慢节奏做复盘与收口，留白反而更高效。",
+        "适合处理创意与协作事项，晚间给自己一个轻松的小奖励。",
+        "走出日常动线，换一处光线好的角落阅读或散步。",
+        "整理下周清单后早点休息，把好状态留给新一周。"
+      ];
+      return {
+        start: "本周一", end: "本周日", personal: p, configured: state.configured,
+        title: p ? "顺势起峰，周三最宜破局" : "稳中带进，循序见长",
+        best: p ? "周三" : "周五",
+        intro: p ? "结合你保存的资料推算：前半周蓄力明显，周中迎来注意力与沟通双高峰，后半周适合收尾与休整。" : "通用节律提示：本周整体走势平稳向上，建议前半周聚焦核心交付，周末为下一阶段留出恢复空间。",
+        points: labels.map((label, i) => ({ label, score: scores[i], start: "2026-04-" + String(13 + i).padStart(2, "0"), end: "2026-04-" + String(13 + i).padStart(2, "0"), action: actions[i] })),
+        signs: [
+          { name: "事业", title: p ? "直指核心" : "稳扎稳打", text: p ? "把精力集中在产出可见度最高的 20% 任务上，周三前主动同步进展。" : "先理顺优先级再动手，避免并行开启过多支线。" },
+          { name: "财运", title: "量入为出", text: "适合核对固定订阅与小额支出，大额决策延后一天冷静对比。" },
+          { name: "感情", title: "真诚留白", text: "少一点猜测，多一句直接而温和的表达，会让彼此松一口气。" },
+          { name: "健康", title: "肩颈舒展", text: "久坐每小时起身补水与伸展两分钟，晚间尽量提前半小时离屏。" },
+          { name: "灵感", title: "随手记取", text: "散步或通勤时冒出的零散念头值得立刻记下，周末能串成完整方案。" },
+          { name: "人际", title: "轻盈往来", text: "向帮助过你的人发一句简短致谢，往往会带来意料之外的好消息。" }
+        ]
+      };
+    }
+    const scores = p ? [76, 85, 92, 81, 88, 90] : [74, 78, 82, 79, 84, 83];
+    const labels = ["上旬初", "上旬末", "中旬初", "中旬末", "下旬初", "下旬末"];
+    const ranges = [["04-01", "04-05"], ["04-06", "04-10"], ["04-11", "04-15"], ["04-16", "04-20"], ["04-21", "04-25"], ["04-26", "04-30"]];
+    const actions = [
+      "月初定调期：明确本月唯一主线目标，删掉两个伪需求。",
+      "协作窗口打开，适合约见关键伙伴或提交中期里程碑。",
+      "全月高光时段：适合集中攻坚、对外发布或做出重要转向。",
+      "短暂回撤与校准：核对细节、补齐短板，不必盲目加速。",
+      "收获与回响逐步显现，把有效做法沉淀成可复用模板。",
+      "月末复盘与留白，为下月轻装上阵腾出空间。"
+    ];
+    return {
+      start: "4 月 1 日", end: "4 月 30 日", personal: p, configured: state.configured,
+      title: p ? "中旬蓄势跃升，月末收果见光" : "春深日长，宜慢工出细活",
+      best: p ? "中旬初" : "下旬初",
+      intro: p ? "个人月度推演显示：中旬前段是全月突破效率最高的窗口，下旬适合收拢战果并巩固长期习惯。" : "通用月度节律：本月前松中紧后稳，把握中下旬节奏，把长期目标拆成看得见的周度小成果。",
+      points: labels.map((label, i) => ({ label, score: scores[i], start: "2026-" + ranges[i][0], end: "2026-" + ranges[i][1], action: actions[i] })),
+      signs: [
+        { name: "事业", title: "深耕见效", text: "本月不拼速度拼完成度，把一件代表作做到自己满意的水准。" },
+        { name: "财运", title: "稳健储蓄", text: "主业与长期积累回报清晰，忌被短期情绪带动冲动消费。" },
+        { name: "感情", title: "同频共振", text: "安排一次没有手机打扰的共同散步或晚餐，关系会明显升温。" },
+        { name: "健康", title: "作息归位", text: "把入睡时间往前挪二十分钟，持续两周即可感到白天专注度回升。" },
+        { name: "灵感", title: "跨界碰撞", text: "翻一本与工作无关的书或逛一次展，新的视角会从侧面点亮难题。" },
+        { name: "人际", title: "贵人同行", text: "坦诚分享你正在推进的方向，志同道合的人会主动靠拢。" }
+      ]
+    };
+  }
+
+  /* 搭建固定外壳 */
+  const TITLES = ["今日", "本周", "本月", "人生"];
+  body.innerHTML =
+    `<div class="ft-tabs" role="tablist" aria-label="运势周期">${TITLES.map((t, i) => btn("tab:" + i, t, "", `role="tab" id="ft-t${i}" aria-controls="ft-pane" aria-selected="${i === 0}" tabindex="${i === 0 ? 0 : -1}"`)).join("")}</div>` +
+    `<div class="ft-status" role="status"></div>` +
+    `<div id="ft-pane" role="tabpanel" aria-labelledby="ft-t0"></div>` +
+    `<div class="ft-foot">✧　趣味参考　·　故事由你的选择书写</div>`;
+
+  const tabsEl = body.querySelector(".ft-tabs");
+  const statusEl = body.querySelector(".ft-status");
+  const pane = body.querySelector("#ft-pane");
+  let screen = null;
+
+  function switchTab(next, dirOverride) {
+    const dir = dirOverride ?? (next < state.tab ? -1 : 1);
+    state.tab = next;
+    statusEl.textContent = "";
+    tabsEl.style.setProperty("--ft-tab", next);
+    pane.setAttribute("aria-labelledby", "ft-t" + next);
+    Array.from(tabsEl.children).forEach((b, i) => {
+      b.tabIndex = i === next ? 0 : -1;
+      b.setAttribute("aria-selected", String(i === next));
+    });
+    screen = document.createElement("div");
+    screen.className = "ft-in";
+    screen.style.setProperty("--ft-dir", dir);
+    pane.replaceChildren(screen);
+    pane.scrollTop = 0;
+    if (next === 0) renderToday();
+    else if (next === 1) renderPeriod("week");
+    else if (next === 2) renderPeriod("month");
+    else renderLife();
+  }
+
+  function renderToday() {
+    if (state.editingProfile || !state.configured) {
+      const has = state.configured;
+      screen.innerHTML = banner("每日手记 · 资料设置", "模拟人生") +
+        `<form class="ft-form" id="ft-profile-form">
+          <label>公历生日<input type="date" name="birthday" value="${esc(state.profile.birthday)}"></label>
+          <details class="day-extra" ${(state.profile.time || state.profile.pillars) ? "open" : ""}>
+            <summary>补充信息 <small>选填 · 出生时间或八字</small></summary>
+            <label>出生时间（北京时间）<input type="time" name="time" value="${esc(state.profile.time)}"></label>
+            <small>配合生日按节气换算，零点换日。</small>
+            <label>或直接填写八字<input type="text" name="pillars" maxlength="20" placeholder="年柱 月柱 日柱 时柱" value="${esc(state.profile.pillars)}"></label>
+            <small>直接填八字可不填生日，无需再填时间。</small>
+          </details>
+          <small>仅在当前预览内存中使用，可随时修改或删除。</small>
+          <div class="day-pair">
+            <button type="submit" class="ft-primary">保存并查看</button>
+            ${has ? btn("cancel-edit", "取消修改") : btn("restore-demo", "填入示例资料")}
+          </div>
+        </form>`;
+      const form = screen.querySelector("#ft-profile-form");
+      form.onsubmit = e => {
+        e.preventDefault();
+        const birthday = form.birthday.value;
+        const time = form.time.value;
+        const pillars = form.pillars.value.trim();
+        if (time && pillars) { statusEl.textContent = "出生时间和八字任选一项即可。"; return; }
+        if (!birthday && !pillars) { statusEl.textContent = "请填写公历生日或直接补充八字。"; return; }
+        state.profile = { birthday, time, pillars };
+        state.configured = true;
+        state.editingProfile = false;
+        statusEl.textContent = "";
+        if (state.returnTabAfterSave !== null) {
+          const back = state.returnTabAfterSave;
+          state.returnTabAfterSave = null;
+          state.personal = true;
+          switchTab(back);
+        } else {
+          renderToday();
+        }
+      };
+      return;
+    }
+
+    const v = getTodayData();
+    const colorInfo = COLORS[v.color] || COLORS["竹青"];
+    const basisCopy = { mode: v.mode + "推算", day: v.day + "日", element: "日主属" + v.element };
+    const basisDetail = {
+      mode: "按" + v.mode + "推算今日气势，宜稳步推进主线。",
+      day: "今日干支为" + v.day + "日，顺势而行更省力。",
+      element: "日主属" + v.element + "，今日节奏以" + v.element + "之象调和。"
+    };
+    const orbitDetail = [
+      "起 · 先做一个五分钟的小动作，让今天自然启动起来。",
+      "承 · 把注意力放在眼前这一节，不急着横向扩展。",
+      "合 · 收尾并记下今天完成的一小步，给夜晚留白。"
+    ];
+
+    screen.innerHTML =
+      banner(`${v.date} · ${v.day}日 · ${v.mode}推算 · 日主属${v.element}`, v.title) +
+      `<div class="ft-grid">
+        <div class="ft-focus ft-today">
+          <strong>宜 · ${esc(v.focus)}</strong>
+          <p>${esc(v.advice)}</p>
+          <div class="ft-today-meta" role="group" aria-label="今日推算依据">
+            <button type="button" data-basis="mode" aria-pressed="true">${esc(basisCopy.mode)}</button>
+            <button type="button" data-basis="day" aria-pressed="false">${esc(basisCopy.day)}</button>
+            <button type="button" data-basis="element" aria-pressed="false">${esc(basisCopy.element)}</button>
+          </div>
+          <p class="ft-today-detail" role="status" aria-live="polite">${esc(basisDetail.mode)}</p>
+          <div class="ft-today-orbit" role="group" aria-label="今日起承合节奏">
+            <button type="button" data-step="0" aria-pressed="false">起</button>
+            <button type="button" data-step="1" aria-pressed="false">承</button>
+            <button type="button" data-step="2" aria-pressed="false">合</button>
+            <b aria-hidden="true">✧</b>
+          </div>
+        </div>
+        <div class="ft-aside">
+          <section class="ft-card ft-color-card">
+            <small>今日色彩（同色映射 · 可点击体验七色）</small>
+            <div class="ft-color-line"><i style="background:${colorInfo.color}"></i><b style="color:${colorInfo.color}">${esc(v.color)}</b></div>
+            <p>${esc(colorInfo.note)}</p>
+            <div class="ft-swatch-bar" role="group" aria-label="切换示例色彩">
+              ${COLOR_KEYS.map(k => `<button type="button" data-color="${esc(k)}" title="${esc(k)}" aria-label="预览${esc(k)}" aria-pressed="${k === v.color}" style="background:${COLORS[k].color}"></button>`).join("")}
+            </div>
+          </section>
+          <section class="ft-card ft-task-card ${state.taskDone ? "done" : ""}">
+            <small>一件小事</small>
+            <b>${esc(v.small)}</b>
+            <button type="button" class="ft-task-toggle" data-do="toggle-task" aria-pressed="${state.taskDone}">${state.taskDone ? "已点亮" : "做完再点亮"}</button>
+          </section>
+          <section class="ft-card ft-note-card">
+            <small>今日小记</small>
+            <p>把「${esc(v.focus)}」放进今天的一个小动作里。</p>
+          </section>
+        </div>
+      </div>
+      <div class="day-pair">${btn("edit-profile", "补充或修改资料")}${btn("delete-profile", "删除记录")}</div>`;
+
+    const basisBtns = Array.from(screen.querySelectorAll(".ft-today-meta button"));
+    const orbitBtns = Array.from(screen.querySelectorAll(".ft-today-orbit button"));
+    const detailEl = screen.querySelector(".ft-today-detail");
+    const activate = (group, otherGroup, activeBtn, message) => {
+      group.forEach(b => b.setAttribute("aria-pressed", String(b === activeBtn)));
+      otherGroup.forEach(b => b.setAttribute("aria-pressed", "false"));
+      detailEl.textContent = message;
+    };
+    basisBtns.forEach(b => {
+      b.addEventListener("click", () => activate(basisBtns, orbitBtns, b, basisDetail[b.dataset.basis]));
+    });
+    orbitBtns.forEach((b, idx) => {
+      const selectOrbit = () => activate(orbitBtns, basisBtns, b, orbitDetail[idx]);
+      b.addEventListener("click", selectOrbit);
+      b.addEventListener("focus", selectOrbit);
+      b.addEventListener("keydown", e => {
+        if (e.key === "ArrowRight" || e.key === "ArrowLeft") {
+          e.preventDefault();
+          orbitBtns[(idx + (e.key === "ArrowRight" ? 1 : 2)) % 3].focus();
+        }
+      });
+    });
+    screen.querySelectorAll("[data-color]").forEach(b => {
+      b.onclick = () => { state.todayColor = b.dataset.color; renderToday(); };
+    });
+  }
+
+  function renderPeriod(kind) {
+    const p = getPeriodData(kind);
+    const pts = p.points;
+    const pointIdx = state.periodPoint[kind];
+    const sealIdx = state.periodSeal[kind];
+    const c = pts[pointIdx];
+    const s = p.signs[sealIdx];
+    const xy = pts.map((v, i) => [(i + 0.5) * 100 / pts.length, 100 - (v.score - 55) * 2]);
+    const path = xy.map(pt => pt.join(",")).join(" ");
+    const graph = `<div class="ft-graph">
+      <svg viewBox="0 0 100 100" preserveAspectRatio="none" aria-hidden="true">
+        <defs><linearGradient id="ft-glow-${kind}" x2="0" y2="1"><stop stop-color="currentColor" stop-opacity=".32"/><stop offset="1" stop-color="currentColor" stop-opacity="0"/></linearGradient></defs>
+        <polygon points="${xy[0][0]},100 ${path} ${xy[xy.length - 1][0]},100" fill="url(#ft-glow-${kind})"/>
+        <polyline points="${path}" vector-effect="non-scaling-stroke" stroke="currentColor" stroke-width="2.5" stroke-linejoin="round" fill="none"/>
+      </svg>
+      ${pts.map((v, i) => btn("point:" + i, `<span style="top:${(xy[i][1] * 82 / 119).toFixed(2)}%">${v.score}</span><b>${esc(v.label)}</b>`, "", `aria-pressed="${pointIdx === i}"`)).join("")}
+    </div>`;
+    const icons = ["✦", "◇", "♡", "◎", "❋", "✧"];
+    const signs = p.signs.map((v, i) => btn("seal:" + i, `<span aria-hidden="true">${icons[i]}</span>${esc(v.name)}签`, "", `aria-pressed="${i === sealIdx}"`)).join("");
+    const titlePrefix = kind === "week" ? "本周" : "本月";
+
+    screen.innerHTML =
+      banner(`${p.start} — ${p.end}　·　${p.personal ? "个人解读" : "通用解读"}`, p.title) +
+      `<div class="ft-grid">
+        <section class="ft-focus">
+          <div class="ft-row"><h3>${titlePrefix}运势</h3><em>✦ ${kind === "week" ? "幸运日" : "高光时段"} · ${esc(p.best)}</em></div>
+          <p>${esc(p.intro)}</p>
+          ${graph}
+          <div class="ft-tip" aria-live="polite">
+            <strong>${esc(c.label)}　${c.start.slice(5)}${c.start !== c.end ? " ～ " + c.end.slice(5) : ""}</strong>
+            <p>${esc(c.action)}</p>
+          </div>
+        </section>
+        <aside class="ft-aside">
+          <h3>${titlePrefix}主题签</h3>
+          <div class="ft-signs">${signs}</div>
+          <div class="ft-tip ${s ? "ft-flip" : ""}" aria-live="polite">
+            ${s ? `<strong>${esc(s.name)} · ${esc(s.title)}</strong><p>${esc(s.text)}</p>` : "翻开一张主题签，看看这段时间的小提示。"}
+          </div>
+        </aside>
+      </div>
+      <div class="ft-row ft-consent">
+        <div>
+          <b>周运和月运个性化</b>
+          <small>${p.personal ? "已使用账号内的生日或八字，关闭后恢复通用解读。" : "开启后使用已保存的生日或八字。随时可关闭，不影响人生故事。"}</small>
+        </div>
+        ${btn("personal", p.personal ? "关闭个性化" : p.configured ? "开启个性化" : "先填写资料", "", `aria-pressed="${p.personal}"`)}
+      </div>`;
+  }
+
+  function routeById(id) { return state.life.routes.find(r => r.id === id) || null; }
+  function routeName(r) { return r.title || `${r.track} · ${r.count}/${r.total}`; }
+  function renderMetrics(r) {
+    return `<div class="ft-scores">${r.scores.map((v, i) => `<div><small>${esc(state.life.traits[i])}</small> <b>${v}</b><div class="ft-bar"><i style="width:${Math.min(100, 100 * v / Math.max(1, r.count * 2)).toFixed(1)}%"></i></div></div>`).join("")}</div>`;
+  }
+  function renderHistory(r, from = 0, review = false) {
+    return r.steps.slice(from).map((v, i) => `<div class="ft-past"><div><small>${from + i + 1} · ${esc(v.title)}</small><b>${esc(v.picked)}</b></div>${review ? btn("rewind:" + (from + i), "回看") : ""}</div>`).join("");
+  }
+  function renderShelf() {
+    const L = state.life;
+    const cards = L.routes.map(r => btn("view:" + r.id, `<b>${esc(routeName(r))}</b><small>${esc(L.modes[r.mode][0])}　${new Date(r.updated).toLocaleTimeString("zh-CN", { hour: "2-digit", minute: "2-digit" })}</small>`, "ft-entry", `aria-pressed="${r.id === L.currentId}"`));
+    return `<div class="ft-row"><h3>平行人生档案馆</h3><small>${L.routes.length} 段</small></div>
+      ${(L.archive ? cards : cards.slice(0, 3)).join("") || "<p>这里将收藏你走过的路。</p>"}
+      ${L.archive ? "" : btn("archive", "全部路线与对比　→")}
+      ${btn("new", "＋ 开启新人生")}`;
+  }
+
+  function renderLife(move) {
+    const L = state.life;
+    const route = routeById(L.currentId);
+    const compare = routeById(L.compareId);
+
+    if (L.creating || (!route && !L.archive)) {
+      const modes = Object.entries(L.modes).map(([k, [title, n, mins]]) => btn("mode:" + k, `<b>${esc(title)}</b><small>${n} 步 · ${mins} 分钟</small>`, "", `aria-pressed="${L.draft.mode === k}"`)).join("");
+      const wishes = L.wishes.map((name, i) => {
+        const rank = L.draft.wishes.indexOf(i);
+        return btn("wish:" + i, (rank < 0 ? "＋ " : (rank + 1) + " · ") + esc(name), "", `aria-pressed="${rank >= 0}"`);
+      }).join("");
+      const order = L.draft.wishes.map((w, i) => `<div class="ft-rank"><b>${i + 1}　${esc(L.wishes[w])}</b>${btn("up:" + i, "↑", "", `aria-label="上移${esc(L.wishes[w])}" ${i ? "" : "disabled"}`)}${btn("down:" + i, "↓", "", `aria-label="下移${esc(L.wishes[w])}" ${i === L.draft.wishes.length - 1 ? "disabled" : ""}`)}</div>`).join("");
+      screen.innerHTML =
+        banner("人生旅程　/　写下开篇", "这一次，想怎样生活？") +
+        `<div class="ft-modes">${modes}</div>
+        <div class="ft-grid">
+          <section class="ft-focus">
+            <div class="ft-row"><h3>挑选心愿</h3><small>可多选，再点取消</small></div>
+            <div class="ft-wishes">${wishes}</div>
+            <label for="ft-note">给未来的自己 <small>选填 · 最多 300 字（已写 ${L.draft.note.length} 字）</small></label>
+            <textarea id="ft-note" rows="3" maxlength="300" placeholder="愿我走过很多地方，也总有时间回家吃饭。">${esc(L.draft.note)}</textarea>
+            <small>寄语仅保存在档案与未来来信中，不参与剧情判断。</small>
+          </section>
+          <aside class="ft-aside">
+            <h3>我的心愿顺序</h3>
+            <p>排在前面的心愿，会让你更早遇见相关机会。最终走向由你决定。</p>
+            <div>${order || "<small>先选一个喜欢的方向</small>"}</div>
+            ${btn("start", "开启" + esc(L.modes[L.draft.mode][0]) + "　→", "ft-primary", order ? "" : "disabled")}
+            ${btn("archive", "平行人生档案馆 · " + L.routes.length)}
+          </aside>
+        </div>`;
+      return;
+    }
+
+    if (route && compare && !L.archive) {
+      const n = route.steps.findIndex((v, i) => v.key !== compare.steps[i]?.key || v.picked !== compare.steps[i]?.picked);
+      const first = n < 0 ? Math.min(route.count, compare.count) : n;
+      const cols = [route, compare].map((r, k) => `<section class="ft-aside">
+        <small>路线 ${k ? "乙" : "甲"}　${esc(L.modes[r.mode][0])}</small>
+        <h3>${esc(routeName(r))}</h3>
+        <p>${esc(r.wishes.map(i => L.wishes[i]).join(" · "))}</p>
+        <p>${esc(r.end?.text || "仍在旅途中")}</p>
+        ${renderMetrics(r)}
+        ${btn("enter:" + r.id, "进入这条路线")}
+        ${renderHistory(r, first)}
+      </section>`).join("");
+      screen.innerHTML =
+        banner("平行人生 · 双路线对比", route.count === compare.count && n < 0 ? "相同的选择" : `第 ${first + 1} 次选择，路从这里分开`) +
+        `<div class="ft-row">${btn("archive", "← 返回档案馆")}${btn("new", "＋ 开启新人生")}</div>` +
+        `<div class="ft-grid ft-compare">${cols}</div>`;
+      return;
+    }
+
+    if (L.archive) {
+      screen.innerHTML =
+        banner("人生 · 私人档案", "曾经走过的路") +
+        `<div class="ft-grid ft-archive">
+          <section class="ft-aside ft-shelf">${renderShelf()}${L.routes.length ? btn("clear", "清空所有人生记录", "ft-delete") : ""}</section>
+          <section class="ft-focus">
+            ${route ? `<small>已选路线甲 · ${esc(L.modes[route.mode][0])}</small><h3>${esc(routeName(route))}</h3>
+              <p>点击左侧另一条路线即可立刻展开双路线分叉对比，或继续查看当前路线。</p>
+              ${btn("enter:" + route.id, "进入已选路线", "ft-primary")}${btn("unselect", "取消选择")}` :
+              `<h3>比较两段平行人生</h3><p>点击任意路线可回看、续玩或对比；先选定一条路线，再点另一条即可并排观察两条人生从哪一步开始分叉。</p>`}
+          </section>
+        </div>`;
+      return;
+    }
+
+    /* 单路线推演/回看/结局 */
+    const rewind = L.selectedStep !== null;
+    const step = rewind ? route.steps[L.selectedStep] : route.now;
+    const idx = rewind ? L.selectedStep : route.count;
+    const done = !step;
+    let scene = "";
+    if (done) {
+      scene = `<h3>来自未来的你</h3>
+        <div class="ft-letter">
+          ${route.note ? `<small>当初写下的寄语</small><blockquote>${esc(route.note)}</blockquote>` : ""}
+          <p>${esc(route.end.letter)}</p>
+          <div>—— 未来的我</div>
+        </div>
+        <div class="ft-row">${btn("new", "再活一次", "ft-primary")}${L.routes.length > 1 ? btn("pair", "选一段人生对比") : ""}</div>`;
+    } else {
+      const choices = step.options.map((text, i) => btn("pick:" + i, `<span>${esc(text)}${step.choice === i ? " · 原选择" : ""}</span><i>↗</i>`, "ft-option")).join("");
+      scene = `<div class="ft-row"><h3>${esc(step.title)}</h3><small>${rewind ? "回看 · " : ""}第 ${idx + 1} / ${route.total} 步</small></div>
+        <div class="ft-bar"><i style="width:${(100 * (idx + 1) / route.total).toFixed(1)}%"></i></div>
+        ${step.callback ? `<div class="ft-tip">${esc(step.callback)}</div>` : ""}
+        <p class="ft-story">${esc(step.text)}</p>
+        ${choices}
+        ${rewind ? `<small>改选后会另存一条平行路线，原来的故事完整保留。</small>${btn("resume", "返回当前进度")}` : ""}`;
+    }
+
+    screen.innerHTML =
+      banner(`${L.modes[route.mode][0]}　·　${done ? "结局" : step.chapter + " / " + step.track}`, done ? route.end.title : route.track) +
+      `<div class="ft-grid">
+        <section class="ft-focus">${scene}
+          <div class="ft-row"><small>✓ 已同步　·　${route.count} 次选择</small>${route.count && !rewind ? btn("rewind:" + (route.count - 1), "↶ 回到上一步") : ""}</div>
+        </section>
+        <aside class="ft-aside">
+          <small>我的心愿 · 优先顺序</small>
+          <b>${esc(route.wishes.map(i => L.wishes[i]).join(" › "))}</b>
+          ${renderMetrics(route)}
+          <div class="ft-shelf">${renderShelf()}</div>
+        </aside>
+      </div>
+      <section class="ft-history">
+        <div class="ft-row"><h3>旅程足迹</h3>${L.routes.length > 1 ? btn("pair", "选一段人生对比") : ""}</div>
+        ${!done && route.note ? `<blockquote>${esc(route.note)}</blockquote>` : ""}
+        ${renderHistory(route, 0, true)}
+        ${btn("delete", "删除这条路线", "ft-delete")}
+      </section>`;
+
+    if (move) {
+      pane.scrollTop = 0;
+      const el = screen.querySelector(".ft-focus");
+      if (el && el.animate && !matchMedia("(prefers-reduced-motion:reduce)").matches) {
+        el.animate([{ opacity: 0.35, transform: `translateX(${move === "back" ? -9 : 9}px)` }, { opacity: 1, transform: "none" }], { duration: 220, easing: "ease-out" });
+      }
+    }
+  }
+
+  /* 全局委托点击与键盘事件 */
+  tabsEl.addEventListener("keydown", e => {
+    const map = { ArrowLeft: (state.tab + 3) % 4, ArrowRight: (state.tab + 1) % 4, Home: 0, End: 3 };
+    if (map[e.key] !== undefined) {
+      e.preventDefault();
+      switchTab(map[e.key]);
+      tabsEl.children[map[e.key]].focus();
+    }
+  });
+
+  body.addEventListener("input", e => {
+    if (e.target.id === "ft-note") {
+      state.life.draft.note = e.target.value;
+      const lbl = screen.querySelector('label[for="ft-note"] small');
+      if (lbl) lbl.textContent = `选填 · 最多 300 字（已写 ${e.target.value.length} 字）`;
+    }
+  });
+
+  body.addEventListener("click", e => {
+    const button = e.target.closest("[data-do]");
+    if (!button || button.disabled) return;
+    const [key, arg] = button.dataset.do.split(":");
+    const idx = Number(arg);
+
+    if (key === "tab") { if (idx !== state.tab) switchTab(idx); return; }
+    if (key === "toggle-task") { state.taskDone = !state.taskDone; renderToday(); return; }
+    if (key === "edit-profile") { state.editingProfile = true; renderToday(); return; }
+    if (key === "cancel-edit") { state.editingProfile = false; statusEl.textContent = ""; renderToday(); return; }
+    if (key === "restore-demo") { state.profile = { birthday: "1996-04-18", time: "09:30", pillars: "" }; state.configured = true; state.editingProfile = false; renderToday(); return; }
+    if (key === "delete-profile") {
+      state.configured = false; state.personal = false; state.profile = { birthday: "", time: "", pillars: "" };
+      statusEl.textContent = "演示资料已清空，可重新填写或一键恢复示例。";
+      renderToday(); return;
+    }
+
+    if (state.tab === 1 || state.tab === 2) {
+      const kind = state.tab === 1 ? "week" : "month";
+      if (key === "point") { state.periodPoint[kind] = idx; renderPeriod(kind); }
+      else if (key === "seal") { state.periodSeal[kind] = state.periodSeal[kind] === idx ? -1 : idx; renderPeriod(kind); }
+      else if (key === "personal") {
+        if (!state.configured) { state.returnTabAfterSave = state.tab; state.editingProfile = true; switchTab(0); }
+        else { state.personal = !state.personal; renderPeriod(kind); }
+      }
+      return;
+    }
+
+    const L = state.life;
+    if (key === "mode") { L.draft.mode = arg; renderLife(); }
+    else if (key === "wish") {
+      const pos = L.draft.wishes.indexOf(idx);
+      if (pos >= 0) L.draft.wishes.splice(pos, 1); else L.draft.wishes.push(idx);
+      renderLife();
+    } else if (key === "up" || key === "down") {
+      const j = idx + (key === "up" ? -1 : 1);
+      [L.draft.wishes[idx], L.draft.wishes[j]] = [L.draft.wishes[j], L.draft.wishes[idx]];
+      renderLife();
+    } else if (key === "start") {
+      const total = L.modes[L.draft.mode][1];
+      const wishes = [...L.draft.wishes];
+      const r = {
+        id: "route-" + Date.now(), title: "", mode: L.draft.mode, track: L.wishes[wishes[0]],
+        wishes, note: L.draft.note.trim(), total, count: 0, scores: [0, 0, 0, 0],
+        steps: [], now: buildStep(0, total, wishes, ""), end: null, updated: Date.now()
+      };
+      L.routes.unshift(r);
+      L.currentId = r.id; L.compareId = null; L.creating = false; L.archive = false; L.selectedStep = null;
+      renderLife("next");
+    } else if (key === "new") {
+      L.creating = true; L.archive = false; L.compareId = null; L.selectedStep = null; pane.scrollTop = 0; renderLife();
+    } else if (key === "archive" || key === "pair") {
+      L.creating = false; L.archive = true; L.compareId = null; L.selectedStep = null;
+      if (key === "archive") L.currentId = null;
+      pane.scrollTop = 0; renderLife();
+    } else if (key === "unselect") {
+      L.currentId = null; renderLife();
+    } else if (key === "enter") {
+      L.currentId = arg; L.compareId = null; L.archive = false; L.creating = false; L.selectedStep = null;
+      pane.scrollTop = 0; renderLife("next");
+    } else if (key === "view") {
+      if (L.archive && L.currentId && L.currentId !== arg) {
+        L.compareId = arg; L.archive = false; renderLife("next");
+      } else {
+        L.currentId = arg; L.compareId = null; L.archive = false; L.creating = false; L.selectedStep = null;
+        renderLife("next");
+      }
+    } else if (key === "pick") {
+      let r = routeById(L.currentId);
+      if (!r) return;
+      if (L.selectedStep !== null) {
+        if (r.steps[L.selectedStep].choice === idx) { L.selectedStep = null; renderLife("back"); return; }
+        /* 回看改选：派生平行新路线并完整保留原路线 */
+        const prefix = r.steps.slice(0, L.selectedStep);
+        const scores = [0, 0, 0, 0];
+        prefix.forEach(st => st.deltas[st.choice].forEach((d, k) => { scores[k] += d; }));
+        const forkStep = buildStep(L.selectedStep, r.total, r.wishes, prefix[prefix.length - 1]?.picked || "");
+        const picked = forkStep.options[idx];
+        forkStep.deltas[idx].forEach((d, k) => { scores[k] += d; });
+        const nextCount = L.selectedStep + 1;
+        const forked = {
+          ...r, id: "route-" + Date.now(), title: "", count: nextCount, scores,
+          steps: [...prefix, { ...forkStep, choice: idx, picked }],
+          now: nextCount < r.total ? buildStep(nextCount, r.total, r.wishes, picked) : null,
+          end: null, updated: Date.now()
+        };
+        if (!forked.now) { forked.end = makeEnding(forked); forked.title = forked.end.title; }
+        L.routes.unshift(forked);
+        L.currentId = forked.id; L.selectedStep = null;
+        statusEl.textContent = "已从第 " + nextCount + " 步派生新的平行路线，原路线保留在档案馆中。";
+        renderLife("next");
+        return;
+      }
+      const cur = r.now;
+      const picked = cur.options[idx];
+      cur.deltas[idx].forEach((d, k) => { r.scores[k] += d; });
+      r.steps.push({ ...cur, choice: idx, picked });
+      r.count = r.steps.length;
+      r.updated = Date.now();
+      if (r.count >= r.total) {
+        r.now = null; r.end = makeEnding(r); r.title = r.end.title;
+      } else {
+        r.now = buildStep(r.count, r.total, r.wishes, picked);
+      }
+      renderLife("next");
+    } else if (key === "rewind" || key === "resume") {
+      L.selectedStep = key === "rewind" ? idx : null;
+      renderLife("back");
+    } else if (key === "delete") {
+      L.routes = L.routes.filter(r => r.id !== L.currentId);
+      L.currentId = L.routes[0]?.id || null; L.compareId = null; L.archive = true;
+      renderLife();
+    } else if (key === "clear") {
+      L.routes = []; L.currentId = null; L.compareId = null; L.creating = true; L.archive = false;
+      renderLife();
+    }
+  });
+
+  function closeModal() {
+    if (dialog.classList.contains("fortune-leave")) return;
+    const done = () => {
+      dialog.classList.remove("fortune-leave");
+      backdrop.hidden = true;
+      reopenBtn.focus({ preventScroll: true });
+    };
+    if (matchMedia("(prefers-reduced-motion:no-preference)").matches) {
+      dialog.classList.add("fortune-leave");
+      setTimeout(done, 150);
+    } else done();
+  }
+  function openModal(tabIndex) {
+    backdrop.hidden = false;
+    if (typeof tabIndex === "number") {
+      if (tabIndex === 3 && state.life.routes.length >= 2) {
+        state.life.creating = false; state.life.archive = false;
+        state.life.currentId = state.life.routes[0].id;
+        state.life.compareId = state.life.routes[1].id;
+      }
+      switchTab(tabIndex);
+    }
+  }
+
+  document.getElementById("ft-back").onclick = closeModal;
+  document.getElementById("ft-close").onclick = closeModal;
+  backdrop.addEventListener("click", e => { if (e.target === backdrop) closeModal(); });
+  document.addEventListener("keydown", e => { if (e.key === "Escape" && !backdrop.hidden) closeModal(); });
+  reopenBtn.onclick = () => openModal(state.tab);
+  document.querySelectorAll("[data-jump]").forEach(b => { b.onclick = () => openModal(Number(b.dataset.jump)); });
+
+  themeBtn.onclick = () => {
+    const dark = root.dataset.theme !== "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.querySelector("span").textContent = dark ? "切换主题（深色）" : "切换主题（浅色）";
+  };
+
+  switchTab(0);
+})();
+</script>
+</body>
+</html>

@@ -102,7 +102,7 @@ Excel-Iterate 安装器使用绿白配色，WordUpdater 安装器使用蓝白配
 ├── C-02-WordUpdater/      结构同上
 ├── C-03-Website·Xycabin/
 │   ├── AA-Program/        站点配置器、启动器与生成的网页
-│   ├── AB-Graphic/        按栏目归档的图片与演示素材
+│   ├── AB-Resource/       四分区资产库（D1-Graphic 图片、D2-Solution 按钮与页面实现方案 .html/.md、D3-Video 视频、D4-Music 音乐）
 │   ├── AC-Original Code/  模板、控制器、Django 服务、联合构建与验证脚本
 │   └── AD-Temporary Space/ 联合构建、验证证据与发布审计（build/ 未入库）
 ├── C-04-Devlog/           唯一文档维护位置（B0、A-UserGuide、B1、B2、B3、B4）
@@ -125,7 +125,7 @@ python "AC-Original Code/src/run_server.py" serve
 
 通过网页登录后，管理员可在「管理页面 → 用户信息管理」审核注册申请，也可从「投稿审核」处理送审文件。只有超级管理员可以修改账号角色。注册审核通知使用「系统设置」中配置的发信邮箱。
 
-只预览页面时，可运行 `python "AC-Original Code/src/site_core.py"`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片和演示素材在 `AB-Graphic` 中按栏目归档。
+只预览页面时，可运行 `python "AC-Original Code/src/site_core.py"`，再打开生成的 `AA-Program/XyCabin.html`。文案在 `AA-Program/C3-XycabinSite_Configure.py` 中维护，图片、视频、音乐及按钮/页面交互方案分别归档在 `AB-Resource` 下的 `D1-Graphic`、`D3-Video`、`D4-Music` 与 `D2-Solution`（`.html` 预览 + `.md` 复现文档）。
 
 Excel-Iterate 的「检查更新」读取官网统一接口 `https://gyrsmsj.com/update/manifest.json`，使用 `products.excel` 的版本号 `version`、下载页 `download_page`、更新说明 `notes` 和可选发布日期 `published_on`。仓库的 Django 服务从已发布且版本一致的安装包生成统一清单，并保留 `/updates/excel.json` 和 `/updates/word.json`。检查版本无需登录，下载沿用官网现有的账号规则。
 

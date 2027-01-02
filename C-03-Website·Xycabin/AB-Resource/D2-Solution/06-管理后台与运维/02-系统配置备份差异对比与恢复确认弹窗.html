@@ -1,0 +1,1245 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinAxis · 系统配置备份差异对比与恢复确认弹窗</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .14);
+  --shadow-lg: 0 2px 4px rgba(27, 33, 48, .06), 0 28px 60px -20px rgba(27, 33, 48, .28);
+  --font: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 28px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, .4), 0 28px 60px -20px rgba(0, 0, 0, .72);
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.theme-toggle {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  transition: border-color .16s ease, background-color .16s ease;
+}
+.theme-toggle:hover { border-color: var(--word); color: var(--word); background: var(--word-soft); }
+
+.backup-page {
+  max-width: 1120px;
+  margin: 0 auto;
+  padding: 28px 22px 64px;
+  display: grid;
+  gap: 16px;
+}
+.page-head { padding-right: 150px; }
+.eyebrow {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--word);
+  margin-bottom: 4px;
+}
+.page-head h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.page-head p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+.admin-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 18px 22px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.admin-card h2, .admin-card h3 { margin: 0; font-size: 17px; }
+.admin-hint { margin: 6px 0 0; font-size: 12.5px; color: var(--muted); line-height: 1.6; overflow-wrap: anywhere; }
+.admin-error {
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--coral-soft);
+  color: var(--coral);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+.ac-tools { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.ac-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 35px;
+  padding: 6px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-decoration: none;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.ac-btn:hover:not(:disabled) { background: var(--word-soft); border-color: var(--word); color: var(--word); }
+.ac-btn:disabled { opacity: .45; cursor: not-allowed; }
+.ac-btn.primary { background: var(--word); color: #fff; border-color: transparent; }
+:root[data-theme="dark"] .ac-btn.primary { color: #0b0f17; }
+.ac-btn.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--word); color: #fff; }
+:root[data-theme="dark"] .ac-btn.primary:hover:not(:disabled) { color: #0b0f17; }
+.ac-btn.danger { color: var(--coral); border-color: color-mix(in srgb, var(--coral) 45%, var(--line-2)); }
+.ac-btn.danger:hover:not(:disabled) { background: var(--coral-soft); border-color: var(--coral); color: var(--coral); }
+.ac-btn.rollback { background: var(--amber); color: #fff; border-color: transparent; }
+:root[data-theme="dark"] .ac-btn.rollback { color: #151006; }
+.ac-btn.rollback:hover:not(:disabled) { filter: brightness(1.06); background: var(--amber); color: #fff; }
+:root[data-theme="dark"] .ac-btn.rollback:hover:not(:disabled) { color: #151006; }
+
+.admin-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 650;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  color: var(--muted);
+  white-space: nowrap;
+}
+.admin-pill.positive { background: var(--excel-soft); color: var(--excel); border-color: color-mix(in srgb, var(--excel) 35%, transparent); }
+.admin-pill.auto-daily { background: var(--word-soft); color: var(--word); border-color: color-mix(in srgb, var(--word) 30%, transparent); }
+.admin-pill.auto-archive { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 35%, transparent); }
+
+/* Emergency rollback banner */
+.emergency-banner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px 16px;
+  padding: 14px 18px;
+  border-radius: 14px;
+  border: 1px solid color-mix(in srgb, var(--amber) 55%, var(--line));
+  background: color-mix(in srgb, var(--amber-soft) 78%, var(--surface));
+}
+.emergency-banner-main { display: grid; gap: 4px; flex: 1 1 320px; min-width: 0; }
+.emergency-banner-main strong { font-size: 14.5px; color: var(--ink); }
+.emergency-banner-main p { margin: 0; font-size: 12.5px; color: var(--ink-2); }
+
+.backup-report:empty { display: none; }
+.backup-report:not(:empty) {
+  display: grid;
+  gap: 8px;
+  border-radius: 12px;
+  padding: 12px 16px;
+  background: var(--word-soft);
+  border: 1px solid color-mix(in srgb, var(--word) 30%, transparent);
+}
+.backup-report strong { font-size: 14px; color: var(--ink); }
+
+.backup-warnings {
+  border-radius: 10px;
+  padding: 10px 14px;
+  font-size: 12.5px;
+  color: var(--ink);
+  background: var(--amber-soft);
+  border: 1px solid color-mix(in srgb, var(--amber) 35%, transparent);
+  overflow-wrap: anywhere;
+}
+.backup-warnings summary { cursor: pointer; font-weight: 650; }
+.backup-warnings p { margin: 6px 0 0; }
+
+.status-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.status-path {
+  font-family: var(--mono);
+  font-size: 12px;
+  padding: 3px 9px;
+  border-radius: 7px;
+  background: var(--surface-2);
+  color: var(--ink-2);
+}
+.live-config-strip {
+  margin-top: 12px;
+  padding: 10px 13px;
+  border-radius: 10px;
+  border: 1px solid var(--line);
+  background: var(--bg);
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px 18px;
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.live-config-strip strong { color: var(--ink); font-weight: 650; }
+
+.backup-sections { display: grid; gap: 16px; }
+.backup-entry {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 14px;
+  padding: 14px 0;
+  border-top: 1px solid var(--line);
+}
+.backup-entry:last-child { padding-bottom: 0; }
+.backup-entry-info { display: grid; gap: 4px; min-width: 0; flex: 1 1 280px; }
+.backup-entry-title { display: flex; flex-wrap: wrap; align-items: center; gap: 7px; }
+.backup-entry-title strong { font-size: 14px; overflow-wrap: anywhere; }
+.backup-entry-meta { margin: 0; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; }
+
+/* Dialogs */
+dialog.backup-dialog {
+  width: min(860px, calc(100vw - 28px));
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+dialog.backup-dialog.compact { width: min(500px, calc(100vw - 28px)); }
+dialog.backup-dialog::backdrop { background: rgba(10, 14, 24, .56); backdrop-filter: blur(4px); }
+dialog.backup-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: pop .2s ease-out;
+}
+@keyframes pop {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 15px 20px;
+  border-bottom: 1px solid var(--line);
+}
+.dialog-head h2 { margin: 0; font-size: 18px; }
+.dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+.dialog-close:hover { color: var(--ink); border-color: var(--line-2); }
+.dialog-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  display: grid;
+  gap: 12px;
+}
+.dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+}
+
+/* 13 modules selector grid */
+.backup-diff {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(210px, 100%), 1fr));
+  gap: 7px;
+}
+.backup-diff label {
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  display: flex;
+  align-items: flex-start;
+  gap: 9px;
+  padding: 9px 10px;
+  cursor: pointer;
+  font-size: 13px;
+  background: var(--bg);
+  transition: border-color .15s ease, background-color .15s ease;
+}
+.backup-diff label:hover { border-color: var(--word); }
+.backup-diff label.changed {
+  background: var(--word-soft);
+  border-color: color-mix(in srgb, var(--word) 65%, var(--line));
+}
+.backup-diff input { width: 16px; height: 16px; margin-top: 2px; accent-color: var(--word); flex: none; cursor: pointer; }
+.backup-diff strong { display: block; font-size: 13px; color: var(--ink); }
+.backup-diff small { display: block; font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; margin-top: 2px; }
+
+/* Red/Green Diff Preview Cards */
+.diff-cards-section { display: grid; gap: 8px; }
+.diff-cards-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+.diff-cards-head h3 { margin: 0; font-size: 14px; }
+.diff-cards { display: grid; gap: 10px; }
+.diff-card {
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+  overflow: hidden;
+  transition: opacity .15s ease;
+}
+.diff-card.is-unchecked { opacity: .52; }
+.diff-card-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+  font-size: 12.5px;
+  font-weight: 650;
+}
+.diff-rows { display: grid; }
+.diff-row {
+  padding: 8px 12px;
+  border-bottom: 1px solid var(--line);
+  display: grid;
+  gap: 4px;
+}
+.diff-row:last-child { border-bottom: 0; }
+.diff-field-name { font-size: 12px; font-weight: 650; color: var(--muted); }
+.diff-line {
+  display: grid;
+  grid-template-columns: 18px minmax(0, 1fr);
+  gap: 6px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  font-family: var(--mono);
+  font-size: 12px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+.diff-line.del {
+  background: var(--coral-soft);
+  color: var(--coral);
+  border-left: 3px solid var(--coral);
+}
+.diff-line.add {
+  background: var(--excel-soft);
+  color: var(--excel);
+  border-left: 3px solid var(--excel);
+}
+.diff-line .sign { font-weight: 800; text-align: center; }
+
+.confirm-gate {
+  display: grid;
+  gap: 6px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  background: var(--bg);
+}
+.confirm-gate label { font-size: 13px; font-weight: 650; }
+.confirm-gate-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+.confirm-input {
+  flex: 1 1 200px;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.confirm-input:focus { outline: 0; border-color: var(--word); box-shadow: 0 0 0 3px var(--word-soft); }
+.gate-status { font-size: 12px; font-weight: 650; color: var(--muted); }
+.gate-status.unlocked { color: var(--excel); }
+
+.field-input {
+  width: 100%;
+  min-height: 38px;
+  padding: 8px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13.5px;
+}
+.field-input:focus { outline: 0; border-color: var(--word); box-shadow: 0 0 0 3px var(--word-soft); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  z-index: 1200;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 720px) {
+  .page-head { padding-right: 0; padding-top: 38px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">切换主题（浅/深）</button>
+
+<main class="backup-page">
+  <header class="page-head">
+    <span class="eyebrow">FINAXIS · 系统设置 / 配置备份</span>
+    <h1>系统配置备份差异对比与恢复确认</h1>
+    <p>集中管理每日 00:05 自动快照与手动配置备份，支持 13 模块逐字段红绿差异预览、防误触确认词解锁及还原前应急快照一键撤回。</p>
+  </header>
+
+  <section id="emergency-banner" class="emergency-banner" role="region" aria-label="还原前应急快照撤回横幅" hidden>
+    <div class="emergency-banner-main">
+      <strong id="emergency-title">已保留还原前应急快照，可随时一键撤回最近一次还原</strong>
+      <p id="emergency-desc"></p>
+    </div>
+    <div class="ac-tools">
+      <button type="button" class="ac-btn" id="btn-inspect-pre-restore">查看应急快照差异</button>
+      <button type="button" class="ac-btn rollback" id="btn-quick-rollback">一键撤回最近一次还原</button>
+    </div>
+  </section>
+
+  <section class="admin-card">
+    <div class="status-head">
+      <div>
+        <h2>配置备份</h2>
+        <p class="admin-hint" id="auto-summary-line"></p>
+      </div>
+      <span class="status-path">/var/backups/auditcabin-config</span>
+    </div>
+
+    <div class="ac-tools" style="margin-top:12px">
+      <button type="button" class="ac-btn primary" id="btn-manual-backup">立即手动备份</button>
+      <button type="button" class="ac-btn" id="btn-upload-backup">上传本地备份恢复</button>
+      <button type="button" class="ac-btn" id="btn-demo-redacted">载入脱敏备份样例预览</button>
+      <input type="file" id="backup-file-input" accept=".json,application/json" hidden>
+    </div>
+    <p class="admin-hint">仅恢复本站签名的 JSON（上传上限 2 MiB）。不包含账号、业务记录或音频等文件。点击任意备份的「差异与恢复」完成还原后，顶部将自动显示应急快照一键撤回横幅。</p>
+
+    <div class="live-config-strip" id="live-config-strip"></div>
+  </section>
+
+  <div class="backup-report" id="backup-report" role="status" aria-live="polite"></div>
+
+  <div class="backup-sections" id="backup-sections"></div>
+</main>
+
+<dialog id="manual-dialog" class="backup-dialog compact" aria-labelledby="manual-dialog-title">
+  <div class="dialog-head">
+    <h2 id="manual-dialog-title">立即手动备份</h2>
+    <button type="button" class="dialog-close" data-close="manual-dialog" aria-label="关闭">×</button>
+  </div>
+  <form id="manual-backup-form">
+    <div class="dialog-body">
+      <label for="manual-note" style="font-size:13px;font-weight:650">备注（选填）</label>
+      <input id="manual-note" class="field-input" type="text" maxlength="120" placeholder="例如：发版前基准备份、调整发信邮箱前留档">
+      <p class="admin-hint" style="margin:0">最多 120 字。备注也会随脱敏文件导出，请勿填写密码或授权码。</p>
+    </div>
+    <div class="dialog-foot">
+      <span class="admin-hint" style="margin:0">立即打包当前 13 项系统配置并签名</span>
+      <div class="ac-tools">
+        <button type="button" class="ac-btn" data-close="manual-dialog">取消</button>
+        <button type="submit" class="ac-btn primary">创建备份</button>
+      </div>
+    </div>
+  </form>
+</dialog>
+
+<dialog id="diff-dialog" class="backup-dialog" aria-labelledby="diff-dialog-title">
+  <div class="dialog-head">
+    <h2 id="diff-dialog-title">差异与恢复</h2>
+    <button type="button" class="dialog-close" data-close="diff-dialog" aria-label="关闭">×</button>
+  </div>
+  <div class="dialog-body" id="diff-dialog-fields">
+    <p class="admin-hint" id="diff-meta-line" style="margin:0"></p>
+    <p class="backup-warnings" id="diff-redacted-warn" hidden></p>
+    <p class="backup-warnings" id="diff-welcome-warn" hidden></p>
+    <details class="backup-warnings" id="diff-skipped-details" hidden>
+      <summary id="diff-skipped-summary"></summary>
+      <div id="diff-skipped-list"></div>
+    </details>
+
+    <div class="ac-tools" style="justify-content:space-between">
+      <div class="ac-tools">
+        <button type="button" class="ac-btn" id="btn-mod-all">全选（13）</button>
+        <button type="button" class="ac-btn" id="btn-mod-changed">仅选有变化</button>
+        <button type="button" class="ac-btn" id="btn-mod-none">清空选择</button>
+      </div>
+      <span class="admin-hint num" id="diff-select-meta" style="margin:0"></span>
+    </div>
+
+    <div class="backup-diff" id="diff-modules-grid"></div>
+
+    <div class="diff-cards-section">
+      <div class="diff-cards-head">
+        <h3>字段增删差异预览（红删当前值 / 绿增备份值）</h3>
+        <span class="admin-hint num" id="diff-cards-count" style="margin:0"></span>
+      </div>
+      <div class="diff-cards" id="diff-cards-host"></div>
+    </div>
+
+    <div class="confirm-gate">
+      <label for="restore-confirm-input">输入“恢复配置”确认</label>
+      <div class="confirm-gate-row">
+        <input id="restore-confirm-input" class="confirm-input" type="text" maxlength="4" autocomplete="off" placeholder="请输入 4 个字：恢复配置">
+        <span class="gate-status" id="confirm-gate-status">未解锁：请输入精确确认词“恢复配置”</span>
+      </div>
+    </div>
+  </div>
+  <div class="dialog-foot">
+    <span class="admin-hint" style="margin:0">恢复前将自动生成并覆盖应急快照 pre-restore-latest.json</span>
+    <div class="ac-tools">
+      <button type="button" class="ac-btn" data-close="diff-dialog">取消</button>
+      <button type="button" class="ac-btn primary" id="btn-submit-restore" disabled>恢复所选配置（0）</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  // Exact 13 CONFIG_MODULES from xyserver/services.py
+  const CONFIG_MODULES = [
+    ['site', '网站资料'],
+    ['login', '注册与登录'],
+    ['mail', '发信邮箱'],
+    ['formats', '投稿与附件'],
+    ['navigation', '侧栏显示'],
+    ['web_directory', '网址导航'],
+    ['welcome', '主页推荐下载'],
+    ['catalog', '分类与资源配置'],
+    ['folder_rules', '文件夹命名规则与策略'],
+    ['music', '音乐盒配置'],
+    ['retention', '回收站保留期限'],
+    ['grant_templates', '管理员权限模板'],
+    ['invoice_settings', '发票策略与 OCR 配置']
+  ];
+
+  const FIELD_LABELS = {
+    site_title: '网站名称', site_intro: '简介', brand_icon: '品牌图标样式',
+    registration_enabled: '开放注册', email_verification_enabled: '邮箱验证', session_hours: '登录有效期（小时）',
+    from_email: '发信地址', from_name: '发信人', smtp_host: '服务器', smtp_port: '端口',
+    smtp_security: '加密方式', smtp_username: '登录账号', auth_code_encrypted: '授权码密文',
+    skills: 'Skill 仓库后缀', tools: '效率工具后缀', hidden: '隐藏导航标签',
+    categories: '分类条目', groups: '导航分组', resources: '资源条目',
+    rules: '命名规则数', folders: '绑定文件夹数', defaults: '播放默认设置',
+    tracks: '启用曲目', removed: '停用曲目', days: '回收站保留天数',
+    templates: '模板定义', accounts: '账号额度', budget: '调用预算', ocr: 'OCR 凭证与识别策略',
+    welcome_items: '主页推荐项'
+  };
+
+  function deepClone(obj) { return JSON.parse(JSON.stringify(obj)); }
+
+  // Current live configuration across all 13 modules
+  let currentConfig = {
+    site: { site_title: 'FinAxis 审计工作台', site_intro: 'WordUpdater 与 Excel-Iterate 协同交付中心', brand_icon: 'prism' },
+    login: { registration_enabled: true, email_verification_enabled: true, session_hours: 168 },
+    mail: { from_email: 'notify@finaxis.local', from_name: 'FinAxis 系统通知', smtp_host: 'smtp.finaxis.internal', smtp_port: 465, smtp_security: 'SSL', auth_code_encrypted: '[密文保留:enc_9a4f]' },
+    formats: { skills: 'zip, md, py', tools: 'zip, exe, msi, pdf' },
+    navigation: { hidden: '无隐藏栏目' },
+    web_directory: { groups: '审计准则(6)、财税法规(9)、效率入口(5)' },
+    welcome: { welcome_items: ['Excel-Iterate 1.2.3', 'WordUpdater 1.0.9', '发票核对模板 v4', '年审底稿索引包'] },
+    catalog: { categories: '5 个主分类', resources: '28 项在架资源' },
+    folder_rules: { rules: '3 套规则', folders: '9 个生效文件夹' },
+    music: { defaults: '列表循环 · 音量 35% · 默认不自动播放', tracks: '4 首启用' },
+    retention: { days: '30 天后自动清理回收站' },
+    grant_templates: { templates: ['资源维护员（resources+uploads）', '审计运维专员（resources+rules+logs）', '只读巡检员（logs）'] },
+    invoice_settings: { budget: '每日 600 次 / 单用户 40 次', ocr: '双引擎校验开启 · 重复发票人工复核' }
+  };
+
+  function makeModified(patch) {
+    const cfg = deepClone(currentConfig);
+    Object.entries(patch).forEach(([mod, fields]) => {
+      cfg[mod] = { ...cfg[mod], ...fields };
+    });
+    return cfg;
+  }
+
+  let autoBackups = [
+    {
+      filename: 'auto-20261228-000502.json',
+      kind: 'daily',
+      created_at: '2026-12-28T00:05:02+08:00',
+      size: 19840,
+      secrets_redacted: false,
+      modules: makeModified({
+        site: { brand_icon: 'orbit' },
+        login: { session_hours: 72 },
+        invoice_settings: { budget: '每日 500 次 / 单用户 30 次' }
+      })
+    },
+    {
+      filename: 'auto-20261227-000501.json',
+      kind: 'daily',
+      created_at: '2026-12-27T00:05:01+08:00',
+      size: 19612,
+      secrets_redacted: false,
+      modules: makeModified({
+        site: { site_title: 'FinAxis 交付中心', brand_icon: 'orbit' },
+        navigation: { hidden: '隐藏：音乐盒' },
+        welcome: { welcome_items: ['Excel-Iterate 1.2.3', 'WordUpdater 1.0.9'] },
+        retention: { days: '15 天后自动清理回收站' }
+      })
+    },
+    {
+      filename: 'auto-20261215-000500.json',
+      kind: 'archive',
+      created_at: '2026-12-15T00:05:00+08:00',
+      size: 18944,
+      secrets_redacted: false,
+      modules: makeModified({
+        site: { site_title: 'XyCabin 审计小屋', brand_icon: 'classic' },
+        login: { registration_enabled: false, session_hours: 48 },
+        mail: { smtp_port: 587, smtp_security: 'STARTTLS' },
+        folder_rules: { rules: '2 套规则', folders: '5 个生效文件夹' },
+        welcome: { welcome_items: ['Excel-Iterate 1.2.2', 'WordUpdater 1.0.8'] },
+        grant_templates: { templates: ['资源维护员（resources+uploads）', '只读巡检员（logs）'] }
+      })
+    },
+    {
+      filename: 'auto-20261201-000500.json',
+      kind: 'archive',
+      created_at: '2026-12-01T00:05:00+08:00',
+      size: 18120,
+      secrets_redacted: false,
+      modules: makeModified({
+        site: { site_title: 'XyCabin 审计小屋', site_intro: '内部底稿与插件工具箱' },
+        music: { defaults: '随机播放 · 音量 50% · 默认不自动播放', tracks: '2 首启用' },
+        invoice_settings: { budget: '每日 300 次 / 单用户 20 次', ocr: '单引擎识别 · 重复发票禁止上传' }
+      })
+    }
+  ];
+
+  let manualBackups = [
+    {
+      filename: 'manual-20261227-184210-a3f81c2e.json',
+      note: '12 月发票 OCR 预算扩容与规则文件夹上线前基准',
+      created_at: '2026-12-27T18:42:10+08:00',
+      size: 20112,
+      secrets_redacted: false,
+      modules: makeModified({
+        folder_rules: { rules: '2 套规则', folders: '6 个生效文件夹' },
+        invoice_settings: { budget: '每日 400 次 / 单用户 25 次', ocr: '单引擎校验 · 重复发票人工复核' },
+        welcome: { welcome_items: ['Excel-Iterate 1.2.3', 'WordUpdater 1.0.9', '年审底稿索引包'] }
+      })
+    },
+    {
+      filename: 'manual-20261220-112005-7c90e4b1.json',
+      note: '调整邮箱 SMTP 与权限模板前手动归档',
+      created_at: '2026-12-20T11:20:05+08:00',
+      size: 19456,
+      secrets_redacted: false,
+      modules: makeModified({
+        mail: { from_name: 'XyCabin 通知服务', smtp_host: 'smtp-legacy.finaxis.internal', smtp_port: 587, smtp_security: 'STARTTLS' },
+        grant_templates: { templates: ['资源维护员（resources+uploads）'] },
+        retention: { days: '14 天后自动清理回收站' }
+      })
+    },
+    {
+      filename: 'manual-20261212-090115-bad00001.json',
+      invalid: true,
+      created_at: '2026-12-12T09:01:15+08:00',
+      size: 4096
+    }
+  ];
+
+  let preRestoreBackups = [];
+  let lastRestoreInfo = null; // tracks active rollback banner after restore
+  let activePreview = null;   // { snapshot, sourceArea, checks: Map }
+  let toastTimer = null;
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  function notify(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  function fmtTime(iso) {
+    if (!iso) return '—';
+    const d = new Date(iso);
+    if (Number.isNaN(d.getTime())) return iso;
+    const p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())} ${p(d.getHours())}:${p(d.getMinutes())}:${p(d.getSeconds())}`;
+  }
+
+  function fmtValue(v) {
+    if (Array.isArray(v)) return v.join('、') || '（空）';
+    if (typeof v === 'boolean') return v ? '开启' : '关闭';
+    return String(v ?? '（空）');
+  }
+
+  // Theme toggle
+  const themeToggle = $('theme-toggle');
+  function applyTheme(next) {
+    document.documentElement.dataset.theme = next;
+    themeToggle.setAttribute('aria-pressed', String(next === 'dark'));
+    themeToggle.textContent = next === 'dark' ? '切换主题：深色' : '切换主题：浅色';
+  }
+  themeToggle.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+  applyTheme('light');
+
+  // Diff engine comparing snapshot against currentConfig
+  function computeDiff(snapshot) {
+    const modules = CONFIG_MODULES.map(([key, label]) => {
+      const cur = currentConfig[key] || {};
+      const tgt = (snapshot.modules && snapshot.modules[key]) || {};
+      const allKeys = Array.from(new Set([...Object.keys(cur), ...Object.keys(tgt)])).sort();
+      const fieldDiffs = [];
+      allKeys.forEach(fk => {
+        if (snapshot.secrets_redacted && fk === 'auth_code_encrypted') return;
+        const a = JSON.stringify(cur[fk]);
+        const b = JSON.stringify(tgt[fk]);
+        if (a !== b) {
+          fieldDiffs.push({ key: fk, label: FIELD_LABELS[fk] || fk, oldVal: cur[fk], newVal: tgt[fk] });
+        }
+      });
+      return { key, label, changed: fieldDiffs.length > 0, fields: fieldDiffs };
+    });
+
+    const curWelcome = new Set(currentConfig.welcome.welcome_items || []);
+    const tgtWelcome = new Set((snapshot.modules?.welcome?.welcome_items) || []);
+    let removedWelcome = 0;
+    curWelcome.forEach(item => { if (!tgtWelcome.has(item)) removedWelcome++; });
+
+    const skipped = [];
+    if (snapshot.secrets_redacted) {
+      skipped.push('发信邮箱授权码已脱敏，恢复「发信邮箱」时自动保留服务器现有密文。');
+      skipped.push('发票 OCR API 密钥已脱敏，恢复时保留服务器现有加密凭证。');
+    }
+    return {
+      created_at: snapshot.created_at,
+      secrets_redacted: !!snapshot.secrets_redacted,
+      removed_welcome: removedWelcome,
+      skipped,
+      modules
+    };
+  }
+
+  function downloadBackupFile(row, mode) {
+    if (mode === 'full') {
+      const ok = window.confirm('完整文件含同机凭证密文和密码哈希，其他配置可读。请妥善保管，确认下载？');
+      if (!ok) return;
+    }
+    const payload = deepClone({
+      schema_version: 1,
+      created_at: row.created_at,
+      note: row.note || '',
+      secrets_redacted: mode === 'redacted',
+      modules: row.modules,
+      sha256: 'offline-demo-digest-' + row.filename.slice(0, 12),
+      signature: 'xycabin.config.v1.demo'
+    });
+    if (mode === 'redacted' && payload.modules.mail) {
+      payload.modules.mail.auth_code_encrypted = '[REDACTED]';
+    }
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const link = document.createElement('a');
+    link.href = url;
+    link.download = row.filename.replace(/\.json$/, mode === 'redacted' ? '-redacted.json' : '-full.json');
+    document.body.append(link);
+    link.click();
+    link.remove();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+    notify(`已触发${mode === 'redacted' ? '脱敏' : '完整'}备份下载`);
+  }
+
+  function renderLiveSummary() {
+    $('auto-summary-line').textContent = `自动备份 ${autoBackups.length} / 9 · 最近一次 ${fmtTime(autoBackups[0]?.created_at)}`;
+    const strip = $('live-config-strip');
+    strip.replaceChildren();
+    [
+      ['当前站点', currentConfig.site.site_title],
+      ['品牌图标', currentConfig.site.brand_icon],
+      ['登录有效期', currentConfig.login.session_hours + ' 小时'],
+      ['主页推荐', (currentConfig.welcome.welcome_items || []).length + ' 项'],
+      ['OCR 预算', currentConfig.invoice_settings.budget],
+      ['回收站保留', currentConfig.retention.days]
+    ].forEach(([k, v]) => {
+      const span = el('span', '', k + '：');
+      span.append(el('strong', '', v));
+      strip.append(span);
+    });
+  }
+
+  function renderEmergencyBanner() {
+    const banner = $('emergency-banner');
+    if (!lastRestoreInfo || !preRestoreBackups.length) {
+      banner.hidden = true;
+      return;
+    }
+    banner.hidden = false;
+    const snap = preRestoreBackups[0];
+    $('emergency-title').textContent = `应急快照已就绪 · 可一键撤回最近一次还原（已恢复 ${lastRestoreInfo.count} 项配置）`;
+    $('emergency-desc').textContent = `最近还原来源：「${lastRestoreInfo.sourceTitle}」 · 应急快照生成于 ${fmtTime(snap.created_at)}（pre-restore-latest.json）。若发现配置异常，点击右侧按钮立即回滚至还原前状态。`;
+  }
+
+  function renderSection(title, area, rows, hint) {
+    const card = el('section', 'admin-card');
+    card.dataset.area = area;
+    card.append(el('h3', '', `${title}（${rows.length}）`), el('p', 'admin-hint', hint));
+    if (!rows.length) {
+      card.append(el('p', 'admin-hint', '暂无备份'));
+      return card;
+    }
+
+    rows.forEach(row => {
+      const item = el('div', 'backup-entry');
+      const info = el('div', 'backup-entry-info');
+      const actions = el('div', 'ac-tools');
+
+      if (row.invalid) {
+        info.append(el('p', 'admin-error', `文件校验失败（签名受损或格式异常） · ${row.filename}`));
+      } else {
+        const titleRow = el('div', 'backup-entry-title');
+        const labelText = row.note || row.label || fmtTime(row.created_at);
+        titleRow.append(el('strong', '', labelText));
+        if (area === 'auto') {
+          const isDaily = row.kind === 'daily';
+          titleRow.append(el('span', 'admin-pill ' + (isDaily ? 'auto-daily' : 'auto-archive'), isDaily ? '每日 00:05 自动' : '1/15 日归档留存'));
+        } else if (area === 'manual') {
+          titleRow.append(el('span', 'admin-pill positive', '手动备份'));
+        } else {
+          titleRow.append(el('span', 'admin-pill auto-archive', '还原前应急快照'));
+        }
+        info.append(titleRow);
+        const metaPrefix = (row.note || row.label) ? `${fmtTime(row.created_at)} · ` : '';
+        info.append(el('p', 'backup-entry-meta', `${metaPrefix}${(row.size / 1024).toFixed(1)} KiB · ${row.filename}`));
+
+        const diffBtn = el('button', 'ac-btn', '差异与恢复');
+        diffBtn.type = 'button';
+        diffBtn.addEventListener('click', () => openDiffModal(row, area));
+
+        const redBtn = el('button', 'ac-btn', '脱敏下载');
+        redBtn.type = 'button';
+        redBtn.addEventListener('click', () => downloadBackupFile(row, 'redacted'));
+
+        const fullBtn = el('button', 'ac-btn', '完整下载');
+        fullBtn.type = 'button';
+        fullBtn.addEventListener('click', () => downloadBackupFile(row, 'full'));
+
+        actions.append(diffBtn, redBtn, fullBtn);
+      }
+
+      if (area === 'manual') {
+        const delBtn = el('button', 'ac-btn danger', '删除');
+        delBtn.type = 'button';
+        delBtn.addEventListener('click', () => {
+          if (!window.confirm(`永久删除这份手动备份「${row.note || row.filename}」？`)) return;
+          manualBackups = manualBackups.filter(x => x.filename !== row.filename);
+          renderAll();
+          notify('手动备份已永久删除');
+        });
+        actions.append(delBtn);
+      }
+
+      item.append(info, actions);
+      card.append(item);
+    });
+    return card;
+  }
+
+  function renderAll() {
+    renderLiveSummary();
+    renderEmergencyBanner();
+    const host = $('backup-sections');
+    host.replaceChildren(
+      renderSection('自动备份', 'auto', autoBackups, '每天北京时间 00:05 执行。保留近 7 天，以及更早的每月 1 日、15 日中最近两份。'),
+      renderSection('手动备份', 'manual', manualBackups, '独立存放，保留至手动删除。'),
+      renderSection('还原前应急快照', 'pre-restore', preRestoreBackups, '保留最近一次恢复前的完整配置，供发现异常时一键撤回还原。')
+    );
+  }
+
+  // Diff & Restore Modal
+  const diffDialog = $('diff-dialog');
+  const confirmInput = $('restore-confirm-input');
+  const submitRestoreBtn = $('btn-submit-restore');
+
+  function getSelectedModuleKeys() {
+    if (!activePreview) return [];
+    return Array.from(activePreview.checks.entries())
+      .filter(([, cb]) => cb.checked)
+      .map(([key]) => key);
+  }
+
+  function renderDiffCards() {
+    if (!activePreview) return;
+    const host = $('diff-cards-host');
+    const changedMods = activePreview.diff.modules.filter(m => m.changed);
+    const selectedSet = new Set(getSelectedModuleKeys());
+    $('diff-cards-count').textContent = `共 ${changedMods.length} 个模块存在配置差异`;
+    host.replaceChildren();
+
+    if (!changedMods.length) {
+      host.append(el('p', 'admin-hint', '该备份与当前运行中的 13 项配置完全一致，无字段差异。'));
+      return;
+    }
+
+    changedMods.forEach(mod => {
+      const checked = selectedSet.has(mod.key);
+      const card = el('article', 'diff-card' + (checked ? '' : ' is-unchecked'));
+      const head = el('div', 'diff-card-head');
+      head.append(
+        el('span', '', `${mod.label}（${mod.fields.length} 项变化）`),
+        el('span', 'admin-pill ' + (checked ? 'positive' : ''), checked ? '已纳入本次恢复' : '未勾选（将跳过）')
+      );
+      const rows = el('div', 'diff-rows');
+      mod.fields.forEach(f => {
+        const row = el('div', 'diff-row');
+        row.append(el('div', 'diff-field-name', f.label));
+        const delLine = el('div', 'diff-line del');
+        delLine.append(el('span', 'sign', '−'), el('span', '', `当前运行：${fmtValue(f.oldVal)}`));
+        const addLine = el('div', 'diff-line add');
+        addLine.append(el('span', 'sign', '+'), el('span', '', `备份目标：${fmtValue(f.newVal)}`));
+        row.append(delLine, addLine);
+        rows.append(row);
+      });
+      card.append(head, rows);
+      host.append(card);
+    });
+  }
+
+  function syncRestoreGate() {
+    const selected = getSelectedModuleKeys();
+    const changedSelected = activePreview
+      ? activePreview.diff.modules.filter(m => m.changed && selected.includes(m.key)).length
+      : 0;
+    $('diff-select-meta').textContent = `已选 ${selected.length} / 13 项（含 ${changedSelected} 项有变化）`;
+    const wordOk = confirmInput.value === '恢复配置';
+    const ready = wordOk && selected.length > 0;
+    submitRestoreBtn.disabled = !ready;
+    submitRestoreBtn.textContent = `恢复所选配置（${selected.length}）`;
+    const status = $('confirm-gate-status');
+    if (ready) {
+      status.className = 'gate-status unlocked';
+      status.textContent = '已解锁：可提交恢复';
+    } else if (!selected.length) {
+      status.className = 'gate-status';
+      status.textContent = '请至少勾选 1 个配置模块';
+    } else {
+      status.className = 'gate-status';
+      status.textContent = '未解锁：请输入精确确认词“恢复配置”';
+    }
+    renderDiffCards();
+  }
+
+  function openDiffModal(snapshot, sourceArea) {
+    const diff = computeDiff(snapshot);
+    const checks = new Map();
+    activePreview = { snapshot, sourceArea, diff, checks };
+
+    $('diff-dialog-title').textContent = `差异与恢复 · ${snapshot.note || snapshot.label || snapshot.filename}`;
+    $('diff-meta-line').textContent = `${fmtTime(diff.created_at)} · 将先保存当前配置，覆盖上次应急快照。恢复后会刷新系统设置，请先保存其他草稿。`;
+
+    const redWarn = $('diff-redacted-warn');
+    redWarn.hidden = !diff.secrets_redacted;
+    if (diff.secrets_redacted) redWarn.textContent = '脱敏备份将保留服务器现有邮箱授权码、OCR 凭证和下载密码。';
+
+    const welWarn = $('diff-welcome-warn');
+    welWarn.hidden = !(diff.removed_welcome > 0);
+    if (diff.removed_welcome > 0) {
+      welWarn.textContent = `如勾选主页推荐下载，将移除备份以外的 ${diff.removed_welcome} 个推荐项，保留资源文件。`;
+    }
+
+    const skipDetails = $('diff-skipped-details');
+    skipDetails.hidden = !diff.skipped.length;
+    if (diff.skipped.length) {
+      $('diff-skipped-summary').textContent = `跳过或保留 ${diff.skipped.length} 项，点击查看`;
+      const skipList = $('diff-skipped-list');
+      skipList.replaceChildren(...diff.skipped.map(msg => el('p', 'admin-hint', msg)));
+    }
+
+    const grid = $('diff-modules-grid');
+    grid.replaceChildren();
+    diff.modules.forEach(item => {
+      const row = el('label', item.changed ? 'changed' : '');
+      const box = el('input');
+      box.type = 'checkbox';
+      box.checked = true;
+      box.value = item.key;
+      box.addEventListener('change', syncRestoreGate);
+      checks.set(item.key, box);
+
+      const copy = el('span');
+      const summary = !item.changed
+        ? '无变化'
+        : (['grant_templates', 'welcome'].includes(item.key)
+            ? `${item.fields.length} 项有变化`
+            : item.fields.map(f => f.label).join('、'));
+      copy.append(el('strong', '', item.label), el('small', '', summary));
+      row.append(box, copy);
+      grid.append(row);
+    });
+
+    confirmInput.value = '';
+    syncRestoreGate();
+    diffDialog.showModal();
+  }
+
+  function applyRestore(snapshot, selectedKeys, sourceTitle, isRollback) {
+    // Capture current config into pre-restore-latest.json before applying
+    const emergencySnap = {
+      filename: 'pre-restore-latest.json',
+      label: isRollback ? '撤回前的配置快照' : `还原「${sourceTitle}」前应急快照`,
+      created_at: new Date().toISOString(),
+      size: JSON.stringify(currentConfig).length + 14800,
+      secrets_redacted: false,
+      modules: deepClone(currentConfig)
+    };
+    preRestoreBackups = [emergencySnap];
+
+    selectedKeys.forEach(key => {
+      if (!snapshot.modules || !snapshot.modules[key]) return;
+      const incoming = deepClone(snapshot.modules[key]);
+      if (snapshot.secrets_redacted && key === 'mail' && currentConfig.mail.auth_code_encrypted) {
+        incoming.auth_code_encrypted = currentConfig.mail.auth_code_encrypted;
+      }
+      currentConfig[key] = incoming;
+    });
+
+    lastRestoreInfo = isRollback ? null : { count: selectedKeys.length, sourceTitle };
+
+    const report = $('backup-report');
+    const labels = CONFIG_MODULES.filter(([k]) => selectedKeys.includes(k)).map(([, l]) => l);
+    report.replaceChildren(
+      el('strong', '', isRollback ? `已撤回最近一次还原（恢复全部 ${selectedKeys.length} 项还原前配置）` : `已恢复 ${selectedKeys.length} 项配置`),
+      el('p', 'admin-hint', labels.join('、'))
+    );
+    renderAll();
+    notify(isRollback ? '已撤回最近一次还原，系统配置已回滚' : `已恢复 ${selectedKeys.length} 项配置并生成应急快照`);
+  }
+
+  $('btn-mod-all').addEventListener('click', () => {
+    activePreview?.checks.forEach(cb => { cb.checked = true; });
+    syncRestoreGate();
+  });
+  $('btn-mod-changed').addEventListener('click', () => {
+    if (!activePreview) return;
+    const changedSet = new Set(activePreview.diff.modules.filter(m => m.changed).map(m => m.key));
+    activePreview.checks.forEach((cb, key) => { cb.checked = changedSet.has(key); });
+    syncRestoreGate();
+  });
+  $('btn-mod-none').addEventListener('click', () => {
+    activePreview?.checks.forEach(cb => { cb.checked = false; });
+    syncRestoreGate();
+  });
+  confirmInput.addEventListener('input', syncRestoreGate);
+
+  submitRestoreBtn.addEventListener('click', () => {
+    if (!activePreview) return;
+    const selected = getSelectedModuleKeys();
+    if (confirmInput.value !== '恢复配置' || !selected.length) return;
+    const fieldsEl = $('diff-dialog-fields');
+    fieldsEl.inert = true;
+    submitRestoreBtn.disabled = true;
+    submitRestoreBtn.textContent = '正在写入配置…';
+    setTimeout(() => {
+      fieldsEl.inert = false;
+      const snap = activePreview.snapshot;
+      const title = snap.note || snap.label || snap.filename;
+      diffDialog.close();
+      applyRestore(snap, selected, title, activePreview.sourceArea === 'pre-restore');
+    }, 220);
+  });
+
+  // Emergency banner actions
+  $('btn-inspect-pre-restore').addEventListener('click', () => {
+    if (preRestoreBackups[0]) openDiffModal(preRestoreBackups[0], 'pre-restore');
+  });
+  $('btn-quick-rollback').addEventListener('click', () => {
+    const snap = preRestoreBackups[0];
+    if (!snap) return;
+    const ok = window.confirm('确认立即使用应急快照 pre-restore-latest.json 撤回最近一次还原？系统将回滚全部 13 项配置至还原前状态。');
+    if (!ok) return;
+    applyRestore(snap, CONFIG_MODULES.map(([k]) => k), snap.label, true);
+  });
+
+  // Manual backup creation
+  const manualDialog = $('manual-dialog');
+  $('btn-manual-backup').addEventListener('click', () => {
+    $('manual-note').value = '';
+    manualDialog.showModal();
+    $('manual-note').focus();
+  });
+  $('manual-backup-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const note = $('manual-note').value.trim();
+    const now = new Date(), p = n => String(n).padStart(2, '0');
+    const stamp = `${now.getFullYear()}${p(now.getMonth() + 1)}${p(now.getDate())}-${p(now.getHours())}${p(now.getMinutes())}${p(now.getSeconds())}`;
+    const rand = Math.floor(Math.random() * 0xffffffff).toString(16).padStart(8, '0');
+    const created = {
+      filename: `manual-${stamp}-${rand}.json`,
+      note: note || '手动配置备份',
+      created_at: now.toISOString(),
+      size: JSON.stringify(currentConfig).length + 15100,
+      secrets_redacted: false,
+      modules: deepClone(currentConfig)
+    };
+    manualBackups.unshift(created);
+    manualDialog.close();
+    $('backup-report').replaceChildren(
+      el('span', 'admin-pill positive', '手动备份已创建'),
+      el('p', 'admin-hint', `已保存：${created.filename}（${created.note}）`)
+    );
+    renderAll();
+    notify('手动备份已创建');
+  });
+
+  // Upload local backup JSON or load redacted demo
+  const fileInput = $('backup-file-input');
+  $('btn-upload-backup').addEventListener('click', () => fileInput.click());
+  fileInput.addEventListener('change', async () => {
+    const file = fileInput.files[0];
+    fileInput.value = '';
+    if (!file) return;
+    if (file.size > 2 * 1024 * 1024) {
+      $('backup-report').replaceChildren(el('p', 'admin-error', '备份文件不能超过 2 MiB。'));
+      return;
+    }
+    try {
+      const parsed = JSON.parse(await file.text());
+      if (!parsed || typeof parsed !== 'object' || !parsed.modules) {
+        throw new Error('JSON 结构缺少 modules 字段，非本站合法配置备份。');
+      }
+      openDiffModal({
+        filename: file.name,
+        note: parsed.note || `本地上传 · ${file.name}`,
+        created_at: parsed.created_at || new Date().toISOString(),
+        secrets_redacted: !!parsed.secrets_redacted,
+        modules: parsed.modules
+      }, 'upload');
+    } catch (err) {
+      $('backup-report').replaceChildren(el('p', 'admin-error', '备份校验失败：' + err.message));
+    }
+  });
+
+  $('btn-demo-redacted').addEventListener('click', () => {
+    const redactedSample = {
+      filename: 'manual-20261218-163000-redacted.json',
+      note: '脱敏备份样例（保留现有服务器密文）',
+      created_at: '2026-12-18T16:30:00+08:00',
+      secrets_redacted: true,
+      modules: makeModified({
+        site: { site_title: 'FinAxis 灰度预演环境', brand_icon: 'minimal' },
+        mail: { from_name: 'FinAxis 预演发信', smtp_host: 'smtp-stage.finaxis.internal' },
+        welcome: { welcome_items: ['Excel-Iterate 1.2.3', 'WordUpdater 1.0.9'] },
+        invoice_settings: { budget: '每日 200 次 / 单用户 15 次' }
+      })
+    };
+    openDiffModal(redactedSample, 'upload');
+  });
+
+  document.querySelectorAll('[data-close]').forEach(btn => {
+    btn.addEventListener('click', () => $(btn.dataset.close).close());
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

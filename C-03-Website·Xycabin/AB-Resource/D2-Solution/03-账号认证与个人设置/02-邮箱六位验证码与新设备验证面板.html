@@ -1,0 +1,828 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 邮箱六位验证码与新设备验证面板</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --action-fill:#2f5bd3;--action-hover:#2448b5;--board-cta-text:#ffffff;
+  --control-edge:color-mix(in srgb,var(--line-2) 60%,transparent);
+  --control-glass:color-mix(in srgb,var(--surface) 45%,transparent);
+  --control-glass-hover:color-mix(in srgb,var(--word-soft) 62%,transparent);
+  --control-glint:rgb(255 255 255 / 86%);
+  --control-reflection:rgb(255 255 255 / 31%);
+  --control-shade:color-mix(in srgb,var(--ink) 10%,transparent);
+  --control-sheen:linear-gradient(124deg,var(--control-reflection),transparent 33% 76%,var(--control-reflection));
+  --control-depth:inset 0 1px 0 var(--control-glint),inset 1px 0 0 var(--control-reflection),0 2px 6px -3px var(--control-shade);
+  --shadow:0 1px 2px rgb(27 33 48 / 5%),0 12px 32px -12px rgb(27 33 48 / 16%);
+  --shadow-lg:0 2px 4px rgb(27 33 48 / 6%),0 32px 64px -24px rgb(27 33 48 / 26%);
+  --font:Inter,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --action-fill:#82a2ff;--action-hover:#6c90fa;--board-cta-text:#0b0f17;
+  --control-glint:rgb(255 255 255 / 26%);
+  --control-reflection:rgb(255 255 255 / 9%);
+  --control-shade:rgb(0 0 0 / 26%);
+  --shadow:0 1px 2px rgb(0 0 0 / 32%),0 12px 32px -12px rgb(0 0 0 / 55%);
+  --shadow-lg:0 2px 4px rgb(0 0 0 / 36%),0 32px 64px -24px rgb(0 0 0 / 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;min-height:100dvh;color:var(--ink);
+  font:400 14px/1.6 var(--font);-webkit-font-smoothing:antialiased;
+  background:
+    radial-gradient(ellipse 64% 48% at 15% 12%,color-mix(in srgb,var(--word) 12%,transparent),transparent 70%),
+    radial-gradient(ellipse 56% 44% at 88% 82%,color-mix(in srgb,var(--excel) 10%,transparent),transparent 72%),
+    var(--bg);
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+.theme-toggle{
+  position:fixed;top:14px;right:16px;z-index:40;
+  display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;
+  border:1px solid var(--line-2);border-radius:11px;
+  background:color-mix(in srgb,var(--surface) 90%,transparent);
+  backdrop-filter:blur(12px);color:var(--ink);font-size:13px;font-weight:600;
+  box-shadow:var(--shadow);
+}
+.theme-toggle:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+.theme-dot{width:9px;height:9px;border-radius:50%;background:var(--word);box-shadow:0 0 0 3px var(--word-soft)}
+
+.workspace{
+  max-width:920px;margin:0 auto;padding:66px 18px 44px;
+  display:grid;grid-template-columns:minmax(0,476px) minmax(240px,1fr);gap:22px;align-items:start;
+}
+.auth-card{
+  border:1px solid var(--line);border-radius:18px;background:var(--surface);
+  box-shadow:var(--shadow-lg);overflow:hidden;
+}
+.auth-dialog-head{
+  padding:22px 26px 18px;border-bottom:1px solid var(--line);
+}
+.auth-preview-badge{
+  display:inline-flex;align-items:center;gap:6px;border:1px solid var(--line);border-radius:6px;
+  padding:2px 8px;font-size:11px;color:var(--muted);background:var(--surface-2);margin-bottom:10px;
+}
+.auth-dialog-head h1{font-size:23px;line-height:1.3;letter-spacing:-.5px;margin:0 0 6px}
+.auth-dialog-head p{font-size:13px;color:var(--muted);margin:0}
+
+.scene-tabs{
+  display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:12px 26px 0;
+}
+.scene-tabs button{
+  min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;
+  background:var(--surface-2);color:var(--muted);font-size:13px;font-weight:600;
+  transition:border-color .18s,background .18s,color .18s;
+}
+.scene-tabs button[aria-selected="true"]{
+  border-color:var(--word);background:var(--word-soft);color:var(--word);
+}
+
+.auth-dialog-body{padding:20px 26px 22px}
+.auth-form{display:grid;gap:14px;margin:0}
+.auth-field{display:flex;flex-direction:column;gap:6px;min-width:0}
+.auth-field>label{font-size:13px;font-weight:600;color:var(--ink)}
+.auth-field input:not(.otp-native){
+  display:block;width:100%;height:43px;padding:10px 12px;
+  border:1px solid var(--line-2);border-radius:8px;background:var(--bg);color:var(--ink);font-size:14px;
+}
+.auth-field input:not(.otp-native):focus{border-color:var(--word);box-shadow:0 0 0 3px var(--word-soft);outline:none}
+.auth-field input[aria-invalid="true"]{border-color:var(--coral)}
+.auth-field-hint{display:block;font-size:12px;line-height:1.65;color:var(--muted)}
+.auth-field-error{display:block;font-size:12px;line-height:1.6;color:var(--coral)}
+.auth-field-error:empty{display:none}
+.auth-code-error{color:var(--coral)!important}
+
+.auth-input-row{display:flex;gap:9px;align-items:center}
+.auth-input-row>input{flex:1;min-width:0}
+.auth-captcha-button{
+  display:flex;align-items:center;gap:6px;flex:none;min-height:43px;padding:3px 7px;
+  border:1px solid var(--control-edge);border-radius:8px;
+  background-color:var(--control-glass);background-image:var(--control-sheen);
+  box-shadow:var(--control-depth);color:var(--word);font-size:11px;font-weight:600;
+}
+.auth-captcha-button:hover{background-color:var(--control-glass-hover)}
+.auth-captcha-svg{display:block;width:100px;height:36px;border-radius:5px;border:1px solid var(--line)}
+
+.auth-code-head{display:flex;align-items:center;justify-content:space-between;gap:8px;font-size:13px;font-weight:600}
+.auth-code-button{
+  min-height:36px;padding:5px 12px;border:1px solid transparent;border-radius:8px;
+  font-size:13px;font-weight:600;color:var(--word);background:var(--word-soft);
+}
+.auth-code-button:enabled:hover{border-color:var(--word)}
+.auth-code-button:disabled{color:var(--muted);background:var(--surface-2);cursor:default}
+
+.auth-otp{
+  position:relative;display:grid;grid-template-columns:repeat(6,minmax(0,1fr));
+  gap:clamp(6px,1.2vw,10px);isolation:isolate;min-width:0;
+}
+.auth-otp .otp-native{
+  position:absolute;z-index:2;inset:0;width:100%;height:100%;
+  font-size:18px;opacity:0;cursor:text;padding:0;margin:0;border:0;
+}
+.auth-otp .otp-native:disabled{cursor:not-allowed}
+.auth-otp .otp-native:read-only:not(:disabled){cursor:default}
+.auth-digit{
+  display:grid;place-content:center;min-width:0;height:clamp(44px,11vw,52px);
+  border:1px solid var(--line-2);border-radius:10px;background:var(--bg);
+  font:600 22px/1 var(--font);font-variant-numeric:tabular-nums;color:var(--ink);
+  transition:border-color .16s,opacity .22s,transform .35s;
+}
+.auth-otp[data-state="idle"] .auth-digit{opacity:.62;background:var(--surface-2)}
+.auth-digit.is-filled{border-color:var(--word);animation:auth-pop .23s ease-out}
+.auth-otp[data-state="ready"]:focus-within .is-current{
+  border-color:var(--word);box-shadow:0 0 0 3px var(--word-soft);
+}
+.auth-digit:nth-of-type(1){--step:0}
+.auth-digit:nth-of-type(2){--step:1}
+.auth-digit:nth-of-type(3){--step:2}
+.auth-digit:nth-of-type(4){--step:3}
+.auth-digit:nth-of-type(5){--step:4}
+.auth-digit:nth-of-type(6){--step:5}
+.auth-otp[data-state="checking"] .auth-digit{
+  color:var(--word);background:var(--word-soft);
+  animation:auth-wave .68s ease-in-out calc(var(--step) * .075s) infinite;
+}
+.auth-otp[data-state="error"]{animation:auth-shake .39s ease-in-out}
+.auth-otp[data-state="error"] .auth-digit{
+  border-color:var(--coral);background:var(--coral-soft);color:var(--coral);
+}
+.auth-verified{
+  display:grid;place-content:center;position:absolute;inset:0;margin:auto;
+  width:42px;height:42px;border-radius:50%;background:var(--excel);
+  font-size:0;opacity:0;transform:scale(.45);pointer-events:none;
+}
+.auth-verified::before{
+  content:"";width:16px;height:9px;margin-top:-3px;
+  border:solid var(--surface);border-width:0 0 2.5px 2.5px;transform:rotate(-45deg);
+}
+.auth-otp[data-state="verified"] .auth-digit{
+  transform:translateX(calc((2.5 - var(--step)) * 110%)) scale(.55);opacity:0;
+}
+.auth-otp[data-state="verified"] .auth-verified{
+  opacity:1;transform:scale(1);
+  transition:opacity .2s .13s,transform .35s .13s cubic-bezier(.3,1.8,.5,1);
+}
+.auth-otp[data-state="verified"] ~ .auth-field-hint{
+  color:var(--excel);text-align:center;font-weight:600;
+}
+
+.auth-button{
+  display:inline-flex;align-items:center;justify-content:center;width:100%;min-height:44px;
+  border:1px solid var(--action-fill);border-radius:10px;
+  background:var(--action-fill);color:var(--board-cta-text);
+  font-size:15px;font-weight:600;transition:background .15s,opacity .15s;
+}
+.auth-button:enabled:hover{background:var(--action-hover)}
+.auth-button:disabled{opacity:.55;cursor:default}
+
+.trust-callout{
+  display:flex;align-items:flex-start;gap:10px;padding:12px 14px;border-radius:11px;
+  border:1px solid color-mix(in srgb,var(--amber) 35%,var(--line));
+  background:var(--amber-soft);color:var(--ink-2);font-size:12.5px;line-height:1.65;
+}
+.trust-callout strong{display:block;color:var(--ink);margin-bottom:2px}
+.trust-badge{
+  display:inline-flex;align-items:center;gap:6px;padding:4px 10px;border-radius:999px;
+  background:var(--excel-soft);color:var(--excel);font-size:12px;font-weight:600;
+}
+.device-banner{
+  padding:12px 14px;border-radius:11px;border:1px solid var(--line);
+  background:var(--surface-2);font-size:13px;line-height:1.65;color:var(--ink-2);
+}
+.device-banner strong{color:var(--ink)}
+.auth-disclaimer{
+  font-size:12px;line-height:1.75;text-align:center;color:var(--muted);
+  margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);
+}
+
+.inspector{
+  border:1px solid var(--line);border-radius:16px;background:var(--surface);
+  padding:18px 20px;box-shadow:var(--shadow);display:grid;gap:14px;
+}
+.inspector h2{margin:0;font-size:15px}
+.inspector-grid{display:grid;grid-template-columns:1fr 1fr;gap:8px}
+.stat-box{
+  padding:10px 12px;border:1px solid var(--line);border-radius:10px;background:var(--bg);
+}
+.stat-box span{display:block;font-size:11px;color:var(--muted)}
+.stat-box strong{font-size:15px;font-variant-numeric:tabular-nums}
+.stat-box strong.is-ok{color:var(--excel)}
+.stat-box strong.is-warn{color:var(--coral)}
+
+.quick-actions{display:grid;gap:8px}
+.quick-btn{
+  min-height:36px;padding:6px 12px;border:1px solid var(--line-2);border-radius:9px;
+  background:var(--surface);color:var(--ink-2);font-size:12.5px;font-weight:600;text-align:left;
+}
+.quick-btn:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+.mail-inbox{
+  padding:12px;border:1px dashed var(--line-2);border-radius:11px;background:var(--bg);
+  font-size:12px;line-height:1.7;color:var(--ink-2);
+}
+.mail-inbox code{
+  font-family:ui-monospace,Consolas,monospace;font-size:14px;font-weight:700;
+  padding:2px 7px;border-radius:6px;background:var(--word-soft);color:var(--word);
+}
+
+@keyframes auth-pop{0%{transform:scale(.8)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes auth-wave{0%,70%,100%{transform:translateY(0)}35%{transform:translateY(-5px)}}
+@keyframes auth-shake{15%,55%{transform:translateX(-5px)}35%,75%{transform:translateX(5px)}}
+
+@media(max-width:820px){
+  .workspace{grid-template-columns:1fr;max-width:520px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
+  <span class="theme-dot" aria-hidden="true"></span>
+  <span id="theme-label">切换主题：浅色</span>
+</button>
+
+<main class="workspace">
+  <section class="auth-card" aria-labelledby="panel-title">
+    <header class="auth-dialog-head">
+      <span class="auth-preview-badge">FinAxis 安全验证 · OTP 状态机</span>
+      <h1 id="panel-title">注册 / 换绑邮箱验证</h1>
+      <p id="panel-intro">填写图形验证码后发送 6 位数字邮件码，输满 6 位自动触发预校验。</p>
+    </header>
+
+    <div class="scene-tabs" role="tablist" aria-label="验证场景切换">
+      <button id="tab-bind" role="tab" type="button" aria-selected="true" aria-controls="panel-bind">注册 / 换绑邮箱 OTP</button>
+      <button id="tab-device" role="tab" type="button" aria-selected="false" aria-controls="panel-device">超管新设备登录验证</button>
+    </div>
+
+    <div class="auth-dialog-body">
+      <div id="panel-bind" role="tabpanel" aria-labelledby="tab-bind">
+        <form id="bind-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="bind-email">绑定邮箱</label>
+            <input id="bind-email" type="email" autocomplete="email" value="auditor@finaxis.cn" placeholder="请输入邮箱地址" aria-describedby="bind-email-error">
+            <small id="bind-email-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+
+          <div class="auth-field">
+            <label for="bind-captcha">图形验证码（前置校验）</label>
+            <div class="auth-input-row">
+              <input id="bind-captcha" autocomplete="off" spellcheck="false" maxlength="4" placeholder="输入右侧 4 位字符" aria-describedby="bind-captcha-error">
+              <button id="bind-captcha-btn" class="auth-captcha-button" type="button" aria-label="图形验证码，点击更换">
+                <span id="bind-captcha-slot"></span>
+                <span>换一张</span>
+              </button>
+            </div>
+            <small id="bind-captcha-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+
+          <div class="auth-field">
+            <div class="auth-code-head">
+              <label for="bind-email-code">邮箱验证码</label>
+              <button id="bind-send-code" class="auth-code-button" type="button">获取验证码</button>
+            </div>
+            <div class="auth-otp" id="bind-otp-track" data-state="idle">
+              <input id="bind-email-code" class="otp-native" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="bind-otp-note">
+            </div>
+            <small id="bind-otp-note" class="auth-field-hint" role="status">请先通过图形验证码校验并获取邮件验证码（演示码 202701）。</small>
+          </div>
+
+          <button id="bind-submit" class="auth-button" type="submit" disabled>确认完成邮箱绑定</button>
+        </form>
+        <p class="auth-disclaimer">更换邮箱将立即作废已发送的验证码并重置 60 秒冷却；连续输错 5 次需重新获取。</p>
+      </div>
+
+      <div id="panel-device" role="tabpanel" aria-labelledby="tab-device" hidden>
+        <form id="device-form" class="auth-form" novalidate>
+          <div class="device-banner">
+            <strong>检测到超级管理员在新浏览器登录</strong>
+            <div>账号：<code>xymircai</code> · 掩码邮箱：<code>xy***@finaxis.cn</code></div>
+          </div>
+
+          <div class="auth-field">
+            <label for="device-captcha">重新发送前图形校验（可选模拟）</label>
+            <div class="auth-input-row">
+              <input id="device-captcha" autocomplete="off" spellcheck="false" maxlength="4" placeholder="重发前输入右侧字符" aria-describedby="device-captcha-error">
+              <button id="device-captcha-btn" class="auth-captcha-button" type="button" aria-label="图形验证码，点击更换">
+                <span id="device-captcha-slot"></span>
+                <span>换一张</span>
+              </button>
+            </div>
+            <small id="device-captcha-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+
+          <div class="auth-field">
+            <div class="auth-code-head">
+              <label for="device-email-code">邮箱验证码</label>
+              <button id="device-send-code" class="auth-code-button" type="button">重新发送</button>
+            </div>
+            <div class="auth-otp" id="device-otp-track" data-state="idle">
+              <input id="device-email-code" class="otp-native" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="device-otp-note">
+            </div>
+            <small id="device-otp-note" class="auth-field-hint" role="status"></small>
+          </div>
+
+          <div class="trust-callout">
+            <span aria-hidden="true">🛡️</span>
+            <div>
+              <strong>30 天浏览器信任说明</strong>
+              验证后将信任此浏览器 30 天，期间同账号在此浏览器无需重复邮件挑战；请勿在公用或共享设备上勾选或登录，随时可在「个人设置 → 我的设备」撤销信任。
+            </div>
+          </div>
+
+          <div id="device-trust-result" hidden>
+            <span class="trust-badge" id="device-trust-badge">✓ 已建立 30 天浏览器信任</span>
+          </div>
+
+          <button id="device-submit" class="auth-button" type="submit" disabled>验证并登录</button>
+        </form>
+        <p class="auth-disclaimer">新设备验证会建立真实登录会话，输满 6 位后需手动点击「验证并登录」确认。</p>
+      </div>
+    </div>
+  </section>
+
+  <aside class="inspector" aria-label="离线演示控制与状态机观测">
+    <h2>状态机实时观测</h2>
+    <div class="inspector-grid">
+      <div class="stat-box">
+        <span>OTP 当前状态</span>
+        <strong id="obs-state">idle</strong>
+      </div>
+      <div class="stat-box">
+        <span>剩余尝试次数</span>
+        <strong id="obs-remain">5 / 5</strong>
+      </div>
+      <div class="stat-box">
+        <span>当前图形验证码</span>
+        <strong id="obs-captcha">----</strong>
+      </div>
+      <div class="stat-box">
+        <span>重发倒计时</span>
+        <strong id="obs-cooldown">可发送</strong>
+      </div>
+    </div>
+
+    <div class="mail-inbox">
+      <div><strong>模拟收件箱（离线演示）</strong></div>
+      <div>有效 6 位验证码：<code>202701</code></div>
+      <div>支持整段粘贴，例如复制 <code>FinAxis 验证码：202701（10分钟内有效）</code> 直接粘贴到任意格子。</div>
+    </div>
+
+    <div class="quick-actions">
+      <button id="act-fill-captcha" class="quick-btn" type="button">1. 一键填入当前图形验证码</button>
+      <button id="act-paste-valid" class="quick-btn" type="button">2. 模拟整段粘贴正确码（202701）</button>
+      <button id="act-paste-wrong" class="quick-btn" type="button">3. 模拟输错一次（观察抖动清空与次数递减）</button>
+      <button id="act-expire" class="quick-btn" type="button">4. 模拟 10 分钟超时过期作废</button>
+      <button id="act-reset" class="quick-btn" type="button">5. 重置当前场景状态与 5 次机会</button>
+    </div>
+  </aside>
+</main>
+
+<script>
+(function(){
+  "use strict";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const DEMO_OTP = "202701";
+  const CAPTCHA_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const el = id => document.getElementById(id);
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  let activeTab = "bind";
+  const captchas = { bind: "", device: "" };
+
+  function svgPart(tag, attrs, text) {
+    const node = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) node.setAttribute(k, attrs[k]);
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function refreshCaptcha(which) {
+    let code = "";
+    for (let i = 0; i < 4; i++) code += CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)];
+    captchas[which] = code;
+    const style = getComputedStyle(document.documentElement);
+    const bg = style.getPropertyValue("--bg").trim() || "#f5f6f8";
+    const word = style.getPropertyValue("--word").trim() || "#2f5bd3";
+    const excel = style.getPropertyValue("--excel").trim() || "#178553";
+    const muted = style.getPropertyValue("--muted").trim() || "#6a7385";
+
+    const svg = svgPart("svg", { class: "auth-captcha-svg", viewBox: "0 0 100 36", "aria-hidden": "true" });
+    svg.append(svgPart("rect", { x: 0, y: 0, width: 100, height: 36, rx: 5, fill: bg }));
+    for (let i = 0; i < 3; i++) {
+      svg.append(svgPart("path", {
+        d: "M" + (3 + i * 7) + " " + (8 + i * 10) + " Q " + (38 + i * 10) + " " + (32 - i * 11) + " 96 " + (7 + (i * 13) % 24),
+        fill: "none", stroke: i === 1 ? word : muted, "stroke-width": "1.1", opacity: "0.42"
+      }));
+    }
+    for (let i = 0; i < 14; i++) {
+      svg.append(svgPart("circle", {
+        cx: 6 + (i * 23) % 88, cy: 5 + (i * 17) % 26, r: "1.1",
+        fill: muted, opacity: "0.45"
+      }));
+    }
+    for (let i = 0; i < 4; i++) {
+      const rot = (Math.random() * 26 - 13).toFixed(1);
+      const x = 14 + i * 21, y = 25 + (i % 2 ? -2 : 2);
+      svg.append(svgPart("text", {
+        x, y, fill: i % 2 === 0 ? word : excel,
+        "font-size": "19", "font-weight": "750", "font-family": "ui-monospace,Consolas,monospace",
+        transform: "rotate(" + rot + " " + x + " " + y + ")"
+      }, code[i]));
+    }
+    el(which + "-captcha-slot").replaceChildren(svg);
+    el(which + "-captcha").value = "";
+    el(which + "-captcha-error").textContent = "";
+    el(which + "-captcha").setAttribute("aria-invalid", "false");
+    syncInspector();
+  }
+
+  function createEmailCode(opts) {
+    const { track, input, note, sendBtn, emailInput, autoVerify, onStateChange } = opts;
+    const cells = Array.from({ length: 6 }, () => {
+      const span = document.createElement("span");
+      span.className = "auth-digit";
+      span.setAttribute("aria-hidden", "true");
+      return span;
+    });
+    const badge = document.createElement("span");
+    badge.className = "auth-verified";
+    badge.textContent = "已验证";
+    badge.setAttribute("aria-hidden", "true");
+    track.append(...cells, badge);
+
+    let state = "idle", remaining = 5, revision = 0, sentTo = "", resendUntil = 0;
+    let shakeTimer = null, expiryTimer = null, tickTimer = null, sending = false;
+
+    const address = () => emailInput ? emailInput.value.trim().toLowerCase() : "";
+
+    function draw() {
+      const start = input.selectionStart ?? input.value.length;
+      const end = input.selectionEnd ?? start;
+      cells.forEach((cell, i) => {
+        const digit = input.value[i] || "";
+        if (cell.textContent !== digit) cell.textContent = digit;
+        cell.classList.toggle("is-filled", !!digit);
+        cell.classList.toggle("is-current", start === end ? i === Math.min(start, 5) : i >= start && i < end);
+      });
+    }
+
+    function updateSendButton() {
+      const left = Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000));
+      const locked = state === "checking" || state === "verified";
+      sendBtn.disabled = sending || left > 0 || locked;
+      sendBtn.textContent = sending ? "发送中…" : left > 0 ? left + " 秒后重发" : (autoVerify ? "获取验证码" : "重新发送");
+      if (!left && tickTimer) { clearInterval(tickTimer); tickTimer = null; }
+      syncInspector();
+    }
+
+    function startCooldown(sec) {
+      resendUntil = Date.now() + sec * 1000;
+      if (tickTimer) clearInterval(tickTimer);
+      tickTimer = setInterval(updateSendButton, 400);
+      updateSendButton();
+    }
+
+    function set(next, msg) {
+      state = track.dataset.state = next;
+      input.disabled = next === "idle";
+      input.readOnly = next !== "ready";
+      input.setAttribute("aria-invalid", String(next === "error"));
+      input.setAttribute("aria-busy", String(next === "checking"));
+      if (msg !== undefined) { note.textContent = msg; note.hidden = !msg; }
+      note.classList.toggle("auth-code-error", next === "error" || (next === "idle" && !!msg));
+      draw();
+      updateSendButton();
+      onStateChange?.(state, remaining);
+    }
+
+    function reset(msg = "", clearCooldown = false) {
+      revision++;
+      clearTimeout(shakeTimer);
+      clearTimeout(expiryTimer);
+      remaining = 5;
+      sentTo = "";
+      input.value = "";
+      if (clearCooldown) { resendUntil = 0; }
+      set("idle", msg);
+    }
+
+    function reject(msg, retire) {
+      const seq = ++revision;
+      if (retire) { clearTimeout(expiryTimer); sentTo = ""; }
+      set("error", msg);
+      const clear = () => {
+        if (revision !== seq) return;
+        input.value = "";
+        set(retire ? "idle" : "ready", msg);
+        note.classList.add("auth-code-error");
+        if (!retire) input.focus();
+      };
+      if (reduced()) clear();
+      else shakeTimer = setTimeout(clear, 420);
+    }
+
+    function markSent(to, msg, expiresSec = 600) {
+      revision++;
+      clearTimeout(shakeTimer);
+      clearTimeout(expiryTimer);
+      remaining = 5;
+      sentTo = to;
+      input.value = "";
+      set("ready", msg);
+      expiryTimer = setTimeout(() => reject("验证码已过期，请重新获取。", true), expiresSec * 1000);
+      input.focus();
+    }
+
+    async function verify() {
+      if (state !== "ready" || input.value.length !== 6) return false;
+      const seq = ++revision;
+      const code = input.value;
+      set("checking", "正在验证…");
+      if (!reduced()) await new Promise(r => setTimeout(r, 480));
+      if (seq !== revision) return false;
+      if (code === DEMO_OTP) {
+        set("verified", "已验证");
+        return true;
+      }
+      remaining = Math.max(0, remaining - 1);
+      if (remaining === 0) {
+        reject("连续输错 5 次，该验证码已作废，请重新获取。", true);
+      } else {
+        reject("验证码不正确，请重新输入（还可重试 " + remaining + " 次）。", false);
+      }
+      return false;
+    }
+
+    input.addEventListener("input", () => {
+      if (state !== "ready") return;
+      input.value = input.value.replace(/[^0-9]/g, "").slice(0, 6);
+      set("ready", "");
+      if (autoVerify && input.value.length === 6) verify();
+    });
+
+    input.addEventListener("paste", e => {
+      const digits = (e.clipboardData?.getData("text") || "").replace(/[^0-9]/g, "").slice(0, 6);
+      if (state === "ready" && digits.length === 6) {
+        e.preventDefault();
+        input.value = digits;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+      }
+    });
+
+    input.addEventListener("keydown", e => {
+      if (state === "checking" && e.key === "Enter") e.preventDefault();
+    });
+
+    input.addEventListener("click", e => {
+      if (state !== "ready" || !e.detail) return;
+      const rect = track.getBoundingClientRect();
+      const pos = Math.min(input.value.length, Math.max(0, Math.floor(6 * (e.clientX - rect.left) / rect.width)));
+      input.setSelectionRange(pos, pos);
+      draw();
+    });
+
+    ["select", "focus", "keyup", "selectionchange"].forEach(ev => input.addEventListener(ev, draw));
+    if (emailInput) {
+      emailInput.addEventListener("input", () => {
+        if (sentTo && sentTo !== address()) {
+          reset("邮箱已更换，请重新获取验证码。", true);
+          refreshCaptcha("bind");
+        }
+      });
+    }
+
+    return {
+      markSent,
+      verify,
+      reject,
+      reset,
+      startCooldown,
+      setSending(flag) { sending = flag; updateSendButton(); },
+      get state() { return state; },
+      get remaining() { return remaining; },
+      get cooldownLeft() { return Math.max(0, Math.ceil((resendUntil - Date.now()) / 1000)); },
+      get value() { return input.value; },
+      simulatePaste(rawText) {
+        if (state !== "ready") return false;
+        const digits = rawText.replace(/[^0-9]/g, "").slice(0, 6);
+        input.focus();
+        input.value = digits;
+        input.dispatchEvent(new Event("input", { bubbles: true }));
+        return true;
+      }
+    };
+  }
+
+  const bindOtp = createEmailCode({
+    track: el("bind-otp-track"),
+    input: el("bind-email-code"),
+    note: el("bind-otp-note"),
+    sendBtn: el("bind-send-code"),
+    emailInput: el("bind-email"),
+    autoVerify: true,
+    onStateChange(st) {
+      el("bind-submit").disabled = st !== "verified";
+      syncInspector();
+    }
+  });
+
+  const deviceOtp = createEmailCode({
+    track: el("device-otp-track"),
+    input: el("device-email-code"),
+    note: el("device-otp-note"),
+    sendBtn: el("device-send-code"),
+    emailInput: null,
+    autoVerify: false,
+    onStateChange(st) {
+      el("device-submit").disabled = !(st === "ready" && el("device-email-code").value.length === 6);
+      if (st !== "verified") el("device-trust-result").hidden = true;
+      syncInspector();
+    }
+  });
+
+  el("bind-send-code").addEventListener("click", async () => {
+    const email = el("bind-email").value.trim().toLowerCase();
+    const cap = el("bind-captcha").value.trim().toUpperCase();
+    el("bind-email-error").textContent = "";
+    el("bind-captcha-error").textContent = "";
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) {
+      el("bind-email-error").textContent = "请输入有效的邮箱地址。";
+      el("bind-email").focus();
+      return;
+    }
+    if (cap !== captchas.bind) {
+      el("bind-captcha-error").textContent = "图形验证码不正确，已自动刷新，请重新输入。";
+      el("bind-captcha").setAttribute("aria-invalid", "true");
+      refreshCaptcha("bind");
+      el("bind-captcha").focus();
+      return;
+    }
+    bindOtp.setSending(true);
+    el("bind-otp-note").textContent = "正在发送验证码…";
+    if (!reduced()) await new Promise(r => setTimeout(r, 320));
+    bindOtp.setSending(false);
+    bindOtp.markSent(email, "验证码已发送至 " + email + "（演示码 202701，10 分钟内有效）。");
+    bindOtp.startCooldown(60);
+    refreshCaptcha("bind");
+  });
+
+  el("bind-form").addEventListener("submit", e => {
+    e.preventDefault();
+    if (bindOtp.state !== "verified") return;
+    el("bind-otp-note").textContent = "✓ 邮箱 " + el("bind-email").value.trim() + " 绑定并验证完成！";
+  });
+
+  el("device-send-code").addEventListener("click", async () => {
+    const cap = el("device-captcha").value.trim().toUpperCase();
+    el("device-captcha-error").textContent = "";
+    if (cap !== captchas.device) {
+      el("device-captcha-error").textContent = "重新发送前请先输入右侧 4 位图形验证码。";
+      el("device-captcha").setAttribute("aria-invalid", "true");
+      refreshCaptcha("device");
+      el("device-captcha").focus();
+      return;
+    }
+    deviceOtp.setSending(true);
+    el("device-otp-note").textContent = "正在重新发送…";
+    if (!reduced()) await new Promise(r => setTimeout(r, 320));
+    deviceOtp.setSending(false);
+    deviceOtp.markSent("", "新验证码已发送至 xy***@finaxis.cn（演示码 202701）。");
+    deviceOtp.startCooldown(60);
+    refreshCaptcha("device");
+  });
+
+  el("device-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    if (deviceOtp.state !== "ready" || deviceOtp.value.length !== 6) return;
+    const ok = await deviceOtp.verify();
+    if (ok) {
+      const until = new Date(Date.now() + 30 * 86400000).toLocaleString("zh-CN", { hour12: false });
+      el("device-trust-badge").textContent = "✓ 验证通过 · 已信任此浏览器 30 天（到期：" + until + "）";
+      el("device-trust-result").hidden = false;
+    }
+  });
+
+  function currentOtp() { return activeTab === "bind" ? bindOtp : deviceOtp; }
+
+  function syncInspector() {
+    const otp = currentOtp();
+    const stEl = el("obs-state");
+    stEl.textContent = otp.state;
+    stEl.className = otp.state === "verified" ? "is-ok" : otp.state === "error" ? "is-warn" : "";
+    const rmEl = el("obs-remain");
+    rmEl.textContent = otp.remaining + " / 5";
+    rmEl.className = otp.remaining <= 2 ? "is-warn" : "";
+    el("obs-captcha").textContent = captchas[activeTab] || "----";
+    el("obs-cooldown").textContent = otp.cooldownLeft > 0 ? otp.cooldownLeft + "s" : "可发送";
+  }
+
+  function switchTab(next) {
+    activeTab = next;
+    el("tab-bind").setAttribute("aria-selected", String(next === "bind"));
+    el("tab-device").setAttribute("aria-selected", String(next === "device"));
+    el("panel-bind").hidden = next !== "bind";
+    el("panel-device").hidden = next !== "device";
+    if (next === "bind") {
+      el("panel-title").textContent = "注册 / 换绑邮箱验证";
+      el("panel-intro").textContent = "填写图形验证码后发送 6 位数字邮件码，输满 6 位自动触发预校验。";
+    } else {
+      el("panel-title").textContent = "验证新设备";
+      el("panel-intro").textContent = "验证码已发送至 xy***@finaxis.cn，验证后将信任此浏览器 30 天。";
+      if (deviceOtp.state === "idle") {
+        deviceOtp.markSent("", "登录触发的初始验证码已发送至 xy***@finaxis.cn（演示码 202701）。");
+        deviceOtp.startCooldown(60);
+      }
+    }
+    syncInspector();
+  }
+
+  el("tab-bind").addEventListener("click", () => switchTab("bind"));
+  el("tab-device").addEventListener("click", () => switchTab("device"));
+  el("bind-captcha-btn").addEventListener("click", () => refreshCaptcha("bind"));
+  el("device-captcha-btn").addEventListener("click", () => refreshCaptcha("device"));
+
+  el("act-fill-captcha").addEventListener("click", () => {
+    const inp = el(activeTab + "-captcha");
+    inp.value = captchas[activeTab];
+    el(activeTab + "-captcha-error").textContent = "";
+    inp.setAttribute("aria-invalid", "false");
+    el(activeTab + "-send-code").focus();
+  });
+  el("act-paste-valid").addEventListener("click", () => {
+    const otp = currentOtp();
+    if (otp.state !== "ready") {
+      if (activeTab === "bind") {
+        el("bind-captcha").value = captchas.bind;
+        el("bind-send-code").click();
+        setTimeout(() => otp.simulatePaste("FinAxis 验证码：202701（10分钟内有效）"), reduced() ? 20 : 380);
+      } else {
+        deviceOtp.markSent("", "验证码已重新激活（演示码 202701）。");
+        deviceOtp.simulatePaste("FinAxis 验证码：202701");
+      }
+      return;
+    }
+    otp.simulatePaste("FinAxis 验证码：202701（10分钟内有效）");
+  });
+  el("act-paste-wrong").addEventListener("click", () => {
+    const otp = currentOtp();
+    if (otp.state !== "ready") {
+      otp.markSent(activeTab === "bind" ? el("bind-email").value.trim().toLowerCase() : "", "已激活输入，准备模拟错误校验。");
+    }
+    otp.simulatePaste("999999");
+    if (activeTab === "device") el("device-form").requestSubmit();
+  });
+  el("act-expire").addEventListener("click", () => {
+    currentOtp().reject("验证码已过期，请重新获取。", true);
+  });
+  el("act-reset").addEventListener("click", () => {
+    if (activeTab === "bind") {
+      bindOtp.reset("请先通过图形验证码校验并获取邮件验证码（演示码 202701）。", true);
+      refreshCaptcha("bind");
+    } else {
+      deviceOtp.reset("", true);
+      deviceOtp.markSent("", "已重置新设备挑战，初始验证码已发送（演示码 202701）。");
+      refreshCaptcha("device");
+    }
+    syncInspector();
+  });
+
+  const themeBtn = el("theme-toggle");
+  const themeLabel = el("theme-label");
+  themeBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    themeBtn.setAttribute("aria-pressed", String(next === "dark"));
+    themeLabel.textContent = "切换主题：" + (next === "dark" ? "深色" : "浅色");
+    refreshCaptcha("bind");
+    refreshCaptcha("device");
+  });
+
+  refreshCaptcha("bind");
+  refreshCaptcha("device");
+  switchTab("bind");
+})();
+</script>
+</body>
+</html>

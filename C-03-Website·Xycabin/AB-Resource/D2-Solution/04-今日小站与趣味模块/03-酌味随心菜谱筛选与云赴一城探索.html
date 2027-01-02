@@ -1,0 +1,1095 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>酌味随心菜谱筛选与云赴一城探索 · FinAxis 资产预览</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --shadow:0 1px 2px rgba(27,33,48,.06),0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg:0 2px 4px rgba(27,33,48,.05),0 32px 64px -24px rgba(27,33,48,.28);
+  --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  --day-faint:color-mix(in srgb,var(--word) 7%,var(--surface));
+  --day-edge:color-mix(in srgb,var(--word) 16%,var(--line));
+  --day-shadow:0 24px 68px -16px #020b255e,0 2px 6px #020b251a;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{
+  background:radial-gradient(ellipse 75% 55% at 15% 100%,color-mix(in srgb,var(--excel) 9%,transparent),transparent),var(--bg);
+  color:var(--ink);font:400 14px/1.55 var(--font);-webkit-font-smoothing:antialiased;
+}
+button,input,select{font:inherit;color:inherit}
+button{cursor:pointer}
+[hidden]{display:none!important}
+
+/* 右上角固定主题切换 */
+.theme-toggle{
+  position:fixed;top:16px;right:16px;z-index:130;
+  display:inline-flex;align-items:center;gap:8px;min-height:38px;padding:6px 14px;
+  border-radius:999px;border:1px solid var(--line-2);
+  background:color-mix(in srgb,var(--surface) 92%,transparent);color:var(--ink);
+  font-size:13px;font-weight:600;box-shadow:var(--shadow);
+  backdrop-filter:blur(12px);-webkit-backdrop-filter:blur(12px);
+}
+.theme-toggle:hover{border-color:var(--word);color:var(--word)}
+.theme-toggle i{width:10px;height:10px;border-radius:50%;background:linear-gradient(135deg,#c56c49,#43c8af)}
+
+/* 底座舞台 */
+.stage-bg{
+  min-height:100dvh;display:grid;place-items:center;padding:72px 20px 108px;
+}
+.stage-card{
+  width:min(680px,100%);padding:28px;border-radius:22px;background:var(--surface);
+  border:1px solid var(--line);box-shadow:var(--shadow-lg);display:grid;gap:14px;
+}
+.stage-card h1{margin:0;font-size:23px}
+.stage-card p{margin:0;color:var(--muted);line-height:1.75}
+.stage-btns{display:flex;flex-wrap:wrap;gap:10px}
+.stage-btn{
+  display:inline-flex;align-items:center;gap:7px;min-height:42px;padding:8px 16px;
+  border-radius:12px;border:1px solid var(--day-edge);background:var(--day-faint);color:var(--ink);font-weight:650;
+}
+.stage-btn:hover{border-color:var(--word);color:var(--word)}
+.stage-btn.primary{background:var(--word);border-color:var(--word);color:#fff}
+:root[data-theme="dark"] .stage-btn.primary{color:#0b0f17}
+
+/* 左下角 .day-dock 入口（精确还原 site_daily.css） */
+.day-dock{
+  position:fixed;left:22px;bottom:22px;z-index:90;color:var(--ink);
+}
+.day-dock svg,.day-dialog svg{width:19px;height:19px;flex-shrink:0}
+:is(.day-dialog,.day-dock) button{
+  color:var(--ink);display:inline-flex;align-items:center;justify-content:center;gap:6px;
+  border:1px solid var(--day-edge);background:var(--surface);border-radius:12px;
+  min-height:40px;padding:8px 13px;font-weight:600;
+}
+:is(.day-dialog,.day-dock) button:disabled{opacity:.45;cursor:default}
+:is(.day-dialog,.day-dock) button:hover:not(:disabled){border-color:var(--word);color:var(--word);background:var(--day-faint)}
+:is(.day-dialog,.day-dock) button:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+.day-dock .day-trigger{
+  height:49px;border-radius:26px;padding:5px 17px 5px 6px;gap:9px;
+  box-shadow:0 5px 22px #071d5326,inset 0 1px #ffffff20;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+  backdrop-filter:blur(16px);-webkit-backdrop-filter:blur(16px);
+}
+.day-trigger svg,.day-tiles svg{
+  width:36px;height:36px;padding:7px;color:#eff5ff;border-radius:50%;
+  background:linear-gradient(140deg,#689afa,#2644af);
+}
+.day-trigger[aria-expanded="true"] svg{transform:rotate(45deg)}
+#day-menu{
+  position:absolute;bottom:calc(100% + 12px);left:0;width:min(330px,calc(100vw - 32px));
+  padding:9px;background:var(--surface);border-radius:23px;border:1px solid var(--day-edge);box-shadow:var(--day-shadow);
+}
+.day-banner{
+  position:relative;isolation:isolate;display:flex;flex-direction:column;justify-content:center;align-items:flex-start;
+  gap:3px;min-height:102px;padding:16px 18px;color:#fff;overflow:hidden;border-radius:16px;
+  background:linear-gradient(115deg,#183567,#517dbc 61%,#e9ac98);
+}
+.day-banner .day-landscape{position:absolute;inset:0;width:100%;height:100%;z-index:-1}
+.day-banner b{font-size:23px;letter-spacing:-.03em;line-height:1.25}
+.day-banner time{font-variant-numeric:tabular-nums;color:#f6f9ff;font-size:12.5px}
+#day-menu .day-banner button{
+  position:absolute;top:8px;right:8px;width:28px;min-height:28px;padding:0;border-radius:50%;
+  color:#fff;background:#14244e66;border-color:#ffffff36;
+}
+.day-tiles{display:grid;grid-template-columns:1fr 1fr;gap:8px;padding-top:8px}
+.day-tiles button{
+  min-width:0;align-items:flex-start;flex-direction:column;padding:13px 12px;gap:2px;
+  border-radius:15px;background:var(--day-faint);border:1px solid transparent;
+}
+.day-tiles svg{margin-bottom:7px;border-radius:12px}
+.day-tiles [data-tool="food"] svg{background:linear-gradient(120deg,#6f322b,#c56c49 65%,#ffce87)}
+.day-tiles [data-tool="travel"] svg{background:linear-gradient(150deg,#43c8af,#146976)}
+.day-tiles strong{font-size:15px}
+.day-tiles small{color:var(--muted);font-size:12px}
+
+/* 双模式弹窗外壳 */
+.day-backdrop{
+  position:fixed;inset:0;z-index:60;display:grid;place-items:center;padding:18px;
+  background:#060e2373;backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);
+}
+.day-dialog{
+  position:relative;display:block;margin:0;padding:0;border:0;background:transparent;
+  max-width:none;max-height:none;color:var(--ink);
+}
+.day-dialog[data-tool="food"]{width:min(680px,calc(100vw - 26px))}
+.day-dialog[data-tool="travel"]{width:min(1080px,calc(100vw - 26px))}
+.day-sheet{
+  background:var(--surface);max-height:calc(100dvh - 38px);overflow-y:auto;overscroll-behavior:contain;
+  color:var(--ink);border:1px solid var(--day-edge);border-radius:23px;box-shadow:var(--day-shadow);
+}
+.day-sheet header{
+  display:flex;align-items:center;justify-content:space-between;padding:14px 19px;gap:10px;
+}
+.day-sheet header h2{font-size:17px;letter-spacing:.02em;margin:0}
+.day-sheet header>button{border:0;border-radius:50%;height:32px;width:32px;min-height:32px;padding:0;background:var(--day-faint)}
+.mode-switch{
+  display:inline-flex;padding:3px;gap:3px;border-radius:999px;background:var(--day-faint);border:1px solid var(--day-edge);
+}
+.day-dialog .mode-switch button{
+  min-height:30px;padding:4px 12px;border-radius:999px;border:0;background:transparent;font-size:13px;color:var(--muted);
+}
+.day-dialog .mode-switch button[aria-pressed="true"]{background:var(--surface);color:var(--word);box-shadow:0 2px 8px #071d5318}
+.day-body{display:grid;grid-template-columns:minmax(0,1fr);gap:13px;padding:0 19px 20px;position:relative}
+.day-body p,.day-body h3{margin:0}
+.day-body :is(input,select){
+  width:100%;min-width:0;padding:8px 11px;background:var(--bg);color:var(--ink);
+  min-height:42px;border-radius:11px;border:1px solid var(--day-edge);
+}
+.day-body .day-primary{background:var(--word);color:#fff;border-color:transparent}
+:root[data-theme="dark"] .day-body .day-primary{color:#0b0f17}
+.day-body .day-primary:hover:not(:disabled){background:var(--word);color:#fff;filter:brightness(1.08)}
+:root[data-theme="dark"] .day-body .day-primary:hover:not(:disabled){color:#0b0f17}
+
+/* 模式 A：酌味随心 */
+.food-tools{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:9px;align-items:stretch}
+.food-combo{
+  display:grid;grid-template-columns:minmax(0,1fr) 46px;align-items:stretch;
+  border-radius:12px;background:var(--bg);border:1px solid var(--day-edge);min-width:0;
+}
+.food-combo:focus-within{outline:2px solid var(--word);outline-offset:2px;border-color:transparent}
+.day-body .food-combo input{
+  border:none;background:transparent;outline:none;box-shadow:none;min-height:44px;
+  padding-inline:13px 8px;border-radius:11px 0 0 11px;
+}
+.day-dialog .food-combo button{
+  position:relative;display:grid;place-items:center;min-height:44px;width:100%;
+  padding:0;border:0;border-radius:0 11px 11px 0;background:transparent;color:var(--muted);
+}
+.food-combo button::before{content:"";position:absolute;left:0;top:22%;bottom:22%;width:1px;background:var(--day-edge)}
+.food-combo button[aria-expanded="true"]{background:var(--day-faint);color:var(--word)}
+.food-combo button[aria-expanded="true"] svg{transform:rotate(180deg)}
+.food-tools>.day-primary{min-height:46px;padding-inline:16px}
+.food-quick-row{display:flex;flex-wrap:wrap;align-items:center;gap:6px;font-size:12px;color:var(--muted)}
+.day-dialog .food-quick-row button{
+  min-height:28px;padding:3px 10px;border-radius:999px;font-size:12px;font-weight:500;
+}
+#food-choices:not([hidden]){
+  display:grid;grid-template-columns:repeat(auto-fit,minmax(100px,1fr));gap:5px;
+  border:1px solid var(--day-edge);border-radius:15px;padding:9px;background:var(--surface);
+  box-shadow:var(--day-shadow);max-height:190px;overflow:auto;
+}
+.day-dialog #food-choices button{
+  min-height:34px;font-size:13px;line-height:1.4;padding:6px 8px;border:none;background:transparent;justify-content:start;
+}
+.day-dialog #food-choices button:is(:hover,[aria-selected="true"]){color:var(--word);background:var(--day-faint)}
+.day-dish{display:grid;gap:12px}
+.day-dish article{padding:18px;border-radius:16px;border:1px solid var(--day-edge);background:var(--day-faint)}
+.food-lead{display:flex;align-items:center;gap:clamp(14px,3vw,24px)}
+.food-art{
+  width:clamp(124px,31%,176px);aspect-ratio:1;flex:none;border-radius:16px;overflow:hidden;
+  box-shadow:0 8px 22px #1b0f0928;border:1px solid var(--day-edge);
+}
+.food-art svg{display:block;width:100%;height:100%}
+.food-title{display:grid;gap:6px;justify-content:start;line-height:1.36}
+.food-title small{font-size:12.5px;color:var(--muted)}
+.food-title h3{font-size:clamp(21px,3.6vw,29px);font-weight:750}
+.food-title b{color:var(--word);font-size:13px}
+.day-dish h4{font-weight:650;color:var(--word);margin:14px 0 4px;font-size:13px}
+.day-dish article p{color:var(--ink);line-height:1.75}
+.day-dish ol{list-style:none;margin:6px 0 12px;padding:0;counter-reset:dish}
+.day-dish li{display:flex;gap:9px;margin-top:8px;line-height:1.65}
+.day-dish li:before{
+  counter-increment:dish;content:counter(dish);border-radius:50%;background:var(--surface);color:var(--word);
+  height:22px;flex:0 0 22px;text-align:center;font:600 12px/22px var(--font);border:1px solid var(--day-edge);
+}
+.food-tip{display:flex;align-items:baseline;gap:9px;font-size:13px;padding-top:12px;border-top:1px solid var(--day-edge)}
+.food-tip strong{flex-shrink:0;color:var(--word)}
+.day-chips{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.day-dialog .day-chips button{min-height:32px;border-radius:20px;padding:5px 12px;font-size:13px;font-weight:500}
+.day-advice{border-radius:16px;padding:16px;border:1px solid var(--day-edge);background:var(--day-faint);color:var(--muted)}
+
+/* 模式 B：云赴一城（交互式 SVG 探索地图 + 三视角 + 灯箱） */
+.atlas-controls,.atlas-pick,.atlas-instruments,.atlas-swap,.atlas-detail,.atlas-attribution{display:flex;align-items:center;gap:8px}
+.atlas-controls,.atlas-attribution{justify-content:space-between}
+.atlas-pick select{width:min(250px,38vw)}
+.day-dialog .atlas-pick button{font:400 22px/1 var(--font);width:40px;height:40px;padding:0}
+.atlas-panes{display:grid;grid-template-columns:1.22fr 1fr;gap:12px}
+.atlas-globe,.atlas-photo{
+  position:relative;min-width:0;isolation:isolate;overflow:hidden;border-radius:18px;color:#fff;
+  background:radial-gradient(ellipse at 50% 30%,#174567,#0e213d 62%,#09142c);
+  height:clamp(296px,27vw,368px);
+}
+.day-world{
+  position:absolute;inset:0;overflow:auto;cursor:grab;scrollbar-width:none;overscroll-behavior:contain;
+  user-select:none;display:flex;
+}
+.day-world::-webkit-scrollbar{display:none}
+.day-world:active{cursor:grabbing}
+.day-plane{
+  position:relative;flex:none;margin:auto;aspect-ratio:1000/660;min-width:100%;
+  background:radial-gradient(circle at var(--ax,50%) var(--ay,50%),#53e4ff3b,transparent 24%);
+}
+.day-plane svg{display:block;width:100%;height:100%;overflow:visible}
+.atlas-trace{stroke-dasharray:1;opacity:.58}
+.day-dialog .day-plane button{
+  position:absolute;transform:translate(-50%,-50%);border-radius:50%;background:#e9ffff;min-height:0;
+  border:1.5px solid #154871;box-shadow:0 0 0 2px #abe8ff47;width:10px;height:10px;padding:0;transition:background .2s;
+}
+.day-dialog .day-plane button:is(:hover,:focus-visible,[aria-pressed="true"]){
+  background:#ffce77;border-color:#ffc367;box-shadow:0 0 0 4px #ffc67260,0 0 16px #fca04b;z-index:2;
+}
+.day-plane button[aria-pressed="true"]:before{
+  position:absolute;content:"";inset:-9px;border:1px solid #ffcd81;border-radius:50%;pointer-events:none;
+}
+.day-plane button:is(:hover,:focus-visible,[aria-pressed="true"])::after{
+  content:attr(aria-label);position:absolute;top:calc(100% + 9px);left:50%;transform:translateX(-50%);
+  color:#fff;background:#081a32ec;border:1px solid #82b6d673;white-space:nowrap;border-radius:7px;
+  font-size:12px;padding:3px 8px;pointer-events:none;
+}
+.day-plane button.south:is(:hover,:focus-visible,[aria-pressed="true"])::after{top:auto;bottom:calc(100% + 9px)}
+.day-plane button.east:is(:hover,:focus-visible,[aria-pressed="true"])::after{left:auto;right:-6px;transform:none}
+.atlas-instruments{position:absolute;z-index:4;left:12px;right:12px;top:12px;gap:4px;pointer-events:none}
+.atlas-instruments span{margin-right:auto;font-size:12px;font-weight:650;letter-spacing:.08em;text-shadow:0 1px 4px #071725}
+.atlas-coordinates{
+  position:absolute;bottom:9px;left:13px;color:#c3d9f2;font:11.5px/1.6 monospace;
+  pointer-events:none;text-shadow:0 1px 4px #071725;
+}
+.atlas-zoom-badge{
+  position:absolute;bottom:9px;right:13px;color:#c3d9f2;font:11px/1.5 monospace;
+  background:#07152d80;padding:2px 7px;border-radius:6px;pointer-events:none;
+}
+.day-dialog .atlas-instruments button,.day-dialog .atlas-swap button{
+  height:30px;min-height:0;width:30px;padding:0;font-size:16px;color:#fff;
+  border-color:#ffffff2a;background:#112b46b2;backdrop-filter:blur(9px);border-radius:9px;pointer-events:auto;
+}
+.atlas-instruments button svg{width:15px;height:15px}
+.day-dialog .atlas-photo .atlas-cover,.day-dialog .atlas-detail .atlas-map-thumb{
+  background:#142b46;position:absolute;inset:0;padding:0;width:100%;height:100%;border:0;
+  overflow:hidden;cursor:zoom-in;border-radius:0;display:block;
+}
+.atlas-cover svg,.atlas-map-thumb svg{display:block;width:100%;height:100%;transition:transform .5s ease}
+.atlas-cover:hover svg,.atlas-map-thumb:hover svg{transform:scale(1.04)}
+.atlas-overlay{
+  position:absolute;inset:0;display:flex;flex-direction:column;justify-content:flex-end;align-items:start;
+  background:linear-gradient(transparent 48%,#041324d9);padding:18px;pointer-events:none;
+}
+.atlas-overlay small{font-size:12.5px;color:#d8ecff}
+.atlas-overlay h3{font-size:clamp(22px,2.2vw,30px);color:#fff;line-height:1.25}
+.atlas-swap{
+  position:absolute;right:12px;top:12px;gap:3px;padding:3px;background:#07152d82;
+  backdrop-filter:blur(12px);border-radius:24px;z-index:3;
+}
+.day-dialog .atlas-swap button{
+  width:auto;font-size:12px;padding:0 10px;height:26px;border:none;border-radius:20px;background:none;backdrop-filter:none;color:#e5f2ff;
+}
+.day-dialog .atlas-swap button[aria-pressed="true"]{color:#0d2140;background:#fff}
+.atlas-detail{align-items:center;gap:16px}
+.day-dialog .atlas-detail .atlas-map-thumb{
+  position:relative;width:190px;aspect-ratio:1.75;height:auto;flex-shrink:0;border-radius:13px;border:1px solid var(--day-edge);
+}
+.atlas-map-thumb:after{
+  position:absolute;content:"城区布局 ↗";bottom:6px;right:7px;color:#fff;font-size:11px;
+  padding:3px 7px;border-radius:6px;background:#07152dd2;
+}
+.atlas-season{font-weight:650;color:var(--word);font-size:14px}
+.atlas-detail p{margin:4px 0;color:var(--ink);line-height:1.7}
+.atlas-detail strong{font-size:13px;color:var(--muted);font-weight:500}
+.atlas-attribution{font-size:11px;flex-wrap:wrap;color:var(--muted);gap:6px}
+
+/* 灯箱放大态 */
+.atlas-full .atlas-globe,.atlas-full .atlas-detail{display:none}
+.atlas-full .atlas-panes{display:block}
+.atlas-full .atlas-photo{height:min(62dvh,560px);background:#0c1929}
+.atlas-full .atlas-cover{cursor:zoom-out}
+.atlas-full .atlas-cover:hover svg{transform:none}
+.atlas-full .atlas-overlay{background:linear-gradient(transparent 72%,#041324c0)}
+
+@media(prefers-reduced-motion:no-preference){
+  .day-trigger svg{transition:transform .35s ease}
+  #day-menu,.day-dialog .day-sheet{animation:day-arrive .24s ease-out both}
+  .food-combo button svg{transition:transform .2s ease}
+  .food-art svg{animation:meal-in .3s ease-out}
+  .day-plane button[aria-pressed="true"]:before{animation:beacon 2.1s ease-out infinite}
+}
+@media(prefers-reduced-motion:reduce){
+  .day-trigger svg,#day-menu,.day-dialog .day-sheet,.food-art svg,.day-plane button:before,.atlas-cover svg{animation:none!important;transition:none!important}
+}
+@keyframes day-arrive{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:none}}
+@keyframes meal-in{from{opacity:.2;transform:translateY(4px)}to{opacity:1;transform:none}}
+@keyframes beacon{from{opacity:1;scale:.55}to{opacity:0;scale:1.95}}
+
+@media(max-width:820px){
+  .atlas-panes{grid-template-columns:1fr;gap:9px}
+  .atlas-globe,.atlas-photo{height:clamp(210px,31vh,290px)}
+  .atlas-detail{display:grid;grid-template-columns:1fr;gap:10px}
+  .day-dialog .atlas-detail .atlas-map-thumb{width:100%;height:110px;order:2}
+}
+@media(max-width:520px){
+  .day-backdrop{padding:8px}
+  .day-body{padding:0 12px 15px}
+  .food-lead{gap:12px}
+  .food-art{width:36%}
+  .food-title h3{font-size:20px}
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">
+  <i aria-hidden="true"></i><span>切换主题（浅色）</span>
+</button>
+
+<main class="stage-bg">
+  <section class="stage-card">
+    <h1>酌味随心菜谱筛选与云赴一城探索</h1>
+    <p>通过左下角 <code>.day-dock</code>「今日小站」入口切换「酌味随心」与「云赴一城」双模式弹窗：前者内置 16 道精选中餐、同义词归一化与多关键词实时筛选、洗牌防重复抽选与纯 SVG 菜品插画；后者提供可滚轮/按钮缩放与拖拽平移的交互式中国风探索地图、三视角切换与点击放大灯箱预览。</p>
+    <div class="stage-btns">
+      <button type="button" class="stage-btn primary" id="open-food">打开「酌味随心」菜谱弹窗</button>
+      <button type="button" class="stage-btn" id="open-travel">打开「云赴一城」探索地图</button>
+    </div>
+  </section>
+</main>
+
+<!-- 左下角今日小站悬浮入口 -->
+<aside class="day-dock" id="day-dock" aria-label="今日小站">
+  <button type="button" class="day-trigger" id="day-trigger" aria-expanded="false" aria-controls="day-menu">
+    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="m16.5 7.5-3 6-6 3 3-6Z" fill="currentColor"/></svg>
+    <span>今日小站</span>
+  </button>
+  <section hidden id="day-menu">
+    <div class="day-banner">
+      <svg class="day-landscape" viewBox="0 0 440 132" preserveAspectRatio="xMaxYMid slice" aria-hidden="true">
+        <circle cx="350" cy="52" r="44" fill="#ffefbe" opacity=".15"/><circle cx="350" cy="52" r="28" fill="#fff1cc"/>
+        <path d="M100 132 260 57 312 86 409 40 480 77V140Z" fill="#6e88bb" opacity=".44"/>
+        <path d="M0 125 130 95 196 112 272 70 355 110 430 68 455 80V140H0Z" fill="#213f72" opacity=".48"/>
+        <path d="M0 101Q100 124 176 110T302 113Q373 122 440 86V132H0" fill="#132f54" opacity=".59"/>
+      </svg>
+      <b id="dock-greet">你好</b>
+      <time id="dock-clock"></time>
+      <button type="button" id="dock-close" aria-label="收起小站">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg>
+      </button>
+    </div>
+    <div class="day-tiles">
+      <button type="button" data-tool="food" aria-haspopup="dialog">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><path d="M2 12h20q-1 8-10 8T2 12Zm7 10h6M5 9h13l4-6M9 9l12-7M4 3q-1.5 2 0 3m4-4Q6.5 4 8 6"/></svg>
+        <strong>酌味随心</strong><small>16 道精选中餐示范</small>
+      </button>
+      <button type="button" data-tool="travel" aria-haspopup="dialog">
+        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><ellipse cx="12" cy="12" rx="4.5" ry="10"/><path d="M2 12h20M4 6q8 3 16 0M4 18q8-3 16 0"/></svg>
+        <strong>云赴一城</strong><small>互动探索 14 座城市</small>
+      </button>
+    </div>
+  </section>
+</aside>
+
+<!-- 双模式弹窗 -->
+<div class="day-backdrop" id="day-backdrop">
+  <dialog class="day-dialog" id="day-dialog" data-tool="food" aria-labelledby="day-title" open>
+    <div class="day-sheet" id="day-sheet">
+      <header>
+        <button type="button" id="dlg-back" aria-label="返回小站">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m14 5-7 7 7 7"/></svg>
+        </button>
+        <h2 id="day-title">酌味随心</h2>
+        <div class="mode-switch" role="group" aria-label="快速切换模式">
+          <button type="button" data-switch="food" aria-pressed="true">酌味随心</button>
+          <button type="button" data-switch="travel" aria-pressed="false">云赴一城</button>
+        </div>
+        <button type="button" id="dlg-close" aria-label="关闭">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="m6 6 12 12M6 18 18 6"/></svg>
+        </button>
+      </header>
+      <div class="day-body" id="day-body"></div>
+    </div>
+  </dialog>
+</div>
+
+<script>
+(() => {
+  "use strict";
+  const root = document.documentElement;
+  const themeBtn = document.getElementById("theme-toggle");
+  const dock = document.getElementById("day-dock");
+  const trigger = document.getElementById("day-trigger");
+  const menu = document.getElementById("day-menu");
+  const backdrop = document.getElementById("day-backdrop");
+  const dialog = document.getElementById("day-dialog");
+  const sheet = document.getElementById("day-sheet");
+  const titleEl = document.getElementById("day-title");
+  const body = document.getElementById("day-body");
+
+  const esc = s => String(s).replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;");
+
+  /* ========== 16 道精选中餐示范菜谱（源自生产 site_daily.js） ========== */
+  const FOOD_FAMILIES = [
+    ["牛肉", /牛(肉|腩|柳|腱|排|里脊)|肥牛/],
+    ["鸡肉", /鸡(腿|胸|翅|肉|丁|丝)/],
+    ["猪肉", /猪(肉|里脊|瘦肉|排骨)|五花肉|小排|排骨/],
+    ["海鲜", /虾|鱼(?!香)/],
+    ["素食", /豆腐|土豆|茄子|玉米|番茄|西红柿/]
+  ];
+  const normalizeFood = s => s.trim()
+    .replaceAll("西红柿", "番茄")
+    .replaceAll("洋芋", "土豆")
+    .replaceAll("马铃薯", "土豆")
+    .replaceAll("地瓜", "红薯")
+    .replaceAll("花椰菜", "花菜");
+
+  const RAW_DISHES = [
+    ["01","暖汤炖煮","土豆炖牛腩",110,"牛腩400克、土豆2个、姜4片、生抽2汤匙、八角1个、油1汤匙","牛腩切块冷水焯净血沫，土豆去皮切滚刀块。/热油煸香姜片与八角，下牛腩、生抽与足量热水小火焖80分钟。/加入土豆块续焖20分钟至软糯收浓汤汁。","土豆切大块，防止久炖过早散开。",["#b8562b","#f2d08a","#7a3519","stew"]],
+    ["02","粉面主食","咖喱牛肉饭",35,"牛肉片200克、土豆1个、胡萝卜半根、咖喱块40克、熟米饭2碗、油1汤匙","土豆胡萝卜切丁炒香，加350毫升水煮软。/放入牛肉片煮熟，关火下咖喱块搅匀融化。/小火拌至浓稠，浇在热米饭旁即可。","咖喱浓稠时可少量补热水防糊底。",["#d48c28","#f7e2a8","#7c4c18","curry"]],
+    ["03","粉面主食","番茄牛腩面",85,"牛腩350克、番茄3个、面条200克、姜3片、生抽2汤匙、油1汤匙、盐2克","牛腩切块焯水，番茄去皮切碎。/热油炒香姜片和番茄至出红汁，下牛腩、生抽及900毫升热水焖约1小时。/另锅煮熟面条，分碗浇入牛腩浓汤调盐。","汤量减少时补热水，面条分开煮更清爽。",["#c93e2e","#f5b041","#7a261d","noodle"]],
+    ["04","家常小炒","黑椒牛柳",20,"牛里脊250克、彩椒1个、洋葱半个、黑胡椒1茶匙、蚝油1汤匙、淀粉1茶匙、油2汤匙","牛里脊逆纹切条，拌淀粉与半份蚝油抓匀。/油热滑炒牛柳至熟盛起，余油炒香洋葱和彩椒条。/倒回牛柳，加现磨黑胡椒与剩余蚝油大火翻匀。","黑胡椒现磨香气更足，牛柳逆纹切更嫩。",["#5c3526","#e87a38","#2e1c14","stir"]],
+    ["05","江南家常","龙井虾仁",20,"虾仁250克、龙井茶2克、蛋清半个、淀粉1茶匙、盐2克、油1汤匙","龙井用60毫升温热水冲开，留茶汤和嫩茶叶。/虾仁擦干水分，拌蛋清、淀粉与盐静置8分钟。/中火滑炒至卷曲，加两汤匙茶汤和嫩叶翻炒至通体不透明。","茶汤最后下锅，久煮易发涩。",["#d97d6a","#7ab562","#e8efe0","shrimp"]],
+    ["06","江南家常","葱油拌面",15,"细面200克、小葱4根、生抽2汤匙、老抽半茶匙、糖1茶匙、油3汤匙","小葱擦干水分切长段，葱白与葱绿分开。/冷油下葱白小火煎2分钟，加葱绿熬至焦黄离火，拌入酱油与糖。/另锅煮熟细面沥干，趁热拌匀葱油汁。","葱段刚变深褐即捞出，余温还会继续加热。",["#8f5b2c","#5d8a42","#f2dec0","noodle"]],
+    ["07","江南家常","糖醋小排",50,"猪小排400克、姜4片、香醋3汤匙、生抽2汤匙、冰糖20克、油1汤匙","小排冷水下锅煮开撇沫，捞出沥干。/热锅煎香姜片和小排，加生抽、冰糖、两汤匙香醋和没过排骨的热水。/小火焖35分钟至熟软，转中火收汁，沿锅边补余醋。","收汁变浓时勤翻动，避免糖焦粘底。",["#9c3822","#d96b38","#4d1a0f","braise"]],
+    ["08","江南家常","红烧肉",90,"五花肉400克、冰糖15克、生抽2汤匙、老抽1茶匙、姜4片、黄酒2汤匙","五花肉切方块冷水焯水并擦干表面。/小火煸出多余油脂，下姜片和冰糖炒出琥珀色。/加黄酒、酱油和没过肉的热水，小火焖70分钟后大火收亮汁。","收汁阶段推动锅底防粘，色泽更红亮。",["#8a2e1b","#c85a32","#47150a","braise"]],
+    ["09","江南家常","番茄炒蛋",12,"番茄2个、鸡蛋3个、小葱1根、盐2克、糖半茶匙、油2汤匙","番茄切块，鸡蛋加少许盐打散成蛋液。/热油中火炒蛋至嫩滑成块盛出。/余油下番茄加盐糖炒出红汁，倒回鸡蛋翻炒均匀撒葱花。","选熟透沙瓤番茄，汁水不足时补两勺清水。",["#d94b38","#f2c249","#619446","stir"]],
+    ["10","香辣过瘾","麻婆豆腐",20,"嫩豆腐350克、牛肉末80克、豆瓣酱1汤匙、蒜2瓣、淀粉1茶匙、花椒粉少许、油1汤匙","嫩豆腐切小方块热水焯1分钟，淀粉加水调成水淀粉。/热油炒熟牛肉末，加蒜末和豆瓣酱炒出红油。/加水150毫升轻推入豆腐煨5分钟，分次勾芡撒花椒粉。","全程用锅铲背面轻推，豆腐完整不易碎。",["#bd2f24","#f7efe2","#6e1b13","tofu"]],
+    ["11","香辣过瘾","宫保鸡丁",25,"鸡胸肉250克、熟花生40克、大葱1根、干辣椒4个、生抽和醋各1汤匙、糖2茶匙、淀粉2茶匙","鸡胸切小丁用一半淀粉抓匀；糖醋生抽余淀粉兑碗汁。/热油滑炒鸡丁至熟透盛出。/煸香葱段与干辣椒，倒回鸡丁与料汁收浓，关火拌入花生。","熟花生关火后再拌入，入口最香脆。",["#b84526","#e39a4b","#592212","stir"]],
+    ["12","粉面主食","酸辣粉",20,"红薯粉150克、熟花生25克、青菜4棵、陈醋2汤匙、生抽2汤匙、辣油1汤匙、热汤600毫升","红薯粉按包装提前泡软，熟花生压成粗碎。/分碗放陈醋、生抽和辣油，冲入滚烫高汤。/红薯粉煮至无硬芯，烫熟青菜一同捞入碗中撒花生。","粉条粗细不一，泡发时间以柔韧不脆为准。",["#b53022","#e8b55d","#4f7d3a","noodle"]],
+    ["13","清爽素食","地三鲜",30,"土豆1个、长茄子1根、青椒1个、蒜3瓣、生抽2汤匙、淀粉1茶匙、油3汤匙","土豆、茄子、青椒切滚刀块，土豆先煮至八成熟。/土豆与茄子分批煎至表面微黄软熟盛出。/蒜末青椒爆香，倒回食材淋生抽与水淀粉焖炒裹汁。","土豆别切太大，煎前擦干水分不溅油。",["#8f5526","#d9a84e","#4d8c45","stir"]],
+    ["14","清爽素食","松仁玉米",12,"甜玉米粒250克、胡萝卜半根、豌豆50克、熟松仁20克、油1汤匙、盐1克","胡萝卜切玉米粒大小，豌豆先焯煮至熟。/热油中火炒香胡萝卜，加入玉米粒和豌豆快炒至熟。/调盐翻匀，关火后撒入熟松仁拌匀即成。","松仁最后放，保留酥香不被水汽焖软。",["#e6b432","#e06d3b","#58964e","corn"]],
+    ["15","暖汤炖煮","玉米排骨汤",70,"猪排骨350克、甜玉米1根、胡萝卜1根、姜3片、水1升、盐3克","排骨冷水焯过洗净，甜玉米和胡萝卜切滚刀段。/排骨与姜片加水大火煮开撇沫，转小火慢炖35分钟。/放入玉米和胡萝卜续炖25分钟至清甜软烂，加盐调味。","全程小火微沸慢煨，汤色更清亮鲜甜。",["#e0af3d","#e6d5b8","#d6723a","soup"]],
+    ["16","甜品小吃","杨枝甘露",30,"芒果2个、西米50克、椰奶200毫升、红心西柚半个","西米沸水下锅煮至剩小白芯后关火焖透，过凉开水沥干。/芒果一半切方丁，一半与椰奶打成绵密果泥。/混合西米和芒果椰泥，顶面铺芒果丁与西柚粒。","西米勿提前冷水浸泡，白芯完全消失再捞。",["#f0a824","#fce8b2","#e05a4f","dessert"]]
+  ];
+
+  const DISHES = RAW_DISHES.map(([id, type, name, minutes, ingredients, steps, tip, palette]) => {
+    const base = name + " " + ingredients;
+    const families = FOOD_FAMILIES.filter(([, re]) => re.test(base)).map(([k]) => k).join(" ");
+    return {
+      id, type, name, minutes, ingredients,
+      steps: steps.split("/"),
+      tip, palette,
+      search: normalizeFood(base + " " + type + " " + families)
+    };
+  });
+
+  function renderDishSvg(dish) {
+    const [c1, c2, c3, style] = dish.palette;
+    let bodyArt = "";
+    if (style === "noodle") {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c1}" opacity=".88"/>
+        <path d="M52 88q18-16 38 0t38 0M50 100q20-14 40 2t40-2M56 112q17-12 34 2t34-2" fill="none" stroke="#fff3d1" stroke-width="5" stroke-linecap="round"/>
+        <circle cx="72" cy="78" r="10" fill="${c2}"/><circle cx="109" cy="83" r="8" fill="${c3}"/><circle cx="92" cy="108" r="7" fill="${c2}"/>`;
+    } else if (style === "shrimp") {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c3}"/>
+        <path d="M62 84a16 14 0 1 1 20 18M98 76a16 14 0 1 1 18 20M72 112a15 13 0 1 1 22 10" fill="none" stroke="${c1}" stroke-width="10" stroke-linecap="round"/>
+        <g fill="${c2}"><ellipse cx="86" cy="92" rx="8" ry="3.5" transform="rotate(-28 86 92)"/><ellipse cx="108" cy="110" rx="7" ry="3" transform="rotate(24 108 110)"/><ellipse cx="68" cy="102" rx="7" ry="3" transform="rotate(15 68 102)"/></g>`;
+    } else if (style === "tofu") {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c1}"/>
+        <g fill="${c2}" stroke="${c3}" stroke-width="1.5">
+          <rect x="62" y="68" width="22" height="20" rx="4"/><rect x="92" y="66" width="22" height="20" rx="4"/>
+          <rect x="58" y="94" width="22" height="20" rx="4"/><rect x="86" y="92" width="24" height="22" rx="4"/>
+          <rect x="108" y="88" width="18" height="18" rx="4"/>
+        </g><g fill="#4f9442"><circle cx="78" cy="84" r="3"/><circle cx="102" cy="100" r="3.5"/><circle cx="88" cy="72" r="2.5"/></g>`;
+    } else if (style === "dessert") {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c1}"/>
+        <circle cx="90" cy="94" r="38" fill="${c2}" opacity=".45"/>
+        <g fill="#f5be2e"><rect x="64" y="72" width="16" height="16" rx="4"/><rect x="88" y="66" width="18" height="18" rx="4"/><rect x="102" y="92" width="16" height="16" rx="4"/></g>
+        <g fill="${c3}"><circle cx="72" cy="104" r="8"/><circle cx="86" cy="112" r="6"/></g>
+        <g fill="#fff" opacity=".88"><circle cx="62" cy="92" r="2.5"/><circle cx="116" cy="82" r="2.5"/><circle cx="96" cy="104" r="2.5"/></g>`;
+    } else if (style === "soup" || style === "stew") {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c1}" opacity=".9"/>
+        <circle cx="72" cy="82" r="14" fill="${c2}"/><circle cx="106" cy="84" r="12" fill="${c3}"/>
+        <rect x="76" y="98" width="24" height="18" rx="7" fill="${c2}"/><circle cx="110" cy="108" r="9" fill="${c2}"/>
+        <path d="M74 44q-6-10 0-20M92 40q-6-10 0-20M110 44q-6-10 0-20" fill="none" stroke="#ffffff" stroke-width="2.5" stroke-linecap="round" opacity=".65"/>`;
+    } else {
+      bodyArt = `<circle cx="90" cy="94" r="52" fill="${c1}" opacity=".92"/>
+        <circle cx="70" cy="84" r="13" fill="${c2}"/><circle cx="106" cy="80" r="12" fill="${c3}"/>
+        <circle cx="90" cy="106" r="14" fill="${c2}"/><circle cx="112" cy="106" r="9" fill="${c3}"/>
+        <circle cx="68" cy="108" r="9" fill="${c3}"/>`;
+    }
+    return `<svg viewBox="0 0 180 180" role="img" aria-label="${esc(dish.name)}成品插画">
+      <defs>
+        <linearGradient id="bg-${dish.id}" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0%" stop-color="${c2}" stop-opacity=".32"/>
+          <stop offset="100%" stop-color="${c1}" stop-opacity=".24"/>
+        </linearGradient>
+      </defs>
+      <rect width="180" height="180" fill="url(#bg-${dish.id})"/>
+      <circle cx="90" cy="96" r="64" fill="#fffaf2" stroke="${c1}" stroke-opacity=".28" stroke-width="3"/>
+      <circle cx="90" cy="94" r="56" fill="#f7efe3"/>
+      ${bodyArt}
+      <path d="M138 30 162 148M148 28 168 146" stroke="#6c4932" stroke-width="3.2" stroke-linecap="round" opacity=".55"/>
+    </svg>`;
+  }
+
+  function renderFoodView() {
+    body.innerHTML =
+      `<div class="food-tools">
+        <div class="food-combo">
+          <input type="search" id="food-input" role="combobox" autocomplete="off" aria-label="菜名或食材" placeholder="输入分类或空格多关键词，如：牛肉 土豆" maxlength="40" aria-autocomplete="list" aria-haspopup="listbox" aria-controls="food-choices" aria-expanded="false">
+          <button type="button" id="food-toggle" aria-label="展开菜式" aria-controls="food-choices" aria-expanded="false">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m5.5 9 6.5 6 6.5-6" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg>
+          </button>
+        </div>
+        <button type="button" class="day-primary" id="food-next">换一道</button>
+      </div>
+      <div class="food-quick-row">
+        <span>试试多词筛选：</span>
+        <button type="button" data-q="牛肉 土豆">牛肉 土豆</button>
+        <button type="button" data-q="番茄">番茄（西红柿）</button>
+        <button type="button" data-q="江南家常">江南家常</button>
+        <button type="button" data-q="香辣过瘾">香辣过瘾</button>
+        <button type="button" data-q="">全部 16 道</button>
+      </div>
+      <div role="listbox" id="food-choices" aria-label="菜式和菜名" hidden></div>
+      <div class="day-dish" id="food-card" aria-live="polite"></div>`;
+
+    const input = body.querySelector("#food-input");
+    const toggle = body.querySelector("#food-toggle");
+    const choices = body.querySelector("#food-choices");
+    const nextBtn = body.querySelector("#food-next");
+    const card = body.querySelector("#food-card");
+    const categories = [...new Set(DISHES.map(d => d.type))];
+    const quick = FOOD_FAMILIES.map(([n]) => n);
+    let last = null, queue = [], active = -1, composing = false, typing = 0;
+
+    function matchPool() {
+      const words = normalizeFood(input.value).split(/[\s、，,]+/).filter(Boolean);
+      if (!words.length) return { pool: DISHES.slice(), mode: "all" };
+      const exact = DISHES.filter(x => words.every(w => x.search.includes(w)));
+      if (exact.length || words.length === 1) return { pool: exact, mode: "and" };
+      const union = DISHES.filter(x => words.some(w => x.search.includes(w)));
+      return { pool: union, mode: "or" };
+    }
+    function setOpen(open) {
+      choices.hidden = !open;
+      input.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-expanded", String(open));
+      toggle.setAttribute("aria-label", open ? "收起菜式" : "展开菜式");
+      input.removeAttribute("aria-activedescendant");
+      active = -1;
+    }
+    function choose(val) {
+      input.value = val;
+      input.focus({ preventScroll: true });
+      setOpen(false);
+      pick(true);
+    }
+    function suggest(showAll) {
+      const term = input.value.trim();
+      const { pool } = matchPool();
+      const list = !term || showAll
+        ? ["", ...quick, ...categories]
+        : [...quick, ...categories].filter(w => w.includes(term)).concat(pool.slice(0, 6).map(d => d.name));
+      choices.replaceChildren();
+      setOpen(list.length > 0);
+      list.forEach((value, i) => {
+        const b = document.createElement("button");
+        b.type = "button"; b.id = "meal-choice-" + i; b.tabIndex = -1;
+        b.textContent = value || "全部菜谱";
+        b.setAttribute("role", "option");
+        b.setAttribute("aria-selected", "false");
+        b.onmousedown = e => e.preventDefault();
+        b.onclick = () => choose(value);
+        choices.append(b);
+      });
+    }
+    function display(d, pool, mode) {
+      last = d;
+      queue = queue.filter(v => v !== d);
+      const modeTag = mode === "or" ? "多词并集 · " : "";
+      const peers = pool.filter(x => x !== d).slice(0, 4);
+      card.innerHTML =
+        `<article>
+          <div class="food-lead">
+            <div class="food-art">${renderDishSvg(d)}</div>
+            <div class="food-title">
+              <small>${esc(d.type)} · ${modeTag}当前匹配池 ${pool.length} 道</small>
+              <h3>${esc(d.name)}</h3>
+              <b>两人份 · 约 ${d.minutes} 分钟</b>
+            </div>
+          </div>
+          <h4>准备食材（两人份）</h4>
+          <p>${esc(d.ingredients)}</p>
+          <h4>烹饪步骤</h4>
+          <ol>${d.steps.map(s => `<li>${esc(s)}</li>`).join("")}</ol>
+          <div class="food-tip"><strong>小贴士</strong><span>${esc(d.tip)}</span></div>
+        </article>
+        <div class="day-chips"></div>`;
+      const chips = card.querySelector(".day-chips");
+      if (peers.length) {
+        const lbl = document.createElement("span");
+        lbl.textContent = "匹配池同选：";
+        lbl.style.color = "var(--muted)";
+        chips.append(lbl);
+        peers.forEach(other => {
+          const b = document.createElement("button");
+          b.type = "button"; b.textContent = other.name;
+          b.onclick = () => { display(other, pool, mode); sheet.scrollTop = 0; };
+          chips.append(b);
+        });
+      }
+    }
+    function pick(reset) {
+      clearTimeout(typing); typing = 0;
+      const { pool, mode } = matchPool();
+      nextBtn.disabled = pool.length < 2;
+      if (!pool.length) {
+        queue = [];
+        card.innerHTML = '<div class="day-advice">没有匹配的菜谱，试试输入「牛肉 土豆」「番茄」「江南家常」或清空筛选。</div>';
+        return;
+      }
+      if (reset || !queue.length) {
+        queue = pool.slice();
+        for (let i = queue.length - 1; i > 0; i--) {
+          const j = Math.floor(Math.random() * (i + 1));
+          [queue[i], queue[j]] = [queue[j], queue[i]];
+        }
+        if (queue.length > 1 && queue[queue.length - 1] === last) queue.unshift(queue.pop());
+        const exact = queue.findIndex(x => x.name === input.value.trim());
+        if (reset && exact >= 0) queue.push(queue.splice(exact, 1)[0]);
+      }
+      display(queue.pop(), pool, mode);
+    }
+    function onSearch() {
+      if (composing) return;
+      clearTimeout(typing);
+      typing = setTimeout(() => { if (body.isConnected) pick(true); }, 140);
+    }
+
+    input.onclick = () => suggest(false);
+    toggle.onclick = () => { input.focus({ preventScroll: true }); choices.hidden ? suggest(true) : setOpen(false); };
+    input.addEventListener("compositionstart", () => { composing = true; clearTimeout(typing); });
+    input.addEventListener("compositionend", () => { composing = false; onSearch(); });
+    input.addEventListener("input", onSearch);
+    input.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if (e.key === "Escape" && !choices.hidden) { e.preventDefault(); e.stopPropagation(); setOpen(false); return; }
+      if (e.key === "Tab") { setOpen(false); return; }
+      if (e.key === "Enter") {
+        e.preventDefault();
+        if (active >= 0) choices.children[active].click();
+        else { setOpen(false); pick(true); }
+        return;
+      }
+      if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
+      e.preventDefault();
+      if (choices.hidden) suggest(false);
+      const count = choices.children.length;
+      if (!count) return;
+      if (active >= 0) choices.children[active].setAttribute("aria-selected", "false");
+      active = (active + (e.key === "ArrowDown" ? 1 : active < 0 ? 0 : -1) + count) % count;
+      const item = choices.children[active];
+      item.setAttribute("aria-selected", "true");
+      input.setAttribute("aria-activedescendant", item.id);
+      item.scrollIntoView({ block: "nearest" });
+    });
+    nextBtn.onclick = () => { setOpen(false); pick(false); };
+    body.querySelectorAll("[data-q]").forEach(b => { b.onclick = () => choose(b.dataset.q); });
+    body.addEventListener("pointerdown", e => { if (!e.target.closest(".food-combo,#food-choices")) setOpen(false); });
+    pick(true);
+  }
+
+  /* ========== 云赴一城：14 座中国风探索城市 + 交互地图 + 三视角纯 SVG ========== */
+  const PLACES = [
+    ["杭州","华东 · 浙江",120.16,30.25,"3–4 月 · 9–10 月","雨后的西湖像一幅水墨画。清晨从断桥走上白堤，傍晚去杨公堤看水面染金。春天看柳，秋天闻桂。","西湖 · 白堤 · 满觉陇",["#245673","#7cb8b8","#f0c79c","lake"]],
+    ["大理","西南 · 云南",100.23,25.59,"3–5 月 · 10–11 月","苍山的云在洱海铺下大片倒影。沿西岸骑行，在喜洲看白墙和田野，等山风把云吹散。","洱海 · 喜洲 · 苍山",["#1e4d7a","#5da9c9","#f5d9b0","mountain"]],
+    ["合肥","华东 · 安徽",117.29,31.86,"3–5 月 · 9–11 月","从环城公园沿水走到包公园，树荫掩映着石桥和亭台。黄昏去巢湖北岸，等落日将水面铺成金色。","包公园 · 逍遥津 · 巢湖",["#2c4e75","#658fb3","#efb684","lake"]],
+    ["北京","华北 · 北京",116.40,39.91,"4–5 月 · 10 月","沿中轴线从城楼走进红墙深处，在景山俯瞰连绵的琉璃屋顶。暮色降临时，再去什刹海看灯。","故宫 · 景山 · 什刹海",["#4a2838","#b85442","#f2c478","palace"]],
+    ["上海","华东 · 上海",121.49,31.24,"3–5 月 · 10–11 月","从外白渡桥顺着江岸散步，浦江两侧的钟楼和天际线在水面交错。再坐一程渡轮，把夜景看个尽兴。","外滩 · 苏州河口 · 陆家嘴",["#172d54","#3f70a8","#f2a96b","skyline"]],
+    ["成都","西南 · 四川",104.07,30.66,"3–5 月 · 9–11 月","在公园竹影里喝一碗盖碗茶，再去锦江边看桥上的灯陆续亮起来。留一天去都江堰听水声。","人民公园 · 锦江 · 都江堰",["#244d47","#5d997c","#e8ca89","bamboo"]],
+    ["桂林","华南 · 广西",110.30,25.28,"4–5 月 · 9–10 月","江雾还没散时，石峰一重重隐入远处。沿漓江向南，透过竹林看山和筏子的倒影。","象鼻山 · 漓江 · 阳朔",["#1d4f5c","#5ea39d","#d7e8d4","karst"]],
+    ["苏州","华东 · 江苏",120.63,31.32,"3–5 月 · 10–11 月","在园林的窗洞里框住一树花和一池水。傍晚沿平江路走，小船贴着白墙慢慢划过。","拙政园 · 平江路 · 虎丘",["#2b4a5e","#7ca3a8","#e8d6bc","garden"]],
+    ["香港","华南 · 香港",114.17,22.30,"10–12 月","乘天星小轮从尖沙咀看港岛楼群，再上太平山等日落。海港两岸的灯火会一直铺到山脚。","维港 · 太平山 · 中环",["#17254d","#4d5f9e","#f29c72","skyline"]],
+    ["重庆","西南 · 重庆",106.57,29.56,"3–5 月 · 10–11 月","在两江交汇的地方看桥梁穿过高楼。入夜后沿嘉陵江走，吊脚楼的暖光一层层映进水里。","洪崖洞 · 朝天门 · 南山",["#291d3d","#8c4a61","#f5aa62","bridge"]],
+    ["厦门","华东 · 福建",118.09,24.46,"3–5 月 · 10–11 月","从轮渡码头望向小岛的红瓦，穿过榕树下的老街。夕阳落下时沿海边骑行，听浪花拍岸。","鼓浪屿 · 沙坡尾 · 环岛路",["#1b5270","#4f9eb5","#f5ba8c","coast"]],
+    ["西安","西北 · 陕西",108.94,34.27,"4–5 月 · 9–10 月","傍晚登上城墙骑行一圈，看钟楼飞檐在晚霞里渐次亮灯。秋风吹过老银杏，整座城慢了下来。","城墙 · 钟鼓楼 · 大雁塔",["#3b2a42","#945c52","#f0c27d","palace"]],
+    ["青岛","华东 · 山东",120.38,36.07,"5–6 月 · 9–10 月","红瓦绿树沿着山坡起伏，转角就是湛蓝海湾。沿八大关走向栈桥，听海风拂过松林。","栈桥 · 八大关 · 信号山",["#1e4d78","#579ec7","#f0b892","coast"]],
+    ["拉萨","西南 · 西藏",91.13,29.65,"5–10 月","清冽的阳光洒满河谷与白墙金顶，云朵低得仿佛伸手可及。在八廓街转角喝一杯甜茶。","布达拉宫 · 八廓街 · 南山",["#1b3c70","#4f86c6","#f2d8a7","mountain"]]
+  ];
+
+  // 经纬度映射到 1000x660 极简中国风版图坐标（经度 72..136, 纬度 17..55）
+  const mapPoint = (lon, lat) => [
+    ((lon - 72) / (136 - 72)) * 860 + 70,
+    ((55 - lat) / (55 - 17)) * 540 + 55
+  ];
+
+  // 极简水墨风格中国陆地与岛屿轮廓（用于 1000x660 视图）
+  const CHINA_LAND = "M762 78l42 12 46 38 42 36-18 34-44 20-26 30-16 40 24 38-36 32-34 22-6 36 28 38-12 42-36 42-56 32-66 16-48-10-42 22-56-6-52-24-44-34-46 6-66-16-66-32-58-42-22-46 28-46 62-42 66-20 48-34 52 14 48 24 62-4 58-28 52-46 58-24 58-26 52-32 48-24Z";
+  const TAIWAN_LAND = "M746 472l14 14-8 34-14 6-8-22 10-32Z";
+  const HAINAN_LAND = "M575 568l22 2 8 16-16 14-20-8 6-24Z";
+
+  function buildCityVisualSvg(place, viewIdx) {
+    const [name, region, lon, lat, , , , [c1, c2, c3, motif]] = place;
+    const seed = Math.round(lon * 10 + lat * 10);
+    if (viewIdx === 2) {
+      /* 视角 2：城区路网矢量图 */
+      const shift = (seed % 7) * 14;
+      return `<svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(name)}城区路网示意">
+        <rect width="640" height="420" fill="#0d1e33"/>
+        <g stroke="#294e73" stroke-width="1" opacity=".42">
+          <path d="M0 70H640M0 140H640M0 210H640M0 280H640M0 350H640M90 0V420M180 0V420M270 0V420M360 0V420M450 0V420M540 0V420"/>
+        </g>
+        <path d="M-20 ${265 - shift * 0.4}Q170 ${190 + shift * 0.5} 340 ${235 - shift * 0.3}T660 ${175 + shift * 0.4}" fill="none" stroke="#1f6d96" stroke-width="34" opacity=".65"/>
+        <path d="M-20 ${265 - shift * 0.4}Q170 ${190 + shift * 0.5} 340 ${235 - shift * 0.3}T660 ${175 + shift * 0.4}" fill="none" stroke="#5ec5e8" stroke-width="2" opacity=".5"/>
+        <g fill="#215e57" opacity=".55">
+          <ellipse cx="${165 + shift * 0.4}" cy="130" rx="54" ry="30"/>
+          <ellipse cx="${470 - shift * 0.3}" cy="310" rx="68" ry="34"/>
+        </g>
+        <g fill="none" stroke="#8dc2e8" stroke-linecap="round" opacity=".55">
+          <path d="M40 90L240 165L590 105" stroke-width="2.6"/>
+          <path d="M120 380L290 215L420 55" stroke-width="2.6"/>
+          <path d="M80 315L360 285L575 340" stroke-width="2.2"/>
+          <ellipse cx="320" cy="210" rx="168" ry="102" stroke="#f0c878" stroke-width="2.4" stroke-dasharray="8 6" opacity=".82"/>
+        </g>
+        <g fill="#ffd27a">
+          <circle cx="320" cy="210" r="7"/><circle cx="320" cy="210" r="18" fill="none" stroke="#ffd27a" stroke-width="1.6" opacity=".65"/>
+          <circle cx="220" cy="158" r="4"/><circle cx="435" cy="265" r="4"/><circle cx="385" cy="128" r="4"/>
+        </g>
+        <g font-family="monospace" font-size="11" fill="#cfe6fa">
+          <text x="20" y="28">${esc(name)} · 城区路网与水系拓扑</text>
+          <text x="20" y="402">${lat.toFixed(2)}°N  ${lon.toFixed(2)}°E  |  SCALE 1:50000</text>
+        </g>
+      </svg>`;
+    }
+
+    const alt = viewIdx === 1;
+    const topC = alt ? "#121730" : c1;
+    const midC = alt ? c1 : c2;
+    const botC = alt ? "#d98262" : c3;
+    let sceneMark = "";
+    if (motif === "skyline") {
+      sceneMark = `<g fill="${alt ? "#0c1429" : "#142a4a"}">
+        <rect x="85" y="195" width="38" height="145"/><rect x="132" y="155" width="44" height="185"/>
+        <path d="M210 340V115l18-32 18 32v225Z"/><rect x="265" y="175" width="52" height="165"/>
+        <path d="M350 340V92l12-30 12 30v248Z"/><rect x="396" y="160" width="48" height="180"/>
+        <rect x="462" y="205" width="56" height="135"/>
+      </g><g fill="#ffe194" opacity="${alt ? ".92" : ".48"}">
+        <rect x="142" y="175" width="8" height="6"/><rect x="156" y="175" width="8" height="6"/><rect x="142" y="195" width="8" height="6"/>
+        <rect x="278" y="195" width="10" height="6"/><rect x="296" y="215" width="10" height="6"/><rect x="410" y="180" width="8" height="6"/>
+        <circle cx="362" cy="116" r="5"/>
+      </g>`;
+    } else if (motif === "palace") {
+      sceneMark = `<g fill="${alt ? "#1e1629" : "#3a1e24"}">
+        <path d="M120 330V235h400v95Z"/><path d="M96 242q224-58 448 0l-28-36q-196-40-392 0Z"/>
+        <path d="M180 202q140-44 280 0l-24-32q-116-30-232 0Z"/>
+      </g><g fill="#ffd27d" opacity="${alt ? ".9" : ".65"}">
+        <rect x="210" y="264" width="18" height="32" rx="9"/><rect x="311" y="260" width="22" height="38" rx="11"/><rect x="414" y="264" width="18" height="32" rx="9"/>
+      </g>`;
+    } else if (motif === "karst") {
+      sceneMark = `<path d="M0 320Q65 135 125 305Q195 95 270 295Q345 120 420 290Q505 110 580 310L640 245V420H0Z" fill="${alt ? "#152a38" : "#25575f"}" opacity=".9"/>
+        <path d="M210 344h110l-14 10H224Z" fill="#f3d7a8" opacity=".88"/>
+        <circle cx="268" cy="336" r="6" fill="#132533"/>`;
+    } else if (motif === "bridge") {
+      sceneMark = `<path d="M0 290L140 210L310 275L490 190L640 265V420H0Z" fill="${alt ? "#1b142c" : "#2c2444"}"/>
+        <path d="M40 285Q200 205 320 285T600 285" fill="none" stroke="#ffcf7d" stroke-width="4" opacity=".88"/>
+        <line x1="20" y1="286" x2="620" y2="286" stroke="#ffdba1" stroke-width="2.5"/>`;
+    } else {
+      sceneMark = `<path d="M0 295L120 205L235 262L365 168L495 252L640 196V420H0Z" fill="${alt ? "#18233d" : c1}" opacity=".88"/>
+        <path d="M0 335Q170 280 340 328T640 315V420H0Z" fill="${alt ? "#0d162b" : "#15324a"}"/>
+        <path d="M245 312q55-34 110 0" fill="none" stroke="#f5d9a8" stroke-width="4" opacity=".8"/>`;
+    }
+    return `<svg viewBox="0 0 640 420" preserveAspectRatio="xMidYMid slice" role="img" aria-label="${esc(name)}${alt ? "另一面风光" : "城市风景"}">
+      <defs>
+        <linearGradient id="city-${seed}-${viewIdx}" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0%" stop-color="${topC}"/>
+          <stop offset="60%" stop-color="${midC}"/>
+          <stop offset="100%" stop-color="${botC}"/>
+        </linearGradient>
+      </defs>
+      <rect width="640" height="420" fill="url(#city-${seed}-${viewIdx})"/>
+      <circle cx="${alt ? 490 : 170}" cy="${alt ? 96 : 112}" r="${alt ? 30 : 48}" fill="#fff1c4" opacity="${alt ? ".92" : ".85"}"/>
+      <circle cx="${alt ? 490 : 170}" cy="${alt ? 96 : 112}" r="${alt ? 64 : 96}" fill="#fff1c4" opacity=".16"/>
+      ${alt ? '<g fill="#ffffff" opacity=".78"><circle cx="110" cy="64" r="1.8"/><circle cx="240" cy="48" r="1.5"/><circle cx="360" cy="78" r="2"/><circle cx="570" cy="60" r="1.6"/></g>' : '<path d="M35 162q70-36 145-12 65-34 140 8H35Z" fill="#ffffff" opacity=".28"/>'}
+      ${sceneMark}
+      <rect y="336" width="640" height="84" fill="#081a30" opacity=".48"/>
+      <g stroke="#ffe7b5" stroke-linecap="round" opacity=".5">
+        <line x1="${alt ? 445 : 130}" y1="354" x2="${alt ? 535 : 210}" y2="354" stroke-width="2.6"/>
+        <line x1="${alt ? 462 : 148}" y1="368" x2="${alt ? 518 : 196}" y2="368" stroke-width="2"/>
+      </g>
+    </svg>`;
+  }
+
+  function renderTravelView() {
+    const zoomIcon = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><path d="M3 9V3h6m6 0h6v6M3 15v6h6m6 0h6v-6"/></svg>';
+    body.innerHTML =
+      `<div class="atlas-controls">
+        <div class="atlas-pick">
+          <select id="atlas-select" aria-label="选择探索城市"></select>
+          <button type="button" id="atlas-prev" aria-label="上一个城市">‹</button>
+          <button type="button" id="atlas-next" aria-label="下一个城市">›</button>
+        </div>
+        <button type="button" class="day-primary" id="atlas-random">随机探索</button>
+      </div>
+      <div class="atlas-panes">
+        <div class="atlas-globe">
+          <div class="day-world" id="atlas-world" tabindex="0" aria-label="交互式中国风探索地图，支持滚轮缩放与拖拽平移">
+            <div class="day-plane" id="atlas-plane">
+              <svg viewBox="0 0 1000 660" aria-hidden="true">
+                <defs>
+                  <linearGradient id="cn-ink" x1=".1" y1="0" x2=".85" y2="1">
+                    <stop offset="0%" stop-color="#69b8b8"/>
+                    <stop offset="55%" stop-color="#3f7c9c"/>
+                    <stop offset="100%" stop-color="#284e75"/>
+                  </linearGradient>
+                  <pattern id="cn-dots" width="8" height="8" patternUnits="userSpaceOnUse">
+                    <circle cx="3" cy="3" r=".9" fill="#c9f5ff" opacity=".42"/>
+                  </pattern>
+                  <pattern id="cn-grid" width="80" height="80" patternUnits="userSpaceOnUse">
+                    <path d="M0 80V0H80" stroke="#97d5f4" fill="none" stroke-width="1" opacity=".14"/>
+                  </pattern>
+                </defs>
+                <rect width="1000" height="660" fill="url(#cn-grid)"/>
+                <g fill="url(#cn-ink)" stroke="#a9ecff" stroke-width="1.3">
+                  <path d="${CHINA_LAND}"/><path d="${TAIWAN_LAND}"/><path d="${HAINAN_LAND}"/>
+                </g>
+                <g fill="url(#cn-dots)"><path d="${CHINA_LAND}"/></g>
+                <path d="M295 360q115 35 210 15t225-25" fill="none" stroke="#8fe3ff" stroke-width="2" opacity=".42"/>
+                <path d="M365 275q95-50 185 15t145-10" fill="none" stroke="#f5d996" stroke-width="1.6" opacity=".36"/>
+                <path class="atlas-trace" id="atlas-trace" fill="none" stroke="#ffdc95" stroke-width="2.2" vector-effect="non-scaling-stroke" pathLength="1"/>
+              </svg>
+            </div>
+          </div>
+          <div class="atlas-instruments">
+            <span>山河风物图 · 滚轮缩放 / 拖拽平移</span>
+            <button type="button" id="atlas-minus" aria-label="缩小地图">−</button>
+            <button type="button" id="atlas-plus" aria-label="放大地图">+</button>
+            <button type="button" id="atlas-reset" aria-label="全景复位">${zoomIcon}</button>
+          </div>
+          <div class="atlas-coordinates" id="atlas-coords"></div>
+          <div class="atlas-zoom-badge" id="atlas-zoom">1.0×</div>
+        </div>
+        <div class="atlas-photo" id="atlas-photo">
+          <button type="button" class="atlas-cover" id="atlas-cover" aria-label="点击放大灯箱预览"></button>
+          <div class="atlas-overlay"><small id="atlas-region"></small><h3 id="atlas-name"></h3></div>
+          <div class="atlas-swap" role="group" aria-label="切换城市视角">
+            <button type="button" data-view="0" aria-pressed="true">风景</button>
+            <button type="button" data-view="1" aria-pressed="false">另一面</button>
+            <button type="button" data-view="2" aria-pressed="false">城区路网</button>
+          </div>
+        </div>
+      </div>
+      <div class="atlas-detail">
+        <button type="button" class="atlas-map-thumb" id="atlas-thumb" aria-label="点击放大查看城区路网"></button>
+        <div aria-live="polite">
+          <div class="atlas-season" id="atlas-season"></div>
+          <p id="atlas-desc"></p>
+          <strong id="atlas-sights"></strong>
+        </div>
+      </div>
+      <div class="atlas-attribution">
+        <span>点击右侧画卡或缩略图可放大灯箱预览，按 Esc 退出灯箱</span>
+        <span>纯内联矢量地图与城市插画 · 零外链离线运行</span>
+      </div>`;
+
+    const select = body.querySelector("#atlas-select");
+    const box = body.querySelector("#atlas-world");
+    const plane = body.querySelector("#atlas-plane");
+    const trace = body.querySelector("#atlas-trace");
+    const minus = body.querySelector("#atlas-minus");
+    const plus = body.querySelector("#atlas-plus");
+    const reset = body.querySelector("#atlas-reset");
+    const zoomBadge = body.querySelector("#atlas-zoom");
+    const cover = body.querySelector("#atlas-cover");
+    const thumb = body.querySelector("#atlas-thumb");
+    const swapBtns = Array.from(body.querySelectorAll(".atlas-swap button"));
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+
+    let selected = -1, view = 0, zoom = 1, drag = null, waitForClick = false;
+    const groups = {};
+    const pins = PLACES.map((p, i) => {
+      const [name, region, lon, lat] = p;
+      const area = region.split(" · ")[0];
+      if (!groups[area]) {
+        const og = document.createElement("optgroup");
+        og.label = area; groups[area] = og; select.append(og);
+      }
+      groups[area].append(new Option(name + " · " + region.split(" · ")[1], String(i)));
+      const pin = document.createElement("button");
+      pin.type = "button";
+      const [x, y] = mapPoint(lon, lat);
+      pin.style.left = (x / 10).toFixed(2) + "%";
+      pin.style.top = (y / 6.6).toFixed(2) + "%";
+      pin.classList.toggle("east", x > 780);
+      pin.classList.toggle("south", y > 510);
+      pin.setAttribute("aria-label", name);
+      pin.title = name;
+      pin.onclick = () => { if (!waitForClick) focusCity(i, false); };
+      plane.append(pin);
+      return pin;
+    });
+
+    function chooseView(v) {
+      view = v;
+      swapBtns.forEach((b, j) => b.setAttribute("aria-pressed", String(j === v)));
+      cover.innerHTML = buildCityVisualSvg(PLACES[selected], v);
+    }
+    function setLightbox(on) {
+      body.classList.toggle("atlas-full", on);
+      cover.setAttribute("aria-label", on ? "点击退出灯箱放大" : "点击放大灯箱预览");
+      if (on) cover.focus({ preventScroll: true });
+    }
+    function centerOnPin(smooth) {
+      const pin = pins[selected];
+      if (!pin) return;
+      box.scrollTo({
+        left: pin.offsetLeft - box.clientWidth / 2,
+        top: pin.offsetTop - box.clientHeight / 2,
+        behavior: smooth && !reduce.matches ? "smooth" : "instant"
+      });
+    }
+    function setScale(nextZoom) {
+      zoom = Math.min(5, Math.max(1, Number(nextZoom.toFixed(2))));
+      plane.style.width = (zoom * 100) + "%";
+      minus.disabled = zoom <= 1;
+      plus.disabled = zoom >= 5;
+      zoomBadge.textContent = zoom.toFixed(1) + "×";
+      centerOnPin(false);
+    }
+    function focusCity(i, move = true) {
+      const old = selected;
+      selected = (i + PLACES.length) % PLACES.length;
+      select.value = String(selected);
+      const p = PLACES[selected];
+      const [name, region, lon, lat, season, desc, sights] = p;
+      pins.forEach((pin, j) => pin.setAttribute("aria-pressed", String(j === selected)));
+      body.querySelector("#atlas-region").textContent = region;
+      body.querySelector("#atlas-name").textContent = name;
+      body.querySelector("#atlas-coords").textContent = `${lat.toFixed(2)}°N    ${lon.toFixed(2)}°E`;
+      body.querySelector("#atlas-season").textContent = "推荐时节  " + season;
+      body.querySelector("#atlas-desc").textContent = desc;
+      body.querySelector("#atlas-sights").textContent = sights;
+
+      const [x2, y2] = mapPoint(lon, lat);
+      plane.style.setProperty("--ax", (x2 / 10).toFixed(2) + "%");
+      plane.style.setProperty("--ay", (y2 / 6.6).toFixed(2) + "%");
+      if (old !== selected) {
+        const [x1, y1] = mapPoint(PLACES[old < 0 ? 3 : old][2], PLACES[old < 0 ? 3 : old][3]);
+        trace.setAttribute("d", `M${x1} ${y1} Q${(x1 + x2) / 2} ${Math.max(18, Math.min(y1, y2) - Math.abs(x2 - x1) * 0.28)} ${x2} ${y2}`);
+        if (!reduce.matches && trace.animate) {
+          trace.getAnimations().forEach(a => a.cancel());
+          trace.animate([
+            { strokeDashoffset: 1, opacity: 0.98 },
+            { strokeDashoffset: 0, opacity: 0.96, offset: 0.72 },
+            { strokeDashoffset: 0, opacity: 0.42 }
+          ], { duration: 1350, easing: "ease-out", fill: "both" });
+        }
+      }
+      thumb.innerHTML = buildCityVisualSvg(p, 2);
+      chooseView(0);
+      if (move) centerOnPin(old >= 0);
+    }
+
+    /* 拖拽平移 + 滚轮缩放 + 双击缩放 */
+    box.addEventListener("pointerdown", e => {
+      waitForClick = false;
+      if (e.pointerType === "touch" || e.button !== 0 || e.target.closest("button")) return;
+      drag = { x: e.clientX, y: e.clientY, left: box.scrollLeft, top: box.scrollTop };
+    });
+    box.addEventListener("pointermove", e => {
+      if (!drag) return;
+      const dx = e.clientX - drag.x, dy = e.clientY - drag.y;
+      if (!waitForClick && Math.hypot(dx, dy) < 4) return;
+      waitForClick = true;
+      box.setPointerCapture(e.pointerId);
+      box.scrollTo(drag.left - dx, drag.top - dy);
+    });
+    const endDrag = () => { drag = null; setTimeout(() => { waitForClick = false; }, 0); };
+    box.addEventListener("pointerup", endDrag);
+    box.addEventListener("pointercancel", endDrag);
+    box.addEventListener("lostpointercapture", endDrag);
+
+    box.addEventListener("wheel", e => {
+      e.preventDefault();
+      const step = e.deltaY < 0 ? 0.45 : -0.45;
+      setScale(zoom + step);
+    }, { passive: false });
+    box.addEventListener("dblclick", e => {
+      if (!e.target.closest("button")) setScale(zoom >= 4.5 ? 1 : zoom + 1);
+    });
+
+    minus.onclick = () => setScale(zoom - 0.75);
+    plus.onclick = () => setScale(zoom + 0.75);
+    reset.onclick = () => setScale(1);
+    body.querySelector("#atlas-prev").onclick = () => focusCity(selected - 1);
+    body.querySelector("#atlas-next").onclick = () => focusCity(selected + 1);
+    body.querySelector("#atlas-random").onclick = () => focusCity(selected + 1 + Math.floor(Math.random() * (PLACES.length - 1)));
+    select.onchange = () => focusCity(Number(select.value));
+    swapBtns.forEach((b, j) => { b.onclick = () => chooseView(j); });
+    cover.onclick = () => setLightbox(!body.classList.contains("atlas-full"));
+    thumb.onclick = () => { chooseView(2); setLightbox(true); };
+
+    focusCity(0);
+    setScale(1.35);
+  }
+
+  /* ========== 弹窗与 Dock 状态调度 ========== */
+  let currentTool = "food";
+  function setDockOpen(open) {
+    menu.hidden = !open;
+    trigger.setAttribute("aria-expanded", String(open));
+    if (open) updateDockClock();
+  }
+  function updateDockClock() {
+    const now = new Date(), hr = now.getHours();
+    document.getElementById("dock-greet").textContent = hr < 6 ? "夜深了" : hr < 12 ? "早上好" : hr < 14 ? "中午好" : hr < 18 ? "下午好" : "晚上好";
+    document.getElementById("dock-clock").textContent = now.toLocaleString("zh-CN", { month: "long", day: "numeric", weekday: "short", hour: "2-digit", minute: "2-digit", hour12: false });
+  }
+  function openTool(tool) {
+    currentTool = tool;
+    setDockOpen(false);
+    backdrop.hidden = false;
+    dialog.dataset.tool = tool;
+    body.classList.remove("atlas-full");
+    titleEl.textContent = tool === "food" ? "酌味随心" : "云赴一城";
+    dialog.querySelectorAll("[data-switch]").forEach(b => b.setAttribute("aria-pressed", String(b.dataset.switch === tool)));
+    sheet.scrollTop = 0;
+    if (tool === "food") renderFoodView(); else renderTravelView();
+  }
+  function closeDialog(openMenuAfter = false) {
+    if (body.classList.contains("atlas-full")) {
+      body.classList.remove("atlas-full");
+      return;
+    }
+    backdrop.hidden = true;
+    if (openMenuAfter) setDockOpen(true);
+    trigger.focus({ preventScroll: true });
+  }
+
+  trigger.onclick = () => setDockOpen(menu.hidden);
+  document.getElementById("dock-close").onclick = () => { setDockOpen(false); trigger.focus(); };
+  menu.querySelectorAll("[data-tool]").forEach(b => { b.onclick = () => openTool(b.dataset.tool); });
+  dialog.querySelectorAll("[data-switch]").forEach(b => { b.onclick = () => openTool(b.dataset.switch); });
+  document.getElementById("open-food").onclick = () => openTool("food");
+  document.getElementById("open-travel").onclick = () => openTool("travel");
+  document.getElementById("dlg-back").onclick = () => closeDialog(true);
+  document.getElementById("dlg-close").onclick = () => closeDialog(false);
+  backdrop.addEventListener("click", e => { if (e.target === backdrop) closeDialog(false); });
+  document.addEventListener("pointerdown", e => { if (!menu.hidden && !dock.contains(e.target)) setDockOpen(false); });
+  document.addEventListener("keydown", e => {
+    if (e.key !== "Escape") return;
+    if (!menu.hidden) { setDockOpen(false); trigger.focus(); return; }
+    if (!backdrop.hidden) closeDialog(false);
+  });
+
+  themeBtn.onclick = () => {
+    const dark = root.dataset.theme !== "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.querySelector("span").textContent = dark ? "切换主题（深色）" : "切换主题（浅色）";
+  };
+
+  updateDockClock();
+  setInterval(updateDockClock, 15000);
+  openTool("food");
+})();
+</script>
+</body>
+</html>

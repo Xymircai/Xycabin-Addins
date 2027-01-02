@@ -1,0 +1,1062 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>02 · 文件库多级分组预览与列宽拖拽表 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --coral: #d9513b;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --shadow: 0 1px 2px rgba(27,33,48,.06), 0 12px 32px -12px rgba(27,33,48,.18);
+  --font: Inter, "PingFang SC", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --coral: #f07a62;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14.5px/1.65 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+.theme-fab:hover { border-color: var(--accent); color: var(--accent); }
+
+.wrap { max-width: 1240px; margin: 0 auto; padding: 30px 24px 64px; }
+.page-head { margin-bottom: 20px; padding-right: 150px; }
+.eyebrow { font-size: 12px; font-weight: 650; letter-spacing: .08em; color: var(--word); margin-bottom: 6px; }
+.page-head h1 { margin: 0 0 6px; font-size: clamp(22px, 2.3vw, 28px); line-height: 1.25; }
+.page-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 68ch; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 15px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.btn:hover:not(:disabled) { border-color: var(--word); color: var(--word); }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.learning-workspace {
+  --group-accent: #8f4134;
+  --group-fill: #904035;
+  --group-hover: #793329;
+  --group-contrast: #fff;
+  --group-tint: color-mix(in srgb, var(--group-accent) 6%, var(--surface));
+  --group-soft: color-mix(in srgb, var(--group-accent) 12%, var(--surface));
+  --group-edge: color-mix(in srgb, var(--group-accent) 24%, var(--line));
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px 22px 22px;
+  box-shadow: var(--shadow);
+}
+:root[data-theme="dark"] .learning-workspace {
+  --group-accent: #ffb49e;
+  --group-fill: #9d493b;
+  --group-hover: #ab5040;
+}
+
+.learning-toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.selection-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  background: var(--word-soft);
+  color: var(--word);
+  font-size: 13px;
+  font-weight: 600;
+}
+.kbd-guide { font-size: 12px; color: var(--muted); }
+.kbd-guide kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+.learning-filter {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  padding: 12px 0;
+  border-top: 1px solid var(--line);
+}
+.learning-filter input {
+  width: min(100%, 300px);
+  min-height: 38px;
+  padding: 6px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+}
+.learning-group-controls { display: flex; align-items: center; flex-wrap: wrap; gap: 8px; }
+#learning-group-toggle {
+  background: var(--group-fill);
+  border-color: var(--group-fill);
+  color: var(--group-contrast);
+  gap: 10px;
+}
+#learning-group-toggle:hover { background: var(--group-hover); border-color: var(--group-hover); color: var(--group-contrast); }
+#learning-group-toggle::after, .learning-group-caption::before {
+  content: "";
+  display: inline-block;
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border: solid currentColor;
+  border-width: 0 1.6px 1.6px 0;
+  transform: translateY(-2px) rotate(45deg);
+  transition: transform .18s;
+}
+#learning-group-toggle[aria-expanded="true"]::after { transform: translateY(1px) rotate(-135deg); }
+
+.learning-group-panel { display: grid; grid-template-rows: 1fr; }
+.learning-group-panel > div { min-height: 0; overflow: hidden; }
+@media (prefers-reduced-motion: no-preference) {
+  .learning-group-panel { transition: grid-template-rows .2s ease, opacity .18s ease, display .2s allow-discrete; }
+  .learning-group-panel[hidden] { grid-template-rows: 0fr; opacity: 0; }
+  @starting-style { .learning-group-panel { grid-template-rows: 0fr; opacity: 0; } }
+}
+.learning-group-bar, .learning-group-filter {
+  display: flex;
+  align-items: center;
+  gap: 10px 16px;
+  margin: 0 0 12px;
+  font-size: 13px;
+}
+.learning-group-bar {
+  padding: 12px 14px;
+  border: 1px solid var(--group-edge);
+  border-radius: 12px;
+  background: var(--group-tint);
+}
+.learning-group-bar h2, .learning-group-filter strong {
+  flex: none;
+  margin: 0;
+  font-size: 13px;
+  font-weight: 650;
+  color: var(--group-accent);
+}
+.learning-group-fields, #learning-group-value {
+  flex: 1;
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  min-width: 0;
+  gap: 8px;
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.learning-group-field, .learning-group-chip {
+  display: inline-flex;
+  align-items: center;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  color: var(--ink-2);
+  background: var(--surface);
+  white-space: nowrap;
+}
+.learning-group-field:has(.learning-group-choice[aria-pressed="true"]) {
+  background: var(--group-soft);
+  color: var(--group-accent);
+  border-color: var(--group-edge);
+}
+.learning-group-bar button, .learning-group-fold button {
+  border: 0;
+  padding: 0;
+  background: transparent;
+  color: inherit;
+  font: inherit;
+  white-space: nowrap;
+  min-height: 32px;
+}
+.learning-group-bar .learning-group-choice { display: inline-flex; align-items: center; gap: 5px; padding: 0 13px; border-radius: 999px; }
+.learning-group-choice[aria-pressed="true"] { padding-inline: 10px; font-weight: 650; }
+.learning-group-rank { font-size: 15px; line-height: 1; }
+.learning-group-bar .learning-group-order {
+  border-inline-start: 1px solid var(--group-edge);
+  padding: 0 9px;
+  font-weight: 600;
+  font-size: 12px;
+}
+.learning-group-bar .learning-group-shift { width: 28px; font: 500 20px/1 Arial, sans-serif; }
+.learning-group-field button:last-child { border-start-end-radius: 999px; border-end-end-radius: 999px; }
+.learning-group-bar button:not(:disabled):hover { background: var(--group-soft); color: var(--group-accent); }
+.learning-group-fold { flex: none; display: flex; align-items: center; gap: 12px; }
+.learning-group-fold button, #learning-group-clear { color: var(--group-accent); font-weight: 600; }
+.learning-group-fold button:not(:disabled):hover, #learning-group-clear:not(:disabled):hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+  background: transparent;
+}
+.learning-group-bar button:disabled, .learning-group-fold button:disabled { opacity: .45; cursor: default; }
+
+#learning-group-value { gap: 6px; max-height: 84px; padding: 4px 2px; overflow: auto; }
+.learning-group-chip { gap: 7px; padding: 4px 6px 4px 12px; min-height: 32px; font: inherit; }
+.learning-group-chip b, .learning-group-count {
+  padding: 2px 7px;
+  border-radius: 99px;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.35;
+  background: var(--group-soft);
+  color: var(--group-accent);
+  font-variant-numeric: tabular-nums;
+}
+.learning-group-chip:hover { color: var(--group-accent); border-color: var(--group-accent); }
+.learning-group-chip[aria-pressed="true"] {
+  color: var(--group-contrast);
+  background: var(--group-fill);
+  border-color: var(--group-fill);
+}
+.learning-group-chip[aria-pressed="true"] b { color: inherit; background: #ffffff26; }
+
+.col-viewport { position: relative; max-width: 100%; min-width: 0; overflow: auto; border-radius: 10px; border: 1px solid var(--line); }
+.col-dividers { position: absolute; left: 0; top: 0; overflow: hidden; pointer-events: none; z-index: 2; }
+.col-edge {
+  --divider-blue: #2f5bd3;
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 10px;
+  transform: translateX(-6px);
+  cursor: col-resize;
+  pointer-events: auto;
+  touch-action: none;
+  user-select: none;
+  outline: none;
+}
+:root[data-theme="dark"] .col-edge { --divider-blue: #82a2ff; }
+.col-edge:last-child { width: 12px; transform: translateX(-12px); }
+.col-edge::before {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 5px;
+  width: 1px;
+  background: transparent;
+  transition: background .16s;
+}
+.col-edge:last-child::before { left: 10px; }
+.col-edge:is(:hover, :focus-visible, .is-sizing)::before { background: var(--divider-blue); width: 2px; }
+.col-edge::after {
+  content: attr(aria-valuenow) " px";
+  position: absolute;
+  top: var(--tag-top, 5px);
+  left: calc(50% + var(--tag-x, 0px));
+  opacity: 0;
+  transition: opacity .16s;
+  transform: translateX(-50%);
+  padding: 3px 9px;
+  border-radius: 999px;
+  color: var(--divider-blue);
+  background: color-mix(in srgb, var(--surface) 88%, color-mix(in srgb, var(--divider-blue) 35%, transparent));
+  border: 1px solid color-mix(in srgb, var(--divider-blue) 34%, transparent);
+  box-shadow: 0 2px 9px #142b5714;
+  backdrop-filter: blur(8px);
+  font: 500 11.5px/1.35 var(--font);
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+  pointer-events: none;
+}
+.col-edge:is(:hover, :focus-visible, .is-sizing)::after { opacity: 1; }
+
+.col-viewport table.col-sized { table-layout: fixed; min-width: 0; max-width: none; }
+.col-viewport table.col-sized :is(th, td) { min-width: 0; max-width: none; overflow: hidden; text-overflow: ellipsis; }
+.col-viewport table.col-measure { table-layout: auto; width: max-content !important; max-width: none; }
+.col-viewport table.col-measure :is(col, th, td) { width: auto !important; max-width: none; white-space: nowrap; }
+
+.learning-table { width: 100%; border-collapse: collapse; font-size: 14px; table-layout: auto; }
+.learning-table :is(th, td) {
+  padding: 11px 12px;
+  text-align: center;
+  vertical-align: middle;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  white-space: nowrap;
+}
+.learning-table thead th {
+  background: color-mix(in srgb, var(--word) 4%, var(--surface));
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.learning-table tbody tr:last-child td { border-bottom: 0; }
+.learning-table tbody tr.data-row:hover td { background: color-mix(in srgb, var(--word) 6%, transparent); }
+.learning-table .learning-select-col { width: 42px; padding-inline: 8px; }
+.learning-table .learning-col-name { text-align: left; min-width: 14rem; }
+.name-cell { display: flex; align-items: center; gap: 10px; min-width: 0; }
+.name-cell span { overflow: hidden; text-overflow: ellipsis; }
+.file-badge {
+  display: inline-grid;
+  place-items: center;
+  flex: none;
+  width: 30px;
+  height: 30px;
+  border-radius: 8px;
+  font-size: 11px;
+  font-weight: 700;
+  background: var(--word-soft);
+  color: var(--word);
+}
+.file-badge.sheet { background: var(--excel-soft); color: var(--excel); }
+.file-badge.pdf { background: color-mix(in srgb, var(--coral) 14%, var(--surface)); color: var(--coral); }
+.file-badge.slide { background: color-mix(in srgb, var(--amber) 16%, var(--surface)); color: var(--amber); }
+
+.learning-table .learning-group-heading {
+  padding: 0;
+  background: var(--group-tint);
+  font-weight: 600;
+  text-align: left;
+  white-space: normal;
+}
+.learning-group-caption {
+  display: flex;
+  align-items: center;
+  width: 100%;
+  min-height: 42px;
+  gap: 10px;
+  padding: 6px 14px;
+  padding-inline-start: calc(16px + var(--group-depth, 0) * 20px);
+  box-shadow: inset 3px 0 var(--group-accent);
+  text-align: left;
+  border: 0;
+  background: transparent;
+  font: inherit;
+  color: var(--ink);
+}
+.learning-group-caption:hover { background: var(--group-soft); }
+.learning-group-caption:focus-visible { outline-offset: -3px; }
+.learning-group-caption::before { color: var(--group-accent); }
+.learning-group-caption[aria-expanded="false"]::before { transform: translateX(-1px) rotate(-45deg); }
+.learning-group-label, .learning-group-selected { color: var(--group-accent); font-weight: 600; font-size: 12px; white-space: nowrap; }
+.learning-group-selected { padding: 1px 8px; border-radius: 99px; background: var(--word-soft); color: var(--word); }
+.learning-empty { padding: 28px 12px; color: var(--muted); text-align: center; }
+
+@media (max-width: 780px) {
+  .learning-group-bar, .learning-group-filter { flex-wrap: wrap; justify-content: space-between; gap: 8px; }
+  .learning-group-fields, #learning-group-value { flex: 1 1 100%; order: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题 · 浅色</button>
+
+<main class="wrap">
+  <header class="page-head">
+    <div class="eyebrow">02 · 指南与资料库 · 交互组件资产</div>
+    <h1>文件库多级分组预览与列宽拖拽表</h1>
+    <p>还原启学指南文件库：多级「分组预览」配置栏、跨组胶囊速览、表内可折叠多级分组头（折叠保留行勾选计数），以及平时无竖线干扰、悬停现蓝线像素提示、双击自适应与键盘微调 / Home 还原的列宽拖拽表。</p>
+  </header>
+
+  <section id="learning-workspace" class="learning-workspace" aria-label="启学指南文件库">
+    <div class="learning-toolbar">
+      <div class="selection-pill">
+        <span>当前已勾选</span>
+        <strong id="selected-total" class="num">2 项</strong>
+      </div>
+      <div class="kbd-guide">
+        列宽分割线：悬停/拖动调宽 · <strong>双击</strong>自适应 · 聚焦后 <kbd>←</kbd><kbd>→</kbd> 微调（<kbd>Shift</kbd> ×4）· <kbd>Enter</kbd> 自适应 · <kbd>Home</kbd> 还原默认
+      </div>
+    </div>
+
+    <div class="learning-filter">
+      <input id="learning-search" type="search" placeholder="搜索文件名、索引号或上传人…" aria-label="搜索文件">
+      <div class="learning-group-controls">
+        <button id="reset-widths" class="btn" type="button">恢复默认列宽</button>
+        <button id="learning-group-toggle" class="btn" type="button" aria-controls="learning-group-panel" aria-expanded="true">分组预览 · 2</button>
+      </div>
+    </div>
+
+    <section id="learning-group-panel" class="learning-group-panel" aria-labelledby="learning-group-title">
+      <div>
+        <div class="learning-group-bar">
+          <h2 id="learning-group-title">分组顺序</h2>
+          <ol id="learning-group-fields" class="learning-group-fields"></ol>
+          <button id="learning-group-clear" type="button">清空分组</button>
+        </div>
+      </div>
+    </section>
+
+    <div id="learning-group-filter" class="learning-group-filter">
+      <strong id="learning-group-summary">分组速览</strong>
+      <div id="learning-group-value" role="group" aria-labelledby="learning-group-summary"></div>
+      <div class="learning-group-fold">
+        <button type="button" id="learning-group-expand" aria-controls="learning-list">全部展开</button>
+        <button type="button" id="learning-group-collapse" aria-controls="learning-list">全部收起</button>
+      </div>
+    </div>
+
+    <div id="learning-listing" class="col-viewport">
+      <table id="learning-table" class="learning-table" aria-label="文件库列表">
+        <thead>
+          <tr>
+            <th scope="col" class="learning-select-col"><input id="select-all" type="checkbox" aria-label="全选当前文件"></th>
+            <th scope="col">索引号</th>
+            <th scope="col" class="learning-col-name">名称</th>
+            <th scope="col">文件类型</th>
+            <th scope="col">上传人</th>
+            <th scope="col">修改时间</th>
+            <th scope="col">大小</th>
+          </tr>
+        </thead>
+        <tbody id="learning-list"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  const FILES = [
+    { id: "f1", index: "A-01", name: "2025年度审计底稿模板汇总.xlsx", type: "Excel 表格", badge: "XLS", badgeCls: "sheet", owner: "林知夏", modified: "2026-04-12", size: "1.8 MB" },
+    { id: "f2", index: "A-01", name: "收入截止性测试抽样表.xlsx", type: "Excel 表格", badge: "XLS", badgeCls: "sheet", owner: "陈序", modified: "2026-04-10", size: "940 KB" },
+    { id: "f3", index: "A-02", name: "合并抵消分录核对工作表.xlsx", type: "Excel 表格", badge: "XLS", badgeCls: "sheet", owner: "林知夏", modified: "2026-03-28", size: "2.4 MB" },
+    { id: "f4", index: "B-01", name: "送审稿标准签章规范指引.pdf", type: "PDF 文档", badge: "PDF", badgeCls: "pdf", owner: "林知夏", modified: "2026-04-12", size: "3.1 MB" },
+    { id: "f5", index: "B-02", name: "电子发票合订本归档说明.pdf", type: "PDF 文档", badge: "PDF", badgeCls: "pdf", owner: "周明远", modified: "2026-04-06", size: "1.2 MB" },
+    { id: "f6", index: "B-02", name: "税务函证回函异常排查清单.pdf", type: "PDF 文档", badge: "PDF", badgeCls: "pdf", owner: "陈序", modified: "2026-03-28", size: "820 KB" },
+    { id: "f7", index: "C-01", name: "审计报告附注通用范本.docx", type: "Word 文档", badge: "DOC", badgeCls: "", owner: "周明远", modified: "2026-04-10", size: "650 KB" },
+    { id: "f8", index: "", name: "新成员入职工具安装速览.pptx", type: "演示文稿", badge: "PPT", badgeCls: "slide", owner: "陈序", modified: "2026-04-06", size: "4.6 MB" },
+    { id: "f9", index: "C-01", name: "年度复核会议纪要模板.docx", type: "Word 文档", badge: "DOC", badgeCls: "", owner: "林知夏", modified: "2026-03-28", size: "410 KB" }
+  ];
+
+  const GROUP_FIELDS = [
+    ["index", "索引号"],
+    ["type", "文件类型"],
+    ["owner", "上传人"],
+    ["modified", "修改时间"]
+  ];
+  const FIELD_LABELS = new Map(GROUP_FIELDS);
+
+  let grouping = ["type", "owner"];
+  const groupOrders = new Map();
+  let chosenGroup = null;
+  const collapsedGroups = new Set();
+  const selectedIds = new Set(["f1", "f4"]);
+  let groupRows = [];
+
+  const $ = id => document.getElementById(id);
+  const groupPanel = $("learning-group-panel");
+  const groupToggle = $("learning-group-toggle");
+  const groupValue = $("learning-group-value");
+  const tbody = $("learning-list");
+  const searchInput = $("learning-search");
+  const selectAll = $("select-all");
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function groupDirection(key) {
+    return groupOrders.get(key) || (key === "modified" ? "desc" : "asc");
+  }
+
+  function fieldValue(item, field) {
+    if (field === "index") return item.index || "";
+    return item[field] || "";
+  }
+
+  function groupLabel(field, key) {
+    if (field === "index" && !key) return "未填写索引号";
+    return key || "未分类";
+  }
+
+  function compareValues(a, b, field) {
+    const dir = groupDirection(field) === "asc" ? 1 : -1;
+    if (!a && b) return 1;
+    if (a && !b) return -1;
+    return a.localeCompare(b, "zh-CN", { numeric: true }) * dir;
+  }
+
+  function renderGrouping(focusField, focusControl) {
+    const fieldsEl = $("learning-group-fields");
+    fieldsEl.replaceChildren();
+    const orderedKeys = grouping.concat(GROUP_FIELDS.map(c => c[0]).filter(k => !grouping.includes(k)));
+
+    orderedKeys.forEach((key, index) => {
+      const label = FIELD_LABELS.get(key);
+      const selected = index < grouping.length;
+      const li = el("li", "learning-group-field");
+      const choice = el("button", "learning-group-choice");
+      choice.type = "button";
+      choice.setAttribute("aria-pressed", String(selected));
+      choice.setAttribute("aria-label", selected ? "移除第 " + (index + 1) + " 级分组 " + label : "按" + label + "分组");
+      if (selected) choice.append(el("span", "learning-group-rank", "①②③④"[index]));
+      choice.append(label);
+      choice.addEventListener("click", () => {
+        if (selected) { grouping.splice(index, 1); groupOrders.delete(key); }
+        else grouping.push(key);
+        onGroupingChanged(key);
+      });
+      li.append(choice);
+
+      let focusTarget = choice;
+      if (selected) {
+        const asc = groupDirection(key) === "asc";
+        const orderBtn = el("button", "learning-group-order", asc ? "↑ 正序" : "↓ 倒序");
+        orderBtn.type = "button";
+        orderBtn.title = label + "当前" + (asc ? "正序，点击切为倒序" : "倒序，点击切为正序");
+        orderBtn.addEventListener("click", () => {
+          groupOrders.set(key, asc ? "desc" : "asc");
+          renderGrouping(key, "order");
+          renderTable();
+        });
+        li.append(orderBtn);
+        if (focusControl === "order") focusTarget = orderBtn;
+
+        if (grouping.length > 1) {
+          [-1, 1].forEach(delta => {
+            const targetPos = index + delta;
+            const shift = el("button", "learning-group-shift", delta < 0 ? "‹" : "›");
+            shift.type = "button";
+            shift.disabled = targetPos < 0 || targetPos >= grouping.length;
+            shift.title = (delta < 0 ? "前移" : "后移") + label + "分组";
+            shift.addEventListener("click", () => {
+              [grouping[index], grouping[targetPos]] = [grouping[targetPos], grouping[index]];
+              onGroupingChanged(key, delta);
+            });
+            if (focusControl === delta && !shift.disabled) focusTarget = shift;
+            li.append(shift);
+          });
+        }
+      }
+      fieldsEl.append(li);
+      if (focusField === key) focusTarget.focus({ preventScroll: true });
+    });
+
+    $("learning-group-clear").disabled = !grouping.length;
+    groupToggle.textContent = "分组预览" + (grouping.length ? " · " + grouping.length : "");
+  }
+
+  function onGroupingChanged(focusField, focusControl) {
+    chosenGroup = null;
+    collapsedGroups.clear();
+    renderGrouping(focusField, focusControl);
+    renderTable();
+  }
+
+  function getFilteredItems() {
+    const q = searchInput.value.trim().toLowerCase();
+    return FILES.filter(item => {
+      if (!q) return true;
+      return (item.name + " " + item.index + " " + item.owner + " " + item.type).toLowerCase().includes(q);
+    });
+  }
+
+  function renderQuickFilter(items) {
+    const filterEl = $("learning-group-filter");
+    filterEl.hidden = !grouping.length;
+    if (filterEl.hidden) return;
+
+    const firstField = grouping[0];
+    const counts = new Map();
+    items.forEach(item => {
+      const k = fieldValue(item, firstField);
+      counts.set(k, (counts.get(k) || 0) + 1);
+    });
+    const keys = [...counts.keys()].sort((a, b) => compareValues(a, b, firstField));
+    groupValue.replaceChildren();
+
+    function addChip(key, label, count) {
+      const chip = el("button", "learning-group-chip");
+      chip.type = "button";
+      chip.setAttribute("aria-pressed", String(key === chosenGroup));
+      chip.append(el("span", "", label), el("b", "", String(count)));
+      chip.addEventListener("click", () => {
+        if (key === chosenGroup) return;
+        chosenGroup = key;
+        collapsedGroups.clear();
+        renderTable();
+      });
+      groupValue.append(chip);
+    }
+
+    addChip(null, "全部", items.length);
+    keys.forEach(k => addChip(k, groupLabel(firstField, k), counts.get(k)));
+  }
+
+  function refreshGroupRows() {
+    let anyOpen = false;
+    let anyClosed = false;
+    groupRows.forEach(entry => {
+      entry.row.hidden = !!entry.parent && (entry.parent.row.hidden || collapsedGroups.has(entry.parent.key));
+      if (!entry.toggle) return;
+      const folded = collapsedGroups.has(entry.key);
+      entry.toggle.setAttribute("aria-expanded", String(!folded));
+      if (folded) anyClosed = true;
+      else anyOpen = true;
+    });
+    $("learning-group-expand").disabled = !anyClosed;
+    $("learning-group-collapse").disabled = !anyOpen;
+  }
+
+  function syncSelectionCounters() {
+    groupRows.forEach(entry => {
+      if (!entry.toggle) return;
+      const count = entry.boxes.filter(box => box.checked).length;
+      entry.selected.hidden = !count;
+      entry.selected.textContent = count ? "已选 " + count : "";
+    });
+    const allBoxes = Array.from(tbody.querySelectorAll('input[data-row-check]'));
+    const checkedCount = allBoxes.filter(b => b.checked).length;
+    selectAll.checked = allBoxes.length > 0 && checkedCount === allBoxes.length;
+    selectAll.indeterminate = checkedCount > 0 && checkedCount < allBoxes.length;
+    $("selected-total").textContent = selectedIds.size + " 项";
+  }
+
+  function renderTable() {
+    const searched = getFilteredItems();
+    renderQuickFilter(searched);
+
+    let items = searched.slice();
+    if (grouping.length && chosenGroup !== null) {
+      items = items.filter(item => fieldValue(item, grouping[0]) === chosenGroup);
+    }
+
+    if (grouping.length) {
+      items.sort((a, b) => {
+        for (const field of grouping) {
+          const cmp = compareValues(fieldValue(a, field), fieldValue(b, field), field);
+          if (cmp !== 0) return cmp;
+        }
+        return a.name.localeCompare(b.name, "zh-CN");
+      });
+    }
+
+    const counts = new Map();
+    if (grouping.length) {
+      items.forEach(item => {
+        const path = grouping.map(f => fieldValue(item, f));
+        for (let d = 0; d < grouping.length; d++) {
+          const key = JSON.stringify(path.slice(0, d + 1));
+          counts.set(key, (counts.get(key) || 0) + 1);
+        }
+      });
+    }
+
+    groupRows = [];
+    const domRows = [];
+    let activeBranch = [];
+
+    items.forEach(item => {
+      let ancestors = [];
+      if (grouping.length) {
+        const path = grouping.map(f => fieldValue(item, f));
+        let diverged = false;
+        const nextBranch = [];
+        for (let d = 0; d < grouping.length; d++) {
+          const key = JSON.stringify(path.slice(0, d + 1));
+          if (!diverged && activeBranch[d] && activeBranch[d].key === key) {
+            nextBranch.push(activeBranch[d]);
+          } else {
+            diverged = true;
+            const parent = d > 0 ? nextBranch[d - 1] : null;
+            const row = el("tr");
+            const cell = el("th", "learning-group-heading");
+            cell.colSpan = 7;
+            cell.scope = "row";
+            cell.style.setProperty("--group-depth", String(d));
+            const toggle = el("button", "learning-group-caption");
+            toggle.type = "button";
+            const selectedBadge = el("span", "learning-group-selected");
+            selectedBadge.hidden = true;
+            toggle.append(
+              el("span", "learning-group-label", FIELD_LABELS.get(grouping[d])),
+              el("span", "learning-group-name", groupLabel(grouping[d], path[d])),
+              el("span", "learning-group-count", (counts.get(key) || 1) + " 条"),
+              selectedBadge
+            );
+            toggle.addEventListener("click", () => {
+              if (collapsedGroups.has(key)) collapsedGroups.delete(key);
+              else collapsedGroups.add(key);
+              refreshGroupRows();
+            });
+            cell.append(toggle);
+            row.append(cell);
+            const entry = { row, key, parent, toggle, selected: selectedBadge, boxes: [] };
+            groupRows.push(entry);
+            domRows.push(row);
+            nextBranch.push(entry);
+          }
+        }
+        activeBranch = nextBranch;
+        ancestors = nextBranch;
+      }
+
+      const tr = el("tr", "data-row");
+      const selTd = el("td", "learning-select-col");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.dataset.rowCheck = item.id;
+      cb.checked = selectedIds.has(item.id);
+      cb.setAttribute("aria-label", "选择 " + item.name);
+      cb.addEventListener("change", () => {
+        if (cb.checked) selectedIds.add(item.id);
+        else selectedIds.delete(item.id);
+        syncSelectionCounters();
+      });
+      selTd.append(cb);
+
+      const nameTd = el("td", "learning-col-name");
+      const wrap = el("div", "name-cell");
+      wrap.append(el("span", "file-badge " + item.badgeCls, item.badge), el("span", "", item.name));
+      nameTd.append(wrap);
+
+      tr.append(
+        selTd,
+        el("td", "num", item.index || "—"),
+        nameTd,
+        el("td", "", item.type),
+        el("td", "", item.owner),
+        el("td", "num", item.modified),
+        el("td", "num", item.size)
+      );
+
+      if (ancestors.length) {
+        ancestors.forEach(a => a.boxes.push(cb));
+        groupRows.push({ row: tr, parent: ancestors[ancestors.length - 1] });
+      }
+      domRows.push(tr);
+    });
+
+    if (!domRows.length) {
+      const tr = el("tr");
+      const td = el("td", "learning-empty", "没有匹配当前筛选条件的文件");
+      td.colSpan = 7;
+      tr.append(td);
+      domRows.push(tr);
+    }
+
+    tbody.replaceChildren(...domRows);
+    refreshGroupRows();
+    syncSelectionCounters();
+  }
+
+  function closeGroupPanel(restoreFocus) {
+    if (groupPanel.hidden) return;
+    groupPanel.hidden = true;
+    groupToggle.setAttribute("aria-expanded", "false");
+    if (restoreFocus) groupToggle.focus({ preventScroll: true });
+  }
+
+  groupToggle.addEventListener("click", () => {
+    if (!groupPanel.hidden) { closeGroupPanel(true); return; }
+    groupPanel.hidden = false;
+    groupToggle.setAttribute("aria-expanded", "true");
+    $("learning-group-fields").querySelector("button")?.focus({ preventScroll: true });
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !groupPanel.hidden && (groupPanel.contains(e.target) || e.target === groupToggle)) {
+      e.preventDefault();
+      closeGroupPanel(true);
+    }
+  });
+  $("learning-group-clear").addEventListener("click", () => {
+    grouping = [];
+    groupOrders.clear();
+    onGroupingChanged(GROUP_FIELDS[0][0]);
+  });
+  $("learning-group-expand").addEventListener("click", () => { collapsedGroups.clear(); refreshGroupRows(); });
+  $("learning-group-collapse").addEventListener("click", () => {
+    groupRows.forEach(entry => { if (entry.toggle) collapsedGroups.add(entry.key); });
+    refreshGroupRows();
+  });
+  searchInput.addEventListener("input", renderTable);
+  selectAll.addEventListener("change", () => {
+    const boxes = Array.from(tbody.querySelectorAll('input[data-row-check]'));
+    boxes.forEach(b => {
+      b.checked = selectAll.checked;
+      if (b.checked) selectedIds.add(b.dataset.rowCheck);
+      else selectedIds.delete(b.dataset.rowCheck);
+    });
+    syncSelectionCounters();
+  });
+
+  function installColumnResize(table) {
+    const host = table.parentElement;
+    const headerRow = table.tHead.rows[0];
+    const motionOff = matchMedia("(prefers-reduced-motion: reduce)");
+    const rail = el("div", "col-dividers");
+    const cols = document.createElement("colgroup");
+    host.append(rail);
+
+    const items = Array.from(headerRow.cells, (th, index) => {
+      const bar = el("span", "col-edge");
+      const col = document.createElement("col");
+      const label = th.textContent.trim() || th.getAttribute("aria-label") || ("第 " + (index + 1) + " 列");
+      const min = th.classList.contains("learning-select-col") ? 36 : index === 2 ? 150 : 68;
+      bar.tabIndex = 0;
+      bar.setAttribute("role", "separator");
+      bar.setAttribute("aria-orientation", "vertical");
+      bar.setAttribute("aria-label", "调整列宽 · " + label);
+      bar.setAttribute("aria-valuemin", String(min));
+      bar.setAttribute("aria-valuemax", "960");
+      bar.title = "拖动调宽 · 双击自适应 · 左右键微调 · Home 还原默认";
+      rail.append(bar);
+      cols.append(col);
+      return { th, bar, col, min, index };
+    });
+
+    let sizes = null;
+    let grab = null;
+    let tap = null;
+    let frame = 0;
+
+    const clamp = (item, val) => Math.max(item.min, Math.min(960, Math.round(val)));
+
+    function layout() {
+      if (!table.offsetWidth) return;
+      const tableRect = table.getBoundingClientRect();
+      rail.style.width = table.offsetWidth + "px";
+      rail.style.height = table.offsetHeight + "px";
+      for (const { th, bar } of items) {
+        const rect = th.getBoundingClientRect();
+        bar.style.left = (rect.right - tableRect.left) + "px";
+        bar.setAttribute("aria-valuenow", String(Math.round(rect.width)));
+      }
+    }
+
+    function apply() {
+      if (!cols.parentNode) {
+        table.insertBefore(cols, table.tHead);
+        table.classList.add("col-sized");
+      }
+      items.forEach(({ col }, i) => { col.style.width = sizes[i] + "px"; });
+      table.style.width = sizes.reduce((a, b) => a + b, 0) + "px";
+    }
+
+    function change(item, value) {
+      if (!sizes) sizes = items.map(i => i.th.getBoundingClientRect().width);
+      sizes[item.index] = clamp(item, value);
+      apply();
+      layout();
+    }
+
+    function restoreDefault() {
+      cancelAnimationFrame(frame);
+      sizes = null;
+      cols.remove();
+      table.classList.remove("col-sized");
+      table.style.removeProperty("width");
+      layout();
+    }
+
+    function positionTag(item, pointerY) {
+      const rect = item.bar.getBoundingClientRect();
+      const view = host.getBoundingClientRect();
+      const clampedX = Math.min(view.right - 34, Math.max(view.left + 34, rect.left + rect.width / 2));
+      const top = Math.max(view.top, 20);
+      const bottom = Math.min(view.bottom, innerHeight);
+      const tagY = Math.max(4, Math.min(bottom - 32, Math.max(top + 4, (pointerY || top) - 34)) - rect.top);
+      item.bar.style.setProperty("--tag-x", (clampedX - rect.left - rect.width / 2) + "px");
+      item.bar.style.setProperty("--tag-top", tagY + "px");
+    }
+
+    function autoFit(item) {
+      const start = item.th.getBoundingClientRect().width;
+      const wasSized = table.classList.contains("col-sized");
+      const prevWidth = table.style.width;
+      let measured = 0;
+      try {
+        cols.remove();
+        table.style.removeProperty("width");
+        table.classList.remove("col-sized");
+        table.classList.add("col-measure");
+        for (const row of table.rows) {
+          const cell = row.cells[item.index];
+          if (cell && cell.colSpan === 1 && !row.hidden) {
+            measured = Math.max(measured, cell.getBoundingClientRect().width, cell.scrollWidth);
+          }
+        }
+      } finally {
+        table.classList.remove("col-measure");
+        table.style.width = prevWidth;
+        if (wasSized) {
+          table.insertBefore(cols, table.tHead);
+          table.classList.add("col-sized");
+        }
+      }
+      const target = clamp(item, Math.ceil(measured) + 12);
+      const startedAt = performance.now();
+      function tick(now) {
+        const t = motionOff.matches ? 1 : Math.min(1, Math.max(0, (now - startedAt) / 300));
+        const ease = t === 1 ? 1 : 1 - Math.exp(-5 * t) * Math.cos(5 * t);
+        change(item, start + (target - start) * ease);
+        if (t < 1) frame = requestAnimationFrame(tick);
+      }
+      tick(startedAt);
+    }
+
+    function finishDrag(e) {
+      if (!grab || grab.id !== e.pointerId) return;
+      const { item, moved, oldSizes } = grab;
+      grab = null;
+      item.bar.classList.remove("is-sizing");
+      if (e.type !== "pointerup") {
+        if (moved) {
+          sizes = oldSizes;
+          if (sizes) apply(); else restoreDefault();
+          layout();
+        }
+        tap = null;
+        return;
+      }
+      if (moved) { tap = null; return; }
+      const now = performance.now();
+      if (tap && tap.item === item && now - tap.time < 520) {
+        tap = null;
+        autoFit(item);
+      } else {
+        tap = { item, time: now };
+      }
+    }
+
+    items.forEach(item => {
+      const { bar, th } = item;
+      bar.onfocus = () => positionTag(item);
+      bar.onpointerenter = e => positionTag(item, e.clientY);
+      bar.onpointerdown = e => {
+        if (grab || e.button !== 0 || !e.isPrimary) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancelAnimationFrame(frame);
+        bar.setPointerCapture(e.pointerId);
+        grab = { id: e.pointerId, item, x: e.clientX, w: th.getBoundingClientRect().width, moved: false, oldSizes: sizes?.slice() || null };
+        bar.classList.add("is-sizing");
+        positionTag(item, e.clientY);
+      };
+      bar.onpointermove = e => {
+        if (!grab) { positionTag(item, e.clientY); return; }
+        if (grab.id !== e.pointerId) return;
+        const dx = e.clientX - grab.x;
+        if (!grab.moved && Math.abs(dx) < 2) return;
+        grab.moved = true;
+        change(item, grab.w + dx);
+        positionTag(item, e.clientY);
+      };
+      bar.onpointerup = bar.onpointercancel = bar.onlostpointercapture = finishDrag;
+      bar.onclick = e => { e.preventDefault(); e.stopPropagation(); };
+      bar.onkeydown = e => {
+        if (grab || !["ArrowLeft", "ArrowRight", "Enter", "Home"].includes(e.key)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cancelAnimationFrame(frame);
+        if (e.key === "Home") { restoreDefault(); return; }
+        if (e.key === "Enter") { autoFit(item); return; }
+        const step = (e.key === "ArrowRight" ? 1 : -1) * (e.shiftKey ? 16 : 4);
+        change(item, th.getBoundingClientRect().width + step);
+      };
+    });
+
+    const ro = new ResizeObserver(layout);
+    ro.observe(table);
+    items.forEach(i => ro.observe(i.th));
+    layout();
+    return { restoreDefault, layout };
+  }
+
+  renderGrouping();
+  renderTable();
+  const resizer = installColumnResize($("learning-table"));
+  $("reset-widths").addEventListener("click", () => resizer.restoreDefault());
+
+  const themeBtn = $("theme-toggle");
+  themeBtn.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题 · 深色" : "切换主题 · 浅色";
+  });
+})();
+</script>
+</body>
+</html>

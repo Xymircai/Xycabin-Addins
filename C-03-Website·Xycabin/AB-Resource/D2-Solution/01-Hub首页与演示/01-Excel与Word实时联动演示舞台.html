@@ -1,0 +1,812 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Excel 与 Word 实时联动演示舞台 · FinAxis 资产预览</title>
+<style>
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #2f5bd3; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: #e8eefc; }
+
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --control-radius: 12px;
+  --control-edge: color-mix(in srgb, var(--line-2) 60%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --control-shade: color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .18);
+  --shadow-lg: 0 2px 4px rgba(27, 33, 48, .05), 0 28px 56px -22px rgba(27, 33, 48, .24);
+  --font: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+  transition: --accent .4s ease, --accent-soft .4s ease;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --control-glint: rgb(255 255 255 / 26%);
+  --control-shade: rgb(0 0 0 / 28%);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, .32), 0 28px 56px -22px rgba(0, 0, 0, .68);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background:
+    radial-gradient(ellipse 62% 30rem at 50% -6%, color-mix(in srgb, var(--word) 14%, transparent), transparent),
+    radial-gradient(ellipse 46% 24rem at 92% 24%, color-mix(in srgb, var(--excel) 11%, transparent), transparent),
+    var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 3px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--control-glint), var(--shadow);
+  transition: border-color .2s, background-color .2s, transform .15s;
+}
+.theme-fab:hover { border-color: var(--word); color: var(--word); }
+.theme-fab:active { transform: translateY(1px); }
+
+.demo-shell {
+  max-width: 920px;
+  margin: 0 auto;
+  padding: 52px 24px 64px;
+}
+.demo-head {
+  margin-bottom: 24px;
+}
+.demo-eyebrow {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--word);
+  margin-bottom: 8px;
+}
+.demo-head h1 {
+  margin: 0 0 8px;
+  font-size: clamp(24px, 3vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+.demo-head p {
+  margin: 0;
+  color: var(--muted);
+  font-size: 14px;
+  max-width: 58ch;
+}
+
+.welcome-preview {
+  margin: 0;
+  padding: clamp(18px, 2.4vw, 28px);
+  border-radius: 22px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 86%, transparent);
+  box-shadow: var(--shadow);
+}
+.welcome-preview figcaption {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-bottom: 16px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink-2);
+}
+.welcome-preview-dot {
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--word);
+  box-shadow: 0 0 0 4px var(--word-soft);
+}
+.preview-badge {
+  margin-left: auto;
+  font-size: 12px;
+  font-weight: 500;
+  color: var(--muted);
+}
+
+.stage {
+  position: relative;
+  width: 100%;
+}
+.stage-inner {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.glow {
+  position: absolute;
+  width: 300px;
+  height: 300px;
+  border-radius: 50%;
+  pointer-events: none;
+  z-index: 0;
+}
+.glow.g1 { background: var(--excel); opacity: .12; filter: blur(44px); left: -24px; top: -10px; }
+.glow.g2 { background: var(--word); opacity: .13; filter: blur(48px); right: -24px; bottom: 0; }
+:root[data-theme="dark"] .glow { opacity: .2; }
+
+.win {
+  position: relative;
+  z-index: 1;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 14px;
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+  min-width: 0;
+}
+.win.sheet {
+  width: 94%;
+  padding-bottom: 24px;
+}
+.win.doc {
+  width: 78%;
+  margin-top: -16px;
+  align-self: flex-end;
+  z-index: 2;
+}
+.win-bar {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 12px;
+  border-bottom: 1px solid var(--line);
+  font-size: 12px;
+  color: var(--muted);
+}
+.win-bar .lights { display: flex; gap: 5px; }
+.win-bar .lights i { width: 8px; height: 8px; border-radius: 50%; background: var(--line-2); }
+.win-bar b { color: var(--ink); font-weight: 600; }
+.win-bar .app {
+  margin-left: auto;
+  font-size: 11px;
+  font-weight: 600;
+  padding: 2px 8px;
+  border-radius: 6px;
+}
+.win.sheet .app { color: var(--excel); background: var(--excel-soft); }
+.win.doc .app { color: var(--word); background: var(--word-soft); }
+
+.fxbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  height: 34px;
+  padding: 0 14px;
+  border-bottom: 1px solid var(--line);
+  font-size: 13px;
+}
+.fxbar .ref { width: 38px; color: var(--muted); font-weight: 600; }
+.fxbar .fx { color: var(--muted); font-style: italic; font-family: Georgia, serif; }
+.fxbar code { font-family: ui-monospace, Consolas, monospace; color: var(--ink); font-weight: 600; }
+
+.cells {
+  display: grid;
+  grid-template-columns: 32px 1.3fr 1fr 1fr;
+  font-size: 14px;
+}
+.cells > * {
+  min-height: 38px;
+  display: flex;
+  align-items: center;
+  padding: 6px 10px;
+  border-right: 1px solid var(--line);
+  border-bottom: 1px solid var(--line);
+  position: relative;
+}
+.cells > :nth-child(4n) { border-right: 0; }
+.cells .ax {
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  justify-content: center;
+  padding: 0;
+  user-select: none;
+}
+.cells .r { justify-content: flex-end; }
+.cells .b { font-weight: 650; }
+.cells .cell {
+  background: var(--surface);
+  border-top: 0;
+  border-left: 0;
+  text-align: right;
+  justify-content: flex-end;
+  cursor: cell;
+  transition: background-color .2s;
+}
+.cells .cell.dep { background: var(--amber-soft); }
+.cells .cell.sel {
+  box-shadow: inset 0 0 0 2px var(--excel);
+  z-index: 1;
+}
+.cells .cell input {
+  width: 100%;
+  min-width: 0;
+  height: 100%;
+  border: 0;
+  padding: 0;
+  background: transparent;
+  text-align: right;
+  color: var(--excel);
+  font-weight: 700;
+  outline: 0;
+  -moz-appearance: textfield;
+}
+.cells .cell input::-webkit-inner-spin-button,
+.cells .cell input::-webkit-outer-spin-button { -webkit-appearance: none; }
+.cells .cell input:focus-visible,
+.cells button.cell:focus-visible { outline: 2px dashed var(--word); outline-offset: -4px; border-radius: 0; }
+.cells .total::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: 2px;
+  height: 5px;
+  border-top: 1.5px solid var(--coral);
+  border-bottom: 1.5px solid var(--coral);
+  pointer-events: none;
+}
+
+.sheet-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 11px 14px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.sheet-foot label { white-space: nowrap; }
+.sheet-foot input[type="range"] {
+  flex: 1;
+  min-width: 0;
+  accent-color: var(--excel);
+  cursor: pointer;
+}
+
+.doc-body {
+  padding: 16px 20px 18px;
+  font-size: 15px;
+  line-height: 1.9;
+}
+.doc-body .report-heading {
+  display: block;
+  font-size: 14px;
+  margin-bottom: 8px;
+  color: var(--ink);
+}
+.doc-body p { margin: 0 0 12px; color: var(--ink-2); }
+.linked {
+  display: inline-block;
+  padding: 0 6px;
+  margin: 0 1px;
+  border-radius: 5px;
+  background: var(--word-soft);
+  color: var(--word);
+  font-weight: 700;
+  transition: background-color .28s, color .28s;
+}
+.linked.flash { animation: linked-flash .9s ease-out; }
+@keyframes linked-flash {
+  0% { background: var(--amber); color: #ffffff; }
+  45% { background: var(--excel-soft); color: var(--excel); }
+  100% { background: var(--word-soft); color: var(--word); }
+}
+
+.doc-status {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 12px;
+  color: var(--muted);
+  line-height: 1.6;
+}
+.doc-status i {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  flex: none;
+  background: var(--excel);
+  box-shadow: 0 0 0 3px var(--excel-soft);
+  transition: background-color .2s, box-shadow .2s;
+}
+.doc-status.is-paused i {
+  background: var(--amber);
+  box-shadow: 0 0 0 3px var(--amber-soft);
+}
+
+.overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+  z-index: 3;
+  overflow: visible;
+}
+.overlay g { transition: opacity .22s ease; }
+.overlay path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+.overlay .trace { stroke: var(--amber); stroke-width: 2; }
+.overlay .tip { fill: var(--amber); }
+.overlay .link {
+  stroke: var(--word);
+  stroke-width: 1.8;
+  stroke-dasharray: 5 6;
+  animation: link-dash 1.2s linear infinite;
+}
+.overlay .knob {
+  fill: var(--surface);
+  stroke: var(--word);
+  stroke-width: 2;
+}
+@keyframes link-dash {
+  to { stroke-dashoffset: -22; }
+}
+
+.stage-legend {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 14px;
+}
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+  min-height: 34px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12px;
+  font-weight: 500;
+  box-shadow: var(--shadow);
+  transition: border-color .2s, background-color .2s, opacity .2s;
+}
+.chip:hover { border-color: var(--word); }
+.chip i { width: 7px; height: 7px; border-radius: 50%; display: inline-block; }
+.amber-dot { background: var(--amber); }
+.word-dot { background: var(--word); }
+.excel-dot { background: var(--excel); }
+.chip[aria-pressed="false"] { opacity: .52; color: var(--muted); }
+.chip.demo-play.is-playing {
+  border-color: color-mix(in srgb, var(--excel) 48%, var(--line));
+  background: color-mix(in srgb, var(--excel-soft) 65%, var(--surface));
+}
+.demo-caption {
+  font-size: 12px;
+  color: var(--muted);
+  margin-inline-start: 2px;
+}
+#demo-reset { margin-inline-start: auto; }
+
+@media (max-width: 680px) {
+  .demo-shell { padding: 56px 14px 40px; }
+  .win.sheet { width: 100%; }
+  .win.doc { width: 90%; }
+  .cells { font-size: 13px; }
+  .doc-body { font-size: 14px; padding: 14px 16px; }
+  #demo-reset { margin-inline-start: 0; }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题（深色）</button>
+
+<main class="demo-shell">
+  <header class="demo-head">
+    <span class="demo-eyebrow">FinAxis · Hub 首屏演示</span>
+    <h1>Excel 与 Word 实时联动演示舞台</h1>
+    <p>修改「营业收入」数值或拖动滑块，自动重算毛利与增幅并闪烁同步至右侧报告段落；可点击单元格 B3/B4 查看公式栏与引用追踪变化。</p>
+  </header>
+
+  <figure class="welcome-preview">
+    <figcaption>
+      <span class="welcome-preview-dot" aria-hidden="true"></span>
+      <span>表格与文档联动演示</span>
+      <span id="demo-mode-badge" class="preview-badge">自动演示中</span>
+    </figcaption>
+
+    <div id="live-demo" class="stage" aria-label="表格与文档联动演示">
+      <div id="demo-stage" class="stage-inner">
+        <div class="glow g1" aria-hidden="true"></div>
+        <div class="glow g2" aria-hidden="true"></div>
+
+        <div class="win sheet">
+          <div class="win-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <b>利润简表.xlsx</b>
+            <span class="app">Excel-Iterate</span>
+          </div>
+          <div class="fxbar">
+            <span id="demo-ref" class="ref">B4</span>
+            <span class="fx" aria-hidden="true">fx</span>
+            <code id="demo-formula">=B2-B3</code>
+          </div>
+          <div class="cells num">
+            <div class="ax"></div><div class="ax">A</div><div class="ax">B</div><div class="ax">C</div>
+            <div class="ax">1</div><div class="b">项目</div><div class="r b">本年</div><div class="r b">上年</div>
+            <div class="ax">2</div><div>营业收入</div>
+            <div id="demo-b2" class="cell r dep" data-cell="B2">
+              <input id="demo-revenue" type="number" min="0" max="99999" step="10" value="560" aria-label="本年营业收入（万元）">
+            </div>
+            <div class="r">500</div>
+            <div class="ax">3</div><div>营业成本</div>
+            <button id="demo-b3" class="cell r dep" data-cell="B3" type="button" aria-label="选中单元格 B3，营业成本 350">350</button>
+            <div class="r">320</div>
+            <div class="ax">4</div><div class="b total">毛利</div>
+            <button id="demo-b4" class="cell r total b sel" data-cell="B4" type="button" aria-label="选中单元格 B4，毛利计算结果">210</button>
+            <div class="r total">180</div>
+          </div>
+          <div class="sheet-foot">
+            <label for="rev-range">拖动调整营业收入</label>
+            <input id="rev-range" type="range" min="300" max="900" step="10" value="560">
+          </div>
+        </div>
+
+        <div class="win doc">
+          <div class="win-bar">
+            <span class="lights" aria-hidden="true"><i></i><i></i><i></i></span>
+            <b>年度报告.docx</b>
+            <span class="app">WordUpdater</span>
+          </div>
+          <div class="doc-body">
+            <strong class="report-heading">经营情况</strong>
+            <p>
+              本年公司实现营业收入 <span id="demo-doc-revenue" class="linked num">560</span> 万元，毛利
+              <span id="demo-doc-profit" class="linked num">210</span> 万元，较上年<span id="demo-direction">增长</span>
+              <span id="demo-doc-growth" class="linked num">16.7%</span>。
+            </p>
+            <div id="demo-status-bar" class="doc-status" role="status" aria-live="polite">
+              <i aria-hidden="true"></i>
+              <span id="demo-status">3 处数据链接到利润简表，已同步</span>
+            </div>
+          </div>
+        </div>
+
+        <svg id="demo-overlay" class="overlay" aria-hidden="true">
+          <g id="trace-lines">
+            <path id="trace-one" class="trace"></path>
+            <path id="trace-two" class="trace"></path>
+            <circle id="trace-origin-one" class="tip" r="3"></circle>
+            <circle id="trace-origin-two" class="tip" r="3"></circle>
+            <path id="trace-tip" class="tip"></path>
+          </g>
+          <g id="link-lines">
+            <path id="doc-link" class="link"></path>
+            <circle id="link-start" class="knob" r="4"></circle>
+            <circle id="link-end" class="knob" r="4"></circle>
+          </g>
+        </svg>
+      </div>
+
+      <div class="stage-legend">
+        <button id="demo-trace" class="chip" type="button" aria-pressed="true">
+          <i class="amber-dot" aria-hidden="true"></i><span>追踪引用</span>
+        </button>
+        <button id="demo-link" class="chip" type="button" aria-pressed="true">
+          <i class="word-dot" aria-hidden="true"></i><span>链接到文档</span>
+        </button>
+        <button id="demo-play" class="chip demo-play" type="button" aria-pressed="true">
+          <i class="excel-dot" aria-hidden="true"></i><span id="demo-play-text">暂停演示</span>
+        </button>
+        <span class="demo-caption">可交互演示</span>
+        <button id="demo-reset" class="chip" type="button">重置演示</button>
+      </div>
+    </div>
+  </figure>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var themeBtn = $("theme-toggle");
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  function applyTheme(dark) {
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题（浅色）" : "切换主题（深色）";
+  }
+  themeBtn.addEventListener("click", function () {
+    applyTheme(root.dataset.theme !== "dark");
+  });
+
+  var COST = 350;
+  var LAST_YEAR_PROFIT = 180;
+  var defaultRevenue = Number($("demo-revenue").defaultValue);
+  var demoRevenue = defaultRevenue;
+  var traceEnabled = true;
+  var linkEnabled = true;
+  var selectedCell = "B4";
+
+  function formatMoney(value) {
+    return value.toLocaleString("zh-CN", { maximumFractionDigits: 0 });
+  }
+
+  function flashSyncedTargets() {
+    if (reduceMotion.matches) return;
+    var nodes = $("demo-stage").querySelectorAll(".linked, #demo-b4");
+    nodes.forEach(function (el) {
+      el.classList.remove("flash");
+      void el.offsetWidth;
+      el.classList.add("flash");
+    });
+  }
+
+  function updateDemo(rawValue, source, shouldFlash) {
+    var num = Number(rawValue);
+    if (!Number.isFinite(num) || rawValue === "") return;
+    demoRevenue = Math.round(Math.max(0, Math.min(99999, num)));
+    var profit = demoRevenue - COST;
+    var growth = ((profit - LAST_YEAR_PROFIT) / LAST_YEAR_PROFIT) * 100;
+
+    if (source !== "number") $("demo-revenue").value = String(demoRevenue);
+    $("rev-range").value = String(Math.max(300, Math.min(900, demoRevenue)));
+    $("demo-b4").textContent = formatMoney(profit);
+
+    var statusBar = $("demo-status-bar");
+    if (linkEnabled) {
+      $("demo-doc-revenue").textContent = formatMoney(demoRevenue);
+      $("demo-doc-profit").textContent = formatMoney(profit);
+      $("demo-doc-growth").textContent = Math.abs(growth).toFixed(1) + "%";
+      $("demo-direction").textContent = growth >= 0 ? "增长" : "下降";
+      $("demo-status").textContent = "3 处数据链接到利润简表，已同步";
+      statusBar.classList.remove("is-paused");
+      if (shouldFlash !== false) flashSyncedTargets();
+    } else {
+      $("demo-status").textContent = "链接已暂停 · 文档保留上次同步结果";
+      statusBar.classList.add("is-paused");
+    }
+
+    requestAnimationFrame(drawDemo);
+  }
+
+  function selectDemoCell(isCost) {
+    selectedCell = isCost ? "B3" : "B4";
+    $("demo-ref").textContent = selectedCell;
+    $("demo-formula").textContent = isCost ? "350" : "=B2-B3";
+    $("demo-b3").classList.toggle("sel", isCost);
+    $("demo-b4").classList.toggle("sel", !isCost);
+    $("demo-b2").classList.toggle("dep", !isCost && traceEnabled);
+    $("demo-b3").classList.toggle("dep", !isCost && traceEnabled);
+    drawDemo();
+  }
+
+  function drawDemo() {
+    var stage = $("demo-stage");
+    var bounds = stage.getBoundingClientRect();
+    if (!bounds.width || !bounds.height) return;
+
+    var svg = $("demo-overlay");
+    svg.setAttribute("viewBox", "0 0 " + bounds.width + " " + bounds.height);
+
+    function anchor(id, rx, ry) {
+      var rect = $(id).getBoundingClientRect();
+      return {
+        x: rect.left - bounds.left + rect.width * rx,
+        y: rect.top - bounds.top + rect.height * ry
+      };
+    }
+
+    var a = anchor("demo-b2", 0.09, 0.5);
+    var b = anchor("demo-b3", 0.09, 0.5);
+    var c = anchor("demo-b4", 0.12, 0.5);
+
+    var sheetRect = stage.querySelector(".win.sheet").getBoundingClientRect();
+    var docRect = stage.querySelector(".win.doc").getBoundingClientRect();
+    var gap = docRect.left - bounds.left;
+    var wide = gap > 45;
+
+    var start = wide
+      ? { x: gap * 0.38, y: sheetRect.bottom - bounds.top - 4 }
+      : { x: bounds.width * 0.31, y: sheetRect.bottom - bounds.top };
+    var end = wide
+      ? { x: gap + 1, y: docRect.top - bounds.top + docRect.height * 0.46 }
+      : { x: bounds.width * 0.66, y: docRect.top - bounds.top };
+
+    var showTrace = traceEnabled && selectedCell === "B4";
+    $("trace-lines").style.opacity = showTrace ? "1" : "0";
+    $("link-lines").style.opacity = linkEnabled ? "1" : "0";
+
+    $("trace-one").setAttribute("d", "M" + a.x + "," + a.y + " Q" + (a.x - 25) + "," + c.y + " " + c.x + "," + c.y);
+    $("trace-two").setAttribute("d", "M" + b.x + "," + b.y + " Q" + (b.x - 15) + "," + c.y + " " + c.x + "," + c.y);
+    $("trace-tip").setAttribute("d", "M" + c.x + "," + c.y + " l-8,-5 v10 z");
+
+    var circles = [
+      ["trace-origin-one", a, 3],
+      ["trace-origin-two", b, 3],
+      ["link-start", start, 4],
+      ["link-end", end, 4]
+    ];
+    circles.forEach(function (item) {
+      var el = $(item[0]);
+      el.setAttribute("cx", String(item[1].x));
+      el.setAttribute("cy", String(item[1].y));
+      el.setAttribute("r", String(item[2]));
+    });
+
+    var linkPath = wide
+      ? "M" + start.x + "," + start.y + " V" + (end.y - 16) + " q0,16 16,16 H" + end.x
+      : "M" + start.x + "," + start.y + " C" + start.x + "," + end.y + " " + end.x + "," + start.y + " " + end.x + "," + end.y;
+    $("doc-link").setAttribute("d", linkPath);
+  }
+
+  $("demo-revenue").addEventListener("input", function () {
+    updateDemo(this.value, "number", true);
+  });
+  $("demo-revenue").addEventListener("change", function () {
+    updateDemo(this.value || "0", "change", false);
+    this.value = String(demoRevenue);
+  });
+  $("rev-range").addEventListener("input", function () {
+    updateDemo(this.value, "range", true);
+  });
+  $("demo-trace").addEventListener("click", function () {
+    traceEnabled = !traceEnabled;
+    this.setAttribute("aria-pressed", String(traceEnabled));
+    $("demo-b2").classList.toggle("dep", selectedCell === "B4" && traceEnabled);
+    $("demo-b3").classList.toggle("dep", selectedCell === "B4" && traceEnabled);
+    drawDemo();
+  });
+  $("demo-link").addEventListener("click", function () {
+    linkEnabled = !linkEnabled;
+    this.setAttribute("aria-pressed", String(linkEnabled));
+    updateDemo(demoRevenue, "toggle", linkEnabled);
+  });
+  $("demo-b3").addEventListener("click", function () { selectDemoCell(true); });
+  $("demo-b4").addEventListener("click", function () { selectDemoCell(false); });
+  $("demo-reset").addEventListener("click", function () {
+    traceEnabled = true;
+    linkEnabled = true;
+    $("demo-trace").setAttribute("aria-pressed", "true");
+    $("demo-link").setAttribute("aria-pressed", "true");
+    updateDemo(defaultRevenue, "reset", true);
+    selectDemoCell(false);
+  });
+
+  var demoRoot = $("live-demo");
+  var playBtn = $("demo-play");
+  var playText = $("demo-play-text");
+  var modeBadge = $("demo-mode-badge");
+  var samples = [640, 720, 510, 590, 680, defaultRevenue];
+  var playing = !reduceMotion.matches;
+  var sampleIndex = 0;
+  var timer = null;
+
+  function syncPlayback() {
+    clearInterval(timer);
+    var running = playing && !document.hidden;
+    playBtn.setAttribute("aria-pressed", String(playing));
+    playBtn.classList.toggle("is-playing", running);
+    playText.textContent = playing ? "暂停演示" : "播放演示";
+    modeBadge.textContent = running ? "自动演示中" : "手动交互模式";
+    if (running) {
+      timer = setInterval(function () {
+        updateDemo(samples[sampleIndex++ % samples.length], "auto", true);
+      }, 3600);
+    }
+  }
+
+  function pauseOnUserControl(event) {
+    if (!playing) return;
+    if (event.target === playBtn || playBtn.contains(event.target)) return;
+    if (event.target.closest("input, button, label")) {
+      playing = false;
+      syncPlayback();
+    }
+  }
+
+  ["focusin", "pointerdown", "input", "click"].forEach(function (name) {
+    demoRoot.addEventListener(name, pauseOnUserControl, true);
+  });
+
+  playBtn.addEventListener("click", function () {
+    playing = !playing;
+    if (playing && !linkEnabled) {
+      linkEnabled = true;
+      $("demo-link").setAttribute("aria-pressed", "true");
+      updateDemo(demoRevenue, "resume", true);
+    }
+    syncPlayback();
+  });
+
+  reduceMotion.addEventListener("change", function () {
+    if (reduceMotion.matches) {
+      playing = false;
+      syncPlayback();
+    }
+  });
+  document.addEventListener("visibilitychange", syncPlayback);
+
+  if (window.ResizeObserver) {
+    new ResizeObserver(function () {
+      requestAnimationFrame(drawDemo);
+    }).observe($("demo-stage"));
+  }
+  window.addEventListener("resize", function () {
+    requestAnimationFrame(drawDemo);
+  });
+
+  updateDemo(defaultRevenue, "init", false);
+  selectDemoCell(false);
+  syncPlayback();
+})();
+</script>
+</body>
+</html>

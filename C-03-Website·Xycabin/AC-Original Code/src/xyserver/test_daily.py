@@ -239,7 +239,10 @@ class DaybookTests(TestCase):
         self.assertEqual(Client().get(prefix + 'dusk-clear-hd.webp').status_code, 401)
         for invalid in ('sun-hd.webp', 'day-clear.webp', 'noon-clear-hd.webp', 'day-clear-uhd.webp', 'manifest.json'):
             self.assertEqual(self.client.get(prefix + invalid).status_code, 404)
-        bundle = settings.SITE_ROOT / 'AB-Graphic' / 'weather-v3.zip'
+        bundle = next((p for p in (
+            settings.SITE_ROOT / 'AB-Resource' / 'D1-Graphic' / 'weather-v3.zip',
+            settings.SITE_ROOT / 'AB-Graphic' / 'weather-v3.zip',
+        ) if p.exists()), settings.SITE_ROOT / 'AB-Resource' / 'D1-Graphic' / 'weather-v3.zip')
         staged = settings.SITE_ROOT / 'AD-Temporary Space' / 'build' / 'weather-release' / 'weather-v3.zip'
         if not bundle.exists() and not staged.exists():
             self.skipTest('weather-v3.zip not present in this checkout')
@@ -249,7 +252,7 @@ class DaybookTests(TestCase):
             import tempfile, shutil
             tmp = tempfile.TemporaryDirectory()
             self.addCleanup(tmp.cleanup)
-            art = Path(tmp.name) / 'AB-Graphic'
+            art = Path(tmp.name) / 'AB-Resource' / 'D1-Graphic'
             art.mkdir(parents=True)
             shutil.copy2(staged, art / 'weather-v3.zip')
             ctx = override_settings(SITE_ROOT=Path(tmp.name))

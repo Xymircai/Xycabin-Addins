@@ -1,0 +1,876 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>审计场景剧场与对照演示卡 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --home-pad: clamp(20px, 2.25vw, 34px);
+  --home-copy: color-mix(in srgb, var(--ink-2) 72%, var(--muted));
+  --control-edge: color-mix(in srgb, var(--line-2) 60%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .18);
+  --shadow-lg: 0 2px 4px rgba(27, 33, 48, .05), 0 28px 56px -22px rgba(27, 33, 48, .26);
+  --font: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --control-glint: rgb(255 255 255 / 26%);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 2px 4px rgba(0, 0, 0, .32), 0 28px 56px -22px rgba(0, 0, 0, .68);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 3px; border-radius: 6px; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--control-glint), var(--shadow);
+}
+.theme-fab:hover { border-color: var(--word); color: var(--word); }
+
+.wrap {
+  max-width: 1220px;
+  margin: 0 auto;
+  padding: 56px 28px 72px;
+}
+.sec-head {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  align-items: center;
+  gap: 10px 20px;
+  margin-bottom: clamp(20px, 2.4vw, 32px);
+}
+.sec-eyebrow {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--word);
+  margin-bottom: 4px;
+}
+.sec-head h1 {
+  margin: 0;
+  font-size: clamp(26px, 2.6vw, 36px);
+  line-height: 1.25;
+  letter-spacing: -.026em;
+}
+.home-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 44px;
+  padding: 0 4px;
+  border: 0;
+  background: none;
+  font-size: 14px;
+  font-weight: 600;
+  color: var(--word);
+}
+.home-link::after,
+.theatre-tab::after {
+  content: "";
+  display: block;
+  flex: none;
+  width: 13px;
+  height: 13px;
+  background: currentColor;
+  clip-path: polygon(15% 12%, 88% 12%, 88% 85%, 75% 85%, 75% 34%, 18% 91%, 9% 82%, 66% 25%, 15% 25%);
+}
+.home-link:hover, .home-link:focus-visible { text-decoration: underline; text-underline-offset: 4px; }
+
+.theatre-body {
+  display: grid;
+  grid-template-columns: minmax(300px, 35fr) minmax(0, 65fr);
+  align-items: center;
+  gap: clamp(24px, 4.5vw, 68px);
+}
+#theatre-tabs {
+  display: grid;
+  gap: 6px;
+  min-width: 0;
+}
+.theatre-tab {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 6px 16px;
+  text-align: left;
+  color: var(--ink);
+  padding: clamp(16px, 1.45vw, 22px);
+  border: 1px solid transparent;
+  border-radius: 14px;
+  background: transparent;
+  transition: background-color .18s, border-color .18s, color .18s;
+}
+.theatre-tab strong {
+  font-size: clamp(17px, 1.42vw, 20px);
+  line-height: 1.35;
+}
+.theatre-tab span {
+  grid-column: 1;
+  color: var(--home-copy);
+  font-size: 14px;
+  line-height: 1.6;
+}
+.theatre-tab::after {
+  grid-column: 2;
+  grid-row: 1 / 3;
+  transform: rotate(45deg);
+  opacity: 0;
+  transition: opacity .18s, transform .18s;
+}
+.theatre-tab:hover { background: var(--surface-2); }
+.theatre-tab[aria-selected="true"] {
+  background: var(--word-soft);
+  color: var(--word);
+  border-color: color-mix(in srgb, var(--word) 28%, transparent);
+}
+.theatre-tab[aria-selected="true"] span { color: color-mix(in srgb, var(--word) 72%, var(--ink-2)); }
+.theatre-tab[aria-selected="true"]::after { opacity: 1; }
+
+#theatre-preview {
+  display: grid;
+  align-content: center;
+  min-width: 0;
+  background: color-mix(in srgb, var(--word) 16%, #101829);
+  color: #ffffff;
+  gap: 14px;
+  padding: clamp(26px, 3.2vw, 48px) var(--home-pad) 18px;
+  border-radius: 18px;
+  box-shadow: var(--shadow-lg);
+}
+#theatre-preview:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+
+.demo-stage {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  grid-template-columns: 100%;
+  container-type: inline-size;
+  gap: 24px;
+  color: #f4f8ff;
+  --office: #12704b;
+  --tint: #def7ed;
+  --glow: #c4dcff;
+}
+.demo-stage[data-accent="pdf"] {
+  --office: #b74243;
+  --tint: #ffeded;
+  --glow: #ffc8bf;
+}
+.demo-window {
+  font: 500 clamp(10px, 2.4cqi, 15px)/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  width: min(100%, 40em);
+  min-width: 0;
+  border-radius: .85em;
+  background: #ffffff;
+  overflow: hidden;
+  color: #1e3043;
+  box-shadow: 0 1.4em 3em rgba(0, 0, 0, .28), 0 .2em .35em rgba(0, 0, 0, .14);
+  color-scheme: light;
+  text-align: left;
+}
+.demo-bar, .demo-ribbon, .demo-foot, .demo-fx {
+  display: flex;
+  align-items: center;
+  gap: 1em;
+  min-width: 0;
+}
+.demo-bar {
+  font-size: .89em;
+  height: 3em;
+  padding: 0 1.2em;
+  background: #edf1f6;
+  color: #34455d;
+}
+.demo-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--office);
+  width: 1.8em;
+  height: 1.8em;
+  border-radius: .35em;
+  color: #ffffff;
+  font-size: .9em;
+  font-weight: 750;
+  font-style: normal;
+}
+.demo-chrome { margin-left: auto; color: #6a7787; white-space: nowrap; font-size: .93em; }
+.demo-ribbon {
+  height: 3em;
+  font-size: .88em;
+  gap: 1.4em;
+  padding-inline: 1.3em;
+  color: #58677b;
+  white-space: nowrap;
+  border-bottom: 1px solid #dbe2ec;
+}
+.demo-ribbon b {
+  color: var(--office);
+  display: block;
+  position: relative;
+  line-height: 3em;
+}
+.demo-ribbon b::after {
+  content: "";
+  position: absolute;
+  inset: auto 0 0;
+  height: .21em;
+  border-radius: 1em;
+  background: var(--office);
+}
+.demo-ribbon em {
+  margin-left: auto;
+  background: var(--office);
+  font-style: normal;
+  color: #ffffff;
+  font-weight: 600;
+  border-radius: .45em;
+  padding: .2em .88em;
+  flex: none;
+}
+.demo-desk {
+  position: relative;
+  background: #ffffff;
+  min-height: 12.2em;
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: start;
+}
+.demo-fx {
+  background: #fafbfc;
+  padding: .45em 1.1em;
+  border-bottom: 1px solid #d5dfe9;
+  font-size: .86em;
+}
+.demo-fx i { font: italic 1.2em Georgia, serif; color: #637285; }
+.demo-fx div {
+  background: #ffffff;
+  flex: 1;
+  border: 1px solid #dce3eb;
+  padding: .16em .7em;
+  border-radius: .24em;
+  color: #1e3043;
+  font-family: ui-monospace, Consolas, monospace;
+}
+.demo-sheet {
+  display: grid;
+  grid-template-columns: 2.6em repeat(var(--columns), minmax(0, 1fr));
+  text-align: center;
+  grid-auto-rows: minmax(2.75em, auto);
+  font-size: .94em;
+}
+.demo-sheet > * {
+  min-width: 0;
+  position: relative;
+  display: grid;
+  place-items: center;
+  font-style: normal;
+  overflow-wrap: anywhere;
+  border: solid #d4dee5;
+  border-width: 0 1px 1px 0;
+  padding: .25em;
+}
+.demo-sheet > i {
+  background: #eff3f6;
+  color: #647284;
+  font-size: .92em;
+}
+
+.demo-mark { position: relative; isolation: isolate; }
+.demo-mark > .demo-before,
+.demo-mark > .demo-after {
+  grid-area: 1 / 1;
+  max-width: 100%;
+  overflow-wrap: anywhere;
+  transition: opacity .22s ease;
+}
+.demo-mark > .demo-after { opacity: 0; font-weight: 700; color: var(--office); }
+.demo-mark::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--office);
+  background: color-mix(in srgb, var(--office) 13%, transparent);
+  pointer-events: none;
+  opacity: .25;
+  transition: opacity .22s ease, background-color .22s ease;
+}
+.demo-stage[data-scene="excel-02-1"].is-after .demo-mark::after {
+  background: rgba(217, 139, 22, .2);
+  border-color: #d98b16;
+}
+.demo-stage[data-scene="excel-02-1"].is-after .demo-mark > .demo-after {
+  color: #9e6006;
+}
+
+.demo-pointer {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  width: 1.45em;
+  height: 1.7em;
+  left: 62%;
+  top: 48%;
+  filter: drop-shadow(.08em .18em .16em rgba(22, 36, 60, .35));
+  pointer-events: none;
+}
+.demo-pointer::after,
+.demo-pointer::before { position: absolute; content: ""; }
+.demo-pointer::after {
+  inset: 0;
+  background: #15233b;
+  clip-path: polygon(0 0, 100% 53%, 56% 59%, 84% 96%, 62% 100%, 36% 65%, 8% 92%);
+}
+.demo-pointer::before {
+  width: 2em;
+  height: 2em;
+  left: -1em;
+  top: -1em;
+  border-radius: 50%;
+  border: .12em solid var(--office);
+  opacity: 0;
+}
+
+.demo-foot {
+  background: #f5f7fa;
+  color: #496079;
+  padding: 0 1.3em;
+  border-top: 1px solid #dae1ed;
+  min-height: 2.7em;
+  font-size: .84em;
+  transition: background-color .24s ease, color .24s ease;
+}
+.demo-foot small { margin-left: auto; }
+.demo-ready {
+  border-radius: 50%;
+  width: .66em;
+  height: .66em;
+  background: var(--office);
+  flex: none;
+}
+.demo-message { display: grid; min-width: 0; }
+.demo-message > span { grid-area: 1 / 1; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.demo-message > .demo-after { opacity: 0; font-weight: 600; }
+
+.demo-stage.is-after .demo-before { opacity: 0; }
+.demo-stage.is-after .demo-after,
+.demo-stage.is-after .demo-mark::after { opacity: 1; }
+.demo-stage.is-after .demo-pointer { display: none; }
+.demo-stage.is-after .demo-foot { background: var(--tint); color: var(--office); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-stage:not(.is-after):not(.manual) .demo-after { animation: case-reveal 4.6s ease-in-out 1; }
+  .demo-stage:not(.is-after):not(.manual) .demo-before { animation: case-original 4.6s ease-in-out 1; }
+  .demo-stage:not(.is-after):not(.manual) .demo-mark::after { animation: case-select 4.6s ease-out 1; }
+  .demo-stage:not(.is-after):not(.manual) .demo-pointer { animation: case-aim 4.6s ease-in-out 1; }
+  .demo-stage:not(.is-after):not(.manual) .demo-pointer::before { animation: case-ripple 4.6s ease-out 1; }
+  .demo-stage.is-after .demo-after { animation: case-confirm .26s ease-out both; }
+}
+@keyframes case-aim {
+  0%, 6% { transform: translate(4em, 2em); opacity: 0; }
+  18% { opacity: 1; }
+  32%, 42% { transform: none; opacity: 1; }
+  36% { transform: scale(.76); }
+  68%, 100% { transform: translate(1.2em, .5em); opacity: 0; }
+}
+@keyframes case-ripple {
+  0%, 32%, 100% { opacity: 0; transform: scale(.15); }
+  38% { opacity: .95; }
+  54% { opacity: 0; transform: scale(1.5); }
+}
+@keyframes case-select {
+  0%, 28%, 100% { opacity: .2; clip-path: inset(0 100% 0 0); }
+  42%, 84% { opacity: 1; clip-path: inset(0); }
+  94% { opacity: .25; clip-path: inset(0); }
+}
+@keyframes case-reveal {
+  0%, 36%, 96%, 100% { opacity: 0; }
+  44%, 86% { opacity: 1; }
+}
+@keyframes case-original {
+  0%, 36%, 96%, 100% { opacity: 1; }
+  44%, 86% { opacity: 0; }
+}
+@keyframes case-confirm {
+  from { opacity: .15; filter: blur(2px); }
+  to { opacity: 1; filter: none; }
+}
+
+.demo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 10px;
+  font: 500 13px/1.2 var(--font);
+}
+.demo-state,
+.demo-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 44px;
+  border-radius: 12px;
+  padding: 0 18px;
+  white-space: nowrap;
+}
+.demo-state {
+  border: 0;
+  background: transparent;
+  color: #e3ecfc;
+}
+.demo-state::before {
+  content: "";
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: #b5c9e5;
+  box-shadow: 0 0 9px rgba(194, 216, 255, .6);
+}
+.demo-stage.is-after .demo-state { color: #94f6c4; }
+.demo-stage.is-after .demo-state::before {
+  background: #76f2b4;
+  box-shadow: 0 0 9px rgba(70, 249, 159, .75);
+}
+.demo-toggle {
+  border: 1px solid rgba(255, 255, 255, .2);
+  color: #0e1f34;
+  background: var(--glow);
+  font-weight: 700;
+  min-width: 118px;
+  transition: filter .16s, background-color .16s, color .16s;
+}
+.demo-toggle:hover { filter: brightness(1.07); }
+.demo-toggle:focus-visible { outline: 2px solid #ffffff; outline-offset: 3px; }
+.demo-stage.is-after .demo-toggle {
+  color: #eff7ff;
+  background: rgba(255, 255, 255, .14);
+}
+.demo-caption-text {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+}
+
+.theatre-links {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 26px;
+  justify-content: center;
+}
+#theatre-preview .home-link { color: #edf4ff; }
+#theatre-preview .home-link:focus-visible { outline-color: #ffffff; }
+
+.theatre-toast {
+  position: fixed;
+  left: 50%;
+  bottom: 26px;
+  transform: translate(-50%, 20px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 60;
+  max-width: calc(100vw - 32px);
+  padding: 11px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 500;
+  box-shadow: var(--shadow-lg);
+  transition: opacity .22s ease, transform .22s ease;
+}
+.theatre-toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 880px) {
+  .theatre-body { grid-template-columns: minmax(0, 1fr); gap: 18px; }
+  #theatre-tabs { grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+  .theatre-tab {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    padding: 12px 6px;
+    min-height: 48px;
+    text-align: center;
+  }
+  .theatre-tab strong { font-size: 14px; }
+  .theatre-tab span, .theatre-tab::after { display: none; }
+}
+@media (max-width: 620px) {
+  .wrap { padding: 56px 14px 48px; }
+  #theatre-tabs { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px; }
+  #theatre-preview { padding: 22px 12px 14px; }
+  .demo-window { font-size: clamp(9px, 3.6cqi, 13px); }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题（深色）</button>
+
+<main class="wrap">
+  <section id="welcome-theatre" aria-labelledby="welcome-theatre-title">
+    <div class="sec-head">
+      <div>
+        <span class="sec-eyebrow">FinAxis · Hub 精选交互剧场</span>
+        <h1 id="welcome-theatre-title">审计场景剧场</h1>
+      </div>
+      <button id="all-guides-link" class="home-link" type="button">全部操作指南</button>
+    </div>
+
+    <div class="theatre-body">
+      <div id="theatre-tabs" role="tablist" aria-label="选择审计场景"></div>
+      <div id="theatre-preview" role="tabpanel" tabindex="0"></div>
+    </div>
+  </section>
+</main>
+
+<div id="toast" class="theatre-toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  var root = document.documentElement;
+  var themeBtn = document.getElementById("theme-toggle");
+  themeBtn.addEventListener("click", function () {
+    var dark = root.dataset.theme !== "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题（浅色）" : "切换主题（深色）";
+  });
+
+  var toastEl = document.getElementById("toast");
+  var toastTimer = null;
+  function notify(message) {
+    clearTimeout(toastTimer);
+    toastEl.textContent = message;
+    toastEl.classList.add("show");
+    toastTimer = setTimeout(function () {
+      toastEl.classList.remove("show");
+    }, 2800);
+  }
+
+  document.getElementById("all-guides-link").addEventListener("click", function () {
+    notify("离线预览提示：生产环境将跳转至 #addins（WPS 加载项全部操作指南）");
+  });
+
+  function mark(before, after) {
+    return { before: before, after: after === undefined ? before : after };
+  }
+
+  var SCENES = [
+    {
+      id: "10",
+      sceneKey: "excel-10-3",
+      title: "往来抵消",
+      detail: "核对内部应收和应付，预览抵消分录。",
+      stepsCount: 3,
+      route: "#guide/excel/feature/9",
+      windowTitle: "抵消分录",
+      action: "写入分录",
+      formula: "新建工作表  ·  抵消分录",
+      result: "写入 2 行，跳过 0 行",
+      rows: [
+        [1, "科目", "借方", "贷方", "余额"],
+        [2, "应付", "8,000", "", mark("8,000", "0")],
+        [3, "应收", "", "8,000", mark("8,000", "0")]
+      ]
+    },
+    {
+      id: "02",
+      sceneKey: "excel-02-1",
+      title: "公式追踪",
+      detail: "从金额单元格找到数量和单价。",
+      stepsCount: 3,
+      route: "#guide/excel/feature/1",
+      windowTitle: "销售明细.xlsx",
+      action: "追踪引用",
+      formula: "=B5*C5",
+      result: "D5 引用 B5 和 C5",
+      rows: [
+        [4, "编号", "数量", "单价", "金额"],
+        [5, "A-01", mark("8", "8 · B5"), mark("120", "120 · C5"), "960"],
+        [6, "A-02", "2", "40", "80"]
+      ]
+    },
+    {
+      id: "09",
+      sceneKey: "excel-09-2",
+      title: "批量复制与合并",
+      detail: "两张表列序不同，按表头匹配数据。",
+      stepsCount: 3,
+      route: "#guide/excel/feature/8",
+      related: { title: "批量复制数据", route: "#guide/excel/feature/copy" },
+      windowTitle: "列映射预检",
+      action: "读取表头",
+      formula: "来源  ·  乙表.xlsx",
+      result: "未发现缺失列",
+      rows: [
+        [1, "目标列", "来源列", "状态"],
+        [2, "A 客户名称", "C 客户名称", mark("待核对", "已匹配")],
+        [3, "B 金额", "A 金额", mark("待核对", "已匹配")]
+      ]
+    },
+    {
+      id: "12",
+      sceneKey: "excel-12-7",
+      title: "OCR 与 PDF",
+      detail: "提取回单编号，写入核对结果表。",
+      stepsCount: 7,
+      route: "#guide/excel/feature/11",
+      related: { title: "PDF 导出与合并", route: "#guide/word/feature/pdf-export" },
+      windowTitle: "OCR 提取结果",
+      action: "写入结果",
+      formula: "输出  ·  第 4 列",
+      result: "已写入 2 行并适配列宽",
+      rows: [
+        [1, "序号", "文件名", "类型", "组合值"],
+        [2, "01", "回单", "PDF", mark("—", "00218")],
+        [3, "02", "发票", "PDF", mark("—", "00156")]
+      ]
+    }
+  ];
+
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildStage(scene) {
+    var stage = el("div", "demo-stage");
+    stage.dataset.scene = scene.sceneKey;
+
+    var win = el("div", "demo-window");
+    win.setAttribute("aria-hidden", "true");
+
+    var bar = el("div", "demo-bar");
+    bar.append(el("i", "demo-logo", "X"), el("b", "", scene.windowTitle), el("span", "demo-chrome", "─　□　×"));
+
+    var ribbon = el("div", "demo-ribbon");
+    ribbon.append(el("span", "", "文件"), el("span", "", "开始"), el("b", "", "Excel-Iterate"), el("em", "", scene.action));
+
+    var desk = el("div", "demo-desk");
+    var fx = el("div", "demo-fx");
+    fx.append(el("i", "", "ƒx"), el("div", "", scene.formula));
+    desk.append(fx);
+
+    var columns = scene.rows[0].length - 1;
+    var grid = el("div", "demo-sheet");
+    grid.style.setProperty("--columns", String(columns));
+    grid.append(el("i", "", "◢"));
+    for (var col = 0; col < columns; col++) {
+      grid.append(el("i", "", String.fromCharCode(65 + col)));
+    }
+
+    var pointerTarget = null;
+    scene.rows.forEach(function (row) {
+      grid.append(el("i", "", String(row[0])));
+      for (var c = 1; c < row.length; c++) {
+        var data = row[c];
+        var cell = el("div");
+        if (data && typeof data === "object") {
+          cell.classList.add("demo-mark");
+          cell.append(el("span", "demo-before", data.before), el("span", "demo-after", data.after));
+          if (!pointerTarget) pointerTarget = cell;
+        } else {
+          cell.append(el("span", "", data));
+        }
+        grid.append(cell);
+      }
+    });
+    if (pointerTarget) pointerTarget.append(el("i", "demo-pointer"));
+    desk.append(grid);
+
+    var foot = el("div", "demo-foot");
+    var message = el("div", "demo-message");
+    message.append(el("span", "demo-before", "就绪  ·  " + scene.action), el("span", "demo-after", scene.result));
+    foot.append(el("i", "demo-ready"), message, el("small", "", "100%"));
+
+    win.append(bar, ribbon, desk, foot);
+
+    var controls = el("div", "demo-actions");
+    var state = el("span", "demo-state", "操作前");
+    state.setAttribute("aria-live", "polite");
+    var caption = el("span", "demo-caption-text");
+    caption.setAttribute("aria-live", "polite");
+
+    var toggle = el("button", "demo-toggle", scene.action);
+    toggle.type = "button";
+    toggle.setAttribute("aria-pressed", "false");
+
+    function setAfter(after) {
+      stage.classList.toggle("is-after", after);
+      state.textContent = after ? "已生效" : "操作前";
+      caption.textContent = scene.title + "，" + (after ? scene.result : scene.action);
+      toggle.textContent = after ? "还原示例" : scene.action;
+      toggle.setAttribute("aria-pressed", String(after));
+    }
+
+    toggle.addEventListener("click", function () {
+      stage.classList.add("manual");
+      setAfter(!stage.classList.contains("is-after"));
+    });
+
+    setAfter(false);
+    controls.append(state, toggle);
+    stage.append(win, controls, caption);
+    return stage;
+  }
+
+  var tabsEl = document.getElementById("theatre-tabs");
+  var previewEl = document.getElementById("theatre-preview");
+  var verticalQuery = window.matchMedia("(min-width: 881px)");
+
+  function syncOrientation() {
+    tabsEl.setAttribute("aria-orientation", verticalQuery.matches ? "vertical" : "horizontal");
+  }
+  syncOrientation();
+  verticalQuery.addEventListener("change", syncOrientation);
+
+  function selectScene(index, shouldFocus) {
+    var scene = SCENES[index];
+    var activeTab = tabsEl.children[index];
+
+    Array.from(tabsEl.children).forEach(function (tab) {
+      var selected = tab === activeTab;
+      tab.tabIndex = selected ? 0 : -1;
+      tab.setAttribute("aria-selected", String(selected));
+    });
+    if (shouldFocus) activeTab.focus({ preventScroll: true });
+
+    previewEl.setAttribute("aria-labelledby", activeTab.id);
+
+    var stage = buildStage(scene);
+    var links = el("div", "theatre-links");
+
+    var fullLink = el("button", "home-link", "完整剧场 · " + scene.stepsCount + " 步");
+    fullLink.type = "button";
+    fullLink.setAttribute("aria-label", "打开" + scene.title + "完整剧场，共 " + scene.stepsCount + " 步");
+    fullLink.addEventListener("click", function () {
+      notify("离线预览提示：生产环境将打开「" + scene.title + "」完整剧场（" + scene.route + "）");
+    });
+    links.append(fullLink);
+
+    if (scene.related) {
+      var relLink = el("button", "home-link", scene.related.title);
+      relLink.type = "button";
+      relLink.addEventListener("click", function () {
+        notify("离线预览提示：生产环境将跳转关联指南「" + scene.related.title + "」（" + scene.related.route + "）");
+      });
+      links.append(relLink);
+    }
+
+    previewEl.replaceChildren(stage, links);
+  }
+
+  SCENES.forEach(function (scene, index) {
+    var tab = el("button", "theatre-tab");
+    tab.type = "button";
+    tab.id = "cabin-scene-" + scene.id;
+    tab.setAttribute("role", "tab");
+    tab.setAttribute("aria-controls", "theatre-preview");
+    tab.append(el("strong", "", scene.title), el("span", "", scene.detail));
+    tab.addEventListener("click", function () {
+      selectScene(index, false);
+    });
+    tabsEl.append(tab);
+  });
+
+  tabsEl.addEventListener("keydown", function (event) {
+    var tabs = Array.from(tabsEl.children);
+    var current = tabs.indexOf(event.target);
+    if (current < 0) return;
+
+    var moves = verticalQuery.matches
+      ? { ArrowUp: current - 1, ArrowDown: current + 1 }
+      : { ArrowLeft: current - 1, ArrowRight: current + 1 };
+    moves.Home = 0;
+    moves.End = SCENES.length - 1;
+
+    if (!Object.prototype.hasOwnProperty.call(moves, event.key)) return;
+    event.preventDefault();
+    var target = (moves[event.key] + SCENES.length) % SCENES.length;
+    selectScene(target, true);
+  });
+
+  selectScene(0, false);
+})();
+</script>
+</body>
+</html>

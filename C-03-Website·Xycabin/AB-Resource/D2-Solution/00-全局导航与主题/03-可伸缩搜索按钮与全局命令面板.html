@@ -1,0 +1,639 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>03 · 可伸缩搜索按钮与全局命令面板 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --control-edge: color-mix(in srgb, var(--line-2) 65%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 28px -14px rgb(27 33 48 / 14%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --control-glint: rgb(255 255 255 / 26%);
+  --shadow: 0 2px 10px rgb(0 0 0 / 34%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse 65% 32rem at 20% 0%, color-mix(in srgb, var(--word) 14%, transparent), transparent 76%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.65 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 模拟顶栏 */
+.top {
+  position: sticky; top: 0; z-index: 30; height: 68px;
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.top-inner {
+  max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.brand { font-size: 20px; font-weight: 740; letter-spacing: -.03em; display: inline-flex; align-items: center; gap: 8px; }
+.brand span { color: var(--word); }
+.header-actions { display: flex; align-items: center; gap: 10px; }
+
+/* 顶栏可伸缩搜索触发按钮：放大镜固定在右侧，胶囊与文案向左弹性同步伸缩 */
+.top #search-open {
+  --search-motion: .54s cubic-bezier(.2, 1.3, .42, 1);
+  position: relative;
+  isolation: isolate;
+  width: 44px;
+  min-width: 44px;
+  height: 36px;
+  min-height: 36px;
+  overflow: visible;
+  padding: 0 13px 0 0;
+  border: 0;
+  border-radius: 26px;
+  background: transparent;
+  box-shadow: none;
+  flex-shrink: 0;
+  display: flex;
+  justify-content: flex-end;
+  align-items: center;
+  gap: 0;
+  color: var(--ink);
+  transition: width var(--search-motion);
+}
+@supports (transition-timing-function: linear(0, 1)) {
+  .top #search-open {
+    --search-motion: .54s linear(0, .14 8%, .53 18%, .9 30%, 1.064 43%, 1.035 52%, .98 70%, 1.004 88%, 1);
+  }
+}
+.top #search-open::before {
+  content: "";
+  position: absolute;
+  inset: 0 0 0 auto;
+  width: 100%;
+  height: 100%;
+  border-radius: 26px;
+  border: 1px solid var(--control-edge);
+  background: linear-gradient(145deg, var(--word-soft), var(--surface));
+  box-shadow: inset 0 1px var(--control-glint), 0 3px 10px #0a17351a;
+  z-index: -1;
+  transition: width var(--search-motion), border-color 160ms ease;
+}
+.top #search-open svg {
+  flex: none;
+  width: 18px;
+  height: 18px;
+  position: relative;
+  color: var(--word);
+}
+.top #search-open .label {
+  display: block;
+  position: absolute;
+  right: 39px;
+  opacity: 0;
+  white-space: nowrap;
+  font-size: 13px;
+  font-weight: 550;
+  color: var(--ink-2);
+  pointer-events: none;
+  transform-origin: right center;
+  transform: scaleX(.1);
+  letter-spacing: 0;
+  transition: transform var(--search-motion), letter-spacing var(--search-motion), opacity .12s ease;
+}
+.top #search-open:is(:hover, :focus-visible) {
+  z-index: 6;
+  width: 152px;
+}
+.top #search-open:is(:hover, :focus-visible)::before {
+  border-color: color-mix(in srgb, var(--word) 45%, var(--line));
+}
+.top #search-open:is(:hover, :focus-visible) .label {
+  opacity: 1;
+  transform: none;
+  transition-delay: 0s, 0s, .08s;
+}
+/* 宽屏常驻伸展模式（模拟 >=1780px 下的行为） */
+.top #search-open.wide-mode {
+  --search-spread: 7px;
+  width: 152px;
+}
+.top #search-open.wide-mode .label {
+  opacity: 1;
+  transform: none;
+}
+.top #search-open.wide-mode:is(:hover, :focus-visible)::before {
+  width: calc(100% + 3 * var(--search-spread));
+}
+.top #search-open.wide-mode:is(:hover, :focus-visible) .label {
+  transform: translateX(calc(-1 * var(--search-spread)));
+  letter-spacing: calc(var(--search-spread) / 7);
+}
+
+.kbd {
+  display: inline-flex; align-items: center; padding: 2px 7px; border-radius: 6px;
+  border: 1px solid var(--line-2); background: var(--surface-2); color: var(--muted);
+  font-size: 12px; font-family: Consolas, monospace;
+}
+
+/* 全局命令面板 <dialog id="search-dialog"> */
+dialog { border: 0; padding: 0; background: transparent; color: var(--ink); max-width: none; max-height: none; }
+#search-dialog {
+  margin: clamp(14px, 9dvh, 88px) auto auto;
+  width: min(718px, calc(100vw - 28px));
+  border: 1px solid var(--control-edge);
+  border-radius: 22px;
+  background: var(--surface);
+  box-shadow: 0 24px 100px -10px #02091c73;
+  overflow: hidden;
+}
+#search-dialog::backdrop {
+  background: #060d205e;
+  -webkit-backdrop-filter: blur(9px);
+  backdrop-filter: blur(9px);
+}
+@media (prefers-reduced-motion: no-preference) {
+  #search-dialog[open] { animation: finder-in .32s cubic-bezier(.2, .8, .23, 1.16); }
+}
+@keyframes finder-in {
+  from { opacity: .2; transform: translateY(-8px) scale(.92, .97); }
+  to { opacity: 1; transform: none; }
+}
+#search-dialog .palette {
+  width: 100%; display: flex; flex-direction: column; max-height: 80dvh;
+  background: radial-gradient(ellipse 76% 130px at 0 0, color-mix(in srgb, var(--word) 12%, transparent), transparent), var(--surface);
+  overflow: hidden;
+}
+#search-dialog .palette-in {
+  display: flex; align-items: center; gap: 12px; padding: 13px 17px; flex: none;
+}
+#search-dialog .palette-in svg { width: 22px; height: 22px; color: var(--word); flex: none; }
+#site-search {
+  flex: 1; min-width: 0; height: 37px; padding: 0; border: 0; outline: none;
+  background: transparent; font-size: 17px; color: var(--ink);
+}
+#site-search::-webkit-search-cancel-button { display: none; }
+#site-search::placeholder { color: var(--muted); opacity: .88; }
+.finder-clear, #search-close {
+  display: flex; justify-content: center; align-items: center; height: 30px; flex: none;
+  border: 1px solid transparent; background: transparent; color: var(--muted);
+}
+.finder-clear { width: 30px; border-radius: 50%; font-size: 19px; line-height: 1; }
+.finder-clear:hover { background: var(--surface-2); color: var(--ink); }
+#search-close {
+  width: 44px; border-radius: 9px; border-color: var(--line); background: var(--surface-2);
+  font-size: 12px; font-weight: 600;
+}
+#search-close:hover { border-color: var(--line-2); color: var(--ink); }
+
+.finder-tabs {
+  display: flex; flex: none; align-items: center; gap: 4px;
+  padding: 0 16px 12px; border-bottom: 1px solid var(--line);
+}
+.finder-filter {
+  color: var(--muted); padding: 6px 14px; background: transparent; border: 0;
+  min-height: 30px; font-size: 13px; font-weight: 550; border-radius: 18px;
+  transition: background-color 140ms ease, color 140ms ease;
+}
+.finder-filter:is([aria-pressed="true"], :hover) { color: var(--word); background: var(--word-soft); }
+.finder-count { margin-left: auto; font-size: 12px; color: var(--muted); font-variant-numeric: tabular-nums; white-space: nowrap; }
+
+.search-results {
+  padding: 7px; min-height: 0; overscroll-behavior: contain;
+  max-height: min(52dvh, 420px); overflow-y: auto;
+  scrollbar-width: thin; scrollbar-color: var(--line-2) transparent;
+}
+.search-result {
+  width: 100%; display: flex; align-items: center; padding: 10px 13px; gap: 12px; min-height: 60px;
+  background: none; border: 1px solid transparent; border-radius: 13px; text-align: left; color: var(--ink);
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.search-result.active {
+  border-color: color-mix(in srgb, var(--word) 32%, transparent);
+  background: var(--word-soft);
+}
+.resource-icon {
+  height: 34px; width: 34px; flex: none; border-radius: 10px; display: grid; place-items: center;
+  font-size: 14px; font-weight: 750;
+}
+.resource-icon.word { color: var(--word); background: var(--word-soft); }
+.resource-icon.excel { color: var(--excel); background: var(--excel-soft); }
+.resource-icon.skills { color: var(--amber); background: var(--amber-soft); }
+.resource-icon.tools { color: var(--coral); background: var(--coral-soft); }
+.result-content { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.result-content > * { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; line-height: 1.4; }
+.result-content strong { font-size: 14px; font-weight: 650; }
+.result-content span { font-size: 12px; color: var(--muted); }
+#search-dialog mark { color: var(--word); background: color-mix(in srgb, var(--word) 14%, transparent); border-radius: 4px; padding: 0 2px; font-weight: 700; }
+.finder-scope { font-size: 12px; color: var(--muted); max-width: 24%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.result-arrow { color: var(--word); font-size: 16px; opacity: 0; }
+.search-result.active .result-arrow { opacity: 1; }
+
+.finder-empty { min-height: 170px; display: grid; place-items: center; align-content: center; gap: 10px; font-size: 14px; }
+.finder-empty span { color: var(--muted); font-size: 13px; }
+.finder-empty button {
+  padding: 6px 14px; border: 0; border-radius: 18px; color: var(--word); background: var(--word-soft); font-weight: 600;
+}
+.palette-foot {
+  display: flex; align-items: center; gap: 14px; padding: 11px 17px; flex: none;
+  border-top: 1px solid var(--line); background: var(--surface-2); font-size: 12px; color: var(--muted);
+}
+.finder-hint { margin-right: auto; }
+
+/* 演示区 */
+.page { max-width: 1040px; margin: 0 auto; padding: 28px 24px 80px; display: grid; gap: 18px; }
+.card {
+  padding: 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 14px;
+}
+.card h1, .card h2 { margin: 0; font-size: 18px; }
+.card p { margin: 0; color: var(--ink-2); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.btn.primary { background: var(--word); border-color: var(--word); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #0b0f17; }
+.btn[aria-pressed="true"] { border-color: var(--word); color: var(--word); background: var(--word-soft); }
+.status-bar {
+  padding: 11px 15px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: 13px;
+}
+.log-list { display: grid; gap: 6px; margin: 0; padding: 0; list-style: none; font-size: 13px; color: var(--muted); }
+.log-list li {
+  padding: 8px 12px; border-radius: 10px; background: var(--bg); border: 1px solid var(--line);
+  display: flex; justify-content: space-between; gap: 12px;
+}
+.log-list strong { color: var(--ink); }
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 40;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+@media (prefers-reduced-motion: reduce) {
+  .top #search-open, .top #search-open::before, .top #search-open .label, #search-dialog[open] {
+    transition: none !important; animation: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">Fin<span>Axis</span> · 搜索与命令面板</div>
+    <div class="header-actions">
+      <button id="search-open" type="button" aria-label="搜索全部资源与指南" aria-haspopup="dialog" aria-keyshortcuts="Control+k Meta+k" title="搜索资源与指南 · Ctrl K">
+        <span class="label">搜索资源与指南</span>
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+          <circle cx="10" cy="10" r="6.5"/>
+          <path d="m16 16 5 5"/>
+        </svg>
+      </button>
+      <span class="kbd">Ctrl + K</span>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="card">
+    <h1>可伸缩搜索按钮与全局命令面板</h1>
+    <p>将鼠标悬停或 Tab 聚焦在右上角搜索图标上：放大镜锚定不动，左侧胶囊背景与“搜索资源与指南”文字以弹簧曲线同步向左展开。按 <span class="kbd">Ctrl+K</span> / <span class="kbd">Cmd+K</span> 或点击按钮打开原生 <code>&lt;dialog&gt;</code> 命令面板，支持多关键词分词 <code>&lt;mark&gt;</code> 高亮、四分类筛选、<code>↑</code>/<code>↓</code> 循环选中、<code>Enter</code> 跳转及 <code>Esc</code> 关闭并还原焦点。</p>
+    <div class="btn-row">
+      <button type="button" class="btn primary" id="demo-open-all">打开命令面板（全部）</button>
+      <button type="button" class="btn" id="demo-open-guides">按「指南」直达打开</button>
+      <button type="button" class="btn" id="toggle-wide-btn" aria-pressed="false">切换触发器形态：紧凑伸缩 / 宽屏常驻</button>
+    </div>
+    <div class="status-bar" id="status-msg" role="status" aria-live="polite">就绪：试试输入“公式”、“联动”或“Excel 下载”体验多词分词匹配与高亮。</div>
+  </section>
+
+  <section class="card">
+    <h2>最近跳转记录（模拟站内路由）</h2>
+    <ul class="log-list" id="route-log">
+      <li><span>等待从命令面板选择条目并按 Enter 或点击跳转…</span><strong>—</strong></li>
+    </ul>
+  </section>
+</main>
+
+<dialog id="search-dialog" aria-labelledby="search-title">
+  <div class="palette">
+    <div class="palette-in">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" aria-hidden="true">
+        <circle cx="10" cy="10" r="6.5"/>
+        <path d="m16 16 5 5"/>
+      </svg>
+      <label id="search-title" class="sr" for="site-search">搜索全部资源与指南</label>
+      <input id="site-search" type="search" maxlength="100" placeholder="搜索资源、功能或操作步骤…" autocomplete="off" aria-controls="search-results">
+      <button id="finder-clear" class="finder-clear" type="button" aria-label="清空搜索" hidden>×</button>
+      <button id="search-close" type="button" aria-label="关闭搜索">Esc</button>
+    </div>
+    <div class="finder-tabs" id="finder-tabs" role="group" aria-label="筛选搜索范围">
+      <button type="button" class="finder-filter" data-scope="全部" aria-pressed="true">全部</button>
+      <button type="button" class="finder-filter" data-scope="资源" aria-pressed="false">资源</button>
+      <button type="button" class="finder-filter" data-scope="指南" aria-pressed="false">指南</button>
+      <button type="button" class="finder-filter" data-scope="下载" aria-pressed="false">下载</button>
+      <span class="finder-count" id="finder-count" role="status">0 项</span>
+    </div>
+    <div id="search-results" class="search-results" role="listbox" aria-label="搜索结果"></div>
+    <div class="palette-foot">
+      <span class="finder-hint">资源与操作指南</span>
+      <span>↑ ↓ 选择</span>
+      <span>Enter 打开</span>
+      <span>Esc 关闭</span>
+    </div>
+  </div>
+</dialog>
+
+<button type="button" class="floating-theme" id="theme-switch-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const ITEMS = [
+    { kind: "资源", title: "Excel-Iterate 表格公式溯源插件", detail: "跨表追踪公式上下游引用，一键标亮异常与净值勾稽关系", scope: "WPS 加载项", badge: "X", tone: "excel", keywords: "excel 公式 溯源 追踪 单元格 审计 底稿", href: "#guide/excel/overview" },
+    { kind: "资源", title: "WordUpdater 表格-报告同步联动", detail: "将 Excel 关键指标绑定至 Word 正文与附注，一键无感刷新数据", scope: "WPS 加载项", badge: "W", tone: "word", keywords: "word 报告 联动 书签 自动更新 审计报告", href: "#guide/word/overview" },
+    { kind: "资源", title: "财务底稿核对 Skill 套件", detail: "面向 AI Agent 的科目试算平衡、附注勾稽与异常抽取工作流", scope: "Skill 仓库", badge: "S", tone: "skills", keywords: "skill ai 科目 试算 平衡 底稿 自动化", href: "#skills/audit-recon" },
+    { kind: "资源", title: "批量发票核对双栏工作台", detail: "自动解析电子发票明细并与账面入账记录逐行核对差异", scope: "效率工具", badge: "T", tone: "tools", keywords: "发票 核对 税务 差异 导出", href: "#tools/invoices" },
+    { kind: "指南", title: "公式引用链可视化追踪（上下游穿透）", detail: "选中汇总单元格 B4，按快捷键展开全部前导与从属单元格路径", scope: "Excel-Iterate", badge: "X", tone: "excel", keywords: "公式 追踪 穿透 前导 从属 快捷键", href: "#guide/excel/feature/0" },
+    { kind: "指南", title: "批量建立 Word 数值锚点与刷新校验", detail: "先在底稿命名区域，再于 Word 中插入动态字段并开启变动高亮", scope: "WordUpdater", badge: "W", tone: "word", keywords: "联动 锚点 数值 刷新 校验 高亮", href: "#guide/word/feature/1" },
+    { kind: "指南", title: "WPS 加载项信任中心与高 DPI 清晰度配置", detail: "解决首次安装未加载、弹窗缩放模糊或宏安全拦截的排查清单", scope: "启学指南", badge: "S", tone: "skills", keywords: "安装 信任中心 dpi 模糊 排查", href: "#learning/install-troubleshoot" },
+    { kind: "下载", title: "下载 Excel-Iterate v1.2.3 安装包", detail: "Windows 64 位独立签名安装包（含自动检测 WPS/Office 宿主）", scope: "WPS 加载项", badge: "↓", tone: "excel", keywords: "excel 下载 安装包 v1.2.3 离线", href: "#guide/excel/downloads" },
+    { kind: "下载", title: "下载 WordUpdater v1.0.9 安装包", detail: "同版本覆盖升级支持，保留本地历史模板与书签映射配置", scope: "WPS 加载项", badge: "↓", tone: "word", keywords: "word 下载 安装包 v1.0.9 升级", href: "#guide/word/downloads" },
+    { kind: "下载", title: "下载 FinAxis 离线工具合集压缩包", detail: "打包包含最新版本说明、快速入门 PDF 与常用校验模板", scope: "效率工具", badge: "↓", tone: "tools", keywords: "合集 压缩包 离线 下载 模板", href: "#welcome/downloads" }
+  ];
+
+  const dialog = document.getElementById("search-dialog");
+  const finder = document.getElementById("site-search");
+  const results = document.getElementById("search-results");
+  const clearBtn = document.getElementById("finder-clear");
+  const countEl = document.getElementById("finder-count");
+  const launch = document.getElementById("search-open");
+  const filterBtns = Array.from(document.querySelectorAll(".finder-filter"));
+  const statusMsg = document.getElementById("status-msg");
+  const routeLog = document.getElementById("route-log");
+
+  let scope = "全部";
+  let selectedIndex = 0;
+  let lastTrigger = launch;
+  let logInitialized = false;
+
+  // 纯 DOM 节点分词高亮，避免 innerHTML 拼接 XSS
+  function appendMarked(parent, text, words) {
+    const str = String(text || "");
+    const lower = str.toLowerCase();
+    let cursor = 0;
+    while (cursor < str.length) {
+      let first = str.length, hit = "";
+      for (const word of words) {
+        const pos = lower.indexOf(word, cursor);
+        if (pos !== -1 && pos < first) { first = pos; hit = word; }
+      }
+      if (first > cursor) parent.append(document.createTextNode(str.slice(cursor, first)));
+      if (!hit) break;
+      cursor = first + hit.length;
+      const m = document.createElement("mark");
+      m.textContent = str.slice(first, cursor);
+      parent.append(m);
+    }
+  }
+
+  function selectIndex(idx, scrollIntoView = true) {
+    const buttons = results.querySelectorAll("button.search-result");
+    if (!buttons.length) return;
+    selectedIndex = (idx + buttons.length) % buttons.length;
+    buttons.forEach((btn, i) => {
+      const active = i === selectedIndex;
+      btn.classList.toggle("active", active);
+      btn.setAttribute("aria-selected", String(active));
+      if (active) btn.setAttribute("aria-current", "true");
+      else btn.removeAttribute("aria-current");
+    });
+    if (scrollIntoView) buttons[selectedIndex].scrollIntoView({ block: "nearest" });
+  }
+
+  function recordNavigation(item) {
+    if (!logInitialized) {
+      routeLog.replaceChildren();
+      logInitialized = true;
+    }
+    const li = document.createElement("li");
+    const left = document.createElement("span");
+    left.textContent = "[" + item.kind + "] " + item.title;
+    const right = document.createElement("strong");
+    right.textContent = item.href;
+    li.append(left, right);
+    routeLog.prepend(li);
+    statusMsg.textContent = "已跳转至「" + item.title + "」（" + item.href + "），命令面板已关闭并恢复焦点。";
+  }
+
+  function renderSearch() {
+    const query = finder.value.trim().toLowerCase();
+    const words = [...new Set(query.split(/\s+/).filter(Boolean))];
+    const matches = [];
+    for (const item of ITEMS) {
+      if (scope !== "全部" && item.kind !== scope) continue;
+      const titleLower = item.title.toLowerCase();
+      const body = [item.title, item.scope, item.detail, item.keywords].join(" ").toLowerCase();
+      if (!words.every(w => body.includes(w))) continue;
+      const rank = query
+        ? (titleLower === query ? 0 : titleLower.startsWith(query) ? 1 : titleLower.includes(query) ? 2 : 3)
+        : (item.kind === "资源" ? 0 : 1);
+      matches.push({ item, rank });
+    }
+    matches.sort((a, b) => a.rank - b.rank);
+
+    filterBtns.forEach(b => b.setAttribute("aria-pressed", String(b.dataset.scope === scope)));
+    countEl.textContent = matches.length + " 项";
+    clearBtn.hidden = !finder.value;
+    results.replaceChildren();
+    results.scrollTop = 0;
+    selectedIndex = 0;
+
+    if (!matches.length) {
+      const empty = document.createElement("div");
+      empty.className = "finder-empty";
+      const h = document.createElement("strong");
+      h.textContent = "没有匹配项";
+      const tip = document.createElement("span");
+      tip.textContent = "试试其他关键词或切换全部分类";
+      const reset = document.createElement("button");
+      reset.type = "button";
+      reset.textContent = "重置搜索";
+      reset.addEventListener("click", () => {
+        scope = "全部";
+        finder.value = "";
+        renderSearch();
+        finder.focus();
+      });
+      empty.append(h, tip, reset);
+      results.append(empty);
+      return;
+    }
+
+    matches.forEach(({ item }, idx) => {
+      const btn = document.createElement("button");
+      btn.type = "button";
+      btn.className = "search-result";
+      btn.setAttribute("role", "option");
+      const icon = document.createElement("span");
+      icon.className = "resource-icon " + item.tone;
+      icon.setAttribute("aria-hidden", "true");
+      icon.textContent = item.badge;
+      const content = document.createElement("span");
+      content.className = "result-content";
+      const title = document.createElement("strong");
+      const detail = document.createElement("span");
+      appendMarked(title, item.title, words);
+      appendMarked(detail, item.detail, words);
+      content.append(title, detail);
+      const sc = document.createElement("small");
+      sc.className = "finder-scope";
+      sc.textContent = item.scope;
+      const arrow = document.createElement("span");
+      arrow.className = "result-arrow";
+      arrow.setAttribute("aria-hidden", "true");
+      arrow.textContent = "↵";
+      btn.append(icon, content, sc, arrow);
+      btn.addEventListener("click", () => {
+        closeDialog(true);
+        recordNavigation(item);
+      });
+      btn.addEventListener("pointermove", e => {
+        if (e.pointerType !== "touch" && !btn.classList.contains("active")) selectIndex(idx, false);
+      });
+      btn.addEventListener("focus", () => selectIndex(idx, false));
+      results.append(btn);
+    });
+    selectIndex(0, false);
+  }
+
+  function openSearch(initialScope = "全部", triggerEl = document.activeElement) {
+    if (dialog.open) { finder.focus({ preventScroll: true }); return; }
+    lastTrigger = triggerEl && triggerEl !== document.body ? triggerEl : launch;
+    scope = initialScope;
+    finder.value = "";
+    renderSearch();
+    dialog.showModal();
+    finder.focus({ preventScroll: true });
+    statusMsg.textContent = "命令面板已打开（范围：" + scope + "），使用 ↑/↓ 选择，Enter 跳转，Esc 关闭。";
+  }
+
+  function closeDialog(restoreFocus = true) {
+    if (!dialog.open) return;
+    dialog.close();
+    if (restoreFocus && lastTrigger?.isConnected) {
+      lastTrigger.focus({ preventScroll: true });
+    }
+  }
+
+  launch.addEventListener("click", () => openSearch("全部", launch));
+  document.getElementById("demo-open-all").addEventListener("click", e => openSearch("全部", e.currentTarget));
+  document.getElementById("demo-open-guides").addEventListener("click", e => openSearch("指南", e.currentTarget));
+  document.getElementById("search-close").addEventListener("click", () => {
+    closeDialog(true);
+    statusMsg.textContent = "已关闭命令面板并还原焦点。";
+  });
+  clearBtn.addEventListener("click", () => {
+    finder.value = "";
+    renderSearch();
+    finder.focus({ preventScroll: true });
+  });
+  filterBtns.forEach(btn => {
+    btn.addEventListener("click", () => {
+      scope = btn.dataset.scope;
+      renderSearch();
+      finder.focus({ preventScroll: true });
+    });
+  });
+  finder.addEventListener("input", renderSearch);
+  dialog.addEventListener("click", e => {
+    if (e.target === dialog) {
+      closeDialog(true);
+      statusMsg.textContent = "点击遮罩关闭了命令面板并还原焦点。";
+    }
+  });
+  dialog.addEventListener("keydown", e => {
+    if (e.isComposing) return;
+    if (e.key === "Escape") {
+      e.preventDefault();
+      e.stopPropagation();
+      closeDialog(true);
+      statusMsg.textContent = "已按 Esc 关闭命令面板并还原焦点至触发控件。";
+    } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+      e.preventDefault();
+      finder.focus({ preventScroll: true });
+      selectIndex(selectedIndex + (e.key === "ArrowDown" ? 1 : -1));
+    } else if (e.key === "Enter" && e.target === finder) {
+      e.preventDefault();
+      results.querySelectorAll("button.search-result")[selectedIndex]?.click();
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === "k") {
+      e.preventDefault();
+      if (dialog.open) finder.focus({ preventScroll: true });
+      else openSearch("全部", document.activeElement);
+    }
+  });
+
+  const toggleWide = document.getElementById("toggle-wide-btn");
+  toggleWide.addEventListener("click", () => {
+    const wide = launch.classList.toggle("wide-mode");
+    toggleWide.setAttribute("aria-pressed", String(wide));
+    statusMsg.textContent = wide
+      ? "已切换为宽屏常驻伸展模式：悬停时胶囊继续向外微微张开且字距微展。"
+      : "已切换为紧凑伸缩模式：放大镜锚定右侧，悬停/聚焦时胶囊与文字同步向左弹出。";
+  });
+
+  document.getElementById("theme-switch-btn").addEventListener("click", () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  });
+})();
+</script>
+</body>
+</html>

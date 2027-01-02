@@ -120,7 +120,7 @@ def main():
         shutil.copyfile(args.html, program / 'XyCabin.html')
         config = 'C3-XycabinSite_Configure.py'
         shutil.copyfile(SITE / 'AA-Program' / config, program / config)
-        shutil.copytree(SITE / 'AB-Graphic', root / 'AB-Graphic', symlinks=True,
+        shutil.copytree(SITE / 'AB-Resource', root / 'AB-Resource', symlinks=True,
                         ignore=shutil.ignore_patterns('*.zip'))
         scripts = root / 'AC-Original Code/src'
         scripts.mkdir(parents=True)

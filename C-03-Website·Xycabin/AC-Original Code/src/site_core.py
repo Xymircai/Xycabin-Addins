@@ -49,6 +49,9 @@ def load(path):
     return module
 
 
+RESOURCE_DIR = 'AB-Resource'
+GRAPHIC_DIR, SOLUTION_DIR, VIDEO_DIR, MUSIC_DIR = 'D1-Graphic', 'D2-Solution', 'D3-Video', 'D4-Music'
+RESOURCE_SUBDIRS = (GRAPHIC_DIR, SOLUTION_DIR, VIDEO_DIR, MUSIC_DIR)
 MEDIA_FOLDERS = {
     'welcome': '01-A-Cabin', 'addins': '02-WPS插件', 'skills': '03-Skill仓库',
     'tools': '04-效率工具', 'upload': '05-欢迎上传', 'team': '06-开发团队', 'feedback': '07-问题反馈',
@@ -56,6 +59,8 @@ MEDIA_FOLDERS = {
 IMAGE_TYPES = {'.png': 'image/png', '.jpg': 'image/jpeg', '.jpeg': 'image/jpeg',
                '.webp': 'image/webp', '.gif': 'image/gif', '.svg': 'image/svg+xml'}
 VIDEO_TYPES = {'.mp4': 'video/mp4', '.webm': 'video/webm'}
+AUDIO_TYPES = {'.mp3': 'audio/mpeg', '.wav': 'audio/wav', '.ogg': 'audio/ogg',
+               '.oga': 'audio/ogg', '.m4a': 'audio/mp4', '.aac': 'audio/aac', '.flac': 'audio/flac'}
 TUTORIAL_TYPES = {**VIDEO_TYPES, **{k:v for k,v in IMAGE_TYPES.items() if k != '.svg'}}
 GUIDE_ID = re.compile(r'[a-z0-9][a-z0-9_-]{0,31}')
 
@@ -121,20 +126,31 @@ def identify_guides(resource):
         used.add(identity)
 
 
-def tutorial_directory(resource, identity):
+def tutorial_directory(resource, identity, kind='graphic'):
     if not GUIDE_ID.fullmatch(identity) or not re.fullmatch(r'[a-z][a-z0-9_-]{0,63}', resource['id']):
         raise ValueError('无效的资源或功能标识')
     category = resource.get('category', 'addins')
     page = category if category in ('addins', 'skills', 'tools') else 'upload'
-    return Path('AB-Graphic') / MEDIA_FOLDERS[page] / '功能介绍' / resource['id'] / identity
+    bucket = VIDEO_DIR if kind == 'video' else GRAPHIC_DIR
+    return Path(RESOURCE_DIR) / bucket / MEDIA_FOLDERS[page] / '功能介绍' / resource['id'] / identity
 
 
 def tutorial_files(root, resource, identity):
-    folder = root.resolve() / tutorial_directory(resource, identity)
-    if not folder.is_dir() or folder.resolve() != folder:
-        return []
-    return sorted((path for path in folder.iterdir() if path.is_file() and not path.is_symlink()
-                   and path.suffix.lower() in TUTORIAL_TYPES), key=lambda path: path.name.casefold())
+    resolved_root = root.resolve()
+    image_types = {k for k in IMAGE_TYPES if k != '.svg'}
+    found, seen = [], set()
+    for kind, allowed in (('graphic', image_types), ('video', VIDEO_TYPES.keys())):
+        folder = resolved_root / tutorial_directory(resource, identity, kind=kind)
+        if not folder.is_dir() or folder.resolve() != folder:
+            continue
+        for path in folder.iterdir():
+            if not path.is_file() or path.is_symlink() or path.suffix.lower() not in allowed:
+                continue
+            key = path.name.casefold()
+            if key not in seen:
+                seen.add(key)
+                found.append(path)
+    return sorted(found, key=lambda path: path.name.casefold())
 
 
 def attach_tutorials(root, resource, *, offline=False):
@@ -157,15 +173,19 @@ def attach_tutorials(root, resource, *, offline=False):
     return resource
 
 
-def graphic_path(root, relative, suffixes, section=None):
+def resource_path(root, relative, suffixes, bucket=GRAPHIC_DIR, section=None):
     if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
-        raise ValueError('素材须填写 AB-Graphic 内的相对路径')
-    graphics = (root / 'AB-Graphic').resolve()
+        raise ValueError(f'素材须填写 {RESOURCE_DIR}/{bucket} 内的相对路径')
+    resources = (root / RESOURCE_DIR / bucket).resolve()
     source = (root / relative).resolve()
-    folder = graphics / section if section else graphics
-    if not graphics.is_relative_to(root.resolve()) or not source.is_relative_to(folder) or source.suffix.lower() not in suffixes or not source.is_file():
-        raise ValueError('素材缺失、格式不支持或越出对应栏目：' + relative)
+    folder = resources / section if section else resources
+    if not resources.is_relative_to(root.resolve()) or not source.is_relative_to(folder) or source.suffix.lower() not in suffixes or not source.is_file():
+        raise ValueError('素材缺失、格式不支持或越出对应分区：' + relative)
     return source
+
+
+def graphic_path(root, relative, suffixes, section=None):
+    return resource_path(root, relative, suffixes, GRAPHIC_DIR, section)
 
 
 def inline_image(path):
@@ -184,7 +204,11 @@ def page_media(config, root):
         for item in items:
             if not isinstance(item, dict) or any(not isinstance(item.get(key, ''), str) for key in ('alt', 'caption', 'poster')):
                 raise ValueError('素材条目需填写文件路径及可选图片说明、封面')
-            path = graphic_path(root, item.get('file'), IMAGE_TYPES.keys() | VIDEO_TYPES.keys(), MEDIA_FOLDERS[page])
+            raw = item.get('file')
+            suffix = Path(raw).suffix.lower() if isinstance(raw, str) else ''
+            bucket = VIDEO_DIR if suffix in VIDEO_TYPES else GRAPHIC_DIR
+            allowed = VIDEO_TYPES.keys() if suffix in VIDEO_TYPES else IMAGE_TYPES.keys()
+            path = resource_path(root, raw, allowed, bucket, MEDIA_FOLDERS[page])
             caption = item.get('caption', '')
             block = {'caption': caption, 'alt': item.get('alt') or caption}
             if path.suffix.lower() in VIDEO_TYPES:
@@ -192,7 +216,7 @@ def page_media(config, root):
                 videos[media_id] = (path, VIDEO_TYPES[path.suffix.lower()])
                 block.update(kind='video', src='/media/' + media_id)
                 if item.get('poster'):
-                    block['poster'] = inline_image(graphic_path(root, item['poster'], IMAGE_TYPES, MEDIA_FOLDERS[page]))
+                    block['poster'] = inline_image(resource_path(root, item['poster'], IMAGE_TYPES, GRAPHIC_DIR, MEDIA_FOLDERS[page]))
             else:
                 block.update(kind='image', src=inline_image(path))
             blocks.append(block)
@@ -328,16 +352,19 @@ def payload(config, root):
         raise ValueError("BACKGROUND.scenes 至少须保留一种音景")
     ids = set()
     for scene in scenes:
-        if scene["id"] not in ("afternoon", "tranquility") or scene["id"] in ids:
-            raise ValueError("背景音景id须为已支持且不重复的算法名称")
-        ids.add(scene["id"])
+        scene_id = scene.get("id")
+        if not isinstance(scene_id, str) or not re.fullmatch(r"[a-z][a-z0-9_-]{0,63}", scene_id) or scene_id in ids:
+            raise ValueError("背景音景id须为有效且不重复的小写标识符")
+        if scene_id != "afternoon" and not scene.get("audio_file"):
+            raise ValueError("非内置合成音景必须配置 audio_file")
+        ids.add(scene_id)
         if any(not isinstance(scene[k], str) or not scene[k].strip() for k in ("name", "description")):
             raise ValueError("音景名称与描述须为非空字符串")
-        if scene["id"] == "tranquility":
+        if scene.get("audio_file") is not None:
             relative = scene.get("audio_file")
             if not isinstance(relative, str) or not relative or Path(relative).is_absolute():
-                raise ValueError("audio_file 必须是网站项目内的相对MP3路径")
-            asset = graphic_path(root, relative, ('.mp3',))
+                raise ValueError("audio_file 必须是网站项目内 AB-Resource/D4-Music 下的相对音频路径")
+            asset = resource_path(root, relative, AUDIO_TYPES.keys(), MUSIC_DIR)
             scene["audio_base64"] = base64.b64encode(asset.read_bytes()).decode("ascii")
     if background["default_scene"] not in ids:
         raise ValueError("默认背景音必须在scenes中")

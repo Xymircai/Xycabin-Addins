@@ -194,7 +194,7 @@ def scan(parent):
   elif input_file(path,base,document_paths):category,reason=INPUT,'现行源码、配置、文档、依赖或签名资料'
   elif any('recovery' in part.casefold() for part in rel.parts) or path.name.startswith(('.EI_Operation_', '.EI_Link_')):category,reason=EVIDENCE,'可能仍用于恢复；未核验还原完成及确认，不参与历史清理'
   elif uses:category,reason=(EVIDENCE if path.suffix.lower() in ('.log','.json','.txt','.png') else PRODUCT),'现行源码或文档存在引用'
-  elif rel.parts[0] in ('AA-Program','AB-Graphic'):category,reason=PRODUCT,'正式交付分区中的当前文件'
+  elif rel.parts[0] in ('AA-Program','AB-Graphic','AB-Resource'):category,reason=PRODUCT,'正式交付分区中的当前文件'
   elif path.name in CURRENT_LOGS or re.fullmatch(r'(?:Excel_Iterate|WordUpdater)-(?:rebuild|validation|payload|ui-validation)\.log',path.name):category,reason=EVIDENCE,'现行验证或交付记录'
   elif old:category,reason=HISTORY,old[1]
   elif rel.parts[:2]==('AD-Temporary Space','build') and (path.suffix.lower() in ('.dll','.vsto','.manifest') or path.name in tools[base.name] or path.name=='InstallerAssemblyInfo.g.cs'):category,reason=PRODUCT,'当前编译载荷或现行工具'

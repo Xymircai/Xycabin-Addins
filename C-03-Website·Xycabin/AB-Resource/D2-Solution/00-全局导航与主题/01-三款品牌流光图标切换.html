@@ -1,0 +1,648 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue" data-brand-icon="axis">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>01 · 三款品牌流光图标切换 · FinAxis 资产预览</title>
+<link id="page-favicon" rel="icon" href="data:image/svg+xml,%3Csvg%20xmlns%3D'http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg'%20viewBox%3D'0%200%2064%2064'%3E%3Crect%20width%3D'64'%20height%3D'64'%20rx%3D'16'%20fill%3D'%23304dc7'%2F%3E%3C%2Fsvg%3E">
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --action-fill: #2f5bd3;
+  --control-edge: color-mix(in srgb, var(--line-2) 65%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --control-shade: color-mix(in srgb, var(--ink) 10%, transparent);
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 32px -16px rgb(27 33 48 / 14%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --action-fill: #82a2ff;
+  --control-glint: rgb(255 255 255 / 26%);
+  --control-shade: rgb(0 0 0 / 32%);
+  --shadow: 0 2px 10px rgb(0 0 0 / 32%);
+  color-scheme: dark;
+}
+:root[data-palette="warm"] { --bg:#efebe7; --surface:#fff; --surface-2:#f4f1ed; --ink:#24211e; --ink-2:#403b37; --muted:#625b56; --line:#e2dcd6; --line-2:#c8bfb7; --word:#405d90; --word-soft:#eaf0f9; --action-fill:#a53d2a; }
+:root[data-palette="warm"][data-theme="dark"] { --bg:#201e1c; --surface:#292623; --surface-2:#332f2b; --ink:#f1ece7; --ink-2:#d9d0c8; --muted:#b7aba1; --line:#403934; --line-2:#635951; --word:#a1b9ea; --word-soft:#2d374a; }
+:root[data-palette="green"] { --bg:#eff5f1; --surface:#fff; --surface-2:#e7f0e9; --ink:#1e3127; --ink-2:#304639; --muted:#546c5e; --line:#d7e5d9; --line-2:#bacfbe; --word:#25634d; --word-soft:#e1f1e7; --action-fill:#25634d; }
+:root[data-palette="green"][data-theme="dark"] { --bg:#15201b; --surface:#1e2b23; --surface-2:#28372d; --ink:#e6f1eb; --ink-2:#c5d8ca; --muted:#9eb9a9; --line:#35483b; --line-2:#536e5e; --word:#a4d9b7; --word-soft:#294237; }
+:root[data-palette="purple"] { --bg:#f5f1fa; --surface:#fff; --surface-2:#eee7f6; --ink:#2b2238; --ink-2:#433850; --muted:#685877; --line:#e4d9ef; --line-2:#c9b9d9; --word:#674795; --word-soft:#eee5fa; --action-fill:#674795; }
+:root[data-palette="purple"][data-theme="dark"] { --bg:#1c1725; --surface:#271f31; --surface-2:#322840; --ink:#f1eafa; --ink-2:#dbcee9; --muted:#b8a9cb; --line:#433753; --line-2:#665579; --word:#cfb1f6; --word-soft:#3b2d51; }
+:root[data-palette="lagoon"] { --bg:#eef7f8; --surface:#fcffff; --surface-2:#e4f2f4; --ink:#102f39; --ink-2:#224653; --muted:#4f6974; --line:#d3e7e8; --line-2:#aecccf; --word:#006c86; --word-soft:#d4f1f5; --action-fill:#086980; }
+:root[data-palette="lagoon"][data-theme="dark"] { --bg:#081a22; --surface:#102731; --surface-2:#18333e; --ink:#e1f7fb; --ink-2:#c3e1eb; --muted:#99bac6; --line:#223f4b; --line-2:#335a67; --word:#6edced; --word-soft:#153e4b; }
+:root[data-palette="honey"] { --bg:#faf6ed; --surface:#fffdf7; --surface-2:#f4eddd; --ink:#322716; --ink-2:#493a25; --muted:#716148; --line:#ece0ca; --line-2:#d4c3a6; --word:#965708; --word-soft:#f9ebce; --action-fill:#915008; }
+:root[data-palette="honey"][data-theme="dark"] { --bg:#1a1610; --surface:#272117; --surface-2:#30281b; --ink:#fff2d7; --ink-2:#e8d9bc; --muted:#c6af89; --line:#483b25; --line-2:#665637; --word:#ffc868; --word-soft:#453218; }
+:root[data-palette="rose"] { --bg:#fbf2f5; --surface:#fffdfd; --surface-2:#f7e9ef; --ink:#39202c; --ink-2:#523444; --muted:#7f596a; --line:#eedce5; --line-2:#dabbca; --word:#a13060; --word-soft:#fbe1ec; --action-fill:#a13060; }
+:root[data-palette="rose"][data-theme="dark"] { --bg:#20141c; --surface:#2b1c27; --surface-2:#382633; --ink:#ffedf5; --ink-2:#e6ccda; --muted:#c6a2b5; --line:#493040; --line-2:#704961; --word:#ff9fc1; --word-soft:#4e2239; }
+:root[data-palette="mono"] { --bg:#f1f2f3; --surface:#fff; --surface-2:#e9ebee; --ink:#171a1f; --ink-2:#353a43; --muted:#5c626c; --line:#dce0e5; --line-2:#b9c0ca; --word:#303640; --word-soft:#e0e4e9; --action-fill:#262b33; }
+:root[data-palette="mono"][data-theme="dark"] { --bg:#0b0d10; --surface:#14171c; --surface-2:#1f232b; --ink:#f5f6f8; --ink-2:#dce0e6; --muted:#abb3c0; --line:#2b3038; --line-2:#414951; --word:#e2e6ed; --word-soft:#272e3a; --action-fill:#ecf0f5; }
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse 65% 32rem at 12% 0%, color-mix(in srgb, var(--word) 14%, transparent), transparent 76%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.65 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 品牌词标与流光图标核心样式 */
+.brand, .footer-brand {
+  display: inline-flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--ink);
+  text-decoration: none;
+  font-size: 22px;
+  font-weight: 730;
+  letter-spacing: -.035em;
+  padding: 6px 10px;
+  border-radius: 12px;
+  transition: background-color 160ms ease;
+}
+.brand:hover, .footer-brand:hover { background: color-mix(in srgb, var(--word-soft) 55%, transparent); }
+.brand-word { color: var(--ink); font-weight: 750; white-space: nowrap; }
+.brand-axis { color: var(--word); font-weight: 660; }
+@supports (background-clip: text) {
+  .brand-axis {
+    background-image: linear-gradient(110deg, color-mix(in srgb, var(--word) 74%, var(--ink)), var(--word) 55%, color-mix(in srgb, var(--word) 70%, var(--excel)));
+    background-clip: text;
+    color: transparent;
+  }
+  :root[data-palette="mono"] .brand-axis {
+    background-image: linear-gradient(110deg, var(--ink), var(--muted));
+  }
+}
+@media (forced-colors: active) {
+  .brand-axis { color: LinkText; background: none; }
+}
+
+.brand-mark, .brand-sample {
+  display: block;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  --fx-sky: color-mix(in srgb, var(--word) 70%, white);
+  --fx-base: color-mix(in srgb, var(--word) 85%, #090d19);
+  --fx-deep: color-mix(in srgb, var(--word) 40%, #090d19);
+}
+:root[data-theme="dark"] :is(.brand-mark, .brand-sample) {
+  --fx-sky: var(--word);
+  --fx-base: color-mix(in srgb, var(--word) 60%, #080e20);
+  --fx-deep: color-mix(in srgb, var(--word) 22%, #080e20);
+}
+:root[data-palette="blue"] :is(.brand-mark, .brand-sample) {
+  --fx-sky: #588aff;
+  --fx-base: #304dc7;
+  --fx-deep: #151f61;
+}
+:root[data-palette="mono"] :is(.brand-mark, .brand-sample) {
+  filter: grayscale(1);
+}
+.brand-mark svg, .brand-sample svg { display: block; width: 100%; height: 100%; }
+.fx-trace { opacity: .58; }
+
+@media screen and (prefers-reduced-motion: no-preference) {
+  :root:not([data-reduced-motion="true"]) :is(a.brand, .footer-brand) .fx-trace {
+    animation: fx-pass 2.4s linear infinite;
+    filter: drop-shadow(0 0 2px #ffffff9e);
+    transition: filter .25s;
+  }
+  :root:not([data-reduced-motion="true"]) :is(a.brand, .footer-brand) .fx-core {
+    animation: fx-breathe 3.2s ease-in-out infinite;
+    filter: drop-shadow(0 0 2px #ffffff80);
+  }
+  :root:not([data-reduced-motion="true"]) .brand-choice:is(:hover, :focus-visible, [aria-pressed="true"]) .fx-trace {
+    animation: fx-pass 1.8s linear infinite;
+  }
+  :root:not([data-reduced-motion="true"]) .fx-core {
+    transform-origin: 32px 32px;
+    transition: transform .65s cubic-bezier(.18, .68, .22, 1), filter .45s;
+  }
+  :root:not([data-reduced-motion="true"]) :is(.brand, .footer-brand, .brand-choice):is(:hover, :focus-visible) .fx-core {
+    transform: rotate(24deg);
+    filter: drop-shadow(0 0 5px #ffffffaa);
+  }
+  :root:not([data-reduced-motion="true"])[data-brand-icon="prism"] :is(.brand, .footer-brand):is(:hover, :focus-visible) .fx-core,
+  :root:not([data-reduced-motion="true"]) .brand-choice[data-icon-choice="prism"]:is(:hover, :focus-visible) .fx-core {
+    transform: rotate(45deg);
+  }
+  :root:not([data-reduced-motion="true"]) :is(.brand, .footer-brand, .brand-choice):is(:hover, :focus-visible) .fx-trace {
+    filter: drop-shadow(0 0 4px white);
+  }
+}
+@keyframes fx-breathe { 0%, 100% { opacity: .78; } 50% { opacity: 1; } }
+@keyframes fx-pass {
+  0%, 100% { opacity: .62; }
+  50% { opacity: 1; }
+  to { stroke-dashoffset: -100; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .fx-trace, .fx-core { animation: none !important; transition: none !important; }
+}
+:root[data-reduced-motion="true"] .fx-trace,
+:root[data-reduced-motion="true"] .fx-core {
+  animation: none !important;
+  transition: none !important;
+  transform: none !important;
+}
+
+/* 预览画布布局 */
+.page { max-width: 1080px; margin: 0 auto; padding: 28px 22px 84px; display: grid; gap: 20px; }
+.head-bar {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 14px;
+  padding: 14px 20px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow);
+}
+.head-meta { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; font-size: 12px; color: var(--muted); }
+.pill {
+  display: inline-flex; align-items: center; gap: 6px; padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2); color: var(--ink-2); font-size: 12px;
+}
+.pill strong { color: var(--word); }
+.card {
+  padding: 20px 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 16px;
+}
+.card-head { display: flex; flex-wrap: wrap; align-items: baseline; justify-content: space-between; gap: 8px; }
+.card-head h2 { margin: 0; font-size: 16px; font-weight: 700; }
+.card-head small { color: var(--muted); font-size: 12px; }
+
+.brand-choices { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.brand-choice {
+  display: flex; align-items: center; gap: 14px; padding: 16px; text-align: left;
+  border: 1.5px solid var(--line); border-radius: 16px; background: var(--bg);
+  transition: border-color 160ms ease, background-color 160ms ease, transform 140ms ease, box-shadow 160ms ease;
+}
+.brand-choice:hover { border-color: var(--line-2); transform: translateY(-1px); }
+.brand-choice[aria-pressed="true"] {
+  border-color: var(--word); background: var(--word-soft);
+  box-shadow: 0 8px 24px -14px color-mix(in srgb, var(--word) 45%, transparent);
+}
+.brand-choice .brand-sample { width: 52px; height: 52px; }
+.brand-choice-meta { min-width: 0; display: grid; gap: 2px; }
+.brand-choice-meta strong { font-size: 15px; color: var(--ink); }
+.brand-choice-meta span { font-size: 12px; color: var(--muted); }
+.brand-choice-meta code { font-size: 11px; color: var(--word); font-family: Consolas, monospace; }
+
+.stage-grid { display: grid; grid-template-columns: 1.25fr 1fr; gap: 16px; }
+.live-hero {
+  display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 18px;
+  padding: 20px; border-radius: 14px; border: 1px solid var(--line); background: var(--bg);
+}
+.brand-xl { font-size: 32px; gap: 14px; padding: 10px 14px; }
+.brand-xl .brand-mark { width: 56px; height: 56px; }
+.rate-meter { font-size: 12px; color: var(--muted); display: grid; gap: 6px; min-width: 180px; }
+.rate-bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; }
+.rate-bar i { display: block; height: 100%; width: 62%; background: var(--word); border-radius: inherit; transition: width 120ms linear; }
+
+/* 浏览器标签页 Favicon 实时模拟 */
+.tab-mock {
+  display: flex; align-items: center; gap: 10px; padding: 10px 14px;
+  border-radius: 12px 12px 0 0; border: 1px solid var(--line); border-bottom: 0;
+  background: var(--surface-2); width: fit-content; max-width: 100%;
+}
+.tab-mock img { width: 18px; height: 18px; display: block; border-radius: 4px; flex: none; }
+.tab-mock span { font-size: 12px; font-weight: 600; color: var(--ink); white-space: nowrap; }
+.tab-box {
+  padding: 14px; border: 1px solid var(--line); border-radius: 0 12px 12px 12px;
+  background: var(--bg); display: grid; gap: 8px;
+}
+.tab-box code {
+  display: block; font-size: 11px; color: var(--muted); font-family: Consolas, monospace;
+  white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+
+/* 8 套配色联动条 */
+.palette-strip { display: flex; flex-wrap: wrap; gap: 8px; }
+.pal-btn {
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 12px;
+  border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 12px;
+}
+.pal-btn[aria-pressed="true"] { border-color: var(--word); background: var(--word-soft); color: var(--word); font-weight: 650; }
+.swatch { width: 12px; height: 12px; border-radius: 4px; display: inline-block; }
+
+/* BroadcastChannel 模拟区 */
+.sync-row { display: grid; grid-template-columns: 1fr auto; gap: 14px; align-items: center; }
+.mirror-tab {
+  display: flex; align-items: center; justify-content: space-between; gap: 12px;
+  padding: 12px 16px; border-radius: 12px; border: 1px dashed var(--line-2); background: var(--bg);
+}
+.mirror-tab .footer-brand { font-size: 18px; padding: 4px 8px; }
+.mirror-tab .footer-brand .brand-mark { width: 26px; height: 26px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 36px; padding: 0 14px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.btn:hover { border-color: var(--word); color: var(--word); }
+.log-line {
+  padding: 9px 14px; border-radius: 10px; background: var(--surface-2);
+  color: var(--ink-2); font-size: 12px; display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px;
+}
+.toggle-check { display: inline-flex; align-items: center; gap: 7px; font-size: 13px; cursor: pointer; }
+.toggle-check input { accent-color: var(--word); }
+
+.floating-tools {
+  position: fixed; right: 18px; bottom: 18px; z-index: 50; display: flex; gap: 8px;
+}
+.floating-theme {
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+.floating-theme:hover { border-color: var(--word); color: var(--word); }
+
+@media (max-width: 820px) {
+  .brand-choices { grid-template-columns: 1fr; }
+  .stage-grid, .sync-row { grid-template-columns: 1fr; }
+}
+</style>
+</head>
+<body>
+<div class="page">
+  <header class="head-bar">
+    <a class="brand" href="#top" id="header-brand">
+      <span class="brand-mark" aria-hidden="true"></span>
+      <span class="brand-word">Fin<span class="brand-axis">Axis</span></span>
+    </a>
+    <div class="head-meta">
+      <span class="pill">当前图标：<strong id="current-kind-label">axis · 星枢双轴</strong></span>
+      <label class="toggle-check">
+        <input id="reduce-motion-toggle" type="checkbox">
+        <span>模拟 prefers-reduced-motion</span>
+      </label>
+    </div>
+  </header>
+
+  <section class="card" aria-labelledby="sec-picker">
+    <div class="card-head">
+      <h2 id="sec-picker">一、三款 FinAxis 品牌流光图标选择</h2>
+      <small>点击切换实时更新全页实例与浏览器 Favicon，且无缝继承当前流光相位（currentTime）</small>
+    </div>
+    <div class="brand-choices" role="group" aria-label="品牌图标款式">
+      <button type="button" class="brand-choice" data-icon-choice="axis" aria-pressed="true">
+        <span class="brand-sample" data-static-kind="axis" aria-hidden="true"></span>
+        <span class="brand-choice-meta">
+          <strong>星枢双轴</strong>
+          <span>Celestial Axis Core · 十字坐标与斜轨星芒</span>
+          <code>kind="axis"</code>
+        </span>
+      </button>
+      <button type="button" class="brand-choice" data-icon-choice="ribbon" aria-pressed="false">
+        <span class="brand-sample" data-static-kind="ribbon" aria-hidden="true"></span>
+        <span class="brand-choice-meta">
+          <strong>莫比乌斯轴环</strong>
+          <span>Infinity Axis Ribbon · 闭环穿插与纵轴</span>
+          <code>kind="ribbon"</code>
+        </span>
+      </button>
+      <button type="button" class="brand-choice" data-icon-choice="prism" aria-pressed="false">
+        <span class="brand-sample" data-static-kind="prism" aria-hidden="true"></span>
+        <span class="brand-choice-meta">
+          <strong>棱晶轴心</strong>
+          <span>Faceted Axis Prism · 多面折射与 45° 旋转核</span>
+          <code>kind="prism"</code>
+        </span>
+      </button>
+    </div>
+  </section>
+
+  <section class="stage-grid">
+    <div class="card">
+      <div class="card-head">
+        <h2>二、悬停 / 聚焦 WAAPI 平滑加速演示</h2>
+        <small>移入或 Tab 聚焦下方 Logo，观察流光速率从 1.0× 缓动升至 1.6×</small>
+      </div>
+      <div class="live-hero">
+        <a class="brand brand-xl" href="#preview-brand" id="hero-brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-word">Fin<span class="brand-axis">Axis</span></span>
+        </a>
+        <div class="rate-meter">
+          <div>当前流光速率：<strong id="rate-readout">1.00×</strong></div>
+          <div class="rate-bar"><i id="rate-fill"></i></div>
+          <div>核心微旋：<span id="core-angle-hint">悬停 24°（prism 为 45°）</span></div>
+        </div>
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-head">
+        <h2>三、动态 Favicon 与浏览器标签预览</h2>
+        <small>同步写入 &lt;link rel="icon"&gt; data:image/svg+xml</small>
+      </div>
+      <div>
+        <div class="tab-mock">
+          <img id="favicon-preview" alt="当前 Favicon 预览">
+          <span id="favicon-tab-title">FinAxis · 星枢双轴</span>
+        </div>
+        <div class="tab-box">
+          <span style="font-size:12px;color:var(--muted)">实际注入的 <code>&lt;link rel="icon"&gt;</code> 摘要：</span>
+          <code id="favicon-href-preview"></code>
+        </div>
+      </div>
+    </div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>四、八套配色下的渐变令牌联动</h2>
+      <small>通过 --fx-sky / --fx-base / --fx-deep 跟随 --word 动态派生（黑白配色自动 grayscale(1)）</small>
+    </div>
+    <div class="palette-strip" id="palette-strip" role="group" aria-label="配色预览"></div>
+  </section>
+
+  <section class="card">
+    <div class="card-head">
+      <h2>五、BroadcastChannel("finaxis-brand") 同源标签同步示意</h2>
+      <small>双开同源标签切换图标可实时同步；此处内嵌“模拟副标签页”直观验证广播闭环</small>
+    </div>
+    <div class="sync-row">
+      <div class="mirror-tab">
+        <a class="footer-brand" href="#mirror-tab" id="mirror-brand">
+          <span class="brand-mark" aria-hidden="true"></span>
+          <span class="brand-word">Fin<span class="brand-axis">Axis</span></span>
+        </a>
+        <span class="pill">同源副标签页镜像 · <strong id="mirror-badge">已同步</strong></span>
+      </div>
+      <button type="button" class="btn" id="simulate-remote-btn">模拟远端标签广播切图标</button>
+    </div>
+    <div class="log-line" role="status" aria-live="polite">
+      <span id="status-msg">就绪：点击三款图标卡片切换，或将鼠标悬停在 FinAxis 标志上体验 1.6× 平滑流光加速。</span>
+      <span id="channel-state">BroadcastChannel：初始化中…</span>
+    </div>
+  </section>
+</div>
+
+<div class="floating-tools">
+  <button type="button" class="floating-theme" id="theme-switch-btn">切换主题（浅/深）</button>
+</div>
+
+<script>
+(function () {
+  "use strict";
+  const SVG_NS = ["http:", "//www.w3.org/2000/svg"].join("");
+  const DESIGNS = {
+    axis: { label: "星枢双轴", sub: "Celestial Axis Core" },
+    ribbon: { label: "莫比乌斯轴环", sub: "Infinity Axis Ribbon" },
+    prism: { label: "棱晶轴心", sub: "Faceted Axis Prism" }
+  };
+  const PALETTES = [
+    ["blue", "蓝白", "#2f5bd3"],
+    ["warm", "暖灰", "#a53d2a"],
+    ["green", "青绿", "#25634d"],
+    ["purple", "雾紫", "#674795"],
+    ["lagoon", "海盐", "#006c86"],
+    ["honey", "琥珀", "#965708"],
+    ["rose", "玫瑰", "#a13060"],
+    ["mono", "黑白", "#303640"]
+  ];
+
+  // 为每个 SVG 实例注入命名空间渐变 ID，避免同页多实例 <defs> 冲突
+  function cabinBrandSVG(kind, id, resolvedStops) {
+    const star = '<path fill="white" d="M32 15C34 27 36 29 46 32C36 35 34 37 32 49C30 37 28 35 18 32C28 29 30 27 32 15Z"/>';
+    const orbit = 'M9 46C3 37 44 8 54 18S20 61 9 46Z';
+    const ribbon = 'M32 32C26 24 22 20 17 20C4 20 4 44 17 44C27 44 37 20 47 20C60 20 60 44 47 44C42 44 38 40 32 32Z';
+    const diamond = 'M32 6 57 30 32 57 7 30Z';
+    const trace = path => '<path class="fx-trace" d="' + path + '" pathLength="100" stroke="white" stroke-dasharray="9 91" stroke-linecap="round"/>';
+    let shape;
+    if (kind === "ribbon") {
+      shape = '<path d="M24 55 40 9" stroke="#fff" stroke-width="2" opacity=".6"/>' +
+        '<g fill="none" stroke-width="6"><path d="' + ribbon + '" stroke="url(#' + id + '-light)"/>' +
+        '<path d="M25 39Q32 32 39 25" stroke="#101832" stroke-opacity=".4" stroke-width="9"/>' +
+        '<path d="M23 41C29 36 35 28 41 23" stroke="white"/>' + trace(ribbon) + '</g>';
+    } else if (kind === "prism") {
+      shape = '<path d="' + diamond + '" fill="white" fill-opacity=".14" stroke="white" stroke-width="2.5"/>' +
+        '<path d="M32 6 7 30 32 21 57 30Z" fill="url(#' + id + '-light)"/><path d="M32 57 7 30 32 40 57 30Z" fill="white" opacity=".5"/>' +
+        '<g class="fx-core"><path d="M32 13 49 31 32 49 15 31Z" fill="#101832" fill-opacity=".35" stroke="white" stroke-width="1.6"/>' + star + '</g>' +
+        '<g fill="none" stroke-width="3">' + trace(diamond) + '</g>';
+    } else {
+      shape = '<path d="M32 6V58M7 32H57" stroke="#fff" opacity=".55" stroke-width="1.8"/>' +
+        '<g fill="none" stroke-width="3.3"><path d="' + orbit + '" stroke="url(#' + id + '-light)"/>' + trace(orbit) + '</g>' +
+        '<circle cx="50" cy="17.2" r="3.5" fill="white"/><g class="fx-core">' + star + '</g>';
+    }
+    const cSky = resolvedStops ? resolvedStops[0] : "var(--fx-sky,#588aff)";
+    const cBase = resolvedStops ? resolvedStops[1] : "var(--fx-base,#304dc7)";
+    const cDeep = resolvedStops ? resolvedStops[2] : "var(--fx-deep,#151f61)";
+    return '<svg xmlns="' + SVG_NS + '" viewBox="0 0 64 64" width="64" height="64" aria-hidden="true" focusable="false">' +
+      '<defs><linearGradient id="' + id + '" x2=".85" y2="1">' +
+      '<stop stop-color="' + cSky + '"/><stop offset=".56" stop-color="' + cBase + '"/><stop offset="1" stop-color="' + cDeep + '"/>' +
+      '</linearGradient><linearGradient id="' + id + '-light" x2=".85" y2=".65">' +
+      '<stop stop-color="white"/><stop offset=".55" stop-color="white" stop-opacity=".42"/><stop offset="1" stop-color="white"/>' +
+      '</linearGradient></defs>' +
+      '<rect width="64" height="64" rx="16" fill="url(#' + id + ')"/><rect x="1.5" y="1.5" width="61" height="61" rx="14.5" fill="none" stroke="white" stroke-opacity=".22"/>' +
+      shape + '</svg>';
+  }
+
+  function resolveBrandStops() {
+    const sample = document.querySelector(".brand-mark");
+    if (!sample) return ["#588aff", "#304dc7", "#151f61"];
+    const cs = getComputedStyle(sample);
+    const probe = document.createElement("span");
+    probe.style.display = "none";
+    document.body.appendChild(probe);
+    const resolveColor = val => {
+      probe.style.color = val;
+      return getComputedStyle(probe).color || "#304dc7";
+    };
+    const isMono = document.documentElement.dataset.palette === "mono";
+    const stops = isMono
+      ? ["#8b939f", "#454c57", "#1b1f26"]
+      : [resolveColor(cs.getPropertyValue("--fx-sky")), resolveColor(cs.getPropertyValue("--fx-base")), resolveColor(cs.getPropertyValue("--fx-deep"))];
+    probe.remove();
+    return stops;
+  }
+
+  function cabinBrandFavicon(kind) {
+    const icon = document.getElementById("page-favicon");
+    const uri = "data:image/svg+xml," + encodeURIComponent(cabinBrandSVG(kind, "fx-fav", resolveBrandStops()));
+    icon.href = uri;
+    document.getElementById("favicon-preview").src = uri;
+    document.getElementById("favicon-tab-title").textContent = "FinAxis · " + DESIGNS[kind].label;
+    document.getElementById("favicon-href-preview").textContent = uri.slice(0, 128) + "… (" + uri.length + " chars)";
+  }
+
+  function brandTrace(container) {
+    return container.querySelector(".fx-trace")?.getAnimations?.().find(a => a.animationName === "fx-pass");
+  }
+
+  // WAAPI 平滑调制 playbackRate（1.0 <-> 1.6），避免直接改 animation-duration 导致轨迹跳变
+  function bindRateModulation(link, onRate) {
+    let frame;
+    function adjust() {
+      cancelAnimationFrame(frame);
+      const anim = brandTrace(link);
+      if (!anim?.updatePlaybackRate) { if (onRate) onRate(1); return; }
+      const from = anim.playbackRate;
+      const to = link.matches(":hover,:focus-visible") ? 1.6 : 1;
+      if (from === to) { if (onRate) onRate(to); return; }
+      const start = performance.now();
+      function tick(now) {
+        if (!anim.effect?.target?.isConnected || anim.playState === "idle") return;
+        const t = Math.min(1, Math.max(0, (now - start) / 240));
+        const val = from + (to - from) * t * t * (3 - 2 * t);
+        anim.updatePlaybackRate(val);
+        if (onRate) onRate(val);
+        if (t < 1) frame = requestAnimationFrame(tick);
+      }
+      frame = requestAnimationFrame(tick);
+    }
+    ["pointerenter", "pointerleave", "focus", "blur", "animationstart"].forEach(ev => link.addEventListener(ev, adjust));
+  }
+
+  const rateReadout = document.getElementById("rate-readout");
+  const rateFill = document.getElementById("rate-fill");
+  const statusMsg = document.getElementById("status-msg");
+  const channelState = document.getElementById("channel-state");
+
+  document.querySelectorAll("a.brand, .footer-brand").forEach(link => {
+    const isHero = link.id === "hero-brand";
+    bindRateModulation(link, isHero ? rate => {
+      rateReadout.textContent = rate.toFixed(2) + "×";
+      rateFill.style.width = Math.round(((rate - 0.8) / 0.85) * 100) + "%";
+    } : null);
+  });
+
+  // 渲染三张静态对比样张
+  document.querySelectorAll(".brand-sample[data-static-kind]").forEach((el, idx) => {
+    el.innerHTML = cabinBrandSVG(el.dataset.staticKind, "fx-sample-" + idx);
+  });
+
+  let publishChannel = null;
+  try {
+    const ch = new BroadcastChannel("finaxis-brand");
+    ch.onmessage = ev => {
+      if (DESIGNS[ev.data]) {
+        applyBrand(ev.data, { broadcast: false, source: "同源标签页 BroadcastChannel 广播" });
+      }
+    };
+    window.addEventListener("pagehide", ev => { if (!ev.persisted) ch.close(); });
+    publishChannel = kind => ch.postMessage(kind);
+    channelState.textContent = "BroadcastChannel(\"finaxis-brand\") 已就绪";
+  } catch (_) {
+    channelState.textContent = "BroadcastChannel：当前环境降级为页内镜像演示";
+  }
+
+  function applyBrand(kind, opts = {}) {
+    if (!DESIGNS[kind]) return;
+    document.documentElement.dataset.brandIcon = kind;
+    document.querySelectorAll(".brand-mark").forEach((mark, i) => {
+      const prev = brandTrace(mark);
+      mark.innerHTML = cabinBrandSVG(kind, "fx-live-" + i);
+      const next = brandTrace(mark);
+      if (next && prev?.currentTime != null) {
+        next.currentTime = prev.currentTime;
+        next.updatePlaybackRate?.(prev.playbackRate);
+      }
+    });
+    document.querySelectorAll("[data-icon-choice]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.iconChoice === kind));
+    });
+    document.getElementById("current-kind-label").textContent = kind + " · " + DESIGNS[kind].label;
+    document.getElementById("core-angle-hint").textContent = kind === "prism" ? "当前 prism：悬停旋转 45°" : "当前 " + kind + "：悬停旋转 24°";
+    document.getElementById("mirror-badge").textContent = "已同步 · " + DESIGNS[kind].label;
+    cabinBrandFavicon(kind);
+    if (opts.broadcast !== false && publishChannel) {
+      try { publishChannel(kind); } catch (_) {}
+    }
+    if (opts.source) {
+      statusMsg.textContent = "已切换为「" + DESIGNS[kind].label + "（" + kind + "）」· 来源：" + opts.source + "，已保留流光相位并更新 Favicon。";
+    }
+  }
+
+  document.querySelectorAll("[data-icon-choice]").forEach(btn => {
+    btn.addEventListener("click", () => applyBrand(btn.dataset.iconChoice, { broadcast: true, source: "本地点击选择" }));
+  });
+
+  // 8 套配色联动按钮
+  const strip = document.getElementById("palette-strip");
+  PALETTES.forEach(([id, label, color]) => {
+    const b = document.createElement("button");
+    b.type = "button";
+    b.className = "pal-btn";
+    b.dataset.pal = id;
+    b.setAttribute("aria-pressed", String(id === "blue"));
+    b.innerHTML = '<i class="swatch" style="background:' + color + '"></i><span>' + label + '</span>';
+    b.addEventListener("click", () => {
+      document.documentElement.dataset.palette = id;
+      strip.querySelectorAll(".pal-btn").forEach(x => x.setAttribute("aria-pressed", String(x === b)));
+      cabinBrandFavicon(document.documentElement.dataset.brandIcon || "axis");
+      statusMsg.textContent = "已切换配色「" + label + "」，图标渐变色与 Favicon 已同步联动。";
+    });
+    strip.appendChild(b);
+  });
+
+  // 模拟远端同源标签广播
+  const order = ["axis", "ribbon", "prism"];
+  document.getElementById("simulate-remote-btn").addEventListener("click", () => {
+    const cur = document.documentElement.dataset.brandIcon || "axis";
+    const next = order[(order.indexOf(cur) + 1) % order.length];
+    applyBrand(next, { broadcast: true, source: "模拟远端标签页广播（finaxis-brand）" });
+  });
+
+  // 模拟 prefers-reduced-motion 降级
+  document.getElementById("reduce-motion-toggle").addEventListener("change", e => {
+    const reduced = e.target.checked;
+    document.documentElement.dataset.reducedMotion = String(reduced);
+    if (reduced) {
+      rateReadout.textContent = "0.00×（静态降级）";
+      rateFill.style.width = "0%";
+      statusMsg.textContent = "已开启 reduced-motion 静态降级：关闭流光位移、呼吸与旋转过渡。";
+    } else {
+      rateReadout.textContent = "1.00×";
+      rateFill.style.width = "62%";
+      statusMsg.textContent = "已恢复动态流光轨迹动画。";
+    }
+  });
+
+  // 固定角落浅/深主题切换
+  document.getElementById("theme-switch-btn").addEventListener("click", () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+    cabinBrandFavicon(root.dataset.brandIcon || "axis");
+    statusMsg.textContent = "已切换为" + (root.dataset.theme === "dark" ? "深色" : "浅色") + "主题，暗色模式下 --fx-sky / --fx-base / --fx-deep 自动提亮收敛。";
+  });
+
+  applyBrand("axis", { broadcast: false });
+})();
+</script>
+</body>
+</html>

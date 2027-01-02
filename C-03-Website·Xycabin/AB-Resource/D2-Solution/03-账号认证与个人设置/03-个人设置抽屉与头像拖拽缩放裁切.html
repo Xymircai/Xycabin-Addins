@@ -1,0 +1,1213 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 个人设置抽屉与头像拖拽缩放裁切</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --action-fill:#2f5bd3;--action-hover:#2448b5;--board-cta-text:#ffffff;
+  --shadow:0 1px 2px rgb(27 33 48 / 6%),0 12px 32px -12px rgb(27 33 48 / 16%);
+  --shadow-lg:0 20px 75px -18px #0c152955,0 10px 26px -14px rgb(27 33 48 / 22%);
+  --font:Inter,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  --header-height:64px;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --action-fill:#82a2ff;--action-hover:#6c90fa;--board-cta-text:#0b0f17;
+  --shadow:0 1px 2px rgb(0 0 0 / 32%),0 12px 32px -12px rgb(0 0 0 / 55%);
+  --shadow-lg:0 22px 72px -18px rgb(0 0 0 / 75%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);
+  font:400 14px/1.6 var(--font);-webkit-font-smoothing:antialiased;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+.top{
+  position:sticky;top:0;z-index:30;height:var(--header-height);
+  background:color-mix(in srgb,var(--surface) 88%,transparent);
+  backdrop-filter:blur(16px);border-bottom:1px solid var(--line);
+}
+.top-inner{
+  height:100%;max-width:1280px;margin:0 auto;padding:0 20px;
+  display:flex;align-items:center;gap:14px;
+}
+.brand{
+  display:flex;align-items:center;gap:9px;font-weight:750;font-size:18px;letter-spacing:-.03em;margin-right:auto;
+}
+.brand-mark{
+  width:28px;height:28px;border-radius:8px;display:grid;place-items:center;
+  background:linear-gradient(135deg,var(--word),var(--excel));color:#fff;font-size:14px;font-weight:800;
+}
+.header-actions{display:flex;align-items:center;gap:10px}
+.account-name{
+  max-width:140px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;
+  font-size:13px;font-weight:600;color:var(--ink);
+}
+.settings-trigger{
+  display:inline-flex;align-items:center;gap:7px;height:36px;padding:4px 12px 4px 5px;
+  border:1px solid var(--line-2);border-radius:10px;background:var(--surface);color:var(--ink);
+  font-size:13px;font-weight:600;transition:border-color .16s,background .16s;
+}
+.settings-trigger:hover,.settings-trigger[aria-expanded="true"]{
+  border-color:var(--word);background:var(--word-soft);color:var(--word);
+}
+.theme-toggle{
+  display:inline-flex;align-items:center;gap:7px;height:36px;padding:0 13px;
+  border:1px solid var(--line-2);border-radius:10px;background:var(--surface);
+  color:var(--ink);font-size:13px;font-weight:600;
+}
+.theme-toggle:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+.theme-dot{width:8px;height:8px;border-radius:50%;background:var(--word);box-shadow:0 0 0 3px var(--word-soft)}
+
+.cabin-avatar{
+  flex:none;display:inline-grid;place-items:center;width:26px;height:26px;border-radius:50%;
+  font:700 13px/1 var(--font);color:var(--word);
+  background:linear-gradient(140deg,var(--word-soft),var(--excel-soft));
+  box-shadow:inset 0 0 0 1px color-mix(in srgb,currentColor 10%,transparent);
+}
+.cabin-avatar,.profile-avatar{position:relative;overflow:hidden}
+:is(.cabin-avatar,.profile-avatar)>img{
+  position:absolute;inset:0;display:block;width:100%;height:100%;object-fit:cover;border-radius:inherit;
+}
+
+.stage{
+  max-width:1280px;margin:0 auto;padding:28px 20px 60px;
+  display:grid;grid-template-columns:minmax(0,1fr) 374px;gap:24px;align-items:start;
+}
+.live-card{
+  border:1px solid var(--line);border-radius:18px;background:var(--surface);
+  padding:24px 26px;box-shadow:var(--shadow);display:grid;gap:18px;
+}
+.live-head{display:flex;align-items:center;gap:16px;flex-wrap:wrap}
+.live-avatar{
+  width:64px;height:64px;font-size:26px;border:3px solid var(--surface);
+  box-shadow:0 5px 14px #22396a30;color:#fff;font-weight:700;border-radius:50%;
+  display:grid;place-content:center;position:relative;overflow:hidden;
+  background:radial-gradient(ellipse 110% 70% at 93% 124%,#203f94 68%,transparent 70%),
+             radial-gradient(ellipse 87% 59% at 6% 105%,#3158b6 68%,transparent 70%),
+             linear-gradient(135deg,#54c8db,#5369c8 60%,#9977d3);
+}
+.live-avatar>img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
+.live-head h1{margin:0;font-size:22px;line-height:1.3}
+.live-meta{color:var(--muted);font-size:13px;margin-top:3px}
+.live-metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px}
+.metric{
+  padding:14px 16px;border:1px solid var(--line);border-radius:12px;background:var(--bg);
+}
+.metric span{display:block;font-size:12px;color:var(--muted)}
+.metric strong{display:block;font-size:15px;margin-top:4px;overflow-wrap:anywhere}
+.shortcut-bar{display:flex;flex-wrap:wrap;gap:8px}
+.shortcut-btn{
+  min-height:36px;padding:6px 13px;border:1px solid var(--line-2);border-radius:9px;
+  background:var(--surface);color:var(--ink-2);font-size:13px;font-weight:600;
+}
+.shortcut-btn:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+
+.profile-box{
+  position:fixed;inset:calc(var(--header-height) + 12px) 20px auto auto;margin:0;z-index:25;
+  width:min(368px,calc(100vw - 24px));max-height:calc(100dvh - var(--header-height) - 24px);
+  overflow:auto;overscroll-behavior:contain;
+  padding:0;background:var(--surface);color:var(--ink);border:1px solid var(--line);
+  border-radius:20px;box-shadow:var(--shadow-lg);font:14px/1.5 var(--font);text-align:left;
+}
+.profile-box[open]{animation:profile-appear .18s ease-out;transform-origin:top right}
+@keyframes profile-appear{from{opacity:0;transform:translateY(-6px) scale(.985)}}
+.profile-box button{cursor:pointer;color:inherit;background:none;border:0;padding:0;font:inherit}
+.profile-box svg{width:20px;height:20px;stroke:currentColor;stroke-width:1.7;fill:none;stroke-linecap:round;stroke-linejoin:round;flex:none}
+.profile-box button:hover{background:var(--surface-2)}
+.profile-box :is(button,input):focus-visible{outline:2px solid var(--word);outline-offset:-2px}
+.profile-box button:disabled{opacity:.55;cursor:default}
+
+.profile-box :is(.profile-back,.profile-dismiss){
+  display:grid;place-items:center;width:32px;height:32px;border-radius:50%;color:var(--ink-2);
+}
+.profile-box .profile-dismiss{
+  position:absolute;right:12px;top:12px;z-index:2;
+  background:color-mix(in srgb,var(--surface) 74%,transparent);
+}
+.profile-summary{
+  text-align:center;padding:24px 24px 17px;
+  background:radial-gradient(ellipse 63% 63% at 96% 0%,#ef92bc35,transparent),
+             radial-gradient(ellipse 96% 64% at 2% 0%,#59bde642,transparent),
+             linear-gradient(to bottom,var(--word-soft),transparent 90%);
+}
+.profile-portrait{
+  display:grid;justify-items:center;gap:5px;margin:0 auto 8px;border-radius:12px;
+  font-size:12px;font-weight:600;color:var(--word);
+}
+.profile-portrait:hover{background:none!important;text-decoration:underline}
+.profile-avatar{
+  width:68px;height:68px;border-radius:50%;display:grid;place-content:center;
+  border:3px solid var(--surface);box-shadow:0 5px 14px #22396a30;
+  color:#fff;font-size:28px;font-weight:700;text-shadow:0 1px 3px #19256355;
+  background:radial-gradient(ellipse 110% 70% at 93% 124%,#203f94 68%,transparent 70%),
+             radial-gradient(ellipse 87% 59% at 6% 105%,#3158b6 68%,transparent 70%),
+             linear-gradient(135deg,#54c8db,#5369c8 60%,#9977d3);
+}
+.profile-summary strong{display:block;font-size:20px;line-height:1.4;overflow-wrap:anywhere}
+.profile-account{color:var(--muted);font-size:12px;margin:3px 0 10px}
+.profile-badges{display:flex;justify-content:center;align-items:center;gap:8px;font-size:12px;color:var(--ink-2)}
+.profile-badges span{padding:3px 9px;border-radius:7px;background:var(--surface-2)}
+.profile-badges span:first-child{background:var(--word-soft);color:var(--word);font-weight:600}
+
+.profile-list{padding:0 14px 14px}
+.profile-box .profile-entry{
+  display:flex;align-items:center;gap:12px;min-height:46px;width:100%;border-radius:10px;
+  padding:8px 12px;text-align:left;color:var(--ink-2);font-weight:500;
+}
+.profile-entry small{margin-left:auto;color:var(--muted);font-size:12px}
+.profile-entry svg:last-child{width:16px;color:var(--muted)}
+.profile-box .profile-nickname{background:linear-gradient(115deg,var(--word-soft),var(--surface-2));color:var(--word)}
+.profile-box .profile-logout{color:var(--coral)}
+.profile-box .profile-theme{margin-top:10px;position:relative}
+.profile-theme::before{content:"";position:absolute;top:-6px;left:10px;right:10px;border-top:1px solid var(--line)}
+
+.profile-title{
+  display:flex;align-items:center;gap:8px;padding:12px 46px 12px 12px;
+  border-bottom:1px solid var(--line);font-size:16px;
+}
+.profile-saved{
+  background:var(--excel-soft);color:var(--excel);padding:8px 12px;
+  margin:0 14px 10px;border-radius:9px;text-align:center;font-size:13px;font-weight:600;
+}
+.profile-hint,.profile-note{font-size:12.5px;line-height:1.65;color:var(--muted);overflow-wrap:anywhere}
+.profile-note:empty{display:none}
+.profile-note.is-error{color:var(--coral)}
+.profile-note.is-ok{color:var(--excel);font-weight:600}
+
+.profile-form{display:grid;grid-template-columns:minmax(0,1fr) auto;align-items:end;gap:13px 10px;padding:18px 20px}
+.profile-form>*{grid-column:1/-1;min-width:0}
+.profile-form label{font-size:13px;font-weight:600;display:block}
+.field-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.char-counter{font-size:12px;color:var(--muted);font-variant-numeric:tabular-nums}
+.char-counter.is-over{color:var(--coral)}
+.profile-form input:not([hidden]):not([type="range"]){
+  display:block;width:100%;margin-top:6px;background:var(--bg);border:1px solid var(--line-2);
+  color:var(--ink);font:400 14px var(--font);height:42px;padding:0 12px;border-radius:9px;
+}
+.profile-form input:focus{border-color:var(--word);box-shadow:0 0 0 3px var(--word-soft);outline:none}
+.profile-form label:has(+ .profile-send){grid-column:1}
+.profile-form .profile-send{
+  grid-column:2;font-size:13px;padding:0 12px;min-height:42px;border-radius:9px;
+  background:var(--word-soft);color:var(--word);font-weight:600;
+}
+.profile-form .profile-save{
+  border-radius:9px;min-height:42px;font-weight:600;background:var(--ink);color:var(--surface);
+}
+.profile-form .profile-save:enabled:hover{filter:brightness(.92)}
+
+.avatar-editor{display:grid;grid-template-columns:1fr 1fr;gap:11px;padding:18px 20px 20px;text-align:center}
+.avatar-editor>*{min-width:0;grid-column:1/-1}
+.avatar-editor .profile-avatar{width:134px;height:134px;margin:4px auto;font-size:48px}
+.avatar-stage{
+  position:relative;width:204px;height:204px;margin:2px auto;border-radius:50%;
+  box-shadow:0 0 0 3px var(--surface),0 0 0 4px var(--word-soft),var(--shadow);
+}
+.avatar-crop{
+  display:block;width:204px;height:204px;touch-action:none;cursor:grab;
+  border-radius:50%;background:var(--surface-2);
+}
+.avatar-crop:active{cursor:grabbing}
+.avatar-crosshair{
+  position:absolute;inset:0;border-radius:50%;pointer-events:none;
+  border:1.5px dashed color-mix(in srgb,#fff 55%,transparent);
+}
+.avatar-scale{display:flex;gap:10px;align-items:center;color:var(--muted);font-size:13px}
+.avatar-scale input{flex:1;min-width:0;accent-color:var(--word);height:28px;cursor:pointer}
+.avatar-scale output{min-width:42px;text-align:right;font-weight:600;color:var(--ink);font-variant-numeric:tabular-nums}
+.avatar-previews{
+  display:flex;align-items:center;justify-content:center;gap:16px;padding:10px;
+  border:1px solid var(--line);border-radius:12px;background:var(--bg);
+}
+.avatar-preview-item{display:grid;justify-items:center;gap:4px;font-size:11px;color:var(--muted)}
+.avatar-preview-img{border-radius:50%;object-fit:cover;border:2px solid var(--surface);box-shadow:var(--shadow)}
+.preset-row{display:grid;grid-template-columns:repeat(3,1fr);gap:7px}
+.profile-box .preset-btn{
+  min-height:34px;padding:4px 6px;border-radius:8px;border:1px solid var(--line);
+  background:var(--bg);color:var(--ink-2);font-size:12px;font-weight:600;
+}
+.profile-box .preset-btn:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+.profile-box .avatar-editor .avatar-pick{
+  grid-column:auto;border-radius:10px;min-height:40px;font-weight:600;color:var(--word);background:var(--word-soft);
+}
+.profile-box .avatar-editor .avatar-reset{
+  grid-column:auto;border-radius:10px;min-height:40px;font-weight:600;color:var(--ink-2);background:var(--surface-2);
+}
+.profile-box .avatar-editor .avatar-save{
+  border-radius:10px;min-height:42px;font-weight:600;color:var(--surface);background:var(--ink);
+}
+
+.sec-tabs{display:grid;grid-template-columns:1fr 1fr;gap:6px;padding:14px 20px 0}
+.profile-box .sec-tab{
+  min-height:36px;border-radius:9px;border:1px solid var(--line);background:var(--surface-2);
+  color:var(--muted);font-size:13px;font-weight:600;
+}
+.profile-box .sec-tab[aria-selected="true"]{
+  border-color:var(--word);background:var(--word-soft);color:var(--word);
+}
+
+.pw-wrap{position:relative;margin-top:6px}
+.pw-wrap input{margin-top:0!important;padding-right:42px!important}
+.profile-box .pw-eye{
+  position:absolute;right:2px;top:50%;transform:translateY(-50%);width:38px;height:38px;
+  display:grid;place-items:center;border-radius:7px;color:var(--muted);
+}
+.profile-box .pw-eye[aria-pressed="true"]{color:var(--word)}
+.pw-eye svg{width:17px;height:17px}
+.pw-eye-slash{stroke-dasharray:23;stroke-dashoffset:0;transition:stroke-dashoffset .3s}
+.pw-eye[aria-pressed="true"] .pw-eye-slash{stroke-dashoffset:23}
+
+.pw-strength{display:grid;grid-template-columns:repeat(4,1fr) 2.2em;gap:5px;align-items:center;margin-top:6px;--tone:var(--excel)}
+.pw-strength[data-score="1"]{--tone:var(--coral)}
+.pw-strength[data-score="2"]{--tone:var(--amber)}
+.pw-strength i{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.pw-strength i::after{content:"";display:block;height:100%;background:var(--tone);transform-origin:left;transform:scaleX(0);transition:transform .28s}
+.pw-strength i.is-lit::after{transform:scaleX(1)}
+.pw-strength span{font-size:12px;font-weight:600;color:var(--tone);text-align:right}
+.pw-rules{display:flex;flex-wrap:wrap;gap:4px 12px;list-style:none;padding:0;margin:6px 0 0;font-size:12px;color:var(--muted)}
+.pw-rules .is-pass{color:var(--excel);font-weight:600}
+
+.device-panel{padding:16px 20px 14px;font-size:13.5px}
+.device-panel .device-alias{padding:0 0 14px;gap:8px;border-bottom:1px solid var(--line);margin-bottom:14px}
+.device-heading,.device-name{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.device-count,.device-client,.device-row dl{color:var(--muted);font-size:12px}
+.device-list{padding-block:4px}
+.device-row{padding:12px 0}
+.device-row+.device-row{border-top:1px solid var(--line)}
+.device-name bdi{font-weight:650;min-width:0}
+.device-name span{padding:2px 7px;border-radius:6px;font-size:11.5px;white-space:nowrap;color:var(--ink-2);background:var(--surface-2)}
+.device-name span.is-active{background:var(--excel-soft);color:var(--excel);font-weight:600}
+.device-client{margin-top:4px}
+.device-row dl{display:grid;grid-template-columns:auto minmax(0,1fr);gap:3px 14px;margin:9px 0}
+.device-row dd{margin:0;color:var(--ink-2);font-variant-numeric:tabular-nums}
+.profile-box .device-revoke,.profile-box .device-restore{
+  background:var(--surface);font:600 12.5px/1.4 var(--font);color:var(--coral);
+  border:1px solid var(--line-2);border-radius:8px;padding:5px 12px;min-height:33px;
+}
+.profile-box .device-revoke:hover{background:var(--coral-soft);border-color:var(--coral)}
+.profile-box .device-restore{color:var(--word);margin-top:8px}
+.profile-box .device-restore:hover{background:var(--word-soft);border-color:var(--word)}
+.confirm-bar{
+  margin-top:8px;padding:9px 11px;border-radius:9px;background:var(--coral-soft);
+  border:1px solid color-mix(in srgb,var(--coral) 35%,transparent);font-size:12px;display:grid;gap:8px;
+}
+.confirm-actions{display:flex;gap:8px}
+.profile-box .confirm-yes{padding:4px 11px;border-radius:7px;background:var(--coral);color:#fff;font-weight:600;min-height:30px}
+.profile-box .confirm-no{padding:4px 11px;border-radius:7px;background:var(--surface);border:1px solid var(--line-2);min-height:30px}
+
+@media(max-width:960px){
+  .stage{grid-template-columns:1fr}
+  .profile-box{right:12px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">F</span>
+      <span>FinAxis · 个人设置工作台</span>
+    </div>
+    <div class="header-actions">
+      <span id="header-account-name" class="account-name">星野审计师</span>
+      <button id="settings-trigger" class="settings-trigger" type="button" aria-expanded="true" aria-controls="account-panel">
+        <span id="header-avatar-slot"></span>
+        <span>设置</span>
+      </button>
+      <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
+        <span class="theme-dot" aria-hidden="true"></span>
+        <span id="theme-label">切换主题：浅色</span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="stage">
+  <section class="live-card" aria-label="账号状态实时同步预览">
+    <div class="live-head">
+      <div id="stage-avatar" class="live-avatar" aria-hidden="true">星</div>
+      <div>
+        <h1 id="stage-name">星野审计师</h1>
+        <div class="live-meta" id="stage-meta">登录账号 · xymircai · 超级管理员</div>
+      </div>
+    </div>
+
+    <div class="live-metrics">
+      <div class="metric">
+        <span>绑定邮箱</span>
+        <strong id="stage-email">xy***@finaxis.cn（已验证）</strong>
+      </div>
+      <div class="metric">
+        <span>当前浏览器别名</span>
+        <strong id="stage-alias">审计主力工作站 · Edge</strong>
+      </div>
+      <div class="metric">
+        <span>Windows 加载项设备</span>
+        <strong id="stage-devices">已登录 2 / 3</strong>
+      </div>
+    </div>
+
+    <div>
+      <p class="profile-hint" style="margin:0 0 10px">右侧个人设置抽屉可由顶栏「设置」开关，或点击下方快捷入口直接跳转各子视图（所有修改均实时同步到顶栏与本卡片）：</p>
+      <div class="shortcut-bar">
+        <button class="shortcut-btn" type="button" data-jump="home">主菜单总览</button>
+        <button class="shortcut-btn" type="button" data-jump="nickname">个人资料（24字计数）</button>
+        <button class="shortcut-btn" type="button" data-jump="avatar">头像拖拽缩放裁切</button>
+        <button class="shortcut-btn" type="button" data-jump="security-email">安全：绑定邮箱</button>
+        <button class="shortcut-btn" type="button" data-jump="security-password">安全：修改密码</button>
+        <button class="shortcut-btn" type="button" data-jump="devices">我的设备与别名</button>
+      </div>
+    </div>
+  </section>
+</main>
+
+<dialog id="account-panel" class="profile-box" aria-label="个人设置">
+  <button id="profile-dismiss" class="profile-dismiss" type="button" aria-label="关闭设置"></button>
+  <div id="profile-content"></div>
+</dialog>
+
+<script>
+(function(){
+  "use strict";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const DEMO_OTP = "202701";
+  const el = id => document.getElementById(id);
+
+  const ICONS = {
+    close: "M6 6l12 12M6 18L18 6",
+    back: "M14 5l-7 7 7 7",
+    next: "M9 6l6 6-6 6",
+    nickname: "M16 7a4 4 0 1 1-8 0 4 4 0 1 1 8 0M4 21v-1a8 6 0 0 1 16 0v1",
+    avatar: "M4 7h3l2-2h6l2 2h3v12H4V7Zm8 9a3.5 3.5 0 1 0 0-7 3.5 3.5 0 0 0 0 7Z",
+    security: "M7 10V7a5 5 0 0 1 10 0v3M6 10h12q2 0 2 2v7q0 2-2 2H6q-2 0-2-2v-7q0-2 2-2ZM12 14v3",
+    devices: "M4 4h16q2 0 2 2v9q0 2-2 2H4q-2 0-2-2V6q0-2 2-2ZM12 17v4m-4 0h8",
+    theme: "M20.8 14.5A9 9 0 0 1 9.5 3.2 9 9 0 1 0 20.8 14.5Z",
+    logout: "M10 4H5q-2 0-2 2v12q0 2 2 2h5m6-13 5 5-5 5m5-5H9"
+  };
+
+  function icon(name) {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const path = document.createElementNS(SVG_NS, "path");
+    path.setAttribute("d", ICONS[name]);
+    svg.append(path);
+    return svg;
+  }
+
+  function node(tag, cls, text) {
+    const n = document.createElement(tag);
+    if (cls) n.className = cls;
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+
+  function makeInitialDevices() {
+    return [
+      {
+        id: "dev-1",
+        device_name: "FIN-AUDIT-PC01",
+        client: "word",
+        version: "1.0.9",
+        system: "Windows 11 24H2",
+        active: true,
+        login_at: "2026-12-28 09:14:22",
+        last_seen: "2027-01-02 13:25:08",
+        trust_until: "2027-01-27 09:14:22"
+      },
+      {
+        id: "dev-2",
+        device_name: "SURFACE-AUDIT-02",
+        client: "excel",
+        version: "1.2.3",
+        system: "Windows 11 23H2",
+        active: true,
+        login_at: "2026-12-30 14:40:10",
+        last_seen: "2027-01-02 11:02:44",
+        trust_until: "2027-01-29 14:40:10"
+      },
+      {
+        id: "dev-3",
+        device_name: "HOME-DESKTOP",
+        client: "word",
+        version: "1.0.8",
+        system: "Windows 10 22H2",
+        active: false,
+        login_at: "2026-12-12 20:08:51",
+        last_seen: "2026-12-22 19:33:16",
+        trust_until: "2027-01-11 20:08:51"
+      }
+    ];
+  }
+
+  const state = {
+    user: {
+      id: 1,
+      username: "xymircai",
+      nickname: "星野审计师",
+      email: "xymircai@finaxis.cn",
+      email_verified: true,
+      is_superuser: true,
+      created_at: "2026-03-15",
+      avatar: ""
+    },
+    browserAlias: "审计主力工作站 · Edge",
+    devices: makeInitialDevices(),
+    resendUntil: 0,
+    emailTick: null,
+    signedOut: false
+  };
+
+  function displayName() {
+    return state.user.nickname || state.user.username;
+  }
+
+  function avatarInitial() {
+    return (Array.from(displayName())[0] || "F").toUpperCase();
+  }
+
+  function maskEmail(mail) {
+    const parts = mail.split("@");
+    if (parts.length !== 2) return mail;
+    const head = parts[0];
+    return (head.length <= 2 ? head[0] : head.slice(0, 2)) + "***@" + parts[1];
+  }
+
+  function createAvatarNode(cls) {
+    const span = node("span", cls, avatarInitial());
+    span.setAttribute("aria-hidden", "true");
+    if (state.user.avatar) {
+      const img = document.createElement("img");
+      img.src = state.user.avatar;
+      img.alt = "";
+      img.draggable = false;
+      span.append(img);
+    }
+    return span;
+  }
+
+  function syncChrome() {
+    const name = displayName();
+    el("header-account-name").textContent = state.signedOut ? "未登录（演示）" : name;
+    el("header-avatar-slot").replaceChildren(createAvatarNode("cabin-avatar"));
+    const stageAv = el("stage-avatar");
+    stageAv.textContent = avatarInitial();
+    if (state.user.avatar) {
+      const img = document.createElement("img");
+      img.src = state.user.avatar;
+      img.alt = "";
+      stageAv.append(img);
+    }
+    el("stage-name").textContent = name;
+    el("stage-meta").textContent = "登录账号 · " + state.user.username + " · " + (state.user.is_superuser ? "超级管理员" : "成员");
+    el("stage-email").textContent = maskEmail(state.user.email) + (state.user.email_verified ? "（已验证）" : "（待验证）");
+    el("stage-alias").textContent = state.browserAlias || "未设置（留空）";
+    const activeCount = state.devices.filter(d => d.active).length;
+    el("stage-devices").textContent = "已登录 " + activeCount + " / 3（共 " + state.devices.length + " 台记录）";
+  }
+
+  function makePasswordEye(input) {
+    const wrap = node("div", "pw-wrap");
+    const btn = node("button", "pw-eye");
+    btn.type = "button";
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.setAttribute("viewBox", "0 0 24 24");
+    svg.setAttribute("aria-hidden", "true");
+    const p1 = document.createElementNS(SVG_NS, "path");
+    p1.setAttribute("d", "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z");
+    const c1 = document.createElementNS(SVG_NS, "circle");
+    c1.setAttribute("cx", "12"); c1.setAttribute("cy", "12"); c1.setAttribute("r", "3");
+    const p2 = document.createElementNS(SVG_NS, "path");
+    p2.setAttribute("class", "pw-eye-slash");
+    p2.setAttribute("d", "M4 4l16 16");
+    svg.append(p1, c1, p2);
+    btn.append(svg);
+    function toggle(visible) {
+      input.type = visible ? "text" : "password";
+      btn.setAttribute("aria-pressed", String(visible));
+      btn.setAttribute("aria-label", visible ? "隐藏密码" : "显示密码");
+    }
+    btn.addEventListener("click", () => toggle(input.type === "password"));
+    toggle(false);
+    wrap.append(input, btn);
+    return wrap;
+  }
+
+  function generatePresetCanvas(kind) {
+    const c = document.createElement("canvas");
+    c.width = 520; c.height = 390;
+    const g = c.getContext("2d");
+    if (kind === "aurora") {
+      const sky = g.createLinearGradient(0, 0, 520, 390);
+      sky.addColorStop(0, "#10214a"); sky.addColorStop(0.55, "#2f5bd3"); sky.addColorStop(1, "#4cc38a");
+      g.fillStyle = sky; g.fillRect(0, 0, 520, 390);
+      const glow = g.createRadialGradient(260, 125, 16, 260, 145, 180);
+      glow.addColorStop(0, "rgba(130, 240, 220, .82)"); glow.addColorStop(1, "rgba(130, 240, 220, 0)");
+      g.fillStyle = glow; g.fillRect(0, 0, 520, 390);
+      g.fillStyle = "#0e1936";
+      g.beginPath(); g.moveTo(0, 390); g.lineTo(0, 270); g.lineTo(135, 185); g.lineTo(255, 255); g.lineTo(385, 160); g.lineTo(520, 248); g.lineTo(520, 390); g.closePath(); g.fill();
+      g.fillStyle = "#192d5c";
+      g.beginPath(); g.moveTo(0, 390); g.lineTo(95, 250); g.lineTo(230, 308); g.lineTo(355, 232); g.lineTo(520, 310); g.lineTo(520, 390); g.closePath(); g.fill();
+      g.fillStyle = "#ffffff";
+      for (let i = 0; i < 28; i++) {
+        g.globalAlpha = 0.35 + (i % 5) * 0.12;
+        g.beginPath(); g.arc((i * 73) % 500 + 10, (i * 41) % 150 + 14, 1.4 + (i % 3) * 0.7, 0, Math.PI * 2); g.fill();
+      }
+      g.globalAlpha = 1;
+    } else if (kind === "prism") {
+      const bg = g.createLinearGradient(0, 0, 520, 390);
+      bg.addColorStop(0, "#1d2438"); bg.addColorStop(1, "#2a3e7a");
+      g.fillStyle = bg; g.fillRect(0, 0, 520, 390);
+      const colors = ["#54c8db", "#82a2ff", "#4cc38a", "#f2b65a", "#ef92bc"];
+      for (let i = 0; i < 5; i++) {
+        g.fillStyle = colors[i]; g.globalAlpha = 0.78;
+        g.beginPath();
+        g.moveTo(120 + i * 52, 65 + (i % 2) * 35);
+        g.lineTo(250 + i * 44, 195 + (i % 3) * 28);
+        g.lineTo(95 + i * 55, 315 - i * 16);
+        g.closePath(); g.fill();
+      }
+      g.globalAlpha = 1;
+      g.strokeStyle = "rgba(255,255,255,.75)"; g.lineWidth = 4;
+      g.beginPath(); g.arc(260, 195, 92, 0, Math.PI * 2); g.stroke();
+    } else {
+      const bg = g.createLinearGradient(0, 0, 520, 390);
+      bg.addColorStop(0, "#ffecd2"); bg.addColorStop(0.5, "#fcb69f"); bg.addColorStop(1, "#82a2ff");
+      g.fillStyle = bg; g.fillRect(0, 0, 520, 390);
+      g.fillStyle = "#2b3a67";
+      g.beginPath(); g.arc(260, 160, 62, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#ffe0bd";
+      g.beginPath(); g.arc(260, 168, 46, 0, Math.PI * 2); g.fill();
+      g.fillStyle = "#2f5bd3";
+      g.beginPath(); g.ellipse(260, 325, 118, 92, 0, Math.PI, Math.PI * 2); g.fill();
+      g.fillStyle = "#1b2130";
+      g.beginPath(); g.arc(244, 165, 4.5, 0, Math.PI * 2); g.arc(276, 165, 4.5, 0, Math.PI * 2); g.fill();
+      g.strokeStyle = "#d9513b"; g.lineWidth = 3.5; g.lineCap = "round";
+      g.beginPath(); g.arc(260, 178, 13, 0.15 * Math.PI, 0.85 * Math.PI); g.stroke();
+    }
+    return c;
+  }
+
+  const box = el("account-panel");
+  const body = el("profile-content");
+  const trigger = el("settings-trigger");
+  const dismiss = el("profile-dismiss");
+  dismiss.append(icon("close"));
+
+  function clearTimers() {
+    if (state.emailTick) { clearInterval(state.emailTick); state.emailTick = null; }
+  }
+
+  function themeName() {
+    return document.documentElement.dataset.theme === "dark" ? "深色" : "浅色";
+  }
+
+  function openDrawer(view) {
+    if (!box.open) box.show();
+    trigger.setAttribute("aria-expanded", "true");
+    if (view === "nickname") renderNickname();
+    else if (view === "avatar") renderAvatar();
+    else if (view === "security-email") renderSecurity("email");
+    else if (view === "security-password") renderSecurity("password");
+    else if (view === "devices") renderDevices();
+    else renderHome();
+  }
+
+  function closeDrawer() {
+    clearTimers();
+    if (box.open) box.close();
+    trigger.setAttribute("aria-expanded", "false");
+  }
+
+  function renderHome(savedMsg) {
+    clearTimers();
+    body.replaceChildren();
+    box.scrollTop = 0;
+    const summary = node("div", "profile-summary");
+    const portrait = node("button", "profile-portrait");
+    portrait.type = "button";
+    portrait.setAttribute("aria-label", "更换头像");
+    portrait.append(createAvatarNode("profile-avatar"), node("span", "", "更换头像"));
+    portrait.addEventListener("click", renderAvatar);
+
+    const badges = node("div", "profile-badges");
+    badges.append(
+      node("span", "", state.user.is_superuser ? "超级管理员" : "普通用户"),
+      node("span", "", state.user.created_at.replace(/-/g, ".") + " 加入")
+    );
+    summary.append(
+      portrait,
+      node("strong", "", displayName()),
+      node("div", "profile-account", "登录账号 · " + state.user.username),
+      badges
+    );
+    body.append(summary);
+
+    if (savedMsg) {
+      const msg = node("div", "profile-saved", savedMsg);
+      msg.setAttribute("role", "status");
+      body.append(msg);
+    }
+
+    const menu = node("div", "profile-list");
+    function entry(id, ic, label, detail, handler) {
+      const b = node("button", "profile-entry profile-" + id);
+      b.type = "button";
+      b.append(icon(ic), node("span", "", label), node("small", "", detail));
+      if (id !== "logout") b.append(icon("next"));
+      b.addEventListener("click", handler);
+      menu.append(b);
+      return b;
+    }
+
+    entry("nickname", "nickname", "个人资料", Array.from(state.user.nickname).length + " / 24 字", renderNickname);
+    entry("avatar", "avatar", "头像裁切器", state.user.avatar ? "自定义圆形头像" : "首字符默认", renderAvatar);
+    entry("security", "security", "安全设置", "邮箱与密码", () => renderSecurity("email"));
+    entry("devices", "devices", "我的设备", "已登录 " + state.devices.filter(d => d.active).length + " / 3", renderDevices);
+    const themeEntry = entry("theme", "theme", "切换主题", themeName(), () => {
+      el("theme-toggle").click();
+      themeEntry.querySelector("small").textContent = themeName();
+    });
+    entry("logout", "logout", state.signedOut ? "恢复演示登录" : "退出登录", "", () => {
+      state.signedOut = !state.signedOut;
+      syncChrome();
+      renderHome(state.signedOut ? "已模拟退出登录（点击下方可随时恢复）" : "已恢复超级管理员会话");
+    });
+
+    body.append(menu);
+  }
+
+  function makeHeader(title) {
+    const header = node("div", "profile-title");
+    const back = node("button", "profile-back");
+    back.type = "button";
+    back.setAttribute("aria-label", "返回个人设置");
+    back.append(icon("back"));
+    back.addEventListener("click", () => renderHome());
+    header.append(back, node("strong", "", title));
+    return header;
+  }
+
+  function renderNickname() {
+    clearTimers();
+    const form = node("form", "profile-form");
+    form.noValidate = true;
+    const hintTop = node("div", "profile-hint", "登录账号 · " + state.user.username);
+    const wrap = node("div");
+    const head = node("div", "field-head");
+    const label = node("label", "", "昵称");
+    label.htmlFor = "pf-nickname";
+    const counter = node("span", "char-counter");
+    head.append(label, counter);
+    const input = node("input");
+    input.id = "pf-nickname";
+    input.value = state.user.nickname;
+    input.placeholder = state.user.username;
+    wrap.append(head, input);
+
+    const hintBottom = node("div", "profile-hint", "最多 24 个字符（按 Unicode 码点实时计数），留空恢复显示登录账号。修改昵称不会改变登录账号。");
+    const note = node("div", "profile-note");
+    note.setAttribute("role", "status");
+    const save = node("button", "profile-save", "保存修改");
+    save.type = "submit";
+
+    function updateCount() {
+      const len = Array.from(input.value.trim()).length;
+      counter.textContent = len + " / 24";
+      counter.classList.toggle("is-over", len > 24);
+      save.disabled = len > 24;
+      note.textContent = len > 24 ? "昵称超过 24 个字符，请精简后再保存。" : "";
+      note.classList.toggle("is-error", len > 24);
+    }
+    input.addEventListener("input", updateCount);
+    updateCount();
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      const val = input.value.trim();
+      if (Array.from(val).length > 24) return;
+      state.user.nickname = val;
+      syncChrome();
+      renderHome(val ? "昵称已保存为「" + val + "」" : "已清空昵称，恢复显示登录账号");
+    });
+
+    form.append(hintTop, wrap, hintBottom, note, save);
+    body.replaceChildren(makeHeader("个人资料"), form);
+    input.focus();
+  }
+
+  function renderAvatar() {
+    clearTimers();
+    const panel = node("div", "avatar-editor");
+    const previewDefault = createAvatarNode("profile-avatar");
+    const stageWrap = node("div", "avatar-stage");
+    const canvas = node("canvas", "avatar-crop");
+    canvas.width = canvas.height = 256;
+    canvas.tabIndex = 0;
+    canvas.setAttribute("aria-label", "裁切头像，拖动或按方向键调整位置");
+    const crosshair = node("span", "avatar-crosshair");
+    crosshair.setAttribute("aria-hidden", "true");
+    stageWrap.append(canvas, crosshair);
+
+    const sliderLabel = node("label", "avatar-scale");
+    const scaleText = node("span", "", "缩放");
+    const zoom = node("input");
+    zoom.type = "range"; zoom.min = "1"; zoom.max = "4"; zoom.step = "0.01"; zoom.value = "1.15";
+    const zoomOut = node("output", "", "1.15×");
+    sliderLabel.append(scaleText, zoom, zoomOut);
+
+    const liveBox = node("div", "avatar-previews");
+    const prevLarge = document.createElement("img");
+    prevLarge.className = "avatar-preview-img"; prevLarge.width = 56; prevLarge.height = 56; prevLarge.alt = "头卡圆形预览";
+    const prevSmall = document.createElement("img");
+    prevSmall.className = "avatar-preview-img"; prevSmall.width = 28; prevSmall.height = 28; prevSmall.alt = "顶栏圆形预览";
+    const itemL = node("div", "avatar-preview-item"); itemL.append(prevLarge, node("span", "", "头卡 56px"));
+    const itemS = node("div", "avatar-preview-item"); itemS.append(prevSmall, node("span", "", "顶栏 28px"));
+    liveBox.append(itemL, itemS);
+
+    const presetRow = node("div", "preset-row");
+    [
+      ["aurora", "生成：极光山峦"],
+      ["prism", "生成：几何棱镜"],
+      ["portrait", "生成：暖阳人像"]
+    ].forEach(([kind, label]) => {
+      const b = node("button", "preset-btn", label);
+      b.type = "button";
+      b.addEventListener("click", () => loadSource(generatePresetCanvas(kind)));
+      presetRow.append(b);
+    });
+
+    const fileInput = node("input");
+    fileInput.type = "file"; fileInput.accept = "image/png,image/jpeg,image/webp"; fileInput.hidden = true;
+    const pick = node("button", "avatar-pick", "上传本地图片");
+    pick.type = "button";
+    pick.addEventListener("click", () => fileInput.click());
+
+    const resetBtn = node("button", "avatar-reset", "恢复默认首字符头像");
+    resetBtn.type = "button";
+
+    const help = node("div", "profile-hint");
+    const status = node("div", "profile-note");
+    status.setAttribute("role", "status");
+    const save = node("button", "avatar-save", "保存裁切头像");
+    save.type = "button";
+
+    let source = null, restore = false, dx = 0, dy = 0, drag = null;
+
+    function loadSource(imgObj) {
+      source = imgObj;
+      restore = false;
+      dx = 0; dy = 0;
+      zoom.value = "1.15";
+      renderEditor();
+      canvas.focus({ preventScroll: true });
+    }
+
+    function drawCrop() {
+      if (!source) return;
+      const ctx = canvas.getContext("2d");
+      const sw = source.naturalWidth || source.width;
+      const sh = source.naturalHeight || source.height;
+      const z = Number(zoom.value);
+      zoomOut.textContent = z.toFixed(2) + "×";
+      const scale = (canvas.width / Math.min(sw, sh)) * z;
+      const w = sw * scale, h = sh * scale;
+      const clamp = (offset, size) => Math.max((256 - size) / 2, Math.min((size - 256) / 2, offset));
+      dx = clamp(dx, w);
+      dy = clamp(dy, h);
+      ctx.clearRect(0, 0, 256, 256);
+      ctx.imageSmoothingEnabled = true;
+      ctx.imageSmoothingQuality = "high";
+      ctx.drawImage(source, 128 - w / 2 + dx, 128 - h / 2 + dy, w, h);
+      const url = canvas.toDataURL("image/png");
+      prevLarge.src = url;
+      prevSmall.src = url;
+    }
+
+    function renderEditor() {
+      previewDefault.hidden = !!source;
+      stageWrap.hidden = sliderLabel.hidden = liveBox.hidden = !source;
+      if (restore) previewDefault.querySelector("img")?.remove();
+      save.disabled = !source && !restore;
+      save.textContent = restore ? "确认恢复默认首字符头像" : "保存裁切头像";
+      help.textContent = source
+        ? "在圆框内拖拽或按方向键（Shift 加速）平移，滑动缩放滑块或滚轮调整构图。"
+        : restore
+          ? "保存后将使用当前显示名的首字符（" + avatarInitial() + "）渐变徽章。"
+          : "支持 PNG、JPEG、WebP（最大 10 MB），或点击上方按钮一键生成测试头像。";
+      status.textContent = "";
+      status.classList.remove("is-error", "is-ok");
+      if (source) drawCrop();
+    }
+
+    fileInput.addEventListener("change", () => {
+      const file = fileInput.files[0];
+      fileInput.value = "";
+      if (!file) return;
+      if (!["image/png", "image/jpeg", "image/webp"].includes(file.type)) {
+        status.textContent = "请选择 PNG、JPEG 或 WebP 格式图片。";
+        status.classList.add("is-error");
+        return;
+      }
+      if (file.size > 10 * 1024 * 1024) {
+        status.textContent = "图片超过 10 MB，请选择较小的图片。";
+        status.classList.add("is-error");
+        return;
+      }
+      const reader = new FileReader();
+      reader.onload = () => {
+        const img = new Image();
+        img.onload = () => {
+          if (img.naturalWidth * img.naturalHeight > 24000000) {
+            status.textContent = "图片超过 2400 万像素，请缩小尺寸后重试。";
+            status.classList.add("is-error");
+            return;
+          }
+          loadSource(img);
+        };
+        img.onerror = () => {
+          status.textContent = "图片无法读取，请换一张图片。";
+          status.classList.add("is-error");
+        };
+        img.src = reader.result;
+      };
+      reader.readAsDataURL(file);
+    });
+
+    zoom.addEventListener("input", drawCrop);
+    canvas.addEventListener("wheel", e => {
+      if (!source) return;
+      e.preventDefault();
+      const next = Math.max(1, Math.min(4, Number(zoom.value) + (e.deltaY < 0 ? 0.12 : -0.12)));
+      zoom.value = next.toFixed(2);
+      drawCrop();
+    }, { passive: false });
+
+    canvas.addEventListener("pointerdown", e => {
+      if (!source || !e.isPrimary || e.button !== 0) return;
+      canvas.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, x: e.clientX, y: e.clientY };
+    });
+    canvas.addEventListener("lostpointercapture", () => { drag = null; });
+    canvas.addEventListener("pointermove", e => {
+      if (!drag || drag.id !== e.pointerId) return;
+      const ratio = canvas.width / canvas.getBoundingClientRect().width;
+      dx += (e.clientX - drag.x) * ratio;
+      dy += (e.clientY - drag.y) * ratio;
+      drag.x = e.clientX; drag.y = e.clientY;
+      drawCrop();
+    });
+    canvas.addEventListener("keydown", e => {
+      const map = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] };
+      const delta = map[e.key];
+      if (!delta || !source) return;
+      e.preventDefault();
+      const step = e.shiftKey ? 10 : 1;
+      dx += delta[0] * step; dy += delta[1] * step;
+      drawCrop();
+    });
+
+    resetBtn.addEventListener("click", () => {
+      source = null; restore = true; drag = null;
+      renderEditor();
+    });
+
+    save.addEventListener("click", () => {
+      if (restore) {
+        state.user.avatar = "";
+        syncChrome();
+        renderHome("已恢复默认首字符头像");
+      } else if (source) {
+        state.user.avatar = canvas.toDataURL("image/png");
+        syncChrome();
+        renderHome("自定义圆形头像已保存并同步");
+      }
+    });
+
+    panel.append(previewDefault, stageWrap, sliderLabel, liveBox, presetRow, fileInput, pick, resetBtn, help, status, save);
+    body.replaceChildren(makeHeader("头像拖拽缩放裁切"), panel);
+    loadSource(generatePresetCanvas("aurora"));
+  }
+
+  function renderSecurity(tab) {
+    clearTimers();
+    const tabs = node("div", "sec-tabs");
+    tabs.setAttribute("role", "tablist");
+    const tabEmail = node("button", "sec-tab", "绑定邮箱");
+    const tabPw = node("button", "sec-tab", "修改密码");
+    tabEmail.type = tabPw.type = "button";
+    tabEmail.setAttribute("role", "tab"); tabPw.setAttribute("role", "tab");
+    tabEmail.setAttribute("aria-selected", String(tab === "email"));
+    tabPw.setAttribute("aria-selected", String(tab === "password"));
+    tabEmail.addEventListener("click", () => renderSecurity("email"));
+    tabPw.addEventListener("click", () => renderSecurity("password"));
+    tabs.append(tabEmail, tabPw);
+
+    const form = node("form", "profile-form");
+    form.noValidate = true;
+    const note = node("div", "profile-note");
+    note.setAttribute("role", "status");
+
+    if (tab === "email") {
+      form.append(node("div", "profile-hint", "当前邮箱 · " + maskEmail(state.user.email) + (state.user.email_verified ? "（已验证）" : "（待验证）")));
+      const curLabel = node("label", "", "当前密码");
+      const curInput = node("input"); curInput.type = "password"; curInput.placeholder = "输入当前密码（演示任意非空）"; curInput.required = true;
+      curLabel.append(makePasswordEye(curInput));
+
+      const mailLabel = node("label", "", "新邮箱地址");
+      const mailInput = node("input"); mailInput.type = "email"; mailInput.placeholder = "name@finaxis.cn"; mailInput.required = true;
+      mailLabel.append(mailInput);
+
+      const codeLabel = node("label", "", "6 位邮箱验证码");
+      const codeInput = node("input"); codeInput.inputMode = "numeric"; codeInput.maxLength = 6; codeInput.placeholder = "演示码 202701"; codeInput.disabled = true;
+      codeLabel.append(codeInput);
+
+      const sendBtn = node("button", "profile-send", "获取验证码");
+      sendBtn.type = "button";
+
+      const saveBtn = node("button", "profile-save", "验证并保存邮箱");
+      saveBtn.type = "submit";
+
+      function tick() {
+        const left = Math.max(0, Math.ceil((state.resendUntil - Date.now()) / 1000));
+        sendBtn.disabled = left > 0;
+        sendBtn.textContent = left > 0 ? left + " 秒后重发" : "获取验证码";
+        if (!left && state.emailTick) { clearInterval(state.emailTick); state.emailTick = null; }
+      }
+      sendBtn.addEventListener("click", () => {
+        const addr = mailInput.value.trim();
+        if (!curInput.value) { note.textContent = "请先填写当前密码。"; note.className = "profile-note is-error"; curInput.focus(); return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) { note.textContent = "请输入有效的新邮箱地址。"; note.className = "profile-note is-error"; mailInput.focus(); return; }
+        codeInput.disabled = false;
+        state.resendUntil = Date.now() + 60000;
+        if (state.emailTick) clearInterval(state.emailTick);
+        state.emailTick = setInterval(tick, 400);
+        tick();
+        note.textContent = "模拟验证码已发送至 " + addr + "（演示码 202701）。";
+        note.className = "profile-note is-ok";
+        codeInput.focus();
+      });
+
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        const addr = mailInput.value.trim();
+        if (!curInput.value) { note.textContent = "请输入当前密码。"; note.className = "profile-note is-error"; return; }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(addr)) { note.textContent = "请输入有效邮箱地址。"; note.className = "profile-note is-error"; return; }
+        if (codeInput.value.trim() !== DEMO_OTP) { note.textContent = "请先获取验证码并输入演示码 202701。"; note.className = "profile-note is-error"; return; }
+        state.user.email = addr;
+        state.user.email_verified = true;
+        syncChrome();
+        renderHome("新邮箱已验证并保存");
+      });
+
+      form.append(curLabel, mailLabel, codeLabel, sendBtn, note, saveBtn);
+      tick();
+    } else {
+      form.append(node("div", "profile-hint", "修改后本设备保持登录，其他加载项与浏览器设备需重新登录。"));
+      const curLabel = node("label", "", "当前密码");
+      const curInput = node("input"); curInput.type = "password"; curInput.placeholder = "输入当前密码";
+      curLabel.append(makePasswordEye(curInput));
+
+      const nextLabel = node("label", "", "新密码（8–64 码点，含数字与符号）");
+      const nextInput = node("input"); nextInput.type = "password"; nextInput.placeholder = "例如 FinAxis·2027";
+      nextLabel.append(makePasswordEye(nextInput));
+
+      const meter = node("div", "pw-strength");
+      const bars = Array.from({ length: 4 }, () => document.createElement("i"));
+      const grade = node("span", "", "");
+      meter.append(...bars, grade);
+      const rules = node("ul", "pw-rules");
+      const ruleItems = ["8–64 字符", "含数字", "含符号"].map(t => node("li", "", t));
+      rules.append(...ruleItems);
+
+      const confLabel = node("label", "", "确认新密码");
+      const confInput = node("input"); confInput.type = "password"; confInput.placeholder = "再次输入新密码";
+      confLabel.append(makePasswordEye(confInput));
+
+      const saveBtn = node("button", "profile-save", "更新密码");
+      saveBtn.type = "submit";
+
+      function evalPw() {
+        const v = nextInput.value, len = Array.from(v).length;
+        const pass = [len >= 8 && len <= 64, /\p{Nd}/u.test(v), /[\p{P}\p{S}]/u.test(v)];
+        const ok = pass.every(Boolean);
+        const score = ok ? 3 + Number(len >= 12 || (/[A-Z]/.test(v) && /[a-z]/.test(v))) : len ? Math.max(1, pass.filter(Boolean).length) : 0;
+        meter.dataset.score = String(score);
+        bars.forEach((b, i) => b.classList.toggle("is-lit", i < score));
+        grade.textContent = ["", "弱", "一般", "强", "很强"][score];
+        ruleItems.forEach((li, i) => {
+          li.classList.toggle("is-pass", pass[i]);
+          li.textContent = (pass[i] ? "✓ " : "○ ") + ["8–64 字符", "含数字", "含符号"][i];
+        });
+        return ok;
+      }
+      nextInput.addEventListener("input", evalPw);
+      evalPw();
+
+      form.addEventListener("submit", e => {
+        e.preventDefault();
+        if (!curInput.value) { note.textContent = "请填写当前密码。"; note.className = "profile-note is-error"; return; }
+        if (!evalPw()) { note.textContent = "新密码需满足 8–64 个字符并同时包含数字与符号。"; note.className = "profile-note is-error"; return; }
+        if (confInput.value !== nextInput.value) { note.textContent = "两次输入的新密码不一致。"; note.className = "profile-note is-error"; return; }
+        renderHome("登录密码已更新，其他设备会话已失效");
+      });
+
+      const nextBox = node("div");
+      nextBox.append(nextLabel, meter, rules);
+      form.append(curLabel, nextBox, confLabel, note, saveBtn);
+    }
+
+    body.replaceChildren(makeHeader("安全设置"), tabs, form);
+  }
+
+  function renderDevices() {
+    clearTimers();
+    const panel = node("div", "device-panel");
+    const form = node("form", "profile-form device-alias");
+    const label = node("label", "", "当前浏览器别名");
+    const aliasInput = node("input");
+    aliasInput.maxLength = 48;
+    aliasInput.value = state.browserAlias;
+    aliasInput.placeholder = "例如，办公电脑";
+    label.append(aliasInput);
+    const saveAlias = node("button", "profile-send", "保存别名");
+    saveAlias.type = "submit";
+    form.append(label, saveAlias, node("div", "profile-hint", "别名会用于该账号在此浏览器的历史和后续访问记录。留空可清除。"));
+
+    const status = node("div", "profile-note");
+    status.setAttribute("role", "status");
+    const heading = node("div", "device-heading");
+    const count = node("span", "device-count");
+    heading.append(node("strong", "", "Windows 加载项设备"), count);
+    const list = node("div", "device-list");
+
+    function drawList() {
+      const active = state.devices.filter(d => d.active).length;
+      count.textContent = "已登录 " + active + " / 3";
+      list.replaceChildren();
+      if (!state.devices.length) {
+        list.append(node("div", "profile-hint", "暂无已登录或受信任的加载项设备。"));
+        const restoreBtn = node("button", "device-restore", "恢复演示设备列表");
+        restoreBtn.type = "button";
+        restoreBtn.addEventListener("click", () => {
+          state.devices = makeInitialDevices();
+          status.textContent = "已恢复 3 台演示设备。";
+          status.className = "profile-note is-ok";
+          syncChrome();
+          drawList();
+        });
+        list.append(restoreBtn);
+        return;
+      }
+
+      state.devices.forEach(dev => {
+        const row = node("section", "device-row");
+        const title = node("div", "device-name");
+        title.append(
+          node("bdi", "", dev.device_name),
+          node("span", dev.active ? "is-active" : "", dev.active ? "已登录" : "仅保留信任")
+        );
+        const clientName = (dev.client === "word" ? "WordUpdater" : "Excel-Iterate") + " " + dev.version + " · " + dev.system;
+        const times = document.createElement("dl");
+        [["登录时间", dev.login_at], ["最近活跃", dev.last_seen], ["信任到期", dev.trust_until]].forEach(([k, v]) => {
+          times.append(node("dt", "", k), node("dd", "", v));
+        });
+
+        const revokeBtn = node("button", "device-revoke", dev.active ? "退出该设备" : "撤销信任");
+        revokeBtn.type = "button";
+        const confirmHost = node("div");
+
+        revokeBtn.addEventListener("click", () => {
+          if (confirmHost.childElementCount) { confirmHost.replaceChildren(); return; }
+          const bar = node("div", "confirm-bar");
+          const tip = dev.active
+            ? "确认撤销对「" + dev.device_name + "」的信任？两款加载项会在下次联网复核时退出，下次登录需邮箱验证。"
+            : "确认撤销对「" + dev.device_name + "」的 30 天信任？下次登录需邮箱验证。";
+          const actions = node("div", "confirm-actions");
+          const yes = node("button", "confirm-yes", "确认撤销");
+          yes.type = "button";
+          const no = node("button", "confirm-no", "取消");
+          no.type = "button";
+          yes.addEventListener("click", () => {
+            state.devices = state.devices.filter(x => x.id !== dev.id);
+            status.textContent = "已撤销「" + dev.device_name + "」的设备信任。";
+            status.className = "profile-note is-ok";
+            syncChrome();
+            drawList();
+          });
+          no.addEventListener("click", () => confirmHost.replaceChildren());
+          actions.append(yes, no);
+          bar.append(node("div", "", tip), actions);
+          confirmHost.replaceChildren(bar);
+        });
+
+        row.append(title, node("div", "device-client", clientName), times, revokeBtn, confirmHost);
+        list.append(row);
+      });
+    }
+
+    form.addEventListener("submit", e => {
+      e.preventDefault();
+      state.browserAlias = aliasInput.value.trim();
+      status.textContent = state.browserAlias ? "浏览器别名已保存为「" + state.browserAlias + "」。" : "浏览器别名已清除。";
+      status.className = "profile-note is-ok";
+      syncChrome();
+    });
+
+    panel.append(form, status, heading, list);
+    body.replaceChildren(makeHeader("我的设备"), panel);
+    drawList();
+  }
+
+  trigger.addEventListener("click", () => {
+    if (box.open) closeDrawer();
+    else openDrawer("home");
+  });
+  dismiss.addEventListener("click", closeDrawer);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && box.open) { e.preventDefault(); closeDrawer(); }
+  });
+
+  document.querySelectorAll("[data-jump]").forEach(btn => {
+    btn.addEventListener("click", () => openDrawer(btn.dataset.jump));
+  });
+
+  const themeBtn = el("theme-toggle");
+  const themeLabel = el("theme-label");
+  themeBtn.addEventListener("click", () => {
+    const next = document.documentElement.dataset.theme === "dark" ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    themeBtn.setAttribute("aria-pressed", String(next === "dark"));
+    themeLabel.textContent = "切换主题：" + (next === "dark" ? "深色" : "浅色");
+  });
+
+  syncChrome();
+  openDrawer("home");
+})();
+</script>
+</body>
+</html>

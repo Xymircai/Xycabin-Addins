@@ -54,7 +54,7 @@ class WebsiteAccounts(TestCase):
             return self.client.post(url, fields, HTTP_X_CSRFTOKEN=self.csrf)
 
         self.assertEqual([track['id'] for track in playlist()], ['tranquility', 'velvet_jazz', 'graceful_nocturne', 'sunny_stroll'])
-        audio = (settings.SITE_ROOT / 'AB-Graphic/00-全站/背景音乐/tranquility.mp3').read_bytes()
+        audio = (settings.SITE_ROOT / 'AB-Resource/D4-Music/背景音乐/HOYO-MiX - 尘世闲游.mp3').read_bytes()
         with TemporaryDirectory() as folder, override_settings(RUNTIME_ROOT=Path(folder)):
             self.assertEqual(save(endpoint, b'not audio' * 20).status_code, 400)
             # Ogg container renamed .mp3 (like common downloaded music) is accepted & served as audio/ogg
@@ -2066,7 +2066,7 @@ class WebsiteAccounts(TestCase):
                 self.assertRegex(html, r'<button id="register-open"[^>]+ hidden>')
                 self.assertRegex(html, r'<a id="admin-nav"[^>]+ hidden>')
                 page_data = json.loads(re.search(r'<script id="site-data" type="application/json">(.*?)</script>', html)[1])
-                audio_scene = next(scene for scene in page_data['background']['scenes'] if scene['id'] == 'tranquility')
+                audio_scene = next(scene for scene in page_data['background']['scenes'] if scene.get('audio_url'))
                 audio_url = audio_scene['audio_url']
                 self.assertNotIn('audio_base64', audio_scene)
                 audio = self.client.get(audio_url)

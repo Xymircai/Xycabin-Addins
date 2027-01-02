@@ -73,8 +73,17 @@ def environment():
 def inputs(base, snapshot):
     base = Path(base).resolve()
     paths = set((base / 'AC-Original Code').glob('*.py')) | {base / 'AC-Original Code/project.json'}
-    for directory in ('AC-Original Code', 'AB-Graphic'):
-        paths.update(p for p in (base / directory).rglob('*') if p.is_file() and '__pycache__' not in p.parts)
+    asset_dir = 'AB-Resource' if base.name == 'C-03-Website·Xycabin' else 'AB-Graphic'
+    for directory in ('AC-Original Code', asset_dir):
+        folder = base / directory
+        if not folder.is_dir():
+            continue
+        for p in folder.rglob('*'):
+            if not p.is_file() or '__pycache__' in p.parts:
+                continue
+            if directory == 'AB-Resource' and 'D2-Solution' in p.relative_to(folder).parts:
+                continue
+            paths.add(p)
     paths.update(p for p in (base.parent / 'C-04-Devlog').rglob('*.md') if p.is_file())
     paths.add(base / 'AA-Program' / CONFIGURE[base.name])
     paths.update(referenced_paths(base))

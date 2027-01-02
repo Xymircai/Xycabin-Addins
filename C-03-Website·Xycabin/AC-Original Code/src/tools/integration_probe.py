@@ -144,7 +144,7 @@ def main():
                 shutil.copytree(source/directory,target/directory)
         website=stage/ROOT.name; website.mkdir()
         shutil.copytree(ROOT/'AC-Original Code',website/'AC-Original Code',ignore=shutil.ignore_patterns('__pycache__'))
-        for directory in ('AA-Program','AB-Graphic'):
+        for directory in ('AA-Program','AB-Resource'):
             shutil.copytree(ROOT/directory,website/directory)
         shutil.copy2(ROOT.parent/'verify_shared.py',stage/'verify_shared.py')
         shutil.copy2(ROOT.parent/'verify_devlog.py',stage/'verify_devlog.py')

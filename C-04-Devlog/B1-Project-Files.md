@@ -31,7 +31,7 @@ Agent 修改后的正式成果生成入口、完整验证方式及交付证据�
 
 ## 3. 源码与资源目录
 
-三个项目统一为 `AA-Program`（配置器、启动器、正式产物）、`AB-Graphic`（界面截图、功能区图标、示意 SVG）、`AC-Original Code`（project.json、薄入口、加载与生成源码、工具、必要 lib 依赖及按菜单归档的功能源码）和 `AD-Temporary Space`（build、scr、缓存、日志及其他临时文件）。公共实现只在同级 `C-00-Shared` 维护。完整功能导航只在 [B4-Code Index](<B4-Code Index.md>) 维护。文档只在仓库根 `C-04-Devlog` 维护，项目内不再保留副本；后续新增文件必须先按 B3 的 R-02 分类归位并同步引用。
+三个项目统一为 `AA-Program`（配置器、启动器、正式产物）、`AC-Original Code`（project.json、薄入口、加载与生成源码、工具、必要 lib 依赖及按菜单归档的功能源码）和 `AD-Temporary Space`（build、scr、缓存、日志及其他临时文件）；资源目录按产品分工：两款 WPS 加载项（C-01/C-02）使用 `AB-Graphic`（界面截图、功能区图标、示意 SVG），网站（C-03）使用 `AB-Resource`（下设 `D1-Graphic`、`D2-Solution`、`D3-Video`、`D4-Music` 四分区，分别存放图片、按钮与页面实现方案的 `.html`/`.md` 成对资产、视频和音乐）。公共实现只在同级 `C-00-Shared` 维护。完整功能导航只在 [B4-Code Index](<B4-Code Index.md>) 维护。文档只在仓库根 `C-04-Devlog` 维护，项目内不再保留副本；后续新增文件必须先按 B3 的 R-02 分类归位并同步引用。
 
 ## 4. 项目状态维护
 
@@ -445,16 +445,18 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 | AC-Original Code/src/site_visits.js、xyserver/visits.py、xyserver/migrations/0023_admin_console.py | 访问汇总、短时去重、容量限制与数据迁移 |
 | AC-Original Code/src/site_daily.js、site_daily.css、xyserver/daily.py | 今日小站、天气预报与运势资料 |
 | AC-Original Code/src/site_fortune.js、site_fortune.css、xyserver/almanac.py、life.py、life_scenes.py | 运势弹窗、周期解读、人生旅程与账号档案 |
-| AB-Graphic/daily-v1.zip | 200 张菜谱成品示意图和 5 张备用天气壁纸，进入主站后由 /media/daily-v1/ 按需提供 WebP。菜谱首列编号对应 dish-000.webp 至 dish-199.webp |
-| AB-Graphic/weather-v2.zip | 旧版当地天气七种风景包，保留兼容回退。进入主站后由 /media/weather-v2/ 按需加载 |
-| AB-Graphic/weather-v3.zip | 当地天气 4 时段（清晨/白天/傍晚/夜晚）× 7 天气（晴/多云/阴/雾/雨/雷暴/雪）共 28 组动漫壁纸包，含 1920×1080 与 900×1600 竖屏共 56 张 WebP。进入主站后由 /media/weather-v3/ 按需预解码加载 |
-| AB-Graphic/atlas-v1.zip | 云赴一城按需加载的照片、城区路网与来源标注。署名与授权链接见包内 credits.json、sources.txt |
+| AB-Resource/D1-Graphic/daily-v1.zip | 200 张菜谱成品示意图和 5 张备用天气壁纸，进入主站后由 /media/daily-v1/ 按需提供 WebP。菜谱首列编号对应 dish-000.webp 至 dish-199.webp（服务端自动兼容线上旧路径 AB-Graphic/） |
+| AB-Resource/D1-Graphic/weather-v2.zip | 旧版当地天气七种风景包，保留兼容回退。进入主站后由 /media/weather-v2/ 按需加载（服务端自动兼容线上旧路径 AB-Graphic/） |
+| AB-Resource/D1-Graphic/weather-v3.zip | 当地天气 4 时段（清晨/白天/傍晚/夜晚）× 7 天气（晴/多云/阴/雾/雨/雷暴/雪）共 28 组动漫壁纸包，含 1920×1080 与 900×1600 竖屏共 56 张 WebP。进入主站后由 /media/weather-v3/ 按需预解码加载 |
+| AB-Resource/D1-Graphic/atlas-v1.zip | 云赴一城按需加载的照片、城区路网与来源标注。署名与授权链接见包内 credits.json、sources.txt |
+| AB-Resource/D2-Solution/ | 按 7 大功能域归档的全站按钮、弹窗、导航与核心页面实现方法资产库；每项须成对保存独立离线预览 `.html` 与 AI 复现参考 `.md`，不触发编译缓存失效 |
+| AB-Resource/D3-Video/ | 按网站栏目（00-全站～07-问题反馈）归档的页面演示视频与功能分步教程视频（.mp4/.webm） |
 | AC-Original Code/src/site_audio.js、site_downloads.js | 音频状态机、下载解码/菜单/弹窗              |
-| AC-Original Code/src/assets/tranquility.mp3、unblock-guide.png | 必需项目内音乐片段与下载提示图，普通重建不依赖开发机原文件 |
+| AB-Resource/D4-Music/背景音乐/、AB-Resource/D1-Graphic/ | 与线上音乐盒同步的 5 首现役背景音乐、导航图标、团队头像与下载提示图，普通重建不依赖开发机原文件 |
 | AC-Original Code/rebuild.py、src/delivery.py、build_cache.py | 固定快照、两包暂存、联合验证/事务发布/回滚、内容缓存   |
 | AC-Original Code/validate.py、src/tools       | 前端、目录/文档、资源、事务、无旧build集成与清理探针 |
 
-三个输出区统一AA-Program（唯一HTML、配置与批处理）、AB-Graphic（当前PNG与图标）；文档统一在C-04-Devlog维护；AD-Temporary Space/build 留工具、收据与证据。两加载项不保留网站模板副本；相关输入路径按脚本位置计算。
+两款加载项使用 AA-Program 与 AB-Graphic，网站统一使用 AA-Program（唯一 HTML、配置与批处理）与 AB-Resource（D1-Graphic 图片、D2-Solution 按钮及页面实现方案、D3-Video 视频、D4-Music 音乐）；文档统一在 C-04-Devlog 维护；AD-Temporary Space/build 留工具、收据与证据。两加载项不保留网站模板副本；相关输入路径按脚本位置计算。
 
 ## 2. 携带源码复现
 
@@ -492,7 +494,7 @@ G-14 重建、G-15 后台回归、G-16 五载荷和内嵌资产均通过。《Wo
 
 #### c. 【执行规范】
 
-用 [publish_addins.py](<../C-03-Website·Xycabin/AC-Original Code/src/tools/publish_addins.py>) 独立发布加载项。新安装包上架前应核对 C1、C2、C3 和 B1 交付记录。main 已包含与线上同版本号的加载项源码与最新账号窗口单层玻璃重构安装包，同版本覆盖使用 --replace 并先核对 B1 交付记录。线上加载项本轮发布后为 WordUpdater 1.0.9 与 Excel-Iterate 1.2.3；本机 AA-Program/XyCabin.html 仍内嵌 Excel-Iterate 1.2.0 与 WordUpdater 1.0.6。网站在线更新只对线上网页相应片段打增量补丁并保持 site-data、installer-assets 与两份在架 EXE 不变；离线独立页快照构建时回填已核准的安装包区。当前设备缺少四份原始素材包，测试沿用归档样本。仅按明确要求执行网站联合打包选项 2。
+用 [publish_addins.py](<../C-03-Website·Xycabin/AC-Original Code/src/tools/publish_addins.py>) 独立发布加载项。新安装包上架前应核对 C1、C2、C3 和 B1 交付记录。main 已包含与线上同版本号的加载项源码与最新账号窗口单层玻璃重构安装包，同版本覆盖使用 --replace 并先核对 B1 交付记录。线上加载项本轮发布后为 WordUpdater 1.0.9 与 Excel-Iterate 1.2.3；本机 AA-Program/XyCabin.html 仍内嵌 Excel-Iterate 1.2.0 与 WordUpdater 1.0.6。网站在线更新只对线上网页相应片段打增量补丁并保持 site-data、installer-assets 与两份在架 EXE 不变；离线独立页快照构建时回填已核准的安装包区。当前设备缺少四份原始素材包，测试沿用归档样本。仅按明确要求执行网站联合打包选项 2。凡新增或改动网站图片、视频、音乐或按钮/弹窗/页面 UI 实现方法，交付前必须按 [B2 第四章第 12 节](B2-DevExperience.md#12-ab-resource-资产沉淀与-d2-solution-规范) 归档至 `AB-Resource/D1~D4` 并通过 `layout_probe.py` 校验 `D2-Solution` 的 `.html`/`.md` 同名成对完整。
 
 #### d. 【起手动作】
 

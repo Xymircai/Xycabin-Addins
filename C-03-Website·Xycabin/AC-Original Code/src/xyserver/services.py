@@ -462,7 +462,7 @@ def _static_tutorials(root, slug, category, identity, epoch):
 
 
 def attach_catalog_tutorials(resource):
-    # Out-of-band AB-Graphic updates become visible within 30s. The file route
+    # Out-of-band AB-Resource updates become visible within 30s. The file route
     # always checks current access and the live filesystem independently.
     epoch = int(monotonic() // 30)
     for guide in resource['guides']:

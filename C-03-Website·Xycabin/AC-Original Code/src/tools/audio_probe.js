@@ -5,6 +5,8 @@ const data = JSON.parse(html.match(/<script id="site-data" type="application\/js
 const source = fs.readFileSync(path.join(root, "src/site_audio.js"), "utf8");
 let checks = 0;
 const defaultFx = Math.round(data.sound.gain / data.sound.max_gain * 100), defaultBg = Math.round(data.background.volume * 100);
+const recordingScene = data.background.scenes.find(s => s.audio_base64) || data.background.scenes[1];
+const recordingId = recordingScene.id;
 function check(value, name) { assert(value, name); checks++; }
 class Element {
   constructor() { this.events = {}; this.children = []; this.style = {}; this.attrs = {}; this.hidden = true; }
@@ -20,7 +22,7 @@ function harness(options = {}) {
   const input = JSON.parse(JSON.stringify(data));
   input.background.autoplay = options.automatic === true;
   if (options.fallbackDisabled) input.background.play_on_first_interaction = false;
-  if (options.recordingDefault) input.background.default_scene = "tranquility";
+  if (options.recordingDefault) input.background.default_scene = recordingId;
   const get = id => elements[id] || (elements[id] = new Element());
   get("music-next").parentElement=new Element();
   const doc = {getElementById: get, createElement: () => new Element(), addEventListener: () => {}};
@@ -111,7 +113,7 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
   }
   const seq=harness({recordingDefault:true});
   const [mode,auto]=seq.get("music-next").parentElement.children;
-  seq.api.syncCatalog([data.background.scenes.find(s=>s.id==="tranquility")],{mode:"sequence",autoplay:false,revision:1});
+  seq.api.syncCatalog([data.background.scenes.find(s=>s.id===recordingId)],{mode:"sequence",autoplay:false,revision:1});
   check(mode.attrs["data-mode"]==="sequence","sequence default applied");
   seq.get("music-play").fire("click");await flush();
   const buffer=seq.nodes.find(n=>n.kind==="buffer"&&n.started);
@@ -161,7 +163,7 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
     h = harness(options); h.get("music-play").fire("click"); await flush();
     check(h.timers.size === 0 && [data.text.sound_unavailable, data.text.audio_failure].includes(h.get("audio-status").textContent), "unavailable audio fails without hanging or playing");
   }
-  check(data.background.scenes.map(s => s.id).join(",") === "afternoon,tranquility", "only two supported music choices");
+  check(data.background.scenes.length === 2 && data.background.scenes[0].id === "afternoon" && !!recordingScene.audio_base64, "only two supported music choices");
   check(data.background.scenes[1].audio_base64.length > 100000, "cropped recording embedded in HTML");
   h = harness({automatic: true}); await flush();
   check(h.get("music-play").attrs["aria-pressed"] === "true", "allowed page-load autoplay starts music");
@@ -254,13 +256,13 @@ async function flush() { for (let i = 0; i < 12; i++) await Promise.resolve(); }
     h = harness({automatic:true,saved:{"xy-home-audio":JSON.stringify(saved)}}); await flush();
     check(h.contexts.length === 0, "saved mute or zero background prevents autoplay");
   }
-  h = harness(); h.get("audio-scene-tranquility").fire("change"); h.get("background-volume").value = "100"; h.get("background-volume").fire("input"); h.get("music-play").fire("click"); await flush();
+  h = harness(); h.get("audio-scene-" + recordingId).fire("change"); h.get("background-volume").value = "100"; h.get("background-volume").fire("input"); h.get("music-play").fire("click"); await flush();
   check(h.nodes[2].gain.value === data.background.max_gain, "background slider reaches doubled ceiling");
   h.contexts[0].currentTime = 12; h.get("music-play").fire("click"); h.get("music-play").fire("click"); await flush();
   check(h.decodes() === 1, "MP3 decoded once across pause/resume"); check(h.nodes.filter(n=>n.kind==="buffer").at(-1).offset===12,"pause resumes MP3 from saved offset"); h.api.stop();
   h = harness({automatic:true, decodePending:true, recordingDefault:true}); await flush(); h.api.stop(); h.releaseDecode(); await flush();
   check(!h.nodes.some(n=>n.started), "late decode cannot restart canceled autoplay");
-  h = harness({decodeFails:true}); h.get("audio-scene-tranquility").fire("change"); h.get("music-play").fire("click"); await flush();
+  h = harness({decodeFails:true}); h.get("audio-scene-" + recordingId).fire("change"); h.get("music-play").fire("click"); await flush();
   check(h.get("audio-status").textContent === data.text.audio_failure, "manual decoder failure visible without disabling controls");
   h.get("audio-scene-afternoon").fire("change"); h.get("music-play").fire("click"); await flush(); check(h.timers.size===1, "synth still usable after decoder failure"); h.api.stop();
   console.log("AudioProbe: " + checks + " PASS, 0 FAIL (isolated logic, no browser or listening claim)");

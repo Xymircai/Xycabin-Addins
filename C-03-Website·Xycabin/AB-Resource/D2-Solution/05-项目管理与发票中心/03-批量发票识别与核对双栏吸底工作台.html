@@ -1,0 +1,987 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 批量发票识别与核对双栏吸底工作台</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --shadow:0 1px 2px rgba(27,33,48,.06),0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg:0 2px 4px rgba(27,33,48,.05),0 32px 64px -24px rgba(27,33,48,.28);
+  --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;background:var(--bg);color:var(--ink);font:400 14px/1.5 var(--font);font-variant-numeric:tabular-nums}
+button,input,select{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+.theme-toggle{
+  position:fixed;top:10px;right:14px;z-index:1200;
+  display:inline-flex;align-items:center;gap:6px;min-height:32px;padding:4px 12px;
+  border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--ink);
+  font:600 12.5px/1.2 var(--font);cursor:pointer;box-shadow:var(--shadow);
+  transition:border-color .15s ease,background .15s ease,color .15s ease;
+}
+.theme-toggle:hover{border-color:var(--word);color:var(--word);background:var(--word-soft)}
+.theme-toggle:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+.iv-shell{
+  height:100dvh;max-height:100dvh;display:flex;flex-direction:column;overflow:hidden;
+  padding:10px 16px 12px;gap:8px;max-width:1540px;margin:0 auto;
+}
+.iv-top-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  padding:2px 146px 8px 2px;border-bottom:1px solid var(--line);
+}
+.iv-top-title{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.iv-top-title h1{margin:0;font-size:18px;font-weight:700}
+.iv-row{display:flex;align-items:center;flex-wrap:wrap;gap:8px;min-width:0}
+
+.iv-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;white-space:nowrap;
+  padding:5px 12px;min-height:32px;font-size:13px;font-weight:600;
+  border:1px solid var(--line-2);border-radius:9px;background:var(--surface);color:var(--ink);
+  cursor:pointer;transition:background-color .15s ease,border-color .15s ease,color .15s ease;
+}
+.iv-btn:hover:not(:disabled){color:var(--accent);border-color:var(--accent);background:var(--accent-soft)}
+.iv-btn:disabled{opacity:.52;cursor:not-allowed}
+.iv-btn.iv-main{color:#fff;background:#315cce;border-color:#315cce}
+.iv-btn.iv-main:hover:not(:disabled){background:#234ab5;border-color:#234ab5;color:#fff}
+.iv-link-btn{border:0;background:none;padding:2px 6px;border-radius:6px;color:var(--accent);font-size:12px;font-weight:600;cursor:pointer}
+.iv-link-btn:hover{background:var(--accent-soft)}
+
+.iv-pill{
+  display:inline-flex;align-items:center;padding:3px 9px;border-radius:999px;font-size:12px;font-weight:600;
+  border:1px solid var(--line-2);background:var(--surface-2);color:var(--ink-2);white-space:nowrap;
+}
+.iv-pill-ok{color:var(--excel);background:var(--excel-soft);border-color:color-mix(in srgb,var(--excel) 36%,var(--line))}
+.iv-pill-req{color:var(--coral);background:var(--coral-soft);border-color:color-mix(in srgb,var(--coral) 42%,var(--line))}
+.iv-pill-accent{color:var(--accent);background:var(--accent-soft);border-color:color-mix(in srgb,var(--accent) 36%,var(--line))}
+
+.iv-alert{
+  flex:none;padding:7px 12px;border-radius:9px;background:var(--coral-soft);color:var(--coral);
+  font-size:13px;font-weight:600;border:1px solid color-mix(in srgb,var(--coral) 35%,transparent);
+}
+.iv-alert.is-ok{background:var(--excel-soft);color:var(--excel);border-color:color-mix(in srgb,var(--excel) 35%,transparent)}
+.iv-alert:empty{display:none}
+
+.iv-batch-wb{flex:1 1 auto;min-height:0;display:flex;flex-direction:column;gap:8px;overflow:hidden}
+.iv-batch-progress{
+  flex:none;display:grid;gap:6px;padding:7px 12px;
+  border:1px solid var(--line);border-radius:11px;background:var(--surface);
+}
+.iv-batch-progress>.iv-row{justify-content:space-between}
+.iv-progress-text{font-size:13px;font-weight:600;color:var(--ink)}
+.iv-progress-track{height:5px;border-radius:999px;background:var(--surface-2);overflow:hidden}
+.iv-progress-fill{height:100%;width:0;border-radius:999px;background:linear-gradient(90deg,#315cce,var(--excel));transition:width .25s ease}
+
+.iv-batch-common{
+  flex:none;display:flex;align-items:center;flex-wrap:wrap;gap:8px 14px;
+  padding:8px 12px;border:1px solid color-mix(in srgb,var(--accent) 28%,var(--line));
+  border-radius:11px;background:var(--surface);transition:border-color .18s ease,background-color .18s ease;
+}
+.iv-batch-common.has-missing{
+  border-color:color-mix(in srgb,var(--coral) 62%,var(--line));
+  background:color-mix(in srgb,var(--coral-soft) 20%,var(--surface));
+}
+.iv-common-head{display:flex;align-items:center;flex-wrap:wrap;gap:7px;flex:0 1 auto}
+.iv-common-head strong{font-size:13px;white-space:nowrap}
+.iv-common-fields{
+  flex:1 1 460px;display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px 12px;
+}
+.iv-field{display:grid;min-width:0;gap:4px;font-size:12.5px;font-weight:600;color:var(--ink-2)}
+.iv-field.iv-field-full{grid-column:1 / -1}
+.iv-field-head{display:flex;align-items:center;gap:6px;line-height:1.35}
+.iv-req-tag{
+  display:inline-flex;align-items:center;justify-content:center;padding:1px 6px;border-radius:999px;
+  font-size:11px;font-weight:700;line-height:1.35;letter-spacing:.2px;flex:none;white-space:nowrap;
+}
+.iv-req-tag.is-req{color:var(--coral);background:var(--coral-soft);border:1px solid color-mix(in srgb,var(--coral) 45%,transparent)}
+.iv-req-tag.is-opt{color:var(--word);background:var(--word-soft);border:1px solid color-mix(in srgb,var(--word) 42%,transparent)}
+.iv-field input,.iv-field select{
+  width:100%;min-width:0;padding:6px 9px;font-size:13px;font-weight:400;
+  background:var(--bg);color:var(--ink);border:1px solid var(--line-2);border-radius:8px;
+}
+.iv-field input:focus,.iv-field select:focus{outline:0;border-color:var(--accent);box-shadow:0 0 0 2px var(--accent-soft)}
+.iv-common-fields .iv-field{display:flex;align-items:center;gap:7px}
+.iv-common-fields .iv-field-head{flex:none;white-space:nowrap}
+.iv-common-fields .iv-field input{flex:1 1 90px;min-height:31px;padding:4px 9px}
+
+.iv-missing-input,.iv-field .iv-missing-input{
+  background:color-mix(in srgb,var(--coral-soft) 55%,var(--bg));
+  border-color:var(--coral);box-shadow:0 0 0 1px color-mix(in srgb,var(--coral) 28%,transparent);
+}
+.iv-field .iv-check{background:color-mix(in srgb,var(--amber-soft) 72%,var(--bg));border-color:var(--amber)}
+.iv-focus-pulse{animation:ivPulse .95s ease}
+@keyframes ivPulse{
+  0%,100%{box-shadow:0 0 0 0 color-mix(in srgb,var(--coral) 0%,transparent)}
+  35%{box-shadow:0 0 0 5px color-mix(in srgb,var(--coral) 40%,transparent)}
+}
+
+.iv-batch-layout{
+  flex:1 1 auto;min-height:0;display:grid;
+  grid-template-columns:minmax(248px,286px) minmax(0,1fr);gap:10px;align-items:stretch;overflow:hidden;
+}
+.iv-batch-queue{
+  height:100%;min-height:0;display:flex;flex-direction:column;gap:8px;padding:9px;
+  border:1px solid var(--line);border-radius:11px;background:var(--surface);overflow:hidden;
+}
+.iv-queue-filters{flex:none;display:flex;flex-wrap:wrap;gap:4px}
+.iv-qfilter{
+  padding:3px 8px;border-radius:999px;border:1px solid var(--line);background:var(--bg);
+  color:var(--muted);font-size:11.5px;font-weight:600;cursor:pointer;
+}
+.iv-qfilter.active{background:#315cce;border-color:#315cce;color:#fff}
+.iv-queue-list{
+  flex:1 1 auto;min-height:0;display:grid;align-content:start;gap:6px;
+  overflow-y:auto;scrollbar-width:thin;scrollbar-gutter:stable;padding-right:2px;
+}
+.iv-queue-item{
+  display:grid;gap:4px;padding:8px 10px;border:1px solid var(--line);border-radius:10px;
+  background:var(--bg);cursor:pointer;transition:border-color .15s ease,background-color .15s ease;
+}
+.iv-queue-item:hover{border-color:var(--accent)}
+.iv-queue-item.active{
+  border-color:#315cce;background:color-mix(in srgb,#315cce 10%,var(--surface));
+  box-shadow:inset 3px 0 0 #315cce;
+}
+:root[data-theme="dark"] .iv-queue-item.active{background:color-mix(in srgb,#5b84f0 18%,var(--surface))}
+.iv-qi-top{display:flex;align-items:center;justify-content:space-between;gap:6px}
+.iv-qi-name{font-size:13px;font-weight:600;color:var(--ink);overflow:hidden;text-overflow:ellipsis;white-space:nowrap;flex:1}
+.iv-qi-badge{
+  flex:none;padding:2px 7px;border-radius:999px;font-size:11px;font-weight:700;white-space:nowrap;
+  background:var(--surface-2);color:var(--ink-2);
+}
+.iv-queue-item.st-ready .iv-qi-badge,.iv-queue-item.st-submitted .iv-qi-badge{
+  background:var(--excel-soft);color:var(--excel);border:1px solid color-mix(in srgb,var(--excel) 35%,transparent);
+}
+.iv-queue-item.st-missing .iv-qi-badge{
+  background:var(--amber-soft);color:color-mix(in srgb,var(--amber) 82%,var(--ink));border:1px solid color-mix(in srgb,var(--amber) 42%,transparent);
+}
+.iv-queue-item.st-check .iv-qi-badge,.iv-queue-item.st-error .iv-qi-badge{
+  background:var(--coral-soft);color:var(--coral);border:1px solid color-mix(in srgb,var(--coral) 42%,transparent);
+}
+.iv-qi-sub{font-size:11.5px;color:var(--muted);line-height:1.45;overflow-wrap:anywhere}
+
+.iv-batch-detail{
+  height:100%;min-height:0;min-width:0;display:flex;flex-direction:column;gap:8px;overflow:hidden;
+}
+.iv-detail-head{
+  flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:8px;
+  padding:7px 12px;border:1px solid var(--line);border-radius:11px;background:var(--surface);
+}
+.iv-detail-title{display:grid;gap:2px;min-width:0;flex:1 1 240px}
+.iv-detail-title h3{margin:0;font-size:14.5px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.iv-note{margin:0;font-size:12.5px;color:var(--muted)}
+.iv-note.is-amber{color:var(--amber);font-weight:600}
+.iv-note.is-coral{color:var(--coral);font-weight:600}
+.iv-note.is-ok{color:var(--excel);font-weight:600}
+
+.iv-batch-grid{
+  flex:1 1 auto;min-height:0;display:grid;
+  grid-template-columns:minmax(0,.95fr) minmax(0,1.18fr);gap:10px;align-items:stretch;overflow:hidden;
+}
+.iv-pane-box{
+  height:100%;min-height:0;padding:12px;border:1px solid var(--line);border-radius:12px;
+  background:var(--surface);overflow:auto;scrollbar-width:thin;scrollbar-gutter:stable;
+}
+.iv-fields-2col{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:9px 12px}
+.iv-page-kind-row{margin-bottom:10px;padding-bottom:9px;border-bottom:1px solid var(--line)}
+.iv-page-kind-row .iv-field{display:flex;align-items:center;gap:10px}
+.iv-page-kind-row .iv-field-head{flex:none;white-space:nowrap}
+.iv-page-kind-row select{flex:1}
+
+.iv-detail-pager{flex:none;display:flex;align-items:center;justify-content:center;gap:10px}
+
+.iv-batch-footer{
+  flex:none;display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  padding:8px 14px;border:1px solid var(--line-2);border-radius:11px;
+  background:var(--surface);box-shadow:0 -4px 16px rgb(0 0 0/.07);
+}
+.iv-batch-summary{font-size:13px;font-weight:600;color:var(--ink)}
+
+.einvoice-sheet{
+  position:relative;border:1px solid #d7c7b5;border-radius:10px;background:#fffdf8;color:#2b2520;
+  padding:14px 16px;font-size:12px;line-height:1.5;cursor:zoom-in;transform-origin:top left;
+  transition:transform .2s ease;box-shadow:0 4px 16px rgba(0,0,0,.06);
+}
+.einvoice-sheet.zoomed{transform:scale(1.32);cursor:zoom-out;margin-bottom:110px}
+.einvoice-head{display:flex;align-items:center;justify-content:space-between;gap:10px;border-bottom:2px double #b64034;padding-bottom:8px;margin-bottom:8px}
+.einvoice-title{text-align:center;flex:1}
+.einvoice-title h4{margin:0;color:#b64034;font-size:15px;letter-spacing:1.2px}
+.einvoice-title small{color:#7a6757;font-size:11px}
+.einvoice-seal{
+  width:56px;height:38px;border:1.5px solid #c9473a;border-radius:50%;display:grid;place-items:center;
+  color:#c9473a;font-size:9px;font-weight:700;text-align:center;line-height:1.15;flex:none;
+}
+.einvoice-meta{display:grid;grid-template-columns:1fr 1fr;gap:3px 10px;font-size:11.5px;margin-bottom:8px}
+.einvoice-meta b{color:#8c3c31}
+.einvoice-grid{width:100%;border-collapse:collapse;font-size:11.5px;margin-bottom:8px}
+.einvoice-grid td,.einvoice-grid th{border:1px solid #d7b29e;padding:5px 7px;text-align:left;vertical-align:top}
+.einvoice-grid th{background:#fbf2ea;color:#8c3c31;font-weight:650}
+.einvoice-total{display:flex;justify-content:space-between;padding:6px 8px;border:1px solid #d7b29e;background:#fdf6ef;font-weight:700;color:#8c3c31}
+.einvoice-scan-overlay{
+  position:absolute;inset:0;border-radius:10px;background:rgba(47,91,211,.12);
+  display:grid;place-items:center;backdrop-filter:blur(1.5px);font-weight:700;color:#1b2130;
+}
+.einvoice-scan-bar{
+  position:absolute;left:0;right:0;height:3px;background:var(--word);box-shadow:0 0 12px var(--word);
+  animation:scanSweep 1.1s linear infinite;
+}
+@keyframes scanSweep{0%{top:8%}50%{top:88%}100%{top:8%}}
+
+@media(max-width:1024px){
+  html,body{height:auto}
+  .iv-shell{height:auto;max-height:none;overflow:visible}
+  .iv-batch-wb,.iv-batch-layout,.iv-batch-detail,.iv-batch-grid{overflow:visible;height:auto}
+  .iv-batch-layout{grid-template-columns:minmax(0,1fr)}
+  .iv-batch-queue{max-height:34vh;height:auto}
+  .iv-batch-grid{grid-template-columns:minmax(0,1fr)}
+  .iv-common-fields{grid-template-columns:minmax(0,1fr)}
+  .iv-batch-footer{position:sticky;bottom:0;z-index:20}
+}
+@media(max-width:640px){
+  .iv-fields-2col{grid-template-columns:minmax(0,1fr)}
+}
+@media(prefers-reduced-motion:reduce){
+  *{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换浅色或深色主题">切换主题：浅色</button>
+
+<div class="iv-shell">
+  <header class="iv-top-head">
+    <div class="iv-top-title">
+      <h1>批量发票识别与核对工作台</h1>
+      <span class="iv-pill iv-pill-accent">命名规则：{主体}_{费用类型}_{报销人}_{开票日期}_{金额}</span>
+    </div>
+    <div class="iv-row">
+      <button type="button" class="iv-btn" id="btn-add-mock">+ 模拟追加发票</button>
+      <button type="button" class="iv-btn" id="btn-reset">重置示例</button>
+    </div>
+  </header>
+
+  <div class="iv-alert" id="wb-alert" role="alert"></div>
+
+  <div class="iv-batch-wb">
+    <section class="iv-batch-progress" aria-label="批量识别进度">
+      <div class="iv-row">
+        <div class="iv-progress-text" id="prog-text">正在初始化…</div>
+        <div class="iv-row">
+          <span class="iv-pill iv-pill-ok">自动映射：开票日期 ← 开票日期 · 金额 ← 价税合计</span>
+        </div>
+      </div>
+      <div class="iv-progress-track"><div class="iv-progress-fill" id="prog-fill"></div></div>
+    </section>
+
+    <section class="iv-batch-common" id="common-box" aria-label="全局公共信息">
+      <div class="iv-common-head">
+        <strong>全局公共信息（所有发票默认共用）</strong>
+        <span class="iv-pill" id="common-pill">检查中</span>
+      </div>
+      <div class="iv-common-fields" id="common-fields"></div>
+    </section>
+
+    <div class="iv-batch-layout">
+      <aside class="iv-batch-queue" aria-label="批量发票队列">
+        <div class="iv-queue-filters" id="queue-filters"></div>
+        <div class="iv-queue-list" id="queue-list"></div>
+      </aside>
+
+      <main class="iv-batch-detail" id="detail-col" aria-label="原件预览与票面表单"></main>
+    </div>
+
+    <footer class="iv-batch-footer">
+      <div class="iv-batch-summary" id="footer-summary"></div>
+      <div class="iv-row">
+        <button type="button" class="iv-btn iv-main" id="btn-submit-all">一键批量上传</button>
+      </div>
+    </footer>
+  </div>
+</div>
+
+<script>
+(() => {
+  'use strict';
+
+  const doc = document;
+  const themeBtn = doc.getElementById('theme-toggle');
+  themeBtn.addEventListener('click', () => {
+    const next = doc.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    doc.documentElement.dataset.theme = next;
+    themeBtn.textContent = '切换主题：' + (next === 'dark' ? '深色' : '浅色');
+  });
+
+  const el = (tag, cls = '', text = null) => {
+    const n = doc.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  const COMMON_DEFS = [
+    { key: 'entity', label: '主体', required: true, placeholder: '如：华东审计事业部' },
+    { key: 'expense_type', label: '费用类型', required: true, placeholder: '如：差旅交通 / 业务招待' },
+    { key: 'claimer', label: '报销人', required: true, placeholder: '填后自动应用到所有未覆盖发票' }
+  ];
+
+  const INVOICE_TYPES = {
+    elec_invoice_normal: '数电普通发票',
+    elec_invoice_special: '数电专用发票',
+    special: '增值税专用发票',
+    normal: '增值税普通发票'
+  };
+
+  const FIELD_ORDER = [
+    { key: 'number', label: '发票号码' },
+    { key: 'date', label: '开票日期' },
+    { key: 'total', label: '价税合计' },
+    { key: 'type', label: '发票类型', choices: INVOICE_TYPES },
+    { key: 'buyer', label: '购方名称', full: true },
+    { key: 'seller', label: '销方名称', full: true },
+    { key: 'buyer_tax', label: '购方税号' },
+    { key: 'seller_tax', label: '销方税号' },
+    { key: 'net', label: '不含税金额' },
+    { key: 'tax', label: '税额' },
+    { key: 'code', label: '发票代码' },
+    { key: 'check', label: '校验码后6位' }
+  ];
+
+  const STATUS_LABEL = {
+    scanning: '补扫中',
+    ready: '可提交',
+    missing: '待填必填项',
+    check: '需核对',
+    submitted: '已提交'
+  };
+
+  function requiredInvoiceKeys(type) {
+    const req = new Set(['number', 'date', 'total', 'type']);
+    const digital = String(type || '').startsWith('elec_invoice_');
+    if (!digital) {
+      req.add('code');
+      if (type === 'special') req.add('net');
+      else req.add('check');
+    }
+    return req;
+  }
+
+  function makeInitialData() {
+    return [
+      {
+        id: 1, name: '202604_差旅机票_数电普票.pdf', status: 'ready', pageIndex: 0,
+        pages: [{
+          page: 1, kind: 'invoice', itemDesc: '运输服务*客运服务费（上海—北京）',
+          data: {
+            number: '26312000000184920311', date: '2026-04-08', total: '1280.00', type: 'elec_invoice_normal',
+            buyer: '星轴企业管理咨询（上海）有限公司', seller: '中国东方航空股份有限公司',
+            buyer_tax: '91310115MA1K48291X', seller_tax: '913100007416029816',
+            net: '1174.31', tax: '105.69', code: '', check: ''
+          },
+          overrides: { entity: '华东审计事业部', expense_type: '差旅交通', claimer: '李审计' }
+        }]
+      },
+      {
+        id: 2, name: '202604_云协同订阅_多页含水单.pdf', status: 'ready', pageIndex: 0,
+        pages: [
+          {
+            page: 1, kind: 'invoice', itemDesc: '信息技术服务*审计协同云订阅（季付）',
+            data: {
+              number: '26312000000277105824', date: '2026-04-10', total: '3600.00', type: 'elec_invoice_special',
+              buyer: '星轴企业管理咨询（上海）有限公司', seller: '上海云枢数科信息技术有限公司',
+              buyer_tax: '91310115MA1K48291X', seller_tax: '91310104MA1FR90322',
+              net: '3396.23', tax: '203.77', code: '', check: ''
+            },
+            overrides: { entity: '华东审计事业部', expense_type: '软件订阅', claimer: '王复核' }
+          },
+          {
+            page: 2, kind: 'attachment', itemDesc: '银行回单与对公转账水单（随主票归档）',
+            data: { number: '', date: '', total: '', type: 'elec_invoice_special', buyer: '', seller: '', buyer_tax: '', seller_tax: '', net: '', tax: '', code: '', check: '' },
+            overrides: { entity: '', expense_type: '', claimer: '' }
+          }
+        ]
+      },
+      {
+        id: 3, name: '202604_客户招待餐饮_数电普票.pdf', status: 'missing', pageIndex: 0,
+        pages: [{
+          page: 1, kind: 'invoice', itemDesc: '餐饮服务*项目复盘工作餐',
+          data: {
+            number: '26312000000391048215', date: '2026-04-11', total: '864.00', type: 'elec_invoice_normal',
+            buyer: '星轴企业管理咨询（上海）有限公司', seller: '上海静安悦庭餐饮管理有限公司',
+            buyer_tax: '91310115MA1K48291X', seller_tax: '91310106MA1FY22819',
+            net: '815.09', tax: '48.91', code: '', check: ''
+          },
+          overrides: { entity: '', expense_type: '业务招待', claimer: '' }
+        }]
+      },
+      {
+        id: 4, name: '202604_会议场地租赁_增值税专票.pdf', status: 'check', pageIndex: 0,
+        ocrBackup: { number: '04918273', code: '3100254130', net: '5188.68', tax: '311.32' },
+        pages: [{
+          page: 1, kind: 'invoice', itemDesc: '现代服务*年度审计底稿复盘会议厅租赁',
+          data: {
+            number: '', date: '2026-04-12', total: '5500.00', type: 'special',
+            buyer: '星轴企业管理咨询（上海）有限公司', seller: '上海外滩国际会议中心有限公司',
+            buyer_tax: '91310115MA1K48291X', seller_tax: '91310101667891023K',
+            net: '', tax: '311.32', code: '3100254130', check: ''
+          },
+          overrides: { entity: '华东审计事业部', expense_type: '会议场地', claimer: '张经理' }
+        }]
+      },
+      {
+        id: 5, name: '202604_函证快递寄递_数电普票.pdf', status: 'missing', pageIndex: 0,
+        pages: [{
+          page: 1, kind: 'invoice', itemDesc: '物流辅助服务*银行及往来函证加急寄递',
+          data: {
+            number: '26312000000462819044', date: '2026-04-13', total: '216.50', type: 'elec_invoice_normal',
+            buyer: '星轴企业管理咨询（上海）有限公司', seller: '顺丰速运集团（上海）速运有限公司',
+            buyer_tax: '91310115MA1K48291X', seller_tax: '91310118749281726N',
+            net: '204.25', tax: '12.25', code: '', check: ''
+          },
+          overrides: { entity: '', expense_type: '', claimer: '' }
+        }]
+      }
+    ];
+  }
+
+  let items = makeInitialData();
+  let selectedId = 1;
+  let activeFilter = 'all';
+  let seq = 10;
+  let commonValues = { entity: '华东审计事业部', expense_type: '', claimer: '' };
+  const commonInputs = {};
+
+  const alertEl = doc.getElementById('wb-alert');
+  const progText = doc.getElementById('prog-text');
+  const progFill = doc.getElementById('prog-fill');
+  const commonBox = doc.getElementById('common-box');
+  const commonPill = doc.getElementById('common-pill');
+  const commonFieldsWrap = doc.getElementById('common-fields');
+  const queueFilters = doc.getElementById('queue-filters');
+  const queueList = doc.getElementById('queue-list');
+  const detailCol = doc.getElementById('detail-col');
+  const footerSummary = doc.getElementById('footer-summary');
+  const btnSubmitAll = doc.getElementById('btn-submit-all');
+
+  function setAlert(text, ok = false) {
+    alertEl.textContent = text || '';
+    alertEl.classList.toggle('is-ok', ok);
+  }
+
+  function pulseInput(inp) {
+    if (!inp) return;
+    inp.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    inp.focus();
+    inp.classList.remove('iv-focus-pulse');
+    void inp.offsetWidth;
+    inp.classList.add('iv-focus-pulse');
+  }
+
+  function buildCommonInputs() {
+    commonFieldsWrap.replaceChildren();
+    for (const def of COMMON_DEFS) {
+      const wrap = el('label', 'iv-field');
+      const head = el('span', 'iv-field-head');
+      head.append(el('span', '', def.label), el('span', 'iv-req-tag ' + (def.required ? 'is-req' : 'is-opt'), def.required ? '必填' : '选填'));
+      const inp = el('input');
+      inp.type = 'text';
+      inp.value = commonValues[def.key] || '';
+      inp.placeholder = def.placeholder;
+      inp.oninput = () => {
+        commonValues[def.key] = inp.value;
+        inp.classList.remove('iv-focus-pulse');
+        if (alertEl.dataset.kind === 'missing-common') setAlert('');
+        refreshAll(false);
+      };
+      commonInputs[def.key] = inp;
+      wrap.append(head, inp);
+      commonFieldsWrap.append(wrap);
+    }
+  }
+
+  function evaluateEntry(entry) {
+    if (entry.status === 'submitted' || entry.status === 'scanning') return entry.status;
+    const missOcr = new Set(), missCommon = new Set();
+    for (const p of entry.pages) {
+      if (p.kind === 'unknown') { missOcr.add(`第 ${p.page} 页类型`); continue; }
+      if (p.kind !== 'invoice') continue;
+      const req = requiredInvoiceKeys(p.data.type);
+      for (const k of req) {
+        if (!String(p.data[k] || '').trim()) {
+          const def = FIELD_ORDER.find((f) => f.key === k);
+          missOcr.add(def ? def.label : k);
+        }
+      }
+      for (const c of COMMON_DEFS) {
+        if (!c.required) continue;
+        const effectiveVal = (p.overrides[c.key] || '').trim() || (commonValues[c.key] || '').trim();
+        if (!effectiveVal) missCommon.add(c.label);
+      }
+    }
+    entry.missingOcr = [...missOcr];
+    entry.missingCommon = [...missCommon];
+    entry.status = entry.missingOcr.length ? 'check' : entry.missingCommon.length ? 'missing' : 'ready';
+    return entry.status;
+  }
+
+  function entryAmount(entry) {
+    return entry.pages.reduce((sum, p) => {
+      if (p.kind !== 'invoice') return sum;
+      const v = Number(String(p.data.total || '').replace(/,/g, ''));
+      return sum + (Number.isFinite(v) ? v : 0);
+    }, 0);
+  }
+
+  function entryInvoiceCount(entry) {
+    return entry.pages.filter((p) => p.kind === 'invoice').length;
+  }
+
+  function renderCommonStatus() {
+    const activeEntries = items.filter((x) => x.status !== 'submitted');
+    const missingNames = [];
+    for (const c of COMMON_DEFS) {
+      const inp = commonInputs[c.key];
+      const empty = !(commonValues[c.key] || '').trim();
+      const needed = c.required && empty && activeEntries.some((e) => (e.missingCommon || []).includes(c.label));
+      inp.classList.toggle('iv-missing-input', needed);
+      if (needed) missingNames.push(c.label);
+    }
+    commonBox.classList.toggle('has-missing', missingNames.length > 0);
+    if (missingNames.length) {
+      commonPill.textContent = '待填必填项：' + missingNames.join('、');
+      commonPill.className = 'iv-pill iv-pill-req';
+    } else {
+      commonPill.textContent = '全局必填项已就绪';
+      commonPill.className = 'iv-pill iv-pill-ok';
+    }
+  }
+
+  function computeCounts() {
+    const c = { all: items.length, ready: 0, missing: 0, check: 0, submitted: 0, scanning: 0 };
+    for (const x of items) {
+      if (c[x.status] != null) c[x.status]++;
+    }
+    return c;
+  }
+
+  function renderProgressAndFooter() {
+    const c = computeCounts();
+    const done = items.length - c.scanning;
+    const pct = items.length ? Math.round(done * 100 / items.length) : 0;
+    progFill.style.width = pct + '%';
+    progText.textContent = `共 ${items.length} 份发票 · 识别完成 ${done}/${items.length}（可提交 ${c.ready} · 待填必填项 ${c.missing} · 需核对 ${c.check} · 已提交 ${c.submitted}）`;
+
+    const totalInv = items.reduce((s, x) => s + entryInvoiceCount(x), 0);
+    const totalAmt = items.reduce((s, x) => s + entryAmount(x), 0);
+    footerSummary.textContent = `已识别 ${totalInv} 张发票 · 票面合计 ¥${totalAmt.toFixed(2)} · 可提交 ${c.ready} 份`
+      + (c.missing ? ` · 待填必填项 ${c.missing} 份` : '')
+      + (c.check ? ` · 需核对 ${c.check} 份` : '');
+
+    const unresolvedCount = c.missing + c.check;
+    if (c.scanning > 0) {
+      btnSubmitAll.textContent = `正在补扫识别（${done}/${items.length}）…`;
+      btnSubmitAll.disabled = true;
+    } else if (c.ready > 0) {
+      btnSubmitAll.textContent = `一键批量上传（${c.ready} 份）`;
+      btnSubmitAll.disabled = false;
+    } else if (c.missing > 0) {
+      btnSubmitAll.textContent = `一键批量上传（待填必填 ${c.missing} 份）`;
+      btnSubmitAll.disabled = false;
+    } else if (c.check > 0) {
+      btnSubmitAll.textContent = `一键批量上传（需核对 ${c.check} 份）`;
+      btnSubmitAll.disabled = false;
+    } else {
+      btnSubmitAll.textContent = '全部已上传完成';
+      btnSubmitAll.disabled = true;
+    }
+  }
+
+  function renderQueue() {
+    const c = computeCounts();
+    queueFilters.replaceChildren();
+    [
+      ['all', '全部', c.all],
+      ['ready', '可提交', c.ready],
+      ['missing', '待填必填项', c.missing],
+      ['check', '需核对', c.check],
+      ['submitted', '已提交', c.submitted]
+    ].forEach(([k, label, n]) => {
+      const b = el('button', 'iv-qfilter' + (activeFilter === k ? ' active' : ''), `${label} ${n}`);
+      b.type = 'button';
+      b.onclick = () => { activeFilter = k; renderQueue(); };
+      queueFilters.append(b);
+    });
+
+    const visible = items.filter((x) => activeFilter === 'all' || x.status === activeFilter);
+    queueList.replaceChildren();
+    if (!visible.length) {
+      queueList.append(el('p', 'iv-note', '当前筛选下无发票记录'));
+      return;
+    }
+
+    for (const item of visible) {
+      const card = el('div', `iv-queue-item st-${item.status}` + (item.id === selectedId ? ' active' : ''));
+      card.onclick = () => { selectedId = item.id; renderQueue(); renderDetail(); };
+      const top = el('div', 'iv-qi-top');
+      top.append(el('span', 'iv-qi-name', item.name), el('span', 'iv-qi-badge', STATUS_LABEL[item.status] || item.status));
+
+      const base = `${item.pages.length} 页 · ${entryInvoiceCount(item)} 张发票 · ¥${entryAmount(item).toFixed(2)}`;
+      let detailLine = base;
+      if (item.status === 'missing') detailLine = `${base} · 缺：${item.missingCommon.join('、')}`;
+      else if (item.status === 'check') detailLine = `${base} · 需核对：${item.missingOcr.join('、')}`;
+      else if (item.status === 'submitted') detailLine = `${base} · 已入库归档`;
+
+      card.append(top, el('div', 'iv-qi-sub', detailLine));
+      queueList.append(card);
+    }
+  }
+
+  function buildInvoicePreview(item, page) {
+    const sheet = el('div', 'einvoice-sheet');
+    sheet.title = '点击放大或还原电子发票原件预览';
+    sheet.onclick = () => sheet.classList.toggle('zoomed');
+
+    if (page.kind === 'attachment') {
+      const head = el('div', 'einvoice-head');
+      const t = el('div', 'einvoice-title');
+      t.append(el('h4', '', '银行电子回单 / 附件原件'), el('small', '', `第 ${page.page} 页 · 随主票关联归档，不计入发票金额合计`));
+      head.append(t);
+      sheet.append(
+        head,
+        el('p', '', `附件说明：${page.itemDesc}`),
+        el('p', '', '付款户名：星轴企业管理咨询（上海）有限公司'),
+        el('p', '', '付款金额：¥3,600.00 · 交易状态：已记账')
+      );
+      return sheet;
+    }
+
+    const d = page.data;
+    const head = el('div', 'einvoice-head');
+    const seal = el('div', 'einvoice-seal', '全国统一\n发票监制');
+    const titleBox = el('div', 'einvoice-title');
+    titleBox.append(
+      el('h4', '', INVOICE_TYPES[d.type] || '电子发票'),
+      el('small', '', `第 ${page.page} 页 · 点击票面可放大核对`)
+    );
+    head.append(seal, titleBox);
+
+    const meta = el('div', 'einvoice-meta');
+    meta.append(
+      el('div', '', `发票号码：${d.number || '（OCR 缺失，请核对）'}`),
+      el('div', '', `开票日期：${d.date || '—'}`),
+      el('div', '', `发票代码：${d.code || '（数电票无代码）'}`),
+      el('div', '', `税额：¥${d.tax || '0.00'}`)
+    );
+
+    const tbl = el('table', 'einvoice-grid');
+    tbl.innerHTML = '';
+    const r1 = el('tr');
+    r1.append(el('th', '', '购买方'), el('td', '', `${d.buyer || '—'}（税号：${d.buyer_tax || '—'}）`));
+    const r2 = el('tr');
+    r2.append(el('th', '', '销售方'), el('td', '', `${d.seller || '—'}（税号：${d.seller_tax || '—'}）`));
+    const r3 = el('tr');
+    r3.append(el('th', '', '项目名称'), el('td', '', page.itemDesc || '服务费明细'));
+    const r4 = el('tr');
+    r4.append(el('th', '', '不含税金额 / 税额'), el('td', '', `不含税：¥${d.net || '待补填'} · 税额：¥${d.tax || '0.00'}`));
+    tbl.append(r1, r2, r3, r4);
+
+    const tot = el('div', 'einvoice-total');
+    tot.append(el('span', '', '价税合计（小写）'), el('span', '', '¥' + (d.total || '0.00')));
+
+    sheet.append(head, meta, tbl, tot);
+    if (item.status === 'scanning') {
+      const ov = el('div', 'einvoice-scan-overlay', '正在执行 OCR 补扫重测…');
+      ov.append(el('div', 'einvoice-scan-bar'));
+      sheet.append(ov);
+    }
+    return sheet;
+  }
+
+  function runOcrRescan(item) {
+    if (item.status === 'scanning' || item.status === 'submitted') return;
+    item.status = 'scanning';
+    setAlert('');
+    refreshAll(true);
+    setTimeout(() => {
+      const p = item.pages[item.pageIndex];
+      if (item.ocrBackup && p.kind === 'invoice') {
+        Object.assign(p.data, item.ocrBackup);
+      } else if (p.kind === 'invoice') {
+        if (!p.data.number) p.data.number = '26312000000991234567';
+        if (!p.data.net) p.data.net = p.data.total || '1000.00';
+      }
+      item.status = 'ready';
+      evaluateEntry(item);
+      setAlert(`「${item.name}」OCR 补扫重测完成，已自动补全缺失票面字段。`, true);
+      refreshAll(true);
+    }, 900);
+  }
+
+  function renderDetail() {
+    const item = items.find((x) => x.id === selectedId);
+    if (!item) {
+      detailCol.replaceChildren(el('div', 'iv-pane-box', '请在左侧队列选择一份发票进行核对。'));
+      return;
+    }
+    const page = item.pages[item.pageIndex] || item.pages[0];
+    const readOnly = item.status === 'submitted' || item.status === 'scanning';
+
+    const head = el('div', 'iv-detail-head');
+    const titleWrap = el('div', 'iv-detail-title');
+    let hintText = `共 ${item.pages.length} 页 · 票面与必填项已就绪，可直接上传（点击左侧预览可放大）`;
+    let hintCls = 'iv-note is-ok';
+    if (item.status === 'missing') {
+      hintText = `共 ${item.pages.length} 页 · 票面识别完整，待填必填项：${item.missingCommon.join('、')}`;
+      hintCls = 'iv-note is-amber';
+    } else if (item.status === 'check') {
+      hintText = `共 ${item.pages.length} 页 · 需核对缺失票面字段：${item.missingOcr.join('、')}（可手动填写或点击 OCR 补扫重测）`;
+      hintCls = 'iv-note is-coral';
+    } else if (item.status === 'submitted') {
+      hintText = `共 ${item.pages.length} 页 · 已成功入库归档`;
+    } else if (item.status === 'scanning') {
+      hintText = '正在执行 OCR 补扫重测，请稍候…';
+      hintCls = 'iv-note';
+    }
+    titleWrap.append(el('h3', '', item.name), el('p', hintCls, hintText));
+
+    const actions = el('div', 'iv-row');
+    if (item.status !== 'submitted') {
+      const rescanBtn = el('button', 'iv-btn', 'OCR 补扫重测');
+      rescanBtn.type = 'button';
+      rescanBtn.disabled = item.status === 'scanning';
+      rescanBtn.onclick = () => runOcrRescan(item);
+
+      const singleBtn = el('button', 'iv-btn iv-main', '单独提交此份');
+      singleBtn.type = 'button';
+      singleBtn.disabled = item.status === 'scanning';
+      singleBtn.onclick = () => submitSingle(item);
+      actions.append(rescanBtn, singleBtn);
+    }
+    head.append(titleWrap, actions);
+
+    const grid = el('div', 'iv-batch-grid');
+    const previewBox = el('div', 'iv-pane-box');
+    previewBox.append(buildInvoicePreview(item, page));
+
+    const editorBox = el('div', 'iv-pane-box');
+    const kindRow = el('div', 'iv-page-kind-row');
+    const kindLab = el('label', 'iv-field');
+    const kindHead = el('span', 'iv-field-head');
+    kindHead.append(el('span', '', `第 ${page.page} 页类型`), el('span', 'iv-req-tag is-req', '必填'));
+    const kindSel = el('select');
+    [['invoice', '发票'], ['attachment', '附件'], ['unknown', '待分类']].forEach(([v, txt]) => {
+      const o = el('option', '', txt); o.value = v; kindSel.append(o);
+    });
+    kindSel.value = page.kind;
+    kindSel.disabled = readOnly;
+    kindSel.onchange = () => { page.kind = kindSel.value; refreshAll(true); };
+    kindLab.append(kindHead, kindSel);
+    kindRow.append(kindLab);
+    editorBox.append(kindRow);
+
+    if (page.kind === 'invoice') {
+      const reqKeys = requiredInvoiceKeys(page.data.type);
+      const formGrid = el('div', 'iv-fields-2col');
+      for (const f of FIELD_ORDER) {
+        const isReq = reqKeys.has(f.key);
+        const fieldLab = el('label', 'iv-field' + (f.full ? ' iv-field-full' : ''));
+        const fHead = el('span', 'iv-field-head');
+        fHead.append(
+          el('span', '', f.label),
+          el('span', 'iv-req-tag ' + (isReq ? 'is-req' : 'is-opt'), isReq ? '必填' : '选填')
+        );
+        let ctrl;
+        if (f.choices) {
+          ctrl = el('select');
+          for (const [k, v] of Object.entries(f.choices)) {
+            const o = el('option', '', v); o.value = k; ctrl.append(o);
+          }
+          ctrl.value = page.data[f.key] || 'elec_invoice_normal';
+          ctrl.onchange = () => { page.data[f.key] = ctrl.value; refreshAll(true); };
+        } else {
+          ctrl = el('input');
+          ctrl.type = 'text';
+          ctrl.value = page.data[f.key] || '';
+          ctrl.dataset.fieldKey = f.key;
+          if (isReq && !String(ctrl.value).trim()) ctrl.classList.add('iv-check');
+          ctrl.oninput = () => {
+            page.data[f.key] = ctrl.value;
+            ctrl.classList.toggle('iv-check', isReq && !ctrl.value.trim());
+            refreshAll(false);
+          };
+        }
+        ctrl.disabled = readOnly;
+        fieldLab.append(fHead, ctrl);
+        formGrid.append(fieldLab);
+      }
+
+      for (const c of COMMON_DEFS) {
+        const fieldLab = el('label', 'iv-field');
+        const fHead = el('span', 'iv-field-head');
+        fHead.append(el('span', '', c.label + '（本页覆盖）'), el('span', 'iv-req-tag is-opt', '选填'));
+        const inp = el('input');
+        inp.type = 'text';
+        inp.value = page.overrides[c.key] || '';
+        inp.placeholder = `留空沿用顶部全局「${c.label}」`;
+        inp.disabled = readOnly;
+        inp.oninput = () => { page.overrides[c.key] = inp.value; refreshAll(false); };
+        fieldLab.append(fHead, inp);
+        formGrid.append(fieldLab);
+      }
+      editorBox.append(formGrid);
+    } else {
+      editorBox.append(el('p', 'iv-note', page.kind === 'attachment' ? '当前页已标记为关联附件，将随同主票归档且不重复计入汇总金额。' : '请选择当前页类型为「发票」或「附件」。'));
+    }
+
+    grid.append(previewBox, editorBox);
+
+    const nodes = [head, grid];
+    if (item.pages.length > 1) {
+      const pager = el('div', 'iv-detail-pager');
+      const prev = el('button', 'iv-btn', '上一页'); prev.type = 'button'; prev.disabled = item.pageIndex <= 0;
+      prev.onclick = () => { item.pageIndex--; renderDetail(); };
+      const next = el('button', 'iv-btn', '下一页'); next.type = 'button'; next.disabled = item.pageIndex >= item.pages.length - 1;
+      next.onclick = () => { item.pageIndex++; renderDetail(); };
+      pager.append(prev, el('strong', '', `第 ${item.pageIndex + 1} / ${item.pages.length} 页`), next);
+      nodes.push(pager);
+    }
+    detailCol.replaceChildren(...nodes);
+  }
+
+  function focusFirstMissingCommon(entries) {
+    const missing = [];
+    let firstInp = null;
+    for (const c of COMMON_DEFS) {
+      if (!c.required) continue;
+      if (entries.some((e) => (e.missingCommon || []).includes(c.label))) {
+        missing.push(c.label);
+        if (!firstInp) firstInp = commonInputs[c.key];
+      }
+    }
+    if (!missing.length) return false;
+    alertEl.dataset.kind = 'missing-common';
+    setAlert(`请先填写顶部「全局公共信息」必填项：${missing.join('、')}（填完后即可直接上传）`, false);
+    pulseInput(firstInp);
+    return true;
+  }
+
+  function focusFirstIssueInEntry(entry) {
+    selectedId = entry.id;
+    renderQueue();
+    renderDetail();
+    const firstEmpty = detailCol.querySelector('.iv-check');
+    if (firstEmpty) pulseInput(firstEmpty);
+  }
+
+  function submitSingle(entry) {
+    evaluateEntry(entry);
+    if (entry.status === 'missing' && focusFirstMissingCommon([entry])) return;
+    if (entry.status === 'check') {
+      alertEl.dataset.kind = 'ocr-check';
+      setAlert(`「${entry.name}」尚缺票面字段：${entry.missingOcr.join('、')}，请补填或点击「OCR 补扫重测」。`, false);
+      focusFirstIssueInEntry(entry);
+      return;
+    }
+    entry.status = 'submitted';
+    setAlert(`已成功上传「${entry.name}」并入库。`, true);
+    refreshAll(true);
+  }
+
+  function submitBatch() {
+    for (const item of items) evaluateEntry(item);
+    renderCommonStatus();
+
+    const readyList = items.filter((x) => x.status === 'ready');
+    const unresolved = items.filter((x) => x.status === 'missing' || x.status === 'check');
+
+    if (!readyList.length) {
+      if (!unresolved.length) return;
+      if (focusFirstMissingCommon(unresolved)) return;
+      const first = unresolved[0];
+      alertEl.dataset.kind = 'ocr-check';
+      setAlert(`暂无可直接上传的发票，已定位至「${first.name}」（需核对：${first.missingOcr.join('、')}）。`, false);
+      focusFirstIssueInEntry(first);
+      return;
+    }
+
+    for (const entry of readyList) entry.status = 'submitted';
+    const remaining = items.filter((x) => x.status === 'missing' || x.status === 'check');
+    if (remaining.length) {
+      selectedId = remaining[0].id;
+      alertEl.dataset.kind = 'partial-done';
+      setAlert(`已成功批量上传 ${readyList.length} 份可提交发票；另有 ${remaining.length} 份待填必填项或需核对，已自动跳转定位。`, false);
+    } else {
+      alertEl.dataset.kind = 'all-done';
+      setAlert(`批量上传全部完成：本次共入库 ${readyList.length} 份发票！`, true);
+    }
+    refreshAll(true);
+  }
+
+  function refreshAll(rerenderDetail = true) {
+    for (const item of items) evaluateEntry(item);
+    renderCommonStatus();
+    renderProgressAndFooter();
+    renderQueue();
+    if (rerenderDetail) renderDetail();
+  }
+
+  btnSubmitAll.onclick = submitBatch;
+  doc.getElementById('btn-add-mock').onclick = () => {
+    const id = ++seq;
+    items.push({
+      id, name: `202604_新增差旅住宿_${id}.pdf`, status: 'missing', pageIndex: 0,
+      pages: [{
+        page: 1, kind: 'invoice', itemDesc: '住宿服务*项目驻场酒店住宿费',
+        data: {
+          number: '26312000000881' + String(id).padStart(6, '0'), date: '2026-04-14', total: '920.00', type: 'elec_invoice_normal',
+          buyer: '星轴企业管理咨询（上海）有限公司', seller: '杭州西子湖畔酒店管理有限公司',
+          buyer_tax: '91310115MA1K48291X', seller_tax: '91330106MA2819204L',
+          net: '867.92', tax: '52.08', code: '', check: ''
+        },
+        overrides: { entity: '', expense_type: '', claimer: '' }
+      }]
+    });
+    selectedId = id;
+    setAlert(`已追加 1 份新发票，请核对或补齐全局公共信息。`, true);
+    refreshAll(true);
+  };
+
+  doc.getElementById('btn-reset').onclick = () => {
+    items = makeInitialData();
+    commonValues = { entity: '华东审计事业部', expense_type: '', claimer: '' };
+    selectedId = 1;
+    activeFilter = 'all';
+    setAlert('');
+    buildCommonInputs();
+    refreshAll(true);
+  };
+
+  buildCommonInputs();
+  refreshAll(true);
+})();
+</script>
+</body>
+</html>

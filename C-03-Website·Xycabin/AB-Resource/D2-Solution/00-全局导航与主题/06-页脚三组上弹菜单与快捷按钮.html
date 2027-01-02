@@ -1,0 +1,510 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>06 · 页脚三组上弹菜单与快捷按钮 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --action-fill: #2f5bd3;
+  --header-height: 64px;
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 28px -14px rgb(27 33 48 / 14%);
+  --shadow-lg: 0 12px 32px rgb(27 33 48 / 16%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --action-fill: #82a2ff;
+  --shadow: 0 2px 10px rgb(0 0 0 / 34%);
+  --shadow-lg: 0 16px 40px rgb(0 0 0 / 50%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html { scroll-behavior: smooth; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  display: flex;
+  flex-direction: column;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.65 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button { font: inherit; color: inherit; cursor: pointer; }
+a { color: inherit; text-decoration: none; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 顶栏（供返回顶部聚焦定位及菜单防顶栏碰撞计算） */
+.top {
+  position: sticky; top: 0; z-index: 40; height: var(--header-height);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(14px);
+}
+.top-inner {
+  max-width: 1140px; height: 100%; margin: 0 auto; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 14px;
+}
+.brand { display: inline-flex; align-items: center; gap: 8px; font-size: 20px; font-weight: 740; letter-spacing: -.03em; padding: 4px 8px; border-radius: 10px; }
+.brand span { color: var(--word); }
+.top-actions { display: flex; align-items: center; gap: 8px; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 0 13px; border-radius: 9px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.btn:hover { border-color: var(--word); color: var(--word); }
+
+/* 可滚动正文区（展示滚动显现右下角悬浮“返回顶部”按钮与贴底页脚） */
+.page {
+  flex: 1; max-width: 1060px; width: 100%; margin: 0 auto;
+  padding: 28px 24px 56px; display: grid; gap: 18px;
+}
+.card {
+  padding: 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 12px;
+}
+.card h1, .card h2 { margin: 0; font-size: 18px; }
+.card p { margin: 0; color: var(--ink-2); }
+.status-bar {
+  padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: 13px;
+}
+.filler-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; }
+.filler-card {
+  padding: 18px; border-radius: 14px; border: 1px solid var(--line); background: var(--surface);
+  min-height: 180px; display: grid; align-content: start; gap: 6px;
+}
+.filler-card strong { font-size: 15px; }
+.filler-card span { font-size: 13px; color: var(--muted); }
+.scroll-tip {
+  display: inline-flex; align-items: center; gap: 8px; padding: 8px 14px; width: fit-content;
+  border-radius: 999px; background: var(--word-soft); color: var(--word); font-size: 13px; font-weight: 600;
+}
+
+/* FinAxis 生产级页脚：三组上弹菜单 + 右侧四枚弹性快捷图标 + 底部备案号 */
+.cabin-footer {
+  position: relative;
+  z-index: 39;
+  flex: none;
+  background: var(--surface);
+  color: var(--muted);
+  border-top: 1px solid var(--line);
+  container-type: inline-size;
+}
+.cabin-footer .wrap {
+  display: block;
+  width: 100%;
+  max-width: 1180px;
+  margin: auto;
+  padding: 14px clamp(12px, 3cqw, 36px) 10px;
+}
+.footer-top {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 12px;
+  padding-bottom: 10px;
+}
+.footer-base, .footer-brand, .footer-actions, .footer-links { display: flex; align-items: center; }
+.footer-brand {
+  justify-self: start; min-height: 44px; gap: 9px; color: var(--ink);
+  font-size: 20px; letter-spacing: -.035em; font-weight: 720;
+}
+.footer-mark {
+  width: 26px; height: 26px; border-radius: 8px; display: grid; place-items: center;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--word) 72%, white), var(--word));
+  color: #fff; font-size: 12px; font-weight: 800;
+}
+.footer-brand .brand-axis { color: var(--word); }
+
+.footer-links { grid-column: 2; justify-content: center; gap: clamp(6px, 1.8cqw, 24px); }
+.footer-links > div { position: relative; }
+.footer-trigger {
+  -webkit-tap-highlight-color: transparent;
+  display: flex; align-items: center; justify-content: center; gap: 10px;
+  min-height: 44px; padding: 0 10px; border: 0; background: transparent;
+  color: var(--ink-2); font-size: 14px; line-height: 1.4; font-weight: 600;
+  transition: color .18s;
+}
+.footer-trigger::after {
+  content: ""; width: 6px; height: 6px; flex: none;
+  border-top: 1.5px solid; border-right: 1.5px solid;
+  transform: translateY(2px) rotate(-45deg); opacity: .75; transition: transform .2s;
+}
+.footer-trigger:is(:hover, :focus-visible, [aria-expanded="true"]) { color: var(--word); }
+.footer-trigger[aria-expanded="true"]::after { transform: translateY(-1px) rotate(135deg); }
+
+.footer-menu {
+  position: absolute; z-index: 45; bottom: calc(100% + 6px); left: 50%; transform: translateX(-50%);
+  width: min(196px, calc(100vw - 16px)); padding: 6px; overflow: auto; overscroll-behavior: contain;
+  border-radius: 15px; border: 1px solid var(--line-2); background: var(--surface);
+  box-shadow: var(--shadow-lg); animation: footer-open .16s ease-out;
+}
+/* 无缝鼠标桥接透明区：跨越 6px 间隙移入菜单不触发闪烁关闭 */
+.footer-menu::after {
+  content: ""; position: absolute; left: 0; right: 0; top: 100%; height: 10px;
+}
+@supports (backdrop-filter: blur(1px)) {
+  .footer-menu {
+    background: color-mix(in srgb, var(--surface) 90%, transparent);
+    -webkit-backdrop-filter: blur(20px) saturate(1.25);
+    backdrop-filter: blur(20px) saturate(1.25);
+  }
+}
+@keyframes footer-open { from { opacity: 0; translate: 0 5px; } }
+.footer-menu a {
+  display: flex; align-items: center; min-height: 44px; padding: 6px 12px;
+  overflow-wrap: anywhere; outline-offset: -2px; border-radius: 9px;
+  font-size: 14px; color: var(--ink-2); transition: color .18s, background .18s;
+}
+.footer-menu a:is(:hover, :focus-visible) { background: var(--word-soft); color: var(--word); }
+
+.footer-actions { grid-column: 3; justify-self: end; gap: 6px; }
+.footer-actions > * {
+  display: grid; place-content: center; width: 44px; height: 44px; border: 0; padding: 0;
+  border-radius: 50%; color: var(--muted); background: transparent;
+  --tint: var(--action-fill); transition: color .2s, background .2s;
+}
+.footer-actions [data-route="#feedback"] { --tint: var(--word); }
+.footer-actions [data-route="#team"] { --tint: var(--excel); }
+.footer-actions [data-route="#welcome/downloads"] { --tint: var(--amber); }
+.footer-actions svg {
+  width: 21px; height: 21px; stroke: currentColor; stroke-width: 1.7;
+  stroke-linecap: round; stroke-linejoin: round; fill: none;
+}
+.footer-actions > :is(:hover, :focus-visible) {
+  color: var(--tint);
+  background: color-mix(in srgb, var(--tint) 11%, transparent);
+}
+.footer-actions > :is(:hover, :focus-visible) svg { animation: footer-bounce .45s ease-out; }
+@keyframes footer-bounce {
+  35% { transform: translateY(-5px); }
+  66% { transform: translateY(1px); }
+  83% { transform: translateY(-2px); }
+}
+
+.footer-base {
+  justify-content: space-between; gap: 4px 12px; flex-wrap: wrap;
+  border-top: 1px solid var(--line); padding-top: 6px; line-height: 1.7; font-size: 12px;
+}
+.footer-base a {
+  display: inline-flex; align-items: center; position: relative; min-height: 36px;
+  font-size: 12px; transition: color .18s;
+}
+.footer-base a::after {
+  content: ""; height: 1px; background: currentColor; position: absolute;
+  inset: auto 0 calc(50% - .85em); transform-origin: left; transform: scaleX(0);
+  transition: transform .24s ease-out;
+}
+.footer-base a:is(:hover, :focus-visible) { color: var(--word); }
+.footer-base a:is(:hover, :focus-visible)::after { transform: scaleX(1); }
+
+@container (max-width: 760px) {
+  .footer-top { grid-template-columns: 1fr auto; gap: 2px 4px; padding-bottom: 5px; }
+  .footer-actions { grid-column: 2; grid-row: 1; }
+  .footer-links { grid-column: 1 / -1; grid-row: 2; gap: 4px; }
+  .footer-links > div { flex: 1; max-width: 156px; }
+  .footer-trigger { width: 100%; padding: 0 2px; gap: 7px; }
+}
+@container (max-width: 530px) {
+  .footer-base { flex-direction: column; text-align: center; padding-top: 10px; }
+}
+
+/* 右下角滚动显现悬浮“返回顶部”按钮与固定主题切换按钮 */
+.to-top {
+  position: fixed; right: 24px; bottom: 72px; z-index: 42;
+  width: 42px; height: 42px; border-radius: 12px;
+  border: 1px solid var(--line-2); background: var(--surface); color: var(--word);
+  font-size: 18px; font-weight: 700; display: grid; place-items: center;
+  box-shadow: var(--shadow-lg);
+  transition: opacity 200ms ease, transform 200ms ease, background-color 160ms ease;
+}
+.to-top:hover { background: var(--word-soft); transform: translateY(-2px); }
+.floating-theme {
+  position: fixed; right: 24px; bottom: 20px; z-index: 45;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+@media (max-width: 760px) { .filler-grid { grid-template-columns: 1fr; } }
+@media (prefers-reduced-motion: reduce) {
+  html { scroll-behavior: auto; }
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="#top" id="top-brand">Fin<span>Axis</span> · 页脚交互</a>
+    <div class="top-actions">
+      <button type="button" class="btn" id="jump-footer-btn">平滑滚到底部看页脚</button>
+    </div>
+  </div>
+</header>
+
+<main class="page" id="top">
+  <section class="card">
+    <h1>页脚三组上弹菜单、快捷图标与悬浮返回顶部</h1>
+    <p>向下滚动页面超过 300px 后，右下角悬浮“↑ 返回顶部”按钮会自动浮现；滚至页面底部即可体验 FinAxis 生产页脚的三组上弹菜单（桌面悬停无缝移入不闪烁、触屏轻触切换、键盘 <code>Tab</code> + <code>Enter</code> / <code>↑↓</code> 导航、<code>Esc</code> 与外部点击关闭）以及右侧四枚带弹性微跳的快捷图标按钮。</p>
+    <div class="scroll-tip">当前滚动距离：<span id="scroll-readout">0px</span>（&ge; 300px 显示悬浮返回顶部按钮）</div>
+    <div class="status-bar" id="status-msg" role="status" aria-live="polite">就绪：点击右上角「平滑滚到底部看页脚」或手动向下滚动体验页脚上弹菜单与返回顶部。</div>
+  </section>
+
+  <section class="filler-grid" aria-label="演示滚动占位内容">
+    <article class="filler-card"><strong>01 · 桌面悬停防闪烁</strong><span>鼠标进入分组延迟 70ms 展开避免误触；移出延迟 220ms 且配合透明桥接区，斜向移入菜单零闪烁。</span></article>
+    <article class="filler-card"><strong>02 · 触屏与键盘双兼容</strong><span>触控设备忽略 pointerenter/leave 仅由轻触切换；键盘 Tab 聚焦后可用 Enter 或 ↑/↓/Home/End 导航。</span></article>
+    <article class="filler-card"><strong>03 · 容器查询与边界钳制</strong><span>.cabin-footer 开启 container-type: inline-size；弹出菜单实时根据视口与顶栏计算 maxHeight 与水平偏移。</span></article>
+    <article class="filler-card"><strong>04 · 四枚语义色快捷钮</strong><span>问题反馈（蓝）、开发团队（绿）、下载中心（琥珀）、返回顶部（主操作色），悬停呈现 450ms 微跳动画。</span></article>
+    <article class="filler-card"><strong>05 · 悬浮返回顶部按钮</strong><span>滚动监听使用 passive: true，超过阈值才移除 hidden；返回顶部同时尊重 prefers-reduced-motion。</span></article>
+    <article class="filler-card"><strong>06 · 底部版权与备案号</strong><span>皖ICP备2026043498号配备左侧展开式下划线动效，离线预览禁外链以安全提示替代外跳。</span></article>
+  </section>
+</main>
+
+<footer class="cabin-footer" id="cabin-footer">
+  <div class="wrap">
+    <div class="footer-top">
+      <a class="footer-brand" role="link" tabindex="0" data-route="#welcome" aria-label="FinAxis 首页">
+        <span class="footer-mark" aria-hidden="true">F</span>
+        <span>Fin<span class="brand-axis">Axis</span></span>
+      </a>
+      <nav class="footer-links" aria-label="页脚导航">
+        <div>
+          <button type="button" class="footer-trigger" aria-expanded="false" aria-controls="footer-menu-1">产品资源</button>
+          <div class="footer-menu" id="footer-menu-1" hidden>
+            <a role="link" tabindex="0" data-route="#addins">WPS 插件</a>
+            <a role="link" tabindex="0" data-route="#skills">Skill 仓库</a>
+            <a role="link" tabindex="0" data-route="#tools">效率工具</a>
+            <a role="link" tabindex="0" data-route="#learning">启学指南</a>
+          </div>
+        </div>
+        <div>
+          <button type="button" class="footer-trigger" aria-expanded="false" aria-controls="footer-menu-2">探索与协作</button>
+          <div class="footer-menu" id="footer-menu-2" hidden>
+            <a role="link" tabindex="0" data-route="#links">网址导航</a>
+            <a role="link" tabindex="0" data-route="#upload">欢迎上传</a>
+            <a role="link" tabindex="0" data-route="#welcome/updates">版本更新</a>
+          </div>
+        </div>
+        <div>
+          <button type="button" class="footer-trigger" aria-expanded="false" aria-controls="footer-menu-3">关于与支持</button>
+          <div class="footer-menu" id="footer-menu-3" hidden>
+            <a role="link" tabindex="0" data-route="#team">开发团队</a>
+            <a role="link" tabindex="0" data-route="#feedback">问题反馈</a>
+            <a role="link" tabindex="0" data-route="#welcome/downloads">立即下载</a>
+          </div>
+        </div>
+      </nav>
+      <div class="footer-actions">
+        <a role="link" tabindex="0" data-route="#feedback" title="问题反馈" aria-label="问题反馈">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 18H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2v10a2 2 0 0 1-2 2h-6l-6 4zM8 9h8m-8 4h5"/></svg>
+        </a>
+        <a role="link" tabindex="0" data-route="#team" title="开发团队" aria-label="开发团队">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3.5"/><path d="M2 20v-1a7 5 0 0 1 14 0v1M16 5a3.5 3.5 0 0 1 0 6.5M18 15q4 1 4 5"/></svg>
+        </a>
+        <a role="link" tabindex="0" data-route="#welcome/downloads" title="下载中心" aria-label="下载中心">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v12m-5-5 5 5 5-5M4 15v4a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-4"/></svg>
+        </a>
+        <button id="footer-top" type="button" title="返回顶部" aria-label="返回顶部">
+          <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14M12 21V8m-6 6 6-6 6 6"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="footer-base">
+      <span>© 2026 FinAxis · 愿您工作稳步向前，生活自在圆满</span>
+      <a class="site-registration" href="#icp-registration" id="icp-link">皖ICP备2026043498号</a>
+    </div>
+  </div>
+</footer>
+
+<button id="back-top" class="to-top" type="button" aria-label="返回顶部" title="返回顶部" hidden>↑</button>
+<button type="button" class="floating-theme" id="theme-switch-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const footer = document.getElementById("cabin-footer");
+  const statusMsg = document.getElementById("status-msg");
+  const backTop = document.getElementById("back-top");
+  const scrollReadout = document.getElementById("scroll-readout");
+  const reducedMotion = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function scrollToTopAndFocus() {
+    window.scrollTo({ top: 0, behavior: reducedMotion() ? "instant" : "smooth" });
+    document.getElementById("top-brand")?.focus({ preventScroll: true });
+    statusMsg.textContent = "已返回页面顶部并将键盘焦点温和移回顶栏品牌标志。";
+  }
+
+  function mountFooterMenus(rootFooter) {
+    const links = rootFooter.querySelector(".footer-links");
+    const viewport = window.visualViewport;
+    let active = null, showTimer = null, hideTimer = null;
+
+    function close() {
+      clearTimeout(showTimer);
+      clearTimeout(hideTimer);
+      if (!active) return;
+      active.button.setAttribute("aria-expanded", "false");
+      active.menu.hidden = true;
+      active = null;
+    }
+
+    function place() {
+      if (!active) return;
+      const { button, menu } = active;
+      const rect = button.getBoundingClientRect();
+      const bounds = rootFooter.getBoundingClientRect();
+      const x = viewport?.offsetLeft || 0, y = viewport?.offsetTop || 0;
+      if (rect.top >= y + (viewport?.height || window.innerHeight) || rect.bottom <= y) return close();
+      const left = Math.max(x, bounds.left) + 8;
+      const right = Math.min(x + (viewport?.width || document.documentElement.clientWidth), bounds.right) - 8;
+      const headerBottom = document.querySelector(".top")?.getBoundingClientRect().bottom || 0;
+      menu.style.maxWidth = Math.max(0, right - left) + "px";
+      menu.style.maxHeight = Math.max(58, rect.top - Math.max(y, headerBottom) - 14) + "px";
+      menu.style.transform = "";
+      const box = menu.getBoundingClientRect();
+      const shift = Math.max(left - box.left, Math.min(0, right - box.right));
+      if (shift) menu.style.transform = "translateX(calc(-50% + " + shift + "px))";
+    }
+
+    for (const group of links.children) {
+      const button = group.querySelector("button");
+      const menu = group.querySelector(".footer-menu");
+      const items = [...menu.querySelectorAll("a:not([hidden])")];
+      function open() {
+        close();
+        active = { group, button, menu };
+        button.setAttribute("aria-expanded", "true");
+        menu.hidden = false;
+        menu.scrollTop = 0;
+        place();
+      }
+      group.addEventListener("pointerenter", e => {
+        if (e.pointerType === "touch") return;
+        clearTimeout(hideTimer);
+        clearTimeout(showTimer);
+        if (active?.group !== group) showTimer = setTimeout(open, 70);
+      });
+      group.addEventListener("pointerleave", e => {
+        if (e.pointerType === "touch") return;
+        clearTimeout(showTimer);
+        hideTimer = setTimeout(() => { if (!active?.menu.contains(document.activeElement)) close(); }, 220);
+      });
+      button.addEventListener("click", () => (active?.group === group ? close() : open()));
+      menu.addEventListener("click", e => {
+        const a = e.target.closest("a[data-route]");
+        if (!a) return;
+        e.preventDefault();
+        close();
+        statusMsg.textContent = "已点击页脚上弹菜单项「" + a.textContent.trim() + "」（路由：" + a.dataset.route + "）。";
+      });
+      group.addEventListener("focusout", e => {
+        if (active?.group === group && !group.contains(e.relatedTarget)) close();
+      });
+      group.addEventListener("keydown", e => {
+        if (e.key === "Enter" && e.target.matches("a[data-route]")) {
+          e.preventDefault();
+          e.target.click();
+          return;
+        }
+        if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
+        e.preventDefault();
+        if (active?.group !== group) open();
+        const i = items.indexOf(e.target), up = e.key === "ArrowUp";
+        const next = e.key === "Home" ? 0 : e.key === "End" ? items.length - 1
+          : i < 0 ? (up ? items.length - 1 : 0) : (i + (up ? -1 : 1) + items.length) % items.length;
+        items[next].focus({ preventScroll: true });
+        items[next].scrollIntoView({ block: "nearest", behavior: "instant" });
+      });
+    }
+
+    document.addEventListener("pointerdown", e => { if (!active?.group.contains(e.target)) close(); });
+    document.addEventListener("keydown", e => {
+      if (e.key !== "Escape" || !active) return;
+      if (active.group.contains(document.activeElement)) active.button.focus({ preventScroll: true });
+      close();
+      e.preventDefault();
+      statusMsg.textContent = "已按 Esc 关闭页脚上弹菜单并恢复焦点。";
+    });
+    for (const target of [window, viewport]) {
+      if (target) {
+        target.addEventListener("resize", place);
+        target.addEventListener("scroll", place, { passive: true });
+      }
+    }
+    if (window.ResizeObserver) new ResizeObserver(place).observe(rootFooter);
+  }
+
+  mountFooterMenus(footer);
+
+  // 页脚右侧快捷图标按钮与品牌链接
+  footer.querySelectorAll(".footer-actions a[data-route], .footer-brand").forEach(a => {
+    a.addEventListener("click", e => {
+      e.preventDefault();
+      statusMsg.textContent = "已触发页脚快捷入口「" + (a.getAttribute("aria-label") || a.textContent.trim()) + "」（" + a.dataset.route + "）。";
+    });
+    a.addEventListener("keydown", e => { if (e.key === "Enter" || e.key === " ") { e.preventDefault(); a.click(); } });
+  });
+  document.getElementById("footer-top").addEventListener("click", scrollToTopAndFocus);
+  backTop.addEventListener("click", scrollToTopAndFocus);
+
+  document.getElementById("icp-link").addEventListener("click", e => {
+    e.preventDefault();
+    statusMsg.textContent = "皖ICP备2026043498号（离线资产预览禁外链；生产站点指向工信部 ICP 备案查询页）。";
+  });
+
+  document.getElementById("jump-footer-btn").addEventListener("click", () => {
+    footer.scrollIntoView({ behavior: reducedMotion() ? "instant" : "smooth", block: "end" });
+  });
+
+  function onScroll() {
+    const y = Math.round(window.scrollY);
+    scrollReadout.textContent = y + "px";
+    backTop.hidden = y < 300;
+  }
+  window.addEventListener("scroll", onScroll, { passive: true });
+  onScroll();
+
+  document.getElementById("theme-switch-btn").addEventListener("click", () => {
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  });
+})();
+</script>
+</body>
+</html>

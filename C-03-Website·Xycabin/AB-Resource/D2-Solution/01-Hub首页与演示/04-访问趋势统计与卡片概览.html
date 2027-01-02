@@ -1,0 +1,951 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>访问趋势统计与卡片概览 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --control-edge: color-mix(in srgb, var(--line-2) 60%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --control-shade: color-mix(in srgb, var(--ink) 12%, transparent);
+  --home-copy: color-mix(in srgb, var(--ink-2) 72%, var(--muted));
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .16);
+  --shadow-lg: 0 6px 30px rgba(8, 14, 37, .12);
+  --font: Inter, "Segoe UI", "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, sans-serif;
+  color-scheme: light;
+}
+
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --control-glint: rgb(255 255 255 / 26%);
+  --control-shade: rgb(0 0 0 / 35%);
+  --shadow: 0 1px 2px rgba(0, 0, 0, .3), 0 12px 32px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 6px 30px rgba(0, 0, 0, .48);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+html, body { margin: 0; padding: 0; }
+body {
+  min-height: 100vh;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 3px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; font-feature-settings: "tnum", "cv11"; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 50;
+  display: inline-flex;
+  align-items: center;
+  min-height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface) 88%, transparent);
+  backdrop-filter: blur(12px);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: inset 0 1px 0 var(--control-glint), var(--shadow);
+}
+.theme-fab:hover { border-color: var(--word); color: var(--word); }
+
+.wrap {
+  max-width: 980px;
+  margin: 0 auto;
+  padding: 56px 24px 72px;
+}
+.sec-head {
+  margin-bottom: 20px;
+}
+.sec-eyebrow {
+  display: block;
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: .08em;
+  text-transform: uppercase;
+  color: var(--word);
+  margin-bottom: 4px;
+}
+.sec-head h1 {
+  margin: 0;
+  font-size: clamp(24px, 2.8vw, 34px);
+  line-height: 1.25;
+  letter-spacing: -.025em;
+}
+
+#welcome-visits .visit-card {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  padding: clamp(20px, 2.6vw, 34px);
+  border-radius: 24px;
+  border: 1px solid var(--control-edge);
+  background:
+    radial-gradient(ellipse 60% 110% at 8% 8%, color-mix(in srgb, var(--word) 9%, transparent), transparent),
+    var(--surface);
+  box-shadow: inset 0 1px 0 var(--control-glint), 0 12px 44px -22px var(--control-shade);
+}
+.visit-heading-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+#welcome-visits-heading h2 {
+  margin: 0;
+  font-size: 21px;
+  letter-spacing: -.02em;
+}
+.tz-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 10px;
+  border-radius: 999px;
+  background: var(--word-soft);
+  color: var(--word);
+  font-size: 12px;
+  font-weight: 600;
+}
+.tz-badge::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--word);
+}
+#welcome-visits-heading p {
+  margin: 8px 0 0;
+  font-size: 13px;
+  line-height: 1.65;
+  color: var(--home-copy);
+  max-width: 56ch;
+}
+
+.visit-filter {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 10px 12px;
+  margin: 0;
+  max-width: 100%;
+  min-width: 0;
+}
+.elastic-tabs {
+  display: flex;
+  align-items: center;
+  isolation: isolate;
+  position: relative;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  border-radius: 999px;
+  padding: 4px;
+  gap: 2px;
+  width: max-content;
+  max-width: 100%;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface-2) 82%, var(--bg));
+  box-shadow: inset 0 1px 3px rgba(10, 20, 50, .06);
+}
+.elastic-tabs::-webkit-scrollbar { display: none; }
+.tab-indicator {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 4px;
+  border-radius: inherit;
+  background: color-mix(in srgb, var(--word) 14%, #10141e);
+  box-shadow: 0 1px 4px color-mix(in srgb, var(--word) 24%, transparent);
+}
+:root[data-theme="dark"] .tab-indicator {
+  background: color-mix(in srgb, var(--word) 14%, #ffffff);
+}
+.visit-period {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  white-space: nowrap;
+  min-height: 36px;
+  font: 600 13px/1.4 var(--font);
+  padding: 6px 14px;
+  background: transparent;
+  border: 0;
+  border-radius: 999px;
+  color: #ffffff;
+  mix-blend-mode: difference;
+  opacity: .74;
+  transition: opacity .18s;
+}
+.visit-period:hover,
+.visit-period:focus-visible,
+.visit-period[aria-pressed="true"] { opacity: 1; }
+.visit-period:focus-visible { outline: 2px solid currentColor; outline-offset: -3px; }
+
+.visit-filter-dates {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+.visit-filter label {
+  display: grid;
+  gap: 4px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.visit-filter input[type="date"] {
+  min-height: 36px;
+  padding: 5px 10px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+.visit-apply {
+  min-height: 36px;
+  padding: 6px 14px;
+  border-radius: 9px;
+  border: 1px solid var(--word);
+  background: var(--word);
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 600;
+}
+:root[data-theme="dark"] .visit-apply { color: #0b0f17; }
+.visit-apply:hover { filter: brightness(1.08); }
+
+.visit-rollup {
+  display: flex;
+  align-items: flex-end;
+  flex-wrap: wrap;
+  gap: 12px 18px;
+  padding: 10px 0 6px;
+}
+.visit-total,
+.visit-peak {
+  display: flex;
+  gap: 4px 8px;
+  align-items: baseline;
+  flex-wrap: wrap;
+}
+.visit-total { flex: 1; min-width: 190px; }
+.visit-peak { justify-content: flex-end; }
+.visit-range,
+.visit-peak-label {
+  width: 100%;
+  font-size: 12px;
+  color: var(--muted);
+}
+.visit-peak-label { text-align: right; }
+.visit-total strong {
+  font-size: clamp(40px, 5vw, 58px);
+  line-height: 1.05;
+  letter-spacing: -.05em;
+}
+.visit-peak strong {
+  font-size: 26px;
+  line-height: 1.15;
+  color: var(--word);
+}
+.visit-unit { font-size: 13px; color: var(--muted); }
+
+.visit-kpis {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 10px;
+}
+.kpi-card {
+  padding: 12px 14px;
+  border-radius: 14px;
+  border: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface-2) 52%, var(--surface));
+}
+.kpi-card small {
+  display: block;
+  font-size: 12px;
+  color: var(--muted);
+  margin-bottom: 4px;
+}
+.kpi-card strong {
+  display: block;
+  font-size: 18px;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.kpi-card span {
+  display: block;
+  margin-top: 2px;
+  font-size: 11px;
+  color: var(--muted);
+}
+
+.visit-chart {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  grid-template-rows: clamp(150px, 18vw, 215px) 22px;
+  gap: 14px 12px;
+  margin: 14px 6px 0 0;
+}
+.visit-count-axis {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  align-items: flex-end;
+  margin-block: -.5em;
+}
+.visit-count-axis,
+.visit-time-axis {
+  color: var(--muted);
+  font-size: 11px;
+  line-height: 1;
+}
+.visit-time-axis {
+  position: relative;
+  grid-column: 2;
+}
+.visit-axis-label {
+  position: absolute;
+  white-space: nowrap;
+  transform: translateX(-50%);
+}
+.visit-axis-start { transform: none; }
+.visit-axis-end { transform: translateX(-100%); }
+
+.visit-plot {
+  position: relative;
+  min-width: 0;
+  cursor: crosshair;
+  touch-action: pan-y;
+  border-bottom: 1px solid var(--line-2);
+  background-image: linear-gradient(var(--line) 1px, transparent 1px);
+  background-size: 100% 25%;
+}
+.visit-plot:focus-visible { outline: 2px solid var(--word); outline-offset: 5px; border-radius: 4px; }
+.visit-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: visible;
+  color: var(--word);
+}
+.visit-area { fill: url(#visitor-fill); opacity: 1; }
+.visit-line {
+  fill: none;
+  stroke: var(--word);
+  stroke-width: 2.7;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.visit-crosshair,
+.visit-marker,
+.visit-tooltip {
+  position: absolute;
+  left: var(--visit-x, 50%);
+  pointer-events: none;
+}
+.visit-crosshair {
+  inset-block: 0;
+  border-left: 1px dashed var(--word);
+  transform: translateX(-50%);
+  opacity: 0;
+  transition: opacity 120ms ease;
+}
+.visit-marker {
+  top: var(--visit-y, 50%);
+  width: 11px;
+  height: 11px;
+  transform: translate(-50%, -50%);
+  border-radius: 50%;
+  background: var(--surface);
+  border: 2px solid var(--word);
+  box-shadow: 0 0 0 5px color-mix(in srgb, var(--word) 18%, transparent);
+  opacity: 1;
+  transition: background-color 120ms ease, border-color 120ms ease;
+}
+.visit-tooltip {
+  z-index: 2;
+  display: grid;
+  gap: 3px;
+  top: clamp(4px, calc(var(--visit-y, 50%) - 24px), calc(100% - 62px));
+  transform: translate(10px, 4px);
+  padding: 8px 12px;
+  border: 1px solid var(--control-edge);
+  border-radius: 10px;
+  color: var(--muted);
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  font-size: 11px;
+  line-height: 1.3;
+  white-space: nowrap;
+  opacity: 0;
+  transition: opacity 120ms ease, transform 120ms ease;
+}
+.visit-tooltip strong { color: var(--ink); font-size: 14px; }
+.visit-inspecting .visit-marker { background: var(--word); border-color: var(--surface); }
+.visit-inspecting .visit-tooltip { opacity: 1; transform: translate(10px, 0); }
+.visit-inspecting .visit-crosshair { opacity: .6; }
+.visit-tip-left .visit-tooltip { transform: translate(calc(-100% - 10px), 4px); }
+.visit-tip-left.visit-inspecting .visit-tooltip { transform: translate(calc(-100% - 10px), 0); }
+
+.visit-selection {
+  margin: 6px 0 0;
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 6px 12px;
+}
+.visit-active-readout {
+  color: var(--word);
+  font-weight: 600;
+}
+.visit-error {
+  margin: 0;
+  font-size: 12px;
+  color: #d9513b;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  .visit-plot.is-animating svg { animation: visit-trace .65s ease-out; }
+  .visit-plot.is-animating .visit-area { animation: visit-fill .55s .14s ease-out both; }
+  .visit-plot.is-animating .visit-marker { animation: visit-fill .25s .4s ease-out both; }
+}
+@keyframes visit-trace {
+  from { clip-path: inset(-3px 100% -3px -3px); }
+  to { clip-path: inset(-3px); }
+}
+@keyframes visit-fill {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@media (max-width: 640px) {
+  .wrap { padding: 56px 14px 48px; }
+  .visit-kpis { grid-template-columns: minmax(0, 1fr); }
+  .visit-axis-minor { display: none; }
+  .visit-peak { justify-content: flex-start; }
+  .visit-peak-label { text-align: left; }
+  .visit-periods { width: 100%; }
+  .visit-period { flex: 1 0 auto; font-size: 12px; padding-inline: 8px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation: none !important;
+    transition: none !important;
+  }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题（深色）</button>
+
+<main class="wrap">
+  <div class="sec-head">
+    <span class="sec-eyebrow">FinAxis · 站点动态</span>
+    <h1>访问趋势统计与卡片概览</h1>
+  </div>
+
+  <section id="welcome-visits" aria-labelledby="welcome-visits-title">
+    <div class="visit-card">
+      <header id="welcome-visits-heading">
+        <div class="visit-heading-row">
+          <h2 id="welcome-visits-title">网站访问人数</h2>
+          <span class="tz-badge">北京时间（UTC+8）</span>
+        </div>
+        <p>统计游客与登录用户访问网站的浏览器数量。同一浏览器在所选区间内计一次，按北京时间（UTC+8）统计。</p>
+      </header>
+
+      <form id="visit-filter" class="visit-filter">
+        <div id="visit-periods" class="visit-periods elastic-tabs" role="group" aria-label="统计周期">
+          <span id="period-indicator" class="tab-indicator" aria-hidden="true"></span>
+          <button class="visit-period" type="button" data-period="day" aria-pressed="true">今日</button>
+          <button class="visit-period" type="button" data-period="week" aria-pressed="false">本周</button>
+          <button class="visit-period" type="button" data-period="month" aria-pressed="false">本月</button>
+          <button class="visit-period" type="button" data-period="year" aria-pressed="false">本年</button>
+          <button class="visit-period" type="button" data-period="custom" aria-pressed="false">自选日期</button>
+        </div>
+
+        <div id="visit-custom-dates" class="visit-filter-dates" hidden>
+          <label><span>开始日期</span><input id="visit-start" type="date" value="2026-10-05" required></label>
+          <label><span>结束日期</span><input id="visit-end" type="date" value="2026-10-18" required></label>
+          <button class="visit-apply" type="submit">查看</button>
+        </div>
+      </form>
+      <p id="visit-error" class="visit-error" role="alert" hidden></p>
+
+      <div class="visit-rollup">
+        <div class="visit-total">
+          <span id="visit-range" class="visit-range num">2026-10-18</span>
+          <strong id="visit-total-count" class="num">0</strong>
+          <span class="visit-unit">位访客</span>
+        </div>
+        <div class="visit-peak">
+          <span id="visit-peak-label" class="visit-peak-label num">峰值 · —</span>
+          <strong id="visit-peak-count" class="num">0</strong>
+          <span class="visit-unit">位访客</span>
+        </div>
+      </div>
+
+      <div class="visit-kpis" aria-label="访问关键指标概览">
+        <article class="kpi-card">
+          <small id="kpi-avg-title">平均每小时访客</small>
+          <strong id="kpi-avg-value" class="num">0</strong>
+          <span>不含零访问时段前均摊</span>
+        </article>
+        <article class="kpi-card">
+          <small>统计粒度与点数</small>
+          <strong id="kpi-granularity" class="num">按小时 · 24 点</strong>
+          <span>支持鼠标与键盘逐点检视</span>
+        </article>
+        <article class="kpi-card">
+          <small>去重统计口径</small>
+          <strong>浏览器维度去重</strong>
+          <span>UTC+8 零点切日 · 含游客与登录</span>
+        </article>
+      </div>
+
+      <div>
+        <div class="visit-chart">
+          <div id="visit-count-axis" class="visit-count-axis" aria-hidden="true"></div>
+          <div id="visit-plot" class="visit-plot" tabindex="0" role="slider" aria-label="网站访问人数趋势图" aria-describedby="visit-chart-hint" aria-valuemin="0" aria-valuemax="0" aria-valuenow="0">
+            <svg id="visit-svg" viewBox="0 0 1000 200" preserveAspectRatio="none" aria-hidden="true">
+              <defs>
+                <linearGradient id="visitor-fill" x2="0%" y2="100%">
+                  <stop offset="0%" stop-color="currentColor" stop-opacity=".36"></stop>
+                  <stop offset="100%" stop-color="currentColor" stop-opacity=".02"></stop>
+                </linearGradient>
+              </defs>
+              <path id="visit-area" class="visit-area"></path>
+              <path id="visit-line" class="visit-line" vector-effect="non-scaling-stroke"></path>
+            </svg>
+            <span class="visit-crosshair" aria-hidden="true"></span>
+            <span class="visit-marker" aria-hidden="true"></span>
+            <div class="visit-tooltip" aria-hidden="true">
+              <span id="tooltip-date"></span>
+              <strong id="tooltip-count" class="num"></strong>
+            </div>
+          </div>
+          <div id="visit-time-axis" class="visit-time-axis" aria-hidden="true"></div>
+        </div>
+        <p id="visit-chart-hint" class="visit-selection">
+          <span id="visit-hint-text">按小时 · 悬停或轻点查看人数，也可用左右方向键切换</span>
+          <span id="visit-active-readout" class="visit-active-readout num"></span>
+        </p>
+      </div>
+    </div>
+  </section>
+</main>
+
+<script>
+(function () {
+  "use strict";
+
+  var $ = function (id) { return document.getElementById(id); };
+  var root = document.documentElement;
+  var reduceMotion = window.matchMedia("(prefers-reduced-motion: reduce)");
+
+  var themeBtn = $("theme-toggle");
+  themeBtn.addEventListener("click", function () {
+    var dark = root.dataset.theme !== "dark";
+    root.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题（浅色）" : "切换主题（深色）";
+  });
+
+  var DATASETS = {
+    day: {
+      unit: "hour",
+      unitLabel: "按小时",
+      avgLabel: "平均每小时访客",
+      start: "2026-10-18",
+      end: "2026-10-18",
+      total: 312,
+      points: [
+        { label: "00:00", count: 4 }, { label: "01:00", count: 2 }, { label: "02:00", count: 1 },
+        { label: "03:00", count: 0 }, { label: "04:00", count: 0 }, { label: "05:00", count: 2 },
+        { label: "06:00", count: 5 }, { label: "07:00", count: 11 }, { label: "08:00", count: 24 },
+        { label: "09:00", count: 46 }, { label: "10:00", count: 58 }, { label: "11:00", count: 52 },
+        { label: "12:00", count: 29 }, { label: "13:00", count: 31 }, { label: "14:00", count: 54 },
+        { label: "15:00", count: 63 }, { label: "16:00", count: 57 }, { label: "17:00", count: 41 },
+        { label: "18:00", count: 25 }, { label: "19:00", count: 21 }, { label: "20:00", count: 28 },
+        { label: "21:00", count: 32 }, { label: "22:00", count: 19 }, { label: "23:00", count: 9 }
+      ]
+    },
+    week: {
+      unit: "day",
+      unitLabel: "按日",
+      avgLabel: "日均独立访客",
+      start: "2026-10-12",
+      end: "2026-10-18",
+      total: 1486,
+      points: [
+        { label: "2026-10-12", count: 218 },
+        { label: "2026-10-13", count: 256 },
+        { label: "2026-10-14", count: 294 },
+        { label: "2026-10-15", count: 271 },
+        { label: "2026-10-16", count: 328 },
+        { label: "2026-10-17", count: 174 },
+        { label: "2026-10-18", count: 312 }
+      ]
+    },
+    month: {
+      unit: "day",
+      unitLabel: "按日",
+      avgLabel: "日均独立访客",
+      start: "2026-09-19",
+      end: "2026-10-18",
+      total: 5240,
+      points: [
+        { label: "2026-09-19", count: 142 }, { label: "2026-09-20", count: 128 },
+        { label: "2026-09-21", count: 210 }, { label: "2026-09-22", count: 238 },
+        { label: "2026-09-23", count: 264 }, { label: "2026-09-24", count: 249 },
+        { label: "2026-09-25", count: 318 }, { label: "2026-09-26", count: 166 },
+        { label: "2026-09-27", count: 151 }, { label: "2026-09-28", count: 244 },
+        { label: "2026-09-29", count: 276 }, { label: "2026-09-30", count: 289 },
+        { label: "2026-10-01", count: 112 }, { label: "2026-10-02", count: 96 },
+        { label: "2026-10-03", count: 108 }, { label: "2026-10-04", count: 134 },
+        { label: "2026-10-05", count: 158 }, { label: "2026-10-06", count: 169 },
+        { label: "2026-10-07", count: 192 }, { label: "2026-10-08", count: 268 },
+        { label: "2026-10-09", count: 295 }, { label: "2026-10-10", count: 234 },
+        { label: "2026-10-11", count: 184 }, { label: "2026-10-12", count: 218 },
+        { label: "2026-10-13", count: 256 }, { label: "2026-10-14", count: 294 },
+        { label: "2026-10-15", count: 271 }, { label: "2026-10-16", count: 328 },
+        { label: "2026-10-17", count: 174 }, { label: "2026-10-18", count: 312 }
+      ]
+    },
+    year: {
+      unit: "month",
+      unitLabel: "按月",
+      avgLabel: "月均独立访客",
+      start: "2025-11",
+      end: "2026-10",
+      total: 38620,
+      points: [
+        { label: "2025-11", count: 1820 }, { label: "2025-12", count: 2340 },
+        { label: "2026-01", count: 3680 }, { label: "2026-02", count: 2910 },
+        { label: "2026-03", count: 4920 }, { label: "2026-04", count: 5410 },
+        { label: "2026-05", count: 3120 }, { label: "2026-06", count: 3480 },
+        { label: "2026-07", count: 3790 }, { label: "2026-08", count: 4160 },
+        { label: "2026-09", count: 4620 }, { label: "2026-10", count: 5240 }
+      ]
+    }
+  };
+
+  function buildCustomDataset(startStr, endStr) {
+    var startDate = new Date(startStr + "T00:00:00+08:00");
+    var endDate = new Date(endStr + "T00:00:00+08:00");
+    if (isNaN(startDate.getTime()) || isNaN(endDate.getTime()) || startDate > endDate) {
+      return null;
+    }
+    var points = [];
+    var cursor = new Date(startDate.getTime());
+    var maxDays = 60;
+    var step = 0;
+    var sum = 0;
+    while (cursor <= endDate && step < maxDays) {
+      var y = cursor.getUTCFullYear();
+      var m = String(cursor.getUTCMonth() + 1).padStart(2, "0");
+      var d = String(cursor.getUTCDate()).padStart(2, "0");
+      var seed = (cursor.getUTCDate() * 37 + (cursor.getUTCMonth() + 1) * 19 + step * 11) % 145;
+      var weekend = cursor.getUTCDay() === 0 || cursor.getUTCDay() === 6;
+      var count = Math.round((weekend ? 120 : 195) + seed);
+      points.push({ label: y + "-" + m + "-" + d, count: count });
+      sum += count;
+      cursor.setUTCDate(cursor.getUTCDate() + 1);
+      step++;
+    }
+    return {
+      unit: "day",
+      unitLabel: "按日",
+      avgLabel: "日均独立访客",
+      start: points[0].label,
+      end: points[points.length - 1].label,
+      total: Math.round(sum * 0.78),
+      points: points
+    };
+  }
+
+  var periodsStrip = $("visit-periods");
+  var indicator = $("period-indicator");
+  var previousLeft = null;
+
+  function alignIndicator(animate) {
+    var active = periodsStrip.querySelector('[aria-pressed="true"]');
+    if (!active || !active.offsetWidth) {
+      indicator.hidden = true;
+      previousLeft = null;
+      return;
+    }
+    var left = active.offsetLeft;
+    var right = periodsStrip.clientWidth - left - active.offsetWidth;
+    if (animate && previousLeft !== null && previousLeft !== left && !document.hidden && !reduceMotion.matches) {
+      var lead = left > previousLeft ? "right" : "left";
+      var trail = left > previousLeft ? "left" : "right";
+      var ease = " cubic-bezier(.2, .75, .24, 1)";
+      indicator.style.transition = lead + " 205ms" + ease + ", " + trail + " 230ms" + ease;
+    } else {
+      indicator.style.transition = "none";
+    }
+    indicator.hidden = false;
+    indicator.style.left = left + "px";
+    indicator.style.right = right + "px";
+    previousLeft = left;
+  }
+
+  if (window.ResizeObserver) {
+    var ro = new ResizeObserver(function () { alignIndicator(false); });
+    ro.observe(periodsStrip);
+    periodsStrip.querySelectorAll("button").forEach(function (btn) { ro.observe(btn); });
+  } else {
+    window.addEventListener("resize", function () { alignIndicator(false); });
+  }
+
+  var plot = $("visit-plot");
+  var axisY = $("visit-count-axis");
+  var axisX = $("visit-time-axis");
+  var areaPath = $("visit-area");
+  var linePath = $("visit-line");
+  var tooltipDate = $("tooltip-date");
+  var tooltipCount = $("tooltip-count");
+  var activeReadout = $("visit-active-readout");
+
+  var activePoints = [];
+  var activeCeiling = 1;
+  var activePeakIndex = 0;
+  var selectedIndex = 0;
+
+  function xNorm(index) {
+    var last = activePoints.length - 1;
+    return last ? index / last : 0.5;
+  }
+  function yNorm(point) {
+    return 1 - point.count / activeCeiling;
+  }
+
+  function selectPoint(index, reveal) {
+    if (!activePoints.length) return;
+    var last = activePoints.length - 1;
+    selectedIndex = Math.max(0, Math.min(last, index));
+    var point = activePoints[selectedIndex];
+    var horizontal = xNorm(selectedIndex);
+    var countText = point.count.toLocaleString("zh-CN") + " 位访客";
+
+    plot.style.setProperty("--visit-x", (100 * horizontal) + "%");
+    plot.style.setProperty("--visit-y", (100 * yNorm(point)) + "%");
+    plot.classList.toggle("visit-tip-left", horizontal >= 0.5);
+    plot.classList.toggle("visit-inspecting", reveal);
+    plot.setAttribute("aria-valuenow", String(selectedIndex));
+    plot.setAttribute("aria-valuetext", point.label + " · " + countText + "（北京时间）");
+
+    tooltipDate.textContent = point.label + "（UTC+8）";
+    tooltipCount.textContent = countText;
+    activeReadout.textContent = reveal
+      ? "当前检视：" + point.label + " · " + countText
+      : "峰值时刻：" + activePoints[activePeakIndex].label + " · " + activePoints[activePeakIndex].count.toLocaleString("zh-CN") + " 位访客";
+  }
+
+  function renderDataset(data) {
+    activePoints = data.points;
+    var last = activePoints.length - 1;
+    var max = Math.max(1, Math.max.apply(null, activePoints.map(function (p) { return p.count; })));
+    var fraction = max / 4;
+    var magnitude = Math.pow(10, Math.floor(Math.log10(fraction)));
+    var nice = [1, 2, 5, 10].find(function (v) { return v * magnitude >= fraction; }) || 10;
+    var step = Math.max(1, nice * magnitude);
+    activeCeiling = step * 4;
+
+    var periodText = data.start === data.end ? data.start : data.start + " — " + data.end;
+    $("visit-range").textContent = periodText;
+    $("visit-total-count").textContent = data.total.toLocaleString("zh-CN");
+
+    activePeakIndex = activePoints.reduce(function (best, p, i) {
+      return p.count > activePoints[best].count ? i : best;
+    }, 0);
+    var peak = activePoints[activePeakIndex];
+    $("visit-peak-label").textContent = "峰值 · " + peak.label;
+    $("visit-peak-count").textContent = peak.count.toLocaleString("zh-CN");
+
+    var sumPoints = activePoints.reduce(function (acc, p) { return acc + p.count; }, 0);
+    $("kpi-avg-title").textContent = data.avgLabel;
+    $("kpi-avg-value").textContent = Math.round(sumPoints / activePoints.length).toLocaleString("zh-CN") + " 位";
+    $("kpi-granularity").textContent = data.unitLabel + " · " + activePoints.length + " 点";
+    $("visit-hint-text").textContent = data.unitLabel + " · 悬停或轻点查看人数，也可用左右方向键切换";
+
+    axisY.replaceChildren();
+    for (var tick = 4; tick >= 0; tick--) {
+      var label = document.createElement("span");
+      label.className = "num";
+      label.textContent = (tick * step).toLocaleString("zh-CN");
+      axisY.append(label);
+    }
+
+    var d = "M" + (1000 * xNorm(0)) + " " + (200 * yNorm(activePoints[0]));
+    for (var i = 1; i <= last; i++) {
+      var mid = 500 * (xNorm(i - 1) + xNorm(i));
+      var h = 200 * yNorm(activePoints[i]);
+      d += " C" + mid + " " + (200 * yNorm(activePoints[i - 1])) + " " + mid + " " + h + " " + (1000 * xNorm(i)) + " " + h;
+    }
+    areaPath.setAttribute("d", d + " L " + (1000 * xNorm(last)) + " 200 L " + (1000 * xNorm(0)) + " 200 Z");
+    linePath.setAttribute("d", d);
+
+    axisX.replaceChildren();
+    var slots = new Map();
+    [0, 0.5, 1, 0.25, 0.75].forEach(function (pos, slot) {
+      var idx = Math.round(last * pos);
+      if (!slots.has(idx)) slots.set(idx, slot);
+    });
+    slots.forEach(function (slot, idx) {
+      var rawLabel = activePoints[idx].label;
+      var text = rawLabel.length === 10 ? rawLabel.slice(5) : rawLabel;
+      var span = document.createElement("span");
+      span.className = "visit-axis-label num";
+      span.textContent = text;
+      span.style.left = (100 * xNorm(idx)) + "%";
+      if (slot > 2) span.classList.add("visit-axis-minor");
+      if (last && idx === 0) span.classList.add("visit-axis-start");
+      if (last && idx === last) span.classList.add("visit-axis-end");
+      axisX.append(span);
+    });
+
+    plot.setAttribute("aria-label", "网站访问人数 · " + data.unitLabel);
+    plot.setAttribute("aria-valuemax", String(last));
+
+    if (!reduceMotion.matches) {
+      plot.classList.remove("is-animating");
+      void plot.offsetWidth;
+      plot.classList.add("is-animating");
+    }
+
+    selectPoint(activePeakIndex, false);
+  }
+
+  function pointerToIndex(event) {
+    var rect = plot.getBoundingClientRect();
+    if (!rect.width || !activePoints.length) return;
+    var ratio = (event.clientX - rect.left) / rect.width;
+    selectPoint(Math.round((activePoints.length - 1) * ratio), true);
+  }
+
+  plot.addEventListener("pointermove", function (event) {
+    if (event.pointerType !== "touch") pointerToIndex(event);
+  });
+  plot.addEventListener("pointerup", pointerToIndex);
+  plot.addEventListener("pointerleave", function (event) {
+    if (event.pointerType !== "touch" && !plot.matches(":focus-visible")) {
+      selectPoint(activePeakIndex, false);
+    }
+  });
+  plot.addEventListener("focus", function () {
+    selectPoint(selectedIndex, true);
+  });
+  plot.addEventListener("blur", function () {
+    selectPoint(activePeakIndex, false);
+  });
+  plot.addEventListener("keydown", function (event) {
+    var last = activePoints.length - 1;
+    var targets = {
+      ArrowLeft: selectedIndex - 1,
+      ArrowDown: selectedIndex - 1,
+      ArrowRight: selectedIndex + 1,
+      ArrowUp: selectedIndex + 1,
+      Home: 0,
+      End: last
+    };
+    if (event.key === "Escape") {
+      selectPoint(activePeakIndex, false);
+      return;
+    }
+    if (Object.prototype.hasOwnProperty.call(targets, event.key)) {
+      event.preventDefault();
+      selectPoint(targets[event.key], true);
+    }
+  });
+
+  var periodButtons = Array.from(periodsStrip.querySelectorAll(".visit-period"));
+  var customDates = $("visit-custom-dates");
+  var errorEl = $("visit-error");
+
+  function switchPeriod(period) {
+    errorEl.hidden = true;
+    periodButtons.forEach(function (btn) {
+      btn.setAttribute("aria-pressed", String(btn.dataset.period === period));
+    });
+    alignIndicator(true);
+    var isCustom = period === "custom";
+    customDates.hidden = !isCustom;
+    if (!isCustom) {
+      renderDataset(DATASETS[period]);
+    } else {
+      var custom = buildCustomDataset($("visit-start").value, $("visit-end").value);
+      if (custom) renderDataset(custom);
+    }
+  }
+
+  periodButtons.forEach(function (btn) {
+    btn.addEventListener("click", function () {
+      switchPeriod(btn.dataset.period);
+    });
+  });
+
+  $("visit-filter").addEventListener("submit", function (event) {
+    event.preventDefault();
+    var custom = buildCustomDataset($("visit-start").value, $("visit-end").value);
+    if (!custom) {
+      errorEl.textContent = "开始日期不能晚于结束日期，请重新选择北京时间区间。";
+      errorEl.hidden = false;
+      return;
+    }
+    errorEl.hidden = true;
+    renderDataset(custom);
+  });
+
+  alignIndicator(false);
+  renderDataset(DATASETS.day);
+})();
+</script>
+</body>
+</html>

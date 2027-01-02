@@ -1,0 +1,1211 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 项目集成导图节点连线与加号按钮</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --shadow:0 1px 2px rgba(27,33,48,.06),0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg:0 2px 4px rgba(27,33,48,.05),0 32px 64px -24px rgba(27,33,48,.28);
+  --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;height:100%;overflow:hidden;background:var(--bg);color:var(--ink);font:400 14px/1.55 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+.theme-toggle{
+  position:fixed;top:10px;right:14px;z-index:1100;
+  display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 12px;
+  border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--ink);
+  font:600 12.5px/1.2 var(--font);cursor:pointer;box-shadow:var(--shadow);
+  transition:border-color .15s ease,background .15s ease,color .15s ease;
+}
+.theme-toggle:hover{border-color:var(--word);color:var(--word);background:var(--word-soft)}
+.theme-toggle:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+.pm-desk{
+  --pm-a:var(--word);--pm-soft:var(--word-soft);
+  --pm-shade:color-mix(in srgb,var(--muted) 26%,var(--line));
+  position:relative;display:grid;grid-template-rows:auto auto minmax(0,1fr) auto;
+  height:100dvh;min-width:0;background:var(--surface);color:var(--ink);
+  font-variant-numeric:tabular-nums;isolation:isolate;
+}
+.pm-desk :focus-visible{outline:2px solid var(--pm-a);outline-offset:2px}
+.pm-icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none;display:block}
+.pm-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;white-space:nowrap;
+  min-height:34px;padding:6px 10px;cursor:pointer;font:550 13px/1.5 var(--font);
+  color:var(--ink-2);background:transparent;border:1px solid transparent;border-radius:8px;
+  transition:color .15s ease,background .15s ease,border-color .15s ease;
+}
+.pm-btn.icon-only{width:34px;padding:0}
+.pm-btn:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
+.pm-btn:is([aria-pressed="true"],.is-on){background:var(--pm-soft);color:var(--pm-a)}
+.pm-btn:disabled{opacity:.45;cursor:default}
+.pm-btn.pm-primary,.pm-btn.pm-primary:hover:not(:disabled){color:var(--surface);background:var(--pm-a);font-weight:650;padding-inline:15px}
+.pm-btn.pm-primary:hover:not(:disabled){filter:brightness(1.08);box-shadow:0 3px 12px -5px var(--pm-a)}
+.pm-btn.pm-danger,.pm-btn.pm-danger:hover:not(:disabled){color:var(--coral);background:var(--coral-soft)}
+.pm-spacer{flex:1}
+.pm-divider{width:1px;height:18px;background:var(--line-2);margin:0 6px;flex:none}
+
+.pm-top,.pm-toolbar,.pm-foot,.pm-zoom,.pm-line,.pm-panel-head,.pm-panel-actions{display:flex;align-items:center;gap:6px;min-width:0}
+.pm-top,.pm-toolbar{border-bottom:1px solid var(--line)}
+.pm-top{padding:10px 156px 10px 16px;gap:8px}
+.pm-heading{font-weight:700;font-size:15.5px;white-space:nowrap}
+.pm-map-name{color:var(--pm-a);font-weight:650;font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.pm-sync{display:inline-flex;align-items:center;gap:5px;color:var(--muted);font-size:12px}
+.pm-sync::before,.pm-node-status::before{content:"";width:6px;height:6px;background:currentColor;border-radius:50%}
+.pm-sync.is-running{color:var(--pm-a)}
+.pm-toolbar{padding:6px 16px;gap:3px;overflow-x:auto;scrollbar-width:thin}
+.pm-foot{gap:16px;padding:6px 18px;border-top:1px solid var(--line);font-size:12px;color:var(--muted)}
+.pm-meter{display:flex;align-items:center;gap:9px;flex:none}
+.pm-track{width:84px;height:5px;border-radius:8px;background:var(--line);overflow:hidden}
+.pm-track i{display:block;height:100%;width:0;background:var(--excel);border-radius:inherit;transition:width .35s ease}
+.pm-hint{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-percent{width:44px;color:var(--ink-2);text-align:center;font-weight:600}
+
+.pm-board{display:flex;position:relative;min-height:0;min-width:0;overflow:hidden}
+.pm-stage{
+  flex:1;overflow:hidden;user-select:none;touch-action:none;position:relative;cursor:crosshair;min-width:0;outline-offset:-3px;
+  background-color:var(--bg);
+  background-image:radial-gradient(circle at 1px 1px,color-mix(in srgb,var(--muted) 26%,transparent) 1px,transparent 1.2px);
+  background-size:24px 24px;
+}
+.pm-stage.space-ready{cursor:grab}
+.pm-stage.moving,.pm-stage.moving .pm-node{cursor:grabbing}
+.pm-world,.pm-cards,.pm-wires{position:absolute;left:0;top:0;width:1px;height:1px;transform-origin:0 0;overflow:visible}
+.pm-wires{pointer-events:none}
+.pm-wires path{
+  stroke:color-mix(in srgb,var(--pm-a) 42%,var(--pm-shade));
+  stroke-width:1.8;fill:none;stroke-linecap:round;stroke-linejoin:round;vector-effect:non-scaling-stroke;
+}
+.pm-wires .pm-merge{stroke:color-mix(in srgb,var(--amber) 75%,var(--line-2))}
+.pm-wires .pm-done{stroke:var(--excel)}
+.pm-wires .pm-hot{stroke:var(--pm-a);stroke-width:2.4}
+.pm-wires .pm-flow{stroke:var(--pm-a);stroke-width:2.4;stroke-dasharray:6 5;animation:pm-dash .8s linear infinite}
+@keyframes pm-dash{to{stroke-dashoffset:-22}}
+.pm-wires .pm-hit{stroke:transparent;stroke-width:14;pointer-events:stroke;cursor:pointer}
+.pm-wires g:is(:hover,.pm-selected)>path:first-child{stroke:var(--pm-a);stroke-width:3.5}
+.pm-wires .pm-preview{stroke:var(--pm-a);stroke-dasharray:6 4;stroke-width:2.5;pointer-events:none}
+.pm-wires .pm-preview.invalid{stroke:var(--coral)}
+
+.pm-anchor{position:absolute;left:0;top:0;width:204px;height:92px}
+.pm-anchor:has([aria-pressed="true"]){z-index:2}
+.pm-anchor:is(:hover,:focus-within){z-index:3}
+.pm-anchor .pm-plus{
+  display:none;position:absolute;z-index:4;place-items:center;
+  width:24px;min-width:24px;height:24px;min-height:24px;padding:0;
+  border-radius:50%;border:1.5px solid var(--pm-a);background:var(--surface);color:var(--pm-a);
+  cursor:crosshair;box-shadow:0 2px 5px rgb(0 0 0/.14);transform:translate(-50%,-50%);touch-action:none;
+}
+.pm-ports:not(.moving,.selecting) .pm-anchor:is(:hover,:focus-within,:has([aria-pressed="true"])) .pm-plus{display:grid}
+.pm-anchor .pm-plus:is(:hover,:focus-visible){background:var(--pm-a);color:#fff}
+.pm-plus[data-side="left"]{left:0;top:50%}
+.pm-plus[data-side="right"]{left:100%;top:50%}
+.pm-plus[data-side="top"]{left:50%;top:0}
+.pm-plus[data-side="bottom"]{left:50%;top:100%}
+
+.pm-node{
+  --node-color:var(--pm-a);--node-tint:var(--pm-soft);
+  position:absolute;inset:0 auto auto 0;display:flex;flex-direction:column;justify-content:space-between;gap:10px;
+  cursor:pointer;width:204px;height:92px;text-align:left;
+  border:1.5px solid var(--pm-shade);border-radius:13px;background:var(--surface);padding:13px 14px;color:var(--ink);
+  box-shadow:0 3px 6px -4px color-mix(in srgb,var(--ink) 24%,transparent),0 8px 24px -14px color-mix(in srgb,var(--ink) 17%,transparent);
+  transition:box-shadow .18s,border-color .18s;
+}
+.pm-node:hover{border-color:var(--node-color)}
+.pm-node[aria-pressed="true"]{
+  z-index:2;border-color:var(--pm-a);
+  box-shadow:0 0 0 2px var(--pm-a),0 0 0 7px color-mix(in srgb,var(--pm-a) 14%,transparent);
+}
+.pm-anchor .pm-node.pm-target{border-color:var(--excel);box-shadow:0 0 0 3px var(--excel)}
+.pm-node-title,.pm-node-hint,.pm-glyph,.pm-node-status{display:flex;align-items:center;gap:9px}
+.pm-glyph{width:30px;height:30px;justify-content:center;background:var(--node-tint);color:var(--node-color);border-radius:8px;flex:none}
+.pm-glyph .pm-icon{width:19px;height:19px}
+.pm-node-title strong{font-size:15px;line-height:1.45;font-weight:650;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-node-hint{gap:6px;font:500 12.5px/1.45 var(--font);color:var(--muted)}
+.pm-node-hint>span:first-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pm-node-status{gap:5px;margin-left:auto;white-space:nowrap}
+.pm-node-status .pm-icon{width:14px;height:14px}
+.pm-node .pm-in,.pm-node .pm-out{
+  width:9px;height:9px;position:absolute;top:50%;border:2px solid var(--node-color);
+  background:var(--surface);border-radius:50%;transform:translateY(-50%);
+}
+.pm-in{left:-5px}.pm-out{right:-5px}
+.pm-join,.pm-node:is([data-state="review"]){--node-color:var(--amber);--node-tint:var(--amber-soft)}
+.pm-join{
+  border-color:color-mix(in srgb,var(--node-color) 74%,var(--surface));
+  background:linear-gradient(113deg,var(--node-tint),var(--surface) 83%);
+}
+.pm-node[data-state="done"]{--node-color:var(--excel);--node-tint:var(--excel-soft)}
+.pm-node[data-state="done"] .pm-node-status::before{display:none}
+.pm-node[data-state="error"]{--node-color:var(--coral);--node-tint:var(--coral-soft);border-color:var(--node-color)}
+.pm-node:not([data-state="locked"]) .pm-node-status{color:var(--node-color)}
+.pm-node[data-state="running"]{border-color:var(--node-color)}
+.pm-node[data-state="running"] .pm-glyph .pm-icon{animation:pm-pulse .9s ease-in-out infinite alternate}
+@keyframes pm-pulse{to{opacity:.42}}
+
+.pm-guides,.pm-marquee,.pm-guide{position:absolute;pointer-events:none}
+.pm-guides{inset:0;overflow:hidden}
+.pm-marquee{border:1px solid var(--pm-a);background:color-mix(in srgb,var(--pm-a) 14%,transparent)}
+.pm-guide{--mark:var(--coral);height:0;border-top:1px dashed var(--mark)}
+.pm-guide.vertical{width:0;border-top:none;border-left:1px dashed var(--mark)}
+.pm-guide.measure{border-top-style:solid}
+.pm-guide.vertical.measure{border-left-style:solid;border-top:0}
+.pm-guide span{
+  position:absolute;white-space:nowrap;left:50%;top:-22px;transform:translateX(-50%);
+  color:var(--ink);background:var(--surface);border:1px solid var(--mark);font-size:11px;border-radius:4px;padding:0 4px;
+}
+.pm-guide.vertical span{top:50%;left:6px;transform:translateY(-50%)}
+
+.pm-panel{
+  position:relative;width:332px;flex:none;display:flex;flex-direction:column;min-width:0;
+  border-left:1px solid var(--line);background:var(--surface);z-index:2;
+}
+.pm-panel-head{justify-content:space-between;padding:12px 14px 10px 18px;border-bottom:1px solid var(--line)}
+.pm-panel-head h3{margin:0;font-size:16px;font-weight:680}
+.pm-panel-body{flex:1;display:flex;flex-direction:column;gap:14px;padding:16px 18px;overflow:auto;font-size:13px}
+.pm-panel-actions{justify-content:flex-end;padding:12px 16px;border-top:1px solid var(--line)}
+.pm-label{display:grid;gap:6px;color:var(--ink-2);font-size:12.5px;font-weight:600}
+.pm-field{
+  width:100%;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;
+  color:var(--ink);background:var(--bg);font:400 13.5px/1.5 var(--font);
+}
+.pm-field:focus{outline:0;border-color:var(--pm-a);box-shadow:0 0 0 3px var(--pm-soft)}
+.pm-note{margin:0;font-size:12px;line-height:1.65;color:var(--muted)}
+.pm-chip-row{display:flex;flex-wrap:wrap;gap:6px}
+.pm-chip{
+  padding:4px 9px;border-radius:999px;border:1px solid var(--line-2);background:var(--bg);
+  color:var(--ink-2);font-size:12px;font-weight:600;cursor:pointer;
+}
+.pm-chip:hover,.pm-chip.active{border-color:var(--pm-a);background:var(--pm-soft);color:var(--pm-a)}
+.pm-text{
+  margin:0;padding:10px 12px;border-radius:8px;background:var(--bg);border:1px solid var(--line);
+  white-space:pre-wrap;font-size:12.5px;line-height:1.7;color:var(--ink-2);
+}
+
+.pm-context{
+  position:fixed;z-index:900;display:grid;gap:3px;padding:6px;min-width:196px;max-width:270px;
+  background:var(--surface);border-radius:11px;border:1px solid var(--line-2);box-shadow:var(--shadow-lg);
+}
+.pm-context .pm-btn{width:100%;justify-content:flex-start;min-height:33px;padding:6px 10px;font-size:13px}
+.pm-edge-label{display:block;color:var(--muted);font-size:12px;padding:5px 9px;overflow-wrap:anywhere}
+
+.pm-feedback{
+  position:absolute;bottom:52px;left:50%;transform:translateX(-50%);z-index:8;
+  width:max-content;max-width:calc(100% - 32px);padding:9px 15px;
+  background:var(--ink);color:var(--surface);border-radius:9px;box-shadow:var(--shadow-lg);
+  font-size:13px;pointer-events:none;
+}
+.pm-feedback.bad{background:var(--coral-soft);color:var(--ink);border:1px solid var(--coral)}
+
+@media(max-width:860px){
+  .pm-heading,.pm-hint{display:none}
+  .pm-panel{position:absolute;inset:0 0 0 auto;width:min(330px,92%);box-shadow:var(--shadow-lg)}
+}
+@media(prefers-reduced-motion:reduce){
+  .pm-desk *,.pm-desk *::before{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换浅色或深色主题">切换主题：浅色</button>
+
+<section class="pm-desk" aria-label="项目集成管理导图工作台">
+  <header class="pm-top">
+    <span class="pm-heading">项目集成管理</span>
+    <span class="pm-divider"></span>
+    <span class="pm-map-name">A-1 审计底稿协同示例</span>
+    <span class="pm-sync" id="sync-status">已同步</span>
+    <span class="pm-spacer"></span>
+    <button type="button" class="pm-btn" id="btn-reset-run">重置运行态</button>
+    <button type="button" class="pm-btn pm-primary" id="btn-run">模拟运行</button>
+  </header>
+
+  <div class="pm-toolbar" role="toolbar" aria-label="画布工具栏">
+    <button type="button" class="pm-btn" id="btn-add-task">+ 任务节点</button>
+    <button type="button" class="pm-btn" id="btn-add-join">创建汇总框</button>
+    <button type="button" class="pm-btn" id="btn-multi" aria-pressed="false">多选</button>
+    <span class="pm-divider"></span>
+    <button type="button" class="pm-btn" id="btn-undo" disabled>撤销</button>
+    <button type="button" class="pm-btn" id="btn-redo" disabled>重做</button>
+    <button type="button" class="pm-btn" id="btn-layout">自动布局</button>
+    <button type="button" class="pm-btn is-on" id="btn-snap" aria-pressed="true" title="按住 Alt 临时取消吸附对齐">吸附对齐</button>
+    <span class="pm-divider"></span>
+    <button type="button" class="pm-btn" id="btn-fit">适应画布</button>
+  </div>
+
+  <div class="pm-board">
+    <div class="pm-stage pm-ports" id="stage" tabindex="0" aria-label="项目导图画布，可拖拽节点、框选、中键或空格平移、右键打开菜单">
+      <div class="pm-world" id="world">
+        <svg class="pm-wires" id="wires" width="1" height="1"></svg>
+        <div class="pm-cards" id="cards"></div>
+      </div>
+      <div class="pm-guides" id="guides"></div>
+      <div class="pm-marquee" id="marquee" hidden></div>
+    </div>
+
+    <aside class="pm-panel" id="panel" hidden aria-label="节点属性面板">
+      <div class="pm-panel-head">
+        <h3 id="panel-title">节点详情</h3>
+        <button type="button" class="pm-btn icon-only" id="panel-close" aria-label="关闭面板">✕</button>
+      </div>
+      <div class="pm-panel-body" id="panel-body"></div>
+      <div class="pm-panel-actions" id="panel-actions"></div>
+    </aside>
+  </div>
+
+  <footer class="pm-foot">
+    <div class="pm-meter">
+      <span class="pm-track"><i id="meter-fill"></i></span>
+      <span id="meter-text">0 / 0 已完成</span>
+    </div>
+    <span class="pm-hint" id="foot-hint">左键空白框选 · 拖拽节点吸附对齐（按住 Alt 自由拖动） · 中键或空格拖动画布 · 点连线可断开</span>
+    <span class="pm-spacer"></span>
+    <div class="pm-zoom">
+      <button type="button" class="pm-btn icon-only" id="zoom-out" aria-label="缩小">−</button>
+      <span class="pm-percent" id="zoom-pct">100%</span>
+      <button type="button" class="pm-btn icon-only" id="zoom-in" aria-label="放大">+</button>
+    </div>
+  </footer>
+
+  <div class="pm-feedback" id="feedback" role="status" hidden></div>
+</section>
+
+<script>
+(() => {
+  'use strict';
+
+  const W = 204, H = 92, DX = 270, DY = 122, GRID = 24;
+  const SYMBOLS = {
+    plus: 'M12 5v14M5 12h14',
+    close: 'M6 6l12 12M18 6 6 18',
+    model: 'M4 7 12 3l8 4v10l-8 4-8-4Zm0 0 8 5 8-5m-8 5v9',
+    join: 'M3 5h5l4 7-4 7H3m9-7h9m0 0-4-4m4 4-4 4',
+    check: 'm4 12 5 5L20 6',
+    hand: 'M9 11V5a1.5 1.5 0 0 1 3 0v6m0-5a1.5 1.5 0 0 1 3 0v6m0-4a1.5 1.5 0 0 1 3 0v6q0 6-6 6h-2q-3 0-5-3l-3-5',
+    sheet: 'M3 4h18v16H3ZM3 9h18M3 14h18M10 9v11'
+  };
+  const STATE_NAMES = {
+    ready: '待执行', locked: '等待前置', running: '执行中',
+    review: '待确认', done: '已完成', error: '执行失败'
+  };
+
+  const doc = document;
+  const stage = doc.getElementById('stage');
+  const world = doc.getElementById('world');
+  const wires = doc.getElementById('wires');
+  const cards = doc.getElementById('cards');
+  const guides = doc.getElementById('guides');
+  const marqueeEl = doc.getElementById('marquee');
+  const panel = doc.getElementById('panel');
+  const panelTitle = doc.getElementById('panel-title');
+  const panelBody = doc.getElementById('panel-body');
+  const panelActions = doc.getElementById('panel-actions');
+  const feedbackEl = doc.getElementById('feedback');
+  const footHint = doc.getElementById('foot-hint');
+  const meterFill = doc.getElementById('meter-fill');
+  const meterText = doc.getElementById('meter-text');
+  const zoomPct = doc.getElementById('zoom-pct');
+  const syncStatus = doc.getElementById('sync-status');
+  const btnRun = doc.getElementById('btn-run');
+  const btnMulti = doc.getElementById('btn-multi');
+  const btnUndo = doc.getElementById('btn-undo');
+  const btnRedo = doc.getElementById('btn-redo');
+  const btnSnap = doc.getElementById('btn-snap');
+  const themeBtn = doc.getElementById('theme-toggle');
+
+  themeBtn.addEventListener('click', () => {
+    const next = doc.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    doc.documentElement.dataset.theme = next;
+    themeBtn.textContent = '切换主题：' + (next === 'dark' ? '深色' : '浅色');
+  });
+
+  const el = (tag, cls = '', text = null) => {
+    const n = doc.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+  const svgEl = (tag) => doc.createElementNS(wires.namespaceURI, tag);
+  const icon = (name) => {
+    const s = svgEl('svg'), p = svgEl('path');
+    s.setAttribute('viewBox', '0 0 24 24');
+    s.setAttribute('aria-hidden', 'true');
+    s.classList.add('pm-icon');
+    p.setAttribute('d', SYMBOLS[name] || SYMBOLS.model);
+    s.append(p);
+    return s;
+  };
+  const clamp = (v, min, max) => Math.max(min, Math.min(max, v));
+  const clone = (v) => JSON.parse(JSON.stringify(v));
+
+  let seqId = 100;
+  const uid = () => 'n' + (++seqId);
+
+  function createInitialNodes() {
+    const a = { id: 'n1', kind: 'task', name: 'A 序时账导入', provider: '底稿与核对', icon: 'sheet', after: [], x: 0, y: 0, status: 'done', output: '已提取 1,428 条科目凭证并剔除损益结转。' };
+    const b = { id: 'n2', kind: 'task', name: 'B 费用规则核对', provider: 'DeepSeek', icon: 'model', after: [], x: 0, y: 0, status: 'done', output: '已校对 12 项管理费用归属规则。' };
+    const j = { id: 'n3', kind: 'join', name: 'A + B 汇总', provider: '汇总框', icon: 'join', after: ['n1', 'n2'], x: 0, y: 0, status: '', output: '' };
+    const c = { id: 'n4', kind: 'task', name: 'C 编制费用底稿', provider: 'DeepSeek', icon: 'model', after: ['n3'], x: 0, y: 0, status: 'running', output: '正在按主体生成管理费用明细表…' };
+    const d = { id: 'n5', kind: 'task', name: 'D 抽凭核查清单', provider: '人工任务', icon: 'hand', after: ['n3'], x: 0, y: 0, status: '', output: '' };
+    const c1 = { id: 'n6', kind: 'task', name: 'C1 变动趋势说明', provider: 'DeepSeek', icon: 'model', after: ['n4'], x: 0, y: 0, status: '', output: '' };
+    const d1 = { id: 'n7', kind: 'task', name: 'D1 复核定稿导出', provider: 'DeepSeek', icon: 'model', after: ['n4', 'n5'], x: 0, y: 0, status: '', output: '' };
+    const list = [a, b, j, c, d, c1, d1];
+    arrange(list);
+    return list;
+  }
+
+  let nodes = [];
+  let selected = [];
+  let inspect = false;
+  let magnetic = true;
+  let multiMode = false;
+  let spaceDown = false;
+  let running = false;
+  let runTimer = 0;
+  let toastTimer = 0;
+  let tx = 48, ty = 48, scale = 1;
+  let history = [], redoStack = [];
+  let gesture = null;
+  let contextMenu = null;
+
+  const cardMap = new Map();
+  const edgeMap = new Map();
+
+  const byId = (id) => nodes.find((n) => n.id === id);
+
+  function descendants(list, ids) {
+    const found = new Set(ids);
+    for (let i = 0; i < list.length; i++) {
+      const before = found.size;
+      for (const n of list) {
+        if (n.after.some((k) => found.has(k))) found.add(n.id);
+      }
+      if (found.size === before) break;
+    }
+    return found;
+  }
+
+  function statusOf(n) {
+    if (n.status) return n.status;
+    return n.after.every((id) => {
+      const p = byId(id);
+      return p && statusOf(p) === 'done';
+    }) ? 'ready' : 'locked';
+  }
+
+  function arrange(list) {
+    const ranks = new Map(), groups = [];
+    for (let i = 0; i < list.length && ranks.size < list.length; i++) {
+      for (const n of list) {
+        if (ranks.has(n.id) || n.after.some((id) => !ranks.has(id))) continue;
+        const lv = n.after.length ? Math.max(...n.after.map((id) => ranks.get(id))) + 1 : 0;
+        ranks.set(n.id, lv);
+        (groups[lv] ||= []).push(n);
+      }
+    }
+    if (ranks.size !== list.length) return;
+    const full = Math.max(1, ...groups.map((g) => g.length)) * DY;
+    for (let i = groups.length - 1; i >= 0; i--) {
+      const g = groups[i];
+      g.forEach((n, idx) => {
+        n.x = 60 + i * DX;
+        const children = list.filter((c) => c.after.includes(n.id));
+        n.y = children.length
+          ? Math.round(children.reduce((s, k) => s + k.y, 0) / children.length)
+          : Math.round(60 + (full - g.length * DY) / 2 + idx * DY);
+      });
+      g.sort((a, b) => a.y - b.y);
+      for (let j = 1; j < g.length; j++) g[j].y = Math.max(g[j].y, g[j - 1].y + DY);
+    }
+  }
+
+  function tell(msg, bad = false) {
+    clearTimeout(toastTimer);
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.toggle('bad', bad);
+    feedbackEl.hidden = false;
+    toastTimer = setTimeout(() => { feedbackEl.hidden = true; }, 2600);
+  }
+
+  function remember() {
+    history.push(JSON.stringify(nodes));
+    if (history.length > 30) history.shift();
+    redoStack = [];
+    syncToolbar();
+  }
+
+  function undo(isRedo = false) {
+    const src = isRedo ? redoStack : history;
+    const dst = isRedo ? history : redoStack;
+    if (!src.length) return;
+    dst.push(JSON.stringify(nodes));
+    nodes = JSON.parse(src.pop());
+    selected = selected.filter((id) => byId(id));
+    if (!selected.length) inspect = false;
+    render();
+    tell(isRedo ? '已重做上一步操作' : '已撤销上一步操作');
+  }
+
+  function transform() {
+    world.style.transform = `translate(${tx}px,${ty}px) scale(${scale})`;
+    stage.style.backgroundPosition = `${tx}px ${ty}px`;
+    const g = Math.max(0.55, scale) * GRID;
+    stage.style.backgroundSize = `${g}px ${g}px`;
+    zoomPct.textContent = Math.round(scale * 100) + '%';
+  }
+
+  function zoomAt(factor, x = stage.clientWidth / 2, y = stage.clientHeight / 2) {
+    const next = clamp(scale * factor, 0.25, 2);
+    tx = x - (x - tx) * next / scale;
+    ty = y - (y - ty) * next / scale;
+    scale = next;
+    transform();
+  }
+
+  function fit() {
+    if (!nodes.length || !stage.clientWidth) return;
+    const xs = nodes.map((n) => n.x), ys = nodes.map((n) => n.y);
+    const minX = Math.min(...xs), minY = Math.min(...ys);
+    const w = Math.max(...xs) - minX + W, h = Math.max(...ys) - minY + H;
+    scale = clamp(Math.min((stage.clientWidth - 72) / w, (stage.clientHeight - 64) / h), 0.35, 1.05);
+    tx = (stage.clientWidth - w * scale) / 2 - minX * scale;
+    ty = (stage.clientHeight - h * scale) / 2 - minY * scale;
+    transform();
+  }
+
+  function connector(a, b) {
+    const x = a.x + W, y = a.y + H / 2, ex = b.x, ey = b.y + H / 2;
+    if (ex - x < 34) {
+      const dir = ey >= y ? 1 : -1, mid = y + dir * (H / 2 + 16), r = 12;
+      return `M${x} ${y} h8 q${r} 0 ${r} ${dir * r} V${mid - dir * r} q0 ${dir * r} -${r} ${dir * r} H${ex - 8} Q${ex - 20} ${mid} ${ex - 20} ${mid + (ey >= mid ? 1 : -1) * r} V${ey} H${ex}`;
+    }
+    const m = (x + ex) / 2, dir = ey >= y ? 1 : -1;
+    const r = Math.min((ex - x) / 3, Math.abs(ey - y) / 2, 13);
+    return `M${x} ${y} H${m - r} Q${m} ${y} ${m} ${y + dir * r} V${ey - dir * r} Q${m} ${ey} ${m + r} ${ey} H${ex}`;
+  }
+
+  function positionAll() {
+    for (const n of nodes) {
+      const card = cardMap.get(n.id);
+      if (card) card.parentElement.style.transform = `translate(${n.x}px,${n.y}px)`;
+    }
+    for (const [path, pair] of edgeMap) {
+      const d = connector(pair[0], pair[1]);
+      path.setAttribute('d', d);
+      if (path.nextElementSibling) path.nextElementSibling.setAttribute('d', d);
+    }
+  }
+
+  function linkProblem(from, to) {
+    if (!from || !to) return '无效节点。';
+    if (from === to) return '不能连接节点自身。';
+    if (to.after.includes(from.id)) return '这条连线已存在。';
+    if (descendants(nodes, [to.id]).has(from.id)) return '这条连线会形成循环依赖，已自动拦截。';
+    return '';
+  }
+
+  function editLink(from, to, remove = false) {
+    if (remove) {
+      if (!to.after.includes(from.id)) return;
+      if (to.kind === 'join' && to.after.length <= 2) return tell('汇总框至少需要保留两个前置节点。', true);
+      remember();
+      to.after = to.after.filter((id) => id !== from.id);
+      render();
+      tell(`已断开「${from.name} → ${to.name}」`);
+      return;
+    }
+    const problem = linkProblem(from, to);
+    if (problem) return tell(problem, true);
+    remember();
+    to.after.push(from.id);
+    selected = [to.id];
+    render();
+    tell(`已建立前置关系：${from.name} → ${to.name}`);
+  }
+
+  function placement(n, side, point, insert) {
+    const vertical = side === 'top' || side === 'bottom';
+    const sign = (side === 'left' || side === 'top') ? -1 : 1;
+    let x = point ? point.x : n.x + (vertical ? 0 : sign * DX);
+    let y = point ? point.y : n.y + (vertical ? sign * DY : 0);
+    const shift = insert && n.after.some((id) => (byId(id)?.x ?? -9999) > x - W - 12);
+    if (shift) x = n.x;
+    const snapPos = nodes.map((k) => ({ k, x: k.x + (shift && k.x >= n.x ? DX : 0), y: k.y }));
+
+    function trySpot(cx, cy) {
+      cx = Math.round(cx); cy = Math.round(cy);
+      if (snapPos.some((p) => Math.abs(p.x - cx) < W + 12 && Math.abs(p.y - cy) < H + 12)) return null;
+      const ax = Math.max(0, -cx + 12), ay = Math.max(0, -cy + 12);
+      return (fresh) => {
+        if (ax || ay) { tx -= ax * scale; ty -= ay * scale; transform(); }
+        for (const p of snapPos) { p.k.x = p.x + ax; p.k.y = p.y + ay; }
+        fresh.x = cx + ax; fresh.y = cy + ay;
+      };
+    }
+
+    for (let i = 0; i <= 60; i++) {
+      const offset = i ? Math.ceil(i / 2) * (i % 2 ? 1 : -1) : 0;
+      const put = vertical && !point ? trySpot(x, y + sign * i * DY) : trySpot(x, y + offset * DY);
+      if (put) return put;
+    }
+    return null;
+  }
+
+  function extendNode(n, side, point = null) {
+    const upstream = side === 'left';
+    const insert = upstream && !point && n.kind === 'task';
+    const parallel = !point && n.kind === 'task' && (side === 'top' || side === 'bottom');
+    const put = placement(n, side, point, insert);
+    if (!put) return tell('该方向空间不足，请移动节点或点击自动布局。', true);
+    remember();
+    const after = (insert || parallel) ? [...n.after] : upstream ? [] : [n.id];
+    const fresh = {
+      id: uid(), kind: 'task', name: '任务 ' + (nodes.filter((k) => k.kind === 'task').length + 1),
+      provider: 'DeepSeek', icon: 'model', after, x: 0, y: 0, status: '', output: ''
+    };
+    put(fresh);
+    nodes.push(fresh);
+    if (upstream) n.after = insert ? [fresh.id] : [...n.after, fresh.id];
+    selected = [fresh.id];
+    inspect = true;
+    render();
+    tell(upstream ? `已为「${n.name}」插入前置节点` : `已创建${parallel ? '并行' : '下游'}节点「${fresh.name}」`);
+  }
+
+  function freePlace(fresh, x, y) {
+    fresh.x = Math.max(12, Math.round(x));
+    fresh.y = Math.max(12, Math.round(y));
+    for (let i = 0; i < 60 && nodes.some((k) => Math.abs(k.x - fresh.x) < W + 12 && Math.abs(k.y - fresh.y) < H + 12); i++) {
+      fresh.y += DY;
+    }
+  }
+
+  function addNode(kind, point = null) {
+    const pivot = byId(selected.at(-1));
+    if (kind === 'join') {
+      const linked = selected.length > 1
+        ? nodes.filter((n) => selected.includes(n.id))
+        : (pivot ? nodes.filter((n) => n.kind !== 'join' && n.after.length === pivot.after.length && n.after.every((k) => pivot.after.includes(k))) : []);
+      if (linked.length < 2) return tell('请框选或按住 Shift 选择至少 2 个并行节点再创建汇总框。', true);
+      const ids = linked.map((n) => n.id);
+      if (linked.some((n) => [...descendants(nodes, [n.id])].some((k) => k !== n.id && ids.includes(k)))) {
+        return tell('请选择互不依赖的并行节点。', true);
+      }
+      remember();
+      const j = { id: uid(), kind: 'join', name: '并行汇总框', provider: '汇总框', icon: 'join', after: ids, x: 0, y: 0, status: '', output: '' };
+      freePlace(j, Math.max(...linked.map((k) => k.x)) + DX, linked.reduce((s, k) => s + k.y, 0) / linked.length);
+      nodes.push(j);
+      selected = [j.id];
+      inspect = true;
+      render();
+      tell('已创建汇总框，可继续向右拖出下游任务。');
+      return;
+    }
+    remember();
+    const after = (kind === 'child' && pivot) ? [pivot.id] : (kind === 'parallel' && pivot) ? [...pivot.after] : [];
+    const fresh = {
+      id: uid(), kind: 'task', name: '任务 ' + (nodes.filter((k) => k.kind === 'task').length + 1),
+      provider: 'DeepSeek', icon: 'model', after, x: 0, y: 0, status: '', output: ''
+    };
+    if (point) freePlace(fresh, point.x, point.y);
+    else if (pivot) freePlace(fresh, pivot.x + (kind === 'child' ? DX : 0), pivot.y + (kind === 'child' ? 0 : DY));
+    else freePlace(fresh, 80, 80);
+    nodes.push(fresh);
+    selected = [fresh.id];
+    inspect = true;
+    render();
+  }
+
+  function removeSelected() {
+    if (!selected.length) return;
+    const remove = new Set(selected);
+    for (let i = 0; i < nodes.length; i++) {
+      const before = remove.size;
+      for (const n of nodes) {
+        if (n.kind === 'join' && n.after.filter((k) => !remove.has(k)).length < 2) remove.add(n.id);
+      }
+      if (remove.size === before) break;
+    }
+    remember();
+    nodes = nodes.filter((n) => !remove.has(n.id));
+    for (const n of nodes) n.after = n.after.filter((k) => !remove.has(k));
+    selected = [];
+    inspect = false;
+    render();
+    tell(`已删除 ${remove.size} 个节点，可点击「撤销」恢复。`);
+  }
+
+  function addGuide(vertical, pos, start, end, measure = false) {
+    const line = el('div', 'pm-guide' + (vertical ? ' vertical' : '') + (measure ? ' measure' : ''));
+    line.style[vertical ? 'left' : 'top'] = ((vertical ? tx : ty) + pos * scale) + 'px';
+    line.style[vertical ? 'top' : 'left'] = ((vertical ? ty : tx) + start * scale) + 'px';
+    line.style[vertical ? 'height' : 'width'] = Math.max(1, (end - start) * scale) + 'px';
+    if (measure) line.append(el('span', '', Math.round(end - start) + ' px'));
+    guides.append(line);
+  }
+
+  function snapAxis(vertical, box, others) {
+    const axis = vertical ? 'y' : 'x', cross = vertical ? 'x' : 'y';
+    const size = vertical ? H : W, breadth = vertical ? W : H;
+    const a = box[axis], length = vertical ? box.h : box.w;
+    const b = box[cross], extent = vertical ? box.w : box.h;
+    const normal = vertical ? DY - H : DX - W;
+    const threshold = 7 / scale;
+    let best = null;
+    const offer = (target, rank, show) => {
+      const delta = target - a, dist = Math.abs(delta);
+      if (dist > threshold || target < 0) return;
+      if (!best || dist < best.dist - 0.01 || (Math.abs(dist - best.dist) < 0.01 && rank > best.rank)) {
+        best = { delta, dist, rank, show };
+      }
+    };
+    for (const n of others) {
+      const p = n[axis], q = n[cross];
+      for (const [origin, edge] of [[0, 0], [length / 2, size / 2], [length, size], [length, 0], [0, size]]) {
+        const pos = p + edge;
+        offer(pos - origin, 2, () => addGuide(!vertical, pos, Math.min(b, q) - 12 / scale, Math.max(b + extent, q + breadth) + 12 / scale));
+      }
+      if (q + breadth > b && q < b + extent) {
+        offer(p + size + normal, 3, () => addGuide(vertical, b + extent / 2, p + size, p + size + normal, true));
+        offer(p - normal - length, 3, () => addGuide(vertical, b + extent / 2, p - normal, p, true));
+      }
+    }
+    if (best) { best.show(); return best.delta; }
+    const snapped = Math.round(a / GRID) * GRID;
+    return Math.abs(snapped - a) <= 5 / scale ? snapped - a : 0;
+  }
+
+  function closeMenu() {
+    wires.querySelector('.pm-selected')?.classList.remove('pm-selected');
+    if (contextMenu) { contextMenu.remove(); contextMenu = null; }
+  }
+
+  function placeMenu(menu, x, y) {
+    doc.body.append(menu);
+    const mw = menu.offsetWidth, mh = menu.offsetHeight;
+    menu.style.left = clamp(x, 8, window.innerWidth - mw - 8) + 'px';
+    menu.style.top = clamp(y, 8, window.innerHeight - mh - 8) + 'px';
+    contextMenu = menu;
+  }
+
+  function openEdgeMenu(x, y) {
+    const hits = doc.elementsFromPoint(x, y).filter((el) => el.classList.contains('pm-hit') && wires.contains(el));
+    const links = hits.map((h) => edgeMap.get(h.previousElementSibling)).filter(Boolean);
+    if (!links.length) return;
+    closeMenu();
+    const menu = el('div', 'pm-context');
+    menu.setAttribute('role', 'menu');
+    const highlight = (idx) => {
+      wires.querySelector('.pm-selected')?.classList.remove('pm-selected');
+      hits[idx]?.parentElement?.classList.add('pm-selected');
+    };
+    let getIndex = () => 0;
+    if (links.length === 1) {
+      menu.append(el('span', 'pm-edge-label', `${links[0][0].name} → ${links[0][1].name}`));
+    } else {
+      menu.append(el('span', 'pm-edge-label', `此处重叠 ${links.length} 条连线，请选择：`));
+      const sel = el('select', 'pm-field');
+      links.forEach(([f, t], i) => {
+        const opt = el('option', '', `${f.name} → ${t.name}`);
+        opt.value = String(i);
+        sel.append(opt);
+      });
+      sel.onchange = () => highlight(Number(sel.value));
+      getIndex = () => Number(sel.value);
+      menu.append(sel);
+    }
+    highlight(0);
+    const delBtn = el('button', 'pm-btn pm-danger', '断开连线');
+    delBtn.type = 'button';
+    delBtn.onclick = () => {
+      const pair = links[getIndex()];
+      closeMenu();
+      editLink(pair[0], pair[1], true);
+    };
+    menu.append(delBtn);
+    placeMenu(menu, x, y);
+  }
+
+  function openContextMenu(e) {
+    e.preventDefault();
+    closeMenu();
+    if (e.target.closest('.pm-hit')) return openEdgeMenu(e.clientX, e.clientY);
+    const rect = stage.getBoundingClientRect();
+    const pt = { x: (e.clientX - rect.left - tx) / scale - W / 2, y: (e.clientY - rect.top - ty) / scale - H / 2 };
+    const anchor = e.target.closest('.pm-anchor');
+    const node = anchor ? byId(anchor.dataset.node) : null;
+    if (node && !selected.includes(node.id)) { selected = [node.id]; render(); }
+
+    const menu = el('div', 'pm-context');
+    menu.setAttribute('role', 'menu');
+    const addItem = (label, fn, cls = '', disabled = false) => {
+      const b = el('button', 'pm-btn ' + cls, label);
+      b.type = 'button'; b.disabled = disabled;
+      b.onclick = () => { closeMenu(); fn(); };
+      menu.append(b);
+    };
+    if (node) {
+      addItem('查看节点详情', () => { selected = [node.id]; inspect = true; render(); });
+      if (selected.length === 1) {
+        addItem('添加下游子节点', () => addNode('child'));
+        addItem('添加并行节点', () => addNode('parallel'));
+      }
+      addItem('合并创建汇总框', () => addNode('join'));
+      addItem('标记为「执行中」', () => { remember(); node.status = 'running'; render(); });
+      addItem('标记为「已完成」', () => { remember(); node.status = 'done'; render(); });
+      addItem(selected.length > 1 ? `删除选中的 ${selected.length} 个节点` : '删除节点', removeSelected, 'pm-danger');
+    } else {
+      addItem('在此处新建任务', () => addNode('root', pt));
+      addItem('全选全部节点', () => { selected = nodes.map((k) => k.id); inspect = false; render(); }, '', !nodes.length);
+      addItem('自动层级布局', () => { remember(); arrange(nodes); render(); fit(); }, '', !nodes.length);
+      addItem(magnetic ? '关闭吸附对齐' : '开启吸附对齐', () => btnSnap.click());
+      addItem('适应画布视野', fit);
+    }
+    placeMenu(menu, e.clientX, e.clientY);
+  }
+
+  function wirePoint(g, e) {
+    const r = stage.getBoundingClientRect();
+    const x = (e.clientX - r.left - tx) / scale, y = (e.clientY - r.top - ty) / scale;
+    const hit = doc.elementFromPoint(e.clientX, e.clientY);
+    const target = byId(hit?.closest('.pm-anchor')?.dataset.node);
+    const [from, to] = g.side === 'left' ? [target, g.n] : [g.n, target];
+    return { x, y, target, from, to, inside: stage.contains(hit) };
+  }
+
+  function previewLink(g, e) {
+    if (!g.preview) {
+      g.preview = svgEl('path');
+      g.preview.classList.add('pm-preview');
+      wires.append(g.preview);
+    }
+    const { x, y, target, from, to, inside } = wirePoint(g, e);
+    const sx = g.n.x + (g.side === 'left' ? 0 : g.side === 'right' ? W : W / 2);
+    const sy = g.n.y + (g.side === 'top' ? 0 : g.side === 'bottom' ? H : H / 2);
+    const problem = target ? linkProblem(from, to) : '';
+    const valid = inside && target && !problem;
+    g.preview.setAttribute('d', valid ? connector(from, to) : `M${sx} ${sy} L${x} ${y}`);
+    g.preview.classList.toggle('invalid', !!target && !valid);
+    for (const [id, card] of cardMap) card.classList.toggle('pm-target', !!valid && target.id === id);
+    if (target && problem) footHint.textContent = problem;
+    else if (valid) footHint.textContent = `松手建立连线：${from.name} → ${to.name}`;
+    else footHint.textContent = '拖到目标节点连线，或松手在空白处新建节点';
+  }
+
+  function renderPanel() {
+    const n = selected.length === 1 ? byId(selected[0]) : null;
+    panel.hidden = !(inspect && n);
+    if (panel.hidden) return;
+    const st = statusOf(n);
+    panelTitle.textContent = n.kind === 'join' ? '汇总节点属性' : '任务节点属性';
+    panelBody.replaceChildren();
+    panelActions.replaceChildren();
+
+    const nameLab = el('label', 'pm-label');
+    nameLab.append(el('span', '', '节点名称'));
+    const nameInp = el('input', 'pm-field');
+    nameInp.value = n.name;
+    nameInp.oninput = () => { n.name = nameInp.value.trim() || '未命名节点'; draw(); };
+    nameLab.append(nameInp);
+    panelBody.append(nameLab);
+
+    const stWrap = el('div', 'pm-label');
+    stWrap.append(el('span', '', '运行状态（可手动模拟切换）'));
+    const chips = el('div', 'pm-chip-row');
+    [['', '自动推算'], ['ready', '待执行'], ['running', '执行中'], ['review', '待确认'], ['done', '已完成'], ['error', '执行失败']].forEach(([k, label]) => {
+      const b = el('button', 'pm-chip' + ((n.status || '') === k ? ' active' : ''), label);
+      b.type = 'button';
+      b.onclick = () => { remember(); n.status = k; render(); };
+      chips.append(b);
+    });
+    stWrap.append(chips);
+    panelBody.append(stWrap);
+
+    const deps = n.after.map((id) => byId(id)?.name).filter(Boolean);
+    panelBody.append(el('p', 'pm-note', '前置依赖：' + (deps.length ? deps.join('、') : '无（起始节点）')));
+    panelBody.append(el('p', 'pm-note', '当前状态：' + STATE_NAMES[st] + ' · 坐标：(' + n.x + ', ' + n.y + ')'));
+    if (n.output) panelBody.append(el('pre', 'pm-text', n.output));
+
+    const del = el('button', 'pm-btn pm-danger', '删除此节点');
+    del.type = 'button';
+    del.onclick = removeSelected;
+    panelActions.append(del);
+  }
+
+  function syncToolbar() {
+    btnUndo.disabled = !history.length;
+    btnRedo.disabled = !redoStack.length;
+    btnMulti.setAttribute('aria-pressed', String(multiMode));
+    btnMulti.classList.toggle('is-on', multiMode);
+    btnSnap.setAttribute('aria-pressed', String(magnetic));
+    btnSnap.classList.toggle('is-on', magnetic);
+    btnRun.textContent = running ? '停止运行' : '模拟运行';
+    btnRun.className = 'pm-btn ' + (running ? 'pm-danger' : 'pm-primary');
+    syncStatus.textContent = running ? '流转执行中…' : '已同步';
+    syncStatus.classList.toggle('is-running', running);
+
+    const doneCount = nodes.filter((n) => statusOf(n) === 'done').length;
+    meterFill.style.width = (nodes.length ? Math.round(doneCount * 100 / nodes.length) : 0) + '%';
+    meterText.textContent = `${doneCount} / ${nodes.length} 已完成`;
+  }
+
+  function draw() {
+    cards.replaceChildren();
+    wires.replaceChildren();
+    cardMap.clear();
+    edgeMap.clear();
+    const chosen = new Set(selected);
+
+    for (const n of nodes) {
+      const isJoin = n.kind === 'join';
+      const st = statusOf(n);
+      const card = el('button', 'pm-node' + (isJoin ? ' pm-join' : ''));
+      card.type = 'button';
+      card.dataset.node = n.id;
+      card.dataset.state = st;
+      card.setAttribute('aria-pressed', String(chosen.has(n.id)));
+
+      const titleLine = el('span', 'pm-node-title');
+      const glyph = el('span', 'pm-glyph');
+      glyph.append(icon(isJoin ? 'join' : (n.icon || 'model')));
+      titleLine.append(glyph, el('strong', '', n.name));
+
+      const hint = el('span', 'pm-node-hint');
+      const subText = isJoin
+        ? `${n.after.filter((id) => byId(id) && statusOf(byId(id)) === 'done').length} / ${n.after.length} 已汇总`
+        : (n.provider || 'DeepSeek');
+      const stBadge = el('span', 'pm-node-status', STATE_NAMES[st]);
+      if (st === 'done') stBadge.prepend(icon('check'));
+      hint.append(el('span', '', subText), stBadge);
+
+      card.append(titleLine, hint);
+      if (n.after.length) card.append(el('i', 'pm-in'));
+      if (nodes.some((b) => b.after.includes(n.id))) card.append(el('i', 'pm-out'));
+
+      const anchor = el('div', 'pm-anchor');
+      anchor.dataset.node = n.id;
+      anchor.append(card);
+
+      const sideTips = {
+        left: isJoin ? '新增汇总输入' : (n.after.length ? '插入前置任务' : '新建前置任务'),
+        right: '新建下游任务',
+        top: isJoin ? '向上新建下游任务' : '向上新建并行任务',
+        bottom: isJoin ? '向下新建下游任务' : '向下新建并行任务'
+      };
+      for (const [side, title] of Object.entries(sideTips)) {
+        const plus = el('button', 'pm-plus');
+        plus.type = 'button';
+        plus.dataset.side = side;
+        plus.title = title + '（拖动可直连已有节点）';
+        plus.setAttribute('aria-label', title);
+        plus.append(icon('plus'));
+        plus.addEventListener('click', (ev) => { if (ev.detail === 0) extendNode(n, side); });
+        anchor.append(plus);
+      }
+
+      cards.append(anchor);
+      cardMap.set(n.id, card);
+
+      for (const fromId of n.after) {
+        const from = byId(fromId);
+        if (!from) continue;
+        const g = svgEl('g');
+        const edge = svgEl('path');
+        if (statusOf(from) === 'done') edge.classList.add('pm-done');
+        if (st === 'running') edge.classList.add('pm-flow');
+        if (isJoin) edge.classList.add('pm-merge');
+        if (chosen.has(fromId) || chosen.has(n.id)) edge.classList.add('pm-hot');
+        const hit = svgEl('path');
+        hit.classList.add('pm-hit');
+        const tip = svgEl('title');
+        tip.textContent = `${from.name} → ${n.name}（点击断开）`;
+        hit.append(tip);
+        g.append(edge, hit);
+        edgeMap.set(edge, [from, n]);
+        wires.append(g);
+      }
+    }
+    positionAll();
+  }
+
+  function render() {
+    stage.classList.toggle('pm-ports', selected.length <= 1 && !multiMode);
+    draw();
+    renderPanel();
+    syncToolbar();
+    footHint.textContent = selected.length > 1
+      ? `已框选 ${selected.length} 个节点 · 拖动可整体移动，或点击「创建汇总框」`
+      : '左键空白框选 · 拖拽节点吸附对齐（按住 Alt 自由拖动） · 中键或空格拖动画布 · 点连线可断开';
+  }
+
+  function stopSimulation() {
+    running = false;
+    clearTimeout(runTimer);
+    syncToolbar();
+  }
+
+  function stepSimulation() {
+    if (!running) return;
+    const active = nodes.filter((n) => statusOf(n) === 'running');
+    if (active.length) {
+      for (const n of active) {
+        n.status = 'done';
+        n.output = n.kind === 'join'
+          ? `已完成 ${n.after.length} 路前置成果汇总。`
+          : `模拟执行完成（${new Date().toLocaleTimeString('zh-CN')}）。`;
+      }
+      render();
+      runTimer = setTimeout(stepSimulation, 750);
+      return;
+    }
+    const nextReady = nodes.filter((n) => statusOf(n) === 'ready');
+    if (!nextReady.length) {
+      stopSimulation();
+      tell('全部节点已流转执行完成。');
+      return;
+    }
+    for (const n of nextReady) n.status = 'running';
+    render();
+    runTimer = setTimeout(stepSimulation, 1100);
+  }
+
+  btnRun.onclick = () => {
+    if (running) {
+      stopSimulation();
+      tell('已停止模拟运行');
+      return;
+    }
+    if (nodes.every((n) => statusOf(n) === 'done')) {
+      for (const n of nodes) { n.status = ''; n.output = ''; }
+    }
+    running = true;
+    render();
+    tell('开始按拓扑依赖流转运行…');
+    runTimer = setTimeout(stepSimulation, 350);
+  };
+
+  doc.getElementById('btn-reset-run').onclick = () => {
+    stopSimulation();
+    remember();
+    for (const n of nodes) { n.status = ''; n.output = ''; }
+    render();
+    tell('已重置所有节点运行状态');
+  };
+
+  doc.getElementById('btn-add-task').onclick = () => addNode(selected.length ? 'child' : 'root');
+  doc.getElementById('btn-add-join').onclick = () => addNode('join');
+  btnMulti.onclick = () => { multiMode = !multiMode; render(); };
+  btnUndo.onclick = () => undo(false);
+  btnRedo.onclick = () => undo(true);
+  doc.getElementById('btn-layout').onclick = () => { remember(); arrange(nodes); render(); fit(); tell('已自动排列层级'); };
+  btnSnap.onclick = () => { magnetic = !magnetic; syncToolbar(); tell(magnetic ? '已开启吸附对齐（按住 Alt 临时取消）' : '已关闭吸附对齐'); };
+  doc.getElementById('btn-fit').onclick = fit;
+  doc.getElementById('zoom-in').onclick = () => zoomAt(1.18);
+  doc.getElementById('zoom-out').onclick = () => zoomAt(1 / 1.18);
+  doc.getElementById('panel-close').onclick = () => { inspect = false; renderPanel(); };
+
+  stage.addEventListener('contextmenu', openContextMenu);
+  doc.addEventListener('pointerdown', (e) => {
+    if (contextMenu && !contextMenu.contains(e.target)) closeMenu();
+  });
+
+  stage.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    closeMenu();
+    const r = stage.getBoundingClientRect();
+    if (e.ctrlKey || e.metaKey) {
+      zoomAt(Math.exp(-clamp(e.deltaY, -160, 160) * 0.0022), e.clientX - r.left, e.clientY - r.top);
+    } else {
+      tx -= e.shiftKey ? e.deltaY : e.deltaX;
+      if (!e.shiftKey) ty -= e.deltaY;
+      transform();
+    }
+  }, { passive: false });
+
+  stage.addEventListener('pointerdown', (e) => {
+    if (![0, 1].includes(e.button)) return;
+    e.preventDefault();
+    closeMenu();
+    stage.focus({ preventScroll: true });
+    stage.setPointerCapture(e.pointerId);
+
+    const anchor = e.target.closest('.pm-anchor');
+    const n = anchor ? byId(anchor.dataset.node) : null;
+    const pan = e.button === 1 || (e.button === 0 && spaceDown);
+    const multi = e.shiftKey || e.ctrlKey || e.metaKey || multiMode;
+
+    if (!pan && e.target.closest('.pm-plus') && n) {
+      gesture = { n, side: e.target.closest('.pm-plus').dataset.side, x: e.clientX, y: e.clientY, moved: false };
+      return;
+    }
+    const hit = !pan && e.target.closest('.pm-hit');
+    if (hit) {
+      gesture = { hit, x: e.clientX, y: e.clientY, moved: false };
+      return;
+    }
+    const move = !pan && !!n;
+    const ids = move && selected.includes(n.id) ? [...selected] : n ? [n.id] : [];
+    const before = ids.map((id) => { const nd = byId(id); return { nd, x: nd.x, y: nd.y }; });
+    const xs = before.map((k) => k.x), ys = before.map((k) => k.y);
+    gesture = {
+      n, move, ids, multi, pan, box: !n && !pan,
+      original: [...selected], x: e.clientX, y: e.clientY, tx, ty, moved: false, before,
+      bounds: move ? { x: Math.min(...xs), y: Math.min(...ys), w: Math.max(...xs) - Math.min(...xs) + W, h: Math.max(...ys) - Math.min(...ys) + H } : null
+    };
+  });
+
+  stage.addEventListener('pointermove', (e) => {
+    const g = gesture;
+    if (!g) return;
+    const dx = e.clientX - g.x, dy = e.clientY - g.y;
+    if (!g.moved && Math.hypot(dx, dy) < 4) return;
+    if (!g.moved) {
+      g.moved = true;
+      stage.classList.add(g.box ? 'selecting' : 'moving');
+      if (g.move) {
+        remember();
+        selected = g.ids;
+        for (const [id, card] of cardMap) card.setAttribute('aria-pressed', String(selected.includes(id)));
+      }
+    }
+    if (g.side) {
+      previewLink(g, e);
+    } else if (g.move) {
+      guides.replaceChildren();
+      const { x, y, w, h } = g.bounds;
+      const box = { x: Math.max(0, x + dx / scale), y: Math.max(0, y + dy / scale), w, h };
+      if (magnetic && !e.altKey) {
+        const others = nodes.filter((k) => !g.ids.includes(k.id));
+        box.x += snapAxis(false, box, others);
+        box.y += snapAxis(true, box, others);
+      }
+      for (const k of g.before) {
+        k.nd.x = k.x + Math.round(box.x - x);
+        k.nd.y = k.y + Math.round(box.y - y);
+      }
+      positionAll();
+      footHint.textContent = e.altKey ? '已按住 Alt：自由拖动中（不吸附）' : (magnetic ? '吸附对齐生效中（按住 Alt 可临时取消）' : '自由拖动模式');
+    } else if (g.box) {
+      const r = stage.getBoundingClientRect();
+      const left = Math.min(g.x, e.clientX) - r.left, top = Math.min(g.y, e.clientY) - r.top;
+      const width = Math.abs(e.clientX - g.x), height = Math.abs(e.clientY - g.y);
+      marqueeEl.hidden = false;
+      Object.assign(marqueeEl.style, { left: left + 'px', top: top + 'px', width: width + 'px', height: height + 'px' });
+      const chosen = new Set(g.multi ? g.original : []);
+      for (const n of nodes) {
+        const nx = tx + n.x * scale, ny = ty + n.y * scale;
+        if (nx > left + width || nx + W * scale < left || ny > top + height || ny + H * scale < top) continue;
+        if (chosen.has(n.id)) chosen.delete(n.id); else chosen.add(n.id);
+      }
+      selected = [...chosen];
+      for (const [id, card] of cardMap) card.setAttribute('aria-pressed', String(chosen.has(id)));
+      footHint.textContent = `框选已命中 ${selected.length} 个节点`;
+    } else if (g.pan) {
+      tx = g.tx + dx;
+      ty = g.ty + dy;
+      transform();
+    }
+  });
+
+  function finishGesture(committed, e) {
+    const g = gesture;
+    if (!g) return;
+    gesture = null;
+    stage.classList.remove('moving', 'selecting');
+    guides.replaceChildren();
+    marqueeEl.hidden = true;
+
+    if (g.hit) {
+      if (committed && !g.moved) openEdgeMenu(g.x, g.y);
+      return;
+    }
+    if (g.side) {
+      g.preview?.remove();
+      for (const card of cardMap.values()) card.classList.remove('pm-target');
+      if (!committed) return;
+      if (!g.moved) return extendNode(g.n, g.side);
+      const { x, y, target, from, to, inside } = wirePoint(g, e);
+      if (!inside) return;
+      if (target) return editLink(from, to, false);
+      return extendNode(g.n, g.side, { x: x - W / 2, y: y - H / 2 });
+    }
+    if (g.moved) {
+      if (g.move || g.box) render();
+      return;
+    }
+    if (!committed || g.pan) return;
+    if (!g.n) { selected = []; inspect = false; render(); return; }
+    if (g.multi) {
+      selected = selected.includes(g.n.id) ? selected.filter((k) => k !== g.n.id) : [...selected, g.n.id];
+      inspect = false;
+      render();
+    } else {
+      selected = [g.n.id];
+      inspect = true;
+      render();
+    }
+  }
+
+  stage.addEventListener('pointerup', (e) => finishGesture(true, e));
+  stage.addEventListener('pointercancel', (e) => finishGesture(false, e));
+
+  doc.addEventListener('keydown', (e) => {
+    if (e.target.closest('input,textarea,select')) return;
+    if (e.code === 'Space' && !e.repeat) {
+      e.preventDefault();
+      spaceDown = true;
+      stage.classList.add('space-ready');
+    } else if (e.key === 'Escape') {
+      if (contextMenu) { closeMenu(); return; }
+      if (gesture?.side) { finishGesture(false, e); return; }
+      selected = []; inspect = false; render();
+    } else if ((e.key === 'Delete' || e.key === 'Backspace') && selected.length) {
+      e.preventDefault(); removeSelected();
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'z') {
+      e.preventDefault(); undo(e.shiftKey);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'y') {
+      e.preventDefault(); undo(true);
+    } else if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'a') {
+      e.preventDefault(); selected = nodes.map((k) => k.id); inspect = false; render();
+    }
+  });
+  doc.addEventListener('keyup', (e) => {
+    if (e.code === 'Space') {
+      spaceDown = false;
+      stage.classList.remove('space-ready');
+    }
+  });
+  window.addEventListener('resize', () => transform());
+
+  nodes = createInitialNodes();
+  render();
+  fit();
+})();
+</script>
+</body>
+</html>

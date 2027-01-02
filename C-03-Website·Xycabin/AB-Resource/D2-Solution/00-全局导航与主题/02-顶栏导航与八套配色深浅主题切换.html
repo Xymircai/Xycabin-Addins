@@ -1,0 +1,746 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>02 · 顶栏导航与八套配色深浅主题切换 · FinAxis 资产预览</title>
+<style>
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #2f5bd3; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: #e8eefc; }
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --action-fill: #2f5bd3;
+  --board-cta-text: #ffffff;
+  --header-height: 68px;
+  --chrome-glass: color-mix(in srgb, var(--surface) 60%, transparent);
+  --dialog-glass: color-mix(in srgb, var(--surface) 82%, transparent);
+  --control-glass: color-mix(in srgb, var(--surface) 38%, transparent);
+  --control-glass-hover: color-mix(in srgb, var(--word-soft) 62%, transparent);
+  --control-edge: color-mix(in srgb, var(--line-2) 60%, transparent);
+  --control-glint: rgb(255 255 255 / 86%);
+  --control-reflection: rgb(255 255 255 / 32%);
+  --control-shade: color-mix(in srgb, var(--ink) 12%, transparent);
+  --control-sheen: linear-gradient(124deg, var(--control-reflection), transparent 33% 76%, var(--control-reflection));
+  --control-depth: inset 0 1px 0 var(--control-glint), inset 1px 0 0 var(--control-reflection), 0 2px 6px -3px var(--control-shade);
+  --panel-depth: var(--control-depth), 0 16px 36px -18px color-mix(in srgb, var(--ink) 32%, transparent);
+  --frost: saturate(1.45) blur(18px);
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 28px -14px rgb(27 33 48 / 14%);
+  --shadow-lg: 0 12px 32px rgb(27 33 48 / 16%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+  transition: --accent .35s ease, --accent-soft .35s ease;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --action-fill: #82a2ff;
+  --board-cta-text: #0b0f17;
+  --chrome-glass: color-mix(in srgb, var(--surface) 68%, transparent);
+  --dialog-glass: color-mix(in srgb, var(--surface) 86%, transparent);
+  --control-glint: rgb(255 255 255 / 26%);
+  --control-reflection: rgb(255 255 255 / 10%);
+  --control-shade: rgb(0 0 0 / 28%);
+  --shadow: 0 2px 10px rgb(0 0 0 / 30%);
+  --shadow-lg: 0 14px 36px rgb(0 0 0 / 48%);
+  color-scheme: dark;
+}
+
+/* 八套配色令牌：暖灰 / 青绿 / 雾紫 / 海盐 / 琥珀 / 玫瑰 / 黑白（蓝白为默认） */
+:root[data-palette="warm"] {
+  --bg:#efebe7; --surface:#fff; --surface-2:#f4f1ed;
+  --ink:#24211e; --ink-2:#403b37; --muted:#625b56; --line:#e2dcd6; --line-2:#c8bfb7;
+  --word:#405d90; --word-soft:#eaf0f9; --excel:#28634f; --excel-soft:#e9f2ed;
+  --amber:#8c5b17; --amber-soft:#faf0d5; --coral:#a53d2a; --coral-soft:#faebe6; --action-fill:#a53d2a;
+}
+:root[data-palette="warm"][data-theme="dark"] {
+  --bg:#201e1c; --surface:#292623; --surface-2:#332f2b;
+  --ink:#f1ece7; --ink-2:#d9d0c8; --muted:#b7aba1; --line:#403934; --line-2:#635951;
+  --word:#a1b9ea; --word-soft:#2d374a; --excel:#a0c8b4; --excel-soft:#2a3a31;
+  --amber:#ebc68b; --amber-soft:#403425; --coral:#f2a491; --coral-soft:#462b25; --action-fill:#f2a491;
+}
+:root[data-palette="green"] {
+  --bg:#eff5f1; --surface:#fff; --surface-2:#e7f0e9;
+  --ink:#1e3127; --ink-2:#304639; --muted:#546c5e; --line:#d7e5d9; --line-2:#bacfbe;
+  --word:#25634d; --word-soft:#e1f1e7; --action-fill:#25634d;
+}
+:root[data-palette="green"][data-theme="dark"] {
+  --bg:#15201b; --surface:#1e2b23; --surface-2:#28372d;
+  --ink:#e6f1eb; --ink-2:#c5d8ca; --muted:#9eb9a9; --line:#35483b; --line-2:#536e5e;
+  --word:#a4d9b7; --word-soft:#294237; --action-fill:#a4d9b7;
+}
+:root[data-palette="purple"] {
+  --bg:#f5f1fa; --surface:#fff; --surface-2:#eee7f6;
+  --ink:#2b2238; --ink-2:#433850; --muted:#685877; --line:#e4d9ef; --line-2:#c9b9d9;
+  --word:#674795; --word-soft:#eee5fa; --action-fill:#674795;
+}
+:root[data-palette="purple"][data-theme="dark"] {
+  --bg:#1c1725; --surface:#271f31; --surface-2:#322840;
+  --ink:#f1eafa; --ink-2:#dbcee9; --muted:#b8a9cb; --line:#433753; --line-2:#665579;
+  --word:#cfb1f6; --word-soft:#3b2d51; --action-fill:#cfb1f6;
+}
+:root[data-palette="lagoon"] {
+  --bg:#eef7f8; --surface:#fcffff; --surface-2:#e4f2f4;
+  --ink:#102f39; --ink-2:#224653; --muted:#4f6974; --line:#d3e7e8; --line-2:#aecccf;
+  --word:#006c86; --word-soft:#d4f1f5; --action-fill:#086980;
+}
+:root[data-palette="lagoon"][data-theme="dark"] {
+  --bg:#081a22; --surface:#102731; --surface-2:#18333e;
+  --ink:#e1f7fb; --ink-2:#c3e1eb; --muted:#99bac6; --line:#223f4b; --line-2:#335a67;
+  --word:#6edced; --word-soft:#153e4b; --action-fill:#6edced;
+}
+:root[data-palette="honey"] {
+  --bg:#faf6ed; --surface:#fffdf7; --surface-2:#f4eddd;
+  --ink:#322716; --ink-2:#493a25; --muted:#716148; --line:#ece0ca; --line-2:#d4c3a6;
+  --word:#965708; --word-soft:#f9ebce; --action-fill:#915008;
+}
+:root[data-palette="honey"][data-theme="dark"] {
+  --bg:#1a1610; --surface:#272117; --surface-2:#30281b;
+  --ink:#fff2d7; --ink-2:#e8d9bc; --muted:#c6af89; --line:#483b25; --line-2:#665637;
+  --word:#ffc868; --word-soft:#453218; --action-fill:#ffc868;
+}
+:root[data-palette="rose"] {
+  --bg:#fbf2f5; --surface:#fffdfd; --surface-2:#f7e9ef;
+  --ink:#39202c; --ink-2:#523444; --muted:#7f596a; --line:#eedce5; --line-2:#dabbca;
+  --word:#a13060; --word-soft:#fbe1ec; --action-fill:#a13060;
+}
+:root[data-palette="rose"][data-theme="dark"] {
+  --bg:#20141c; --surface:#2b1c27; --surface-2:#382633;
+  --ink:#ffedf5; --ink-2:#e6ccda; --muted:#c6a2b5; --line:#493040; --line-2:#704961;
+  --word:#ff9fc1; --word-soft:#4e2239; --action-fill:#ff9fc1;
+}
+:root[data-palette="mono"] {
+  --bg:#f1f2f3; --surface:#fff; --surface-2:#e9ebee;
+  --ink:#171a1f; --ink-2:#353a43; --muted:#5c626c; --line:#dce0e5; --line-2:#b9c0ca;
+  --word:#303640; --word-soft:#e0e4e9; --action-fill:#262b33; --board-cta-text:#ffffff;
+}
+:root[data-palette="mono"][data-theme="dark"] {
+  --bg:#0b0d10; --surface:#14171c; --surface-2:#1f232b;
+  --ink:#f5f6f8; --ink-2:#dce0e6; --muted:#abb3c0; --line:#2b3038; --line-2:#414951;
+  --word:#e2e6ed; --word-soft:#272e3a; --action-fill:#ecf0f5; --board-cta-text:#151920;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 140vh;
+  background: radial-gradient(ellipse 68% 34rem at 15% 0%, color-mix(in srgb, var(--word) 15%, transparent), transparent 76%),
+    radial-gradient(ellipse 52% 28rem at 92% 18rem, color-mix(in srgb, var(--excel) 9%, transparent), transparent 80%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.65 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 玻璃态 Sticky 顶栏：玻璃层挂在 ::before 上，避免阻断子弹出层的 backdrop-filter */
+.top {
+  position: sticky;
+  top: 0;
+  z-index: 40;
+  height: var(--header-height);
+  border-bottom: 1px solid color-mix(in srgb, var(--line) 80%, transparent);
+  background: transparent;
+}
+.top::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  pointer-events: none;
+  background-color: var(--chrome-glass);
+  background-image: var(--control-sheen);
+  box-shadow: inset 0 -1px 0 var(--control-glint), 0 3px 16px -9px var(--control-shade);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+}
+.top-inner {
+  height: 100%;
+  max-width: 1320px;
+  margin: 0 auto;
+  padding: 0 24px;
+  display: grid;
+  grid-template-columns: max-content minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 16px;
+}
+.brand {
+  display: inline-flex; align-items: center; gap: 9px;
+  text-decoration: none; color: var(--ink); font-size: 21px; font-weight: 740; letter-spacing: -.035em;
+}
+.brand-dot {
+  width: 28px; height: 28px; border-radius: 8px; display: grid; place-items: center;
+  background: linear-gradient(145deg, color-mix(in srgb, var(--word) 72%, white), var(--word));
+  color: #fff; font-size: 13px; font-weight: 800;
+}
+:root[data-palette="mono"][data-theme="dark"] .brand-dot { color: #111620; }
+.brand-axis { color: var(--word); }
+
+/* 主导航条 + 弹性底部/胶囊指示条（双边差速过渡） */
+.nav.elastic-tabs {
+  position: relative;
+  isolation: isolate;
+  justify-self: center;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 4px;
+  max-width: 100%;
+  overflow: auto hidden;
+  scrollbar-width: none;
+  border-radius: 999px;
+  border: 1px solid var(--control-edge);
+  background: color-mix(in srgb, var(--surface) 82%, var(--bg));
+  box-shadow: inset 0 1px 3px rgb(10 20 50 / 6%), var(--control-depth);
+}
+.nav.elastic-tabs::-webkit-scrollbar { display: none; }
+.tab-indicator {
+  pointer-events: none;
+  position: absolute;
+  inset-block: 4px;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--word) 14%, #10141e);
+  box-shadow: 0 2px 6px color-mix(in srgb, var(--word) 24%, transparent);
+}
+:root[data-theme="dark"] .tab-indicator {
+  background: color-mix(in srgb, var(--word) 16%, white);
+}
+.tab-underline {
+  pointer-events: none;
+  position: absolute;
+  bottom: 0;
+  height: 2.5px;
+  border-radius: 99px;
+  background: var(--word);
+  opacity: .9;
+}
+.nav.elastic-tabs a {
+  position: relative;
+  flex: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  min-height: 32px;
+  padding: 5px 12px;
+  border-radius: 999px;
+  text-decoration: none;
+  font-size: 13px;
+  font-weight: 550;
+  white-space: nowrap;
+  color: white;
+  mix-blend-mode: difference;
+  opacity: .74;
+  transition: opacity 160ms ease;
+}
+.nav.elastic-tabs a:is(:hover, :focus-visible, .active) { opacity: 1; }
+@media (forced-colors: active) {
+  .nav.elastic-tabs a { mix-blend-mode: normal; color: CanvasText; }
+  .nav.elastic-tabs a.active { outline: 2px solid Highlight; }
+}
+
+.header-actions { display: flex; align-items: center; gap: 10px; }
+.icon-btn {
+  display: inline-flex; align-items: center; justify-content: center;
+  width: 36px; height: 36px; border-radius: 10px;
+  border: 1px solid var(--control-edge); background: var(--control-glass);
+  color: var(--muted); box-shadow: var(--control-depth);
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.icon-btn svg { width: 19px; height: 19px; }
+.icon-btn:hover, .icon-btn[aria-expanded="true"] {
+  color: var(--word); background: var(--word-soft); border-color: color-mix(in srgb, var(--word) 40%, var(--line));
+}
+
+/* 调色板弹出面板（8 套配色） */
+.theme-palette-wrap { position: relative; display: flex; align-items: center; }
+.theme-palette {
+  position: absolute;
+  z-index: 55;
+  top: calc(100% + 12px);
+  right: 0;
+  width: min(314px, calc(100vw - 24px));
+  max-height: calc(100dvh - 90px);
+  overflow: auto;
+  padding: 17px;
+  border: 1px solid var(--control-edge);
+  border-radius: 18px;
+  background-color: var(--dialog-glass);
+  background-image: var(--control-sheen);
+  box-shadow: var(--panel-depth);
+  -webkit-backdrop-filter: var(--frost);
+  backdrop-filter: var(--frost);
+  animation: pop-in 160ms ease-out;
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(5px); } }
+.theme-palette fieldset { min-width: 0; margin: 0; padding: 0; border: 0; }
+.theme-palette legend { margin-bottom: 10px; padding: 0; color: var(--ink); font-size: 15px; font-weight: 700; }
+.theme-palette-options { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+.theme-choice {
+  position: relative;
+  display: grid;
+  gap: 8px;
+  padding: 9px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--control-glass);
+  color: var(--ink-2);
+  font-size: 13px;
+  cursor: pointer;
+  transition: background-color 150ms ease, border-color 150ms ease;
+}
+.theme-choice input { position: absolute; width: 1px; height: 1px; margin: 0; opacity: 0; }
+.theme-choice:hover { background: var(--surface-2); }
+.theme-choice:has(input:checked) {
+  border-color: var(--word); background: var(--word-soft); color: var(--word); font-weight: 650;
+}
+.theme-choice:has(input:checked)::after {
+  position: absolute; right: 12px; bottom: 16px; content: ""; width: 9px; height: 5px;
+  border-left: 2px solid currentColor; border-bottom: 2px solid currentColor; transform: rotate(-45deg);
+}
+.theme-choice:has(input:focus-visible) { outline: 2px solid var(--word); outline-offset: 1px; }
+.theme-samples { display: flex; gap: 0; overflow: hidden; border-radius: 6px; border: 1px solid color-mix(in srgb, var(--line-2) 60%, transparent); }
+.theme-samples i { width: 30%; height: 24px; display: block; }
+.theme-samples i:first-child { width: 40%; }
+.theme-samples i:nth-child(1) { background: var(--sample-accent); }
+.theme-samples i:nth-child(2) { background: var(--sample-soft); }
+.theme-samples i:nth-child(3) { background: var(--sample-base); }
+
+.theme-samples.blue { --sample-accent:#2f5bd3; --sample-soft:#e8eefc; --sample-base:#f5f6f8; }
+.theme-samples.warm { --sample-accent:#a53d2a; --sample-soft:#e9e4df; --sample-base:#efebe7; }
+.theme-samples.green { --sample-accent:#25634d; --sample-soft:#e1f1e7; --sample-base:#eff5f1; }
+.theme-samples.purple { --sample-accent:#674795; --sample-soft:#eee5fa; --sample-base:#f5f1fa; }
+.theme-samples.lagoon { --sample-accent:#086980; --sample-soft:#caf1f5; --sample-base:#eef7f8; }
+.theme-samples.honey { --sample-accent:#a5681b; --sample-soft:#f2dfb6; --sample-base:#faf6ed; }
+.theme-samples.rose { --sample-accent:#ad3863; --sample-soft:#f8d3e4; --sample-base:#fbf2f5; }
+.theme-samples.mono { --sample-accent:#f3f4f6; --sample-soft:#4b515a; --sample-base:#0b0d10; }
+:root[data-theme="dark"] .theme-samples.blue { --sample-accent:#82a2ff; --sample-soft:#24375d; --sample-base:#10141e; }
+:root[data-theme="dark"] .theme-samples.warm { --sample-accent:#e69777; --sample-soft:#57423a; --sample-base:#201e1c; }
+:root[data-theme="dark"] .theme-samples.green { --sample-accent:#a4d9b7; --sample-soft:#294237; --sample-base:#15201b; }
+:root[data-theme="dark"] .theme-samples.purple { --sample-accent:#cfb1f6; --sample-soft:#3b2d51; --sample-base:#1c1725; }
+:root[data-theme="dark"] .theme-samples.lagoon { --sample-accent:#6edced; --sample-soft:#153e4b; --sample-base:#081a22; }
+:root[data-theme="dark"] .theme-samples.honey { --sample-accent:#ffc868; --sample-soft:#453218; --sample-base:#1a1610; }
+:root[data-theme="dark"] .theme-samples.rose { --sample-accent:#ff9fc1; --sample-soft:#4e2239; --sample-base:#20141c; }
+
+/* 日月深浅主题切换胶囊（单光体位移成新月） */
+#theme-toggle {
+  position: relative; display: grid; place-items: center; flex: none;
+  width: 62px; min-height: 40px; padding: 0; border: 0; background: none; border-radius: 24px;
+}
+#theme-toggle .sky {
+  display: block; position: relative; width: 62px; height: 32px; border-radius: 24px; overflow: hidden;
+  background: #5894db; box-shadow: inset 0 2px 6px #142f6145, inset 0 0 0 1px #477cbd66;
+  transition: background .46s;
+}
+.sky i {
+  position: absolute; inset: 6px auto auto 6px; width: 20px; height: 20px; border-radius: 50%;
+  background: #ffdf73; box-shadow: 0 0 13px #ffe597cc;
+  transition: transform .55s cubic-bezier(.45, 1.32, .55, 1), background .45s;
+}
+.sky i::before {
+  content: ""; position: absolute; inset: -5px; border-radius: 50%;
+  background: repeating-conic-gradient(#fff6c4 0 7deg, transparent 7deg 36deg);
+  mask: radial-gradient(transparent 56%, black 59% 65%, transparent 69%);
+  animation: sun-turn 18s linear infinite; transition: opacity .25s;
+}
+.sky i::after {
+  content: ""; position: absolute; width: 17px; height: 17px; left: 7px; top: -3px; border-radius: 50%;
+  background: #202d50; transform: scale(0); transition: transform .42s .05s;
+}
+.sky::before, .sky::after { content: ""; position: absolute; border-radius: 50%; transition: opacity .35s, transform .55s; }
+.sky::before { width: 14px; height: 9px; background: #fff; right: 9px; bottom: 8px; box-shadow: 5px 1px #fff, -6px 2px #fff, 0 -3px #fff; opacity: .85; }
+.sky::after { width: 3px; height: 3px; background: #fff; top: 9px; left: 13px; box-shadow: 8px 10px #fff, 15px -2px 0 -1px #fff, 17px 6px 0 -1px #fff, -5px 10px 0 -1px #fff; opacity: 0; }
+:root[data-theme="dark"] .sky::before { transform: translateY(16px); opacity: 0; }
+:root[data-theme="dark"] .sky::after { opacity: .95; }
+:root[data-theme="dark"] #theme-toggle .sky { background: #202d50; box-shadow: inset 0 0 0 1px #b3cbff52; }
+:root[data-theme="dark"] .sky i { background: #f0f5ff; transform: translateX(30px) rotate(-23deg); box-shadow: 0 0 10px #afcaff50; }
+:root[data-theme="dark"] .sky i::before { opacity: 0; animation-play-state: paused; }
+:root[data-theme="dark"] .sky i::after { transform: scale(1); }
+@keyframes sun-turn { to { transform: rotate(360deg); } }
+
+/* 演示主体 */
+.page { max-width: 1120px; margin: 0 auto; padding: 28px 24px 80px; display: grid; gap: 20px; }
+.hero-card {
+  padding: 24px; border-radius: 20px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 16px;
+}
+.hero-card h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.hero-card p { margin: 0; color: var(--ink-2); }
+.btn-row { display: flex; flex-wrap: wrap; gap: 10px; align-items: center; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 38px; padding: 0 16px; border-radius: 10px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.btn.primary { background: var(--action-fill); border-color: var(--action-fill); color: var(--board-cta-text); }
+.grid-2 { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+.panel {
+  padding: 20px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 12px;
+}
+.panel h2 { margin: 0; font-size: 15px; }
+.kv-list { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; }
+.kv {
+  padding: 10px 12px; border-radius: 10px; background: var(--surface-2); font-size: 12px;
+  display: flex; flex-direction: column; gap: 2px;
+}
+.kv span { color: var(--muted); }
+.kv strong { color: var(--word); font-family: Consolas, monospace; font-size: 13px; }
+.swatches { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 8px; }
+.swatch-card {
+  padding: 10px; border-radius: 10px; border: 1px solid var(--line); background: var(--bg); font-size: 11px;
+  display: grid; gap: 6px;
+}
+.swatch-chip { height: 26px; border-radius: 7px; border: 1px solid color-mix(in srgb, var(--ink) 12%, transparent); }
+.status-bar {
+  padding: 11px 16px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: 13px;
+}
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 45;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+@media (max-width: 900px) {
+  .top-inner { grid-template-columns: auto 1fr auto; gap: 10px; padding: 0 14px; }
+  .grid-2 { grid-template-columns: 1fr; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <a class="brand" href="#welcome">
+      <span class="brand-dot" aria-hidden="true">F</span>
+      <span>Fin<span class="brand-axis">Axis</span></span>
+    </a>
+    <nav class="nav elastic-tabs" id="main-nav" aria-label="主导航">
+      <a href="#welcome" data-page="welcome" class="active" aria-current="page">首页</a>
+      <a href="#addins" data-page="addins">WPS 加载项</a>
+      <a href="#skills" data-page="skills">Skill 仓库</a>
+      <a href="#tools" data-page="tools">效率工具</a>
+      <a href="#learning" data-page="learning">启学指南</a>
+      <a href="#links" data-page="links">网址导航</a>
+      <a href="#team" data-page="team">开发团队</a>
+      <a href="#feedback" data-page="feedback">问题反馈</a>
+    </nav>
+    <div class="header-actions">
+      <div class="theme-palette-wrap">
+        <button id="palette-toggle" class="icon-btn" type="button" title="网页配色" aria-label="网页配色" aria-controls="palette-panel" aria-expanded="false">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" aria-hidden="true">
+            <path d="M12 3a9 9 0 1 0 0 18h1.2a2 2 0 0 0 1.4-3.4 1.7 1.7 0 0 1 1.2-2.9h1.6a3.6 3.6 0 0 0 3.6-3.6C21 6.6 17 3 12 3Z"/>
+            <path d="M7.4 10h.1m3-3h.1m4.3.7h.1m2.6 3.3h.1" stroke-width="2.6"/>
+          </svg>
+        </button>
+        <div id="palette-panel" class="theme-palette" hidden>
+          <fieldset>
+            <legend>网页配色</legend>
+            <div class="theme-palette-options">
+              <label class="theme-choice"><input type="radio" name="site-palette" value="blue" checked><span class="theme-samples blue" aria-hidden="true"><i></i><i></i><i></i></span><span>蓝白</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="warm"><span class="theme-samples warm" aria-hidden="true"><i></i><i></i><i></i></span><span>暖灰</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="green"><span class="theme-samples green" aria-hidden="true"><i></i><i></i><i></i></span><span>青绿</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="purple"><span class="theme-samples purple" aria-hidden="true"><i></i><i></i><i></i></span><span>雾紫</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="lagoon"><span class="theme-samples lagoon" aria-hidden="true"><i></i><i></i><i></i></span><span>海盐</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="honey"><span class="theme-samples honey" aria-hidden="true"><i></i><i></i><i></i></span><span>琥珀</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="rose"><span class="theme-samples rose" aria-hidden="true"><i></i><i></i><i></i></span><span>玫瑰</span></label>
+              <label class="theme-choice"><input type="radio" name="site-palette" value="mono"><span class="theme-samples mono" aria-hidden="true"><i></i><i></i><i></i></span><span>黑白</span></label>
+            </div>
+          </fieldset>
+        </div>
+      </div>
+      <button id="theme-toggle" type="button" aria-label="切换深浅主题" aria-pressed="false" title="切换深浅主题">
+        <span class="sky" aria-hidden="true"><i></i></span>
+      </button>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="hero-card">
+    <h1 id="view-title">首页 · 玻璃态 Sticky 顶栏与八套配色系统</h1>
+    <p id="view-desc">点击顶栏标签观察双边差速弹性指示条；点右上角调色板切换 8 套配色（切换至「黑白」将自动切入深色并独立持久化记忆 <code>xy-home-theme-mono</code>，切回彩色配色自动恢复原先浅/深偏好）。向下滚动可体验顶栏毛玻璃透视。</p>
+    <div class="btn-row">
+      <button type="button" class="btn primary" id="open-palette-demo">打开 8 套配色面板</button>
+      <button type="button" class="btn" id="jump-mono-demo">一键验证「黑白默认深色」</button>
+      <button type="button" class="btn" id="reset-pref-demo">重置本地主题记忆</button>
+    </div>
+  </section>
+
+  <div class="grid-2">
+    <section class="panel">
+      <h2>状态机与独立记忆实时监控</h2>
+      <div class="kv-list">
+        <div class="kv"><span>当前配色 data-palette</span><strong id="st-palette">blue</strong></div>
+        <div class="kv"><span>当前主题 data-theme</span><strong id="st-theme">light</strong></div>
+        <div class="kv"><span>标准配色记忆 xy-home-theme</span><strong id="st-std">light</strong></div>
+        <div class="kv"><span>黑白独立记忆 xy-home-theme-mono</span><strong id="st-mono">dark</strong></div>
+      </div>
+      <div class="status-bar" id="status-msg" role="status" aria-live="polite">就绪：打开调色板面板后可按 Esc 关闭并还原焦点至触发按钮，或点击外部区域关闭。</div>
+    </section>
+
+    <section class="panel">
+      <h2>实时视觉令牌色板</h2>
+      <div class="swatches">
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--bg)"></div><span>--bg</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--surface)"></div><span>--surface</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--word)"></div><span>--word</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--word-soft)"></div><span>--word-soft</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--excel)"></div><span>--excel</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--amber)"></div><span>--amber</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--coral)"></div><span>--coral</span></div>
+        <div class="swatch-card"><div class="swatch-chip" style="background:var(--action-fill)"></div><span>--action-fill</span></div>
+      </div>
+    </section>
+  </div>
+</main>
+
+<button type="button" class="floating-theme" id="corner-theme-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const root = document.documentElement;
+  const nav = document.getElementById("main-nav");
+  const paletteToggle = document.getElementById("palette-toggle");
+  const palettePanel = document.getElementById("palette-panel");
+  const paletteOptions = Array.from(palettePanel.querySelectorAll('input[name="site-palette"]'));
+  const themeToggle = document.getElementById("theme-toggle");
+  const statusMsg = document.getElementById("status-msg");
+
+  const PALETTE_NAMES = {
+    blue: "蓝白", warm: "暖灰", green: "青绿", purple: "雾紫",
+    lagoon: "海盐", honey: "琥珀", rose: "玫瑰", mono: "黑白"
+  };
+  const PAGE_COPY = {
+    welcome: ["首页 · 玻璃态 Sticky 顶栏与八套配色系统", "展示 FinAxis 顶栏毛玻璃与八套配色联动，主导航采用双边差速弹性指示条。"],
+    addins: ["WPS 加载项 · Excel-Iterate & WordUpdater", "查看公式溯源、表格与报告双向联动工具套件。"],
+    skills: ["Skill 仓库 · AI 专业工作方法", "沉淀面向审计与办公自动化的标准化 Skill 资产。"],
+    tools: ["效率工具 · 批量处理与项目管理", "汇集文档转换、发票核对与导图工作台。"],
+    learning: ["启学指南 · 分步操作清单", "零门槛交互式教程与版本更新索引。"],
+    links: ["网址导航 · 审计与工程常用入口", "一站式检索会计准则、企查工具与开发文档。"],
+    team: ["开发团队 · 工程与设计脉络", "了解 FinAxis 的制作者与迭代路线。"],
+    feedback: ["问题反馈 · 意见与缺陷提报", "快速生成结构化环境报告与联系通道。"]
+  };
+
+  // 双边差速弹性指示条（主胶囊 + 底部细指示条）
+  function stretchTabs(strip, selector) {
+    const indicator = document.createElement("span");
+    indicator.className = "tab-indicator";
+    indicator.setAttribute("aria-hidden", "true");
+    const underline = document.createElement("span");
+    underline.className = "tab-underline";
+    underline.setAttribute("aria-hidden", "true");
+    strip.prepend(indicator, underline);
+    let previous = null;
+
+    function align(animate) {
+      const active = strip.querySelector(selector);
+      if (!active || !active.offsetWidth) {
+        indicator.hidden = true;
+        underline.hidden = true;
+        previous = null;
+        return;
+      }
+      const left = active.offsetLeft;
+      const right = strip.clientWidth - left - active.offsetWidth;
+      const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+      if (animate && previous !== null && previous !== left && !document.hidden && !reduced) {
+        const [lead, trail] = left > previous ? ["right", "left"] : ["left", "right"];
+        const ease = " cubic-bezier(.2,.75,.24,1)";
+        const trans = lead + " 205ms" + ease + ", " + trail + " 230ms" + ease;
+        indicator.style.transition = trans;
+        underline.style.transition = trans;
+      } else {
+        indicator.style.transition = "none";
+        underline.style.transition = "none";
+      }
+      indicator.hidden = false;
+      underline.hidden = false;
+      indicator.style.left = left + "px";
+      indicator.style.right = right + "px";
+      underline.style.left = (left + 10) + "px";
+      underline.style.right = (right + 10) + "px";
+      previous = left;
+      if (left < strip.scrollLeft) strip.scrollLeft = left - 6;
+      if (left + active.offsetWidth > strip.scrollLeft + strip.clientWidth) strip.scrollLeft = 6 - right;
+    }
+
+    if (window.ResizeObserver) {
+      const ro = new ResizeObserver(() => align(false));
+      ro.observe(strip);
+      strip.querySelectorAll("a").forEach(a => ro.observe(a));
+    } else {
+      window.addEventListener("resize", () => align(false));
+    }
+    align(false);
+    return () => align(true);
+  }
+
+  const syncIndicator = stretchTabs(nav, "a.active");
+  nav.querySelectorAll("a").forEach(link => {
+    link.addEventListener("click", e => {
+      e.preventDefault();
+      nav.querySelectorAll("a").forEach(a => {
+        const active = a === link;
+        a.classList.toggle("active", active);
+        if (active) a.setAttribute("aria-current", "page");
+        else a.removeAttribute("aria-current");
+      });
+      syncIndicator();
+      const copy = PAGE_COPY[link.dataset.page] || PAGE_COPY.welcome;
+      document.getElementById("view-title").textContent = copy[0];
+      document.getElementById("view-desc").textContent = copy[1];
+      statusMsg.textContent = "主导航已切换至「" + link.textContent + "」，指示条按移动方向差速拉伸贴合。";
+    });
+  });
+
+  // 独立主题记忆：标准 7 套配色共享 xy-home-theme，黑白配色首次默认深色并独立记忆 xy-home-theme-mono
+  let standardTheme = "light";
+  let monoTheme = "dark";
+  let activePalette = "blue";
+  try {
+    const savedStd = localStorage.getItem("xy-home-theme");
+    if (/^(light|dark)$/.test(savedStd)) standardTheme = savedStd;
+    monoTheme = localStorage.getItem("xy-home-theme-mono") === "light" ? "light" : "dark";
+    const savedPal = localStorage.getItem("xy-home-palette");
+    if (Object.hasOwn(PALETTE_NAMES, savedPal)) activePalette = savedPal;
+  } catch (_) {}
+
+  function updateInspector() {
+    document.getElementById("st-palette").textContent = root.dataset.palette;
+    document.getElementById("st-theme").textContent = root.dataset.theme;
+    document.getElementById("st-std").textContent = standardTheme;
+    document.getElementById("st-mono").textContent = monoTheme;
+  }
+
+  function syncTheme() {
+    root.dataset.theme = root.dataset.palette === "mono" ? monoTheme : standardTheme;
+    const dark = root.dataset.theme === "dark";
+    const label = dark ? "切换到浅色主题" : "切换到深色主题";
+    themeToggle.title = label;
+    themeToggle.setAttribute("aria-label", label);
+    themeToggle.setAttribute("aria-pressed", String(dark));
+    updateInspector();
+  }
+
+  function toggleThemeMode() {
+    const next = root.dataset.theme === "dark" ? "light" : "dark";
+    const isMono = root.dataset.palette === "mono";
+    if (isMono) monoTheme = next;
+    else standardTheme = next;
+    try { localStorage.setItem(isMono ? "xy-home-theme-mono" : "xy-home-theme", next); } catch (_) {}
+    syncTheme();
+    statusMsg.textContent = "已切换为" + (next === "dark" ? "深色" : "浅色") + "主题，已写入 " + (isMono ? "xy-home-theme-mono（仅黑白生效）" : "xy-home-theme（7 套彩色共用）") + "。";
+  }
+
+  function setPalette(id, announce) {
+    if (!Object.hasOwn(PALETTE_NAMES, id)) id = "blue";
+    root.dataset.palette = id;
+    paletteOptions.forEach(opt => { opt.checked = opt.value === id; });
+    syncTheme();
+    try { localStorage.setItem("xy-home-palette", id); } catch (_) {}
+    if (announce) {
+      const extra = id === "mono"
+        ? "（黑白配色启用独立主题记忆 xy-home-theme-mono=" + monoTheme + "）"
+        : "（复用标准主题记忆 xy-home-theme=" + standardTheme + "）";
+      statusMsg.textContent = "已切换网页配色「" + PALETTE_NAMES[id] + "」" + extra;
+    }
+  }
+
+  function openPalette() {
+    palettePanel.hidden = false;
+    paletteToggle.setAttribute("aria-expanded", "true");
+    palettePanel.querySelector("input:checked")?.focus({ preventScroll: true });
+  }
+  function closePalette(restoreFocus) {
+    if (palettePanel.hidden) return;
+    palettePanel.hidden = true;
+    paletteToggle.setAttribute("aria-expanded", "false");
+    if (restoreFocus) paletteToggle.focus({ preventScroll: true });
+  }
+
+  paletteToggle.addEventListener("click", () => {
+    if (!palettePanel.hidden) closePalette(false);
+    else openPalette();
+  });
+  palettePanel.addEventListener("change", e => {
+    if (!paletteOptions.includes(e.target)) return;
+    setPalette(e.target.value, true);
+  });
+  document.addEventListener("click", e => {
+    if (!palettePanel.hidden && !palettePanel.contains(e.target) && !paletteToggle.contains(e.target)) {
+      closePalette(false);
+    }
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !palettePanel.hidden) {
+      e.preventDefault();
+      closePalette(true);
+      statusMsg.textContent = "已按 Esc 关闭调色板并还原键盘焦点到调色板按钮。";
+    }
+  });
+
+  themeToggle.addEventListener("click", toggleThemeMode);
+  document.getElementById("corner-theme-btn").addEventListener("click", toggleThemeMode);
+  document.getElementById("open-palette-demo").addEventListener("click", e => {
+    e.stopPropagation();
+    openPalette();
+  });
+  document.getElementById("jump-mono-demo").addEventListener("click", () => {
+    if (root.dataset.palette === "mono") {
+      setPalette("blue", true);
+    } else {
+      setPalette("mono", true);
+    }
+  });
+  document.getElementById("reset-pref-demo").addEventListener("click", () => {
+    standardTheme = "light";
+    monoTheme = "dark";
+    try {
+      localStorage.removeItem("xy-home-theme");
+      localStorage.removeItem("xy-home-theme-mono");
+      localStorage.removeItem("xy-home-palette");
+    } catch (_) {}
+    setPalette("blue", false);
+    statusMsg.textContent = "已清空本地主题记忆：标准配色回到浅色蓝白，黑白独立记忆重置为默认深色。";
+  });
+
+  setPalette(activePalette, false);
+})();
+</script>
+</body>
+</html>

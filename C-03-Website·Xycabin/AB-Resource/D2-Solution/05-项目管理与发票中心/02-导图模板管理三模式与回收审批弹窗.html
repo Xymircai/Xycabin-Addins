@@ -1,0 +1,887 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 导图模板管理三模式与回收审批弹窗</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --shadow:0 1px 2px rgba(27,33,48,.06),0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg:0 2px 4px rgba(27,33,48,.05),0 32px 64px -24px rgba(27,33,48,.28);
+  --font:"PingFang SC","Microsoft YaHei","Segoe UI",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --shadow:0 1px 2px rgba(0,0,0,.3),0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg:0 2px 4px rgba(0,0,0,.3),0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+html,body{margin:0;min-height:100%;background:var(--bg);color:var(--ink);font:400 14px/1.55 var(--font)}
+button,input,select,textarea{font:inherit;color:inherit}
+[hidden]{display:none!important}
+
+.theme-toggle{
+  position:fixed;top:10px;right:14px;z-index:1200;
+  display:inline-flex;align-items:center;gap:6px;min-height:34px;padding:5px 12px;
+  border:1px solid var(--line-2);border-radius:999px;background:var(--surface);color:var(--ink);
+  font:600 12.5px/1.2 var(--font);cursor:pointer;box-shadow:var(--shadow);
+  transition:border-color .15s ease,background .15s ease,color .15s ease;
+}
+.theme-toggle:hover{border-color:var(--word);color:var(--word);background:var(--word-soft)}
+.theme-toggle:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+.pm-desk{
+  --pm-a:var(--word);--pm-soft:var(--word-soft);
+  min-height:100dvh;display:flex;flex-direction:column;background:var(--bg);font-variant-numeric:tabular-nums;
+}
+.pm-desk :focus-visible{outline:2px solid var(--pm-a);outline-offset:2px}
+.pm-icon{width:17px;height:17px;fill:none;stroke:currentColor;stroke-linecap:round;stroke-linejoin:round;stroke-width:1.7;flex:none;display:block}
+.pm-btn{
+  display:inline-flex;align-items:center;justify-content:center;gap:6px;flex:none;white-space:nowrap;
+  min-height:34px;padding:6px 11px;cursor:pointer;font:550 13px/1.5 var(--font);
+  color:var(--ink-2);background:transparent;border:1px solid transparent;border-radius:8px;
+  transition:color .15s ease,background .15s ease,border-color .15s ease;
+}
+.pm-btn:hover:not(:disabled){background:var(--surface-2);color:var(--ink)}
+.pm-btn:disabled{opacity:.48;cursor:not-allowed}
+.pm-btn.pm-primary,.pm-btn.pm-primary:hover:not(:disabled){color:var(--surface);background:var(--pm-a);font-weight:650;padding-inline:15px}
+.pm-btn.pm-primary:hover:not(:disabled){filter:brightness(1.08)}
+.pm-btn.pm-danger,.pm-btn.pm-danger:hover:not(:disabled){color:var(--coral);background:var(--coral-soft)}
+.pm-btn.pm-outline{border-color:var(--line-2);background:var(--surface)}
+.pm-btn.pm-outline:hover:not(:disabled){border-color:var(--pm-a);color:var(--pm-a);background:var(--pm-soft)}
+.pm-template-button{color:var(--pm-a);background:var(--pm-soft);border-color:color-mix(in srgb,var(--pm-a) 30%,transparent)}
+.pm-template-button:hover:not(:disabled){background:color-mix(in srgb,var(--pm-a) 18%,var(--surface));color:var(--pm-a)}
+.pm-spacer{flex:1}
+.pm-divider{width:1px;height:18px;background:var(--line-2);margin:0 4px;flex:none}
+
+.pm-top,.pm-toolbar{display:flex;align-items:center;gap:8px;background:var(--surface);border-bottom:1px solid var(--line)}
+.pm-top{padding:10px 156px 10px 18px;flex-wrap:wrap}
+.pm-toolbar{padding:7px 18px;flex-wrap:wrap}
+.pm-heading{font-weight:700;font-size:15.5px}
+.pm-map-name{color:var(--pm-a);font-weight:650}
+
+.role-switch{
+  display:inline-flex;padding:3px;gap:3px;border-radius:10px;
+  border:1px solid var(--line-2);background:var(--surface-2);
+}
+.role-switch button{
+  border:0;background:transparent;padding:4px 11px;border-radius:7px;cursor:pointer;
+  font:600 12.5px/1.4 var(--font);color:var(--muted);transition:all .15s ease;
+}
+.role-switch button[aria-pressed="true"]{background:var(--surface);color:var(--pm-a);box-shadow:0 1px 3px rgb(0 0 0/.08)}
+
+.pm-tpl-badge{
+  display:inline-grid;place-items:center;min-width:19px;height:19px;padding:0 5px;
+  border-radius:10px;background:var(--coral);color:#fff;font:700 11px/1 var(--font);
+}
+
+.stage-wrap{
+  max-width:1120px;width:100%;margin:20px auto;padding:0 20px 36px;display:grid;gap:16px;
+}
+.matrix-card{
+  background:var(--surface);border:1px solid var(--line);border-radius:14px;padding:16px 18px;display:grid;gap:10px;
+}
+.matrix-head{display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px}
+.matrix-head h2{margin:0;font-size:15.5px}
+.matrix-table{width:100%;border-collapse:collapse;font-size:12.5px}
+.matrix-table th,.matrix-table td{padding:8px 10px;border:1px solid var(--line);text-align:left}
+.matrix-table th{background:var(--surface-2);color:var(--ink-2);font-weight:650}
+
+.pm-modal-backdrop{
+  position:fixed;inset:0;z-index:800;display:grid;place-items:center;padding:16px;
+  background:rgb(8 17 32/.44);backdrop-filter:blur(3px);
+}
+.pm-modal-backdrop.sub-layer{z-index:920;background:rgb(8 17 32/.54)}
+.pm-tpl-dialog{
+  width:min(880px,calc(100vw - 26px));max-height:min(86dvh,820px);
+  display:flex;flex-direction:column;border-radius:16px;border:1px solid var(--line);
+  background:var(--surface);box-shadow:var(--shadow-lg);color:var(--ink);overflow:hidden;
+}
+.pm-tpl-dialog.compact{width:min(520px,calc(100vw - 26px))}
+.pm-dialog-head{
+  display:flex;align-items:center;justify-content:space-between;gap:12px;
+  padding:14px 16px 14px 22px;border-bottom:1px solid var(--line);
+}
+.pm-dialog-head h2{margin:0;font-size:17px;font-weight:680}
+.pm-dialog-body{
+  display:flex;flex-direction:column;gap:14px;padding:18px 22px;
+  overflow:auto;min-height:0;flex:1 1 auto;font-size:13.5px;
+}
+.pm-dialog-foot{
+  display:flex;align-items:center;justify-content:flex-end;flex-wrap:wrap;gap:8px;
+  padding:12px 18px;border-top:1px solid var(--line);
+}
+
+.pm-tpl-tabs{display:flex;flex-wrap:wrap;gap:6px;border-bottom:1px solid var(--line);padding-bottom:10px}
+.pm-tpl-tab{
+  display:inline-flex;align-items:center;gap:6px;
+  border:1px solid var(--line);border-radius:8px;padding:6px 13px;
+  background:var(--surface);color:var(--ink-2);font:600 13px/1.4 var(--font);cursor:pointer;
+}
+.pm-tpl-tab:hover{background:var(--surface-2);color:var(--ink)}
+.pm-tpl-tab.is-on,.pm-tpl-tab[aria-selected="true"]{
+  background:var(--pm-soft);color:var(--pm-a);border-color:color-mix(in srgb,var(--pm-a) 38%,transparent);
+}
+
+.recycle-banner{
+  display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:10px;
+  padding:10px 14px;border-radius:11px;border:1px solid color-mix(in srgb,var(--coral) 45%,var(--line));
+  background:color-mix(in srgb,var(--coral-soft) 55%,var(--surface));font-size:13px;
+}
+.pm-tpl-list{display:flex;flex-direction:column;gap:10px;max-height:54dvh;overflow:auto;scrollbar-width:thin;padding-right:2px}
+.pm-tpl-card{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:14px;
+  padding:13px 15px;border:1px solid var(--line);border-radius:12px;background:var(--surface);
+}
+.pm-tpl-card:hover{border-color:var(--line-2)}
+.pm-tpl-card.is-pending{border-color:color-mix(in srgb,var(--coral) 46%,var(--line));background:color-mix(in srgb,var(--coral-soft) 18%,var(--surface))}
+.pm-tpl-main{display:flex;flex-direction:column;gap:6px;min-width:0;flex:1}
+.pm-tpl-titleline{display:flex;flex-wrap:wrap;align-items:center;gap:7px}
+.pm-tpl-title{font-size:15px;font-weight:680;color:var(--ink)}
+.pm-tpl-desc{margin:0;color:var(--ink-2);font-size:13px;line-height:1.6}
+.pm-tpl-meta{display:block;color:var(--muted);font-size:12px;line-height:1.6}
+.pm-tpl-pill{
+  display:inline-flex;align-items:center;padding:2px 8px;border-radius:6px;
+  background:var(--pm-soft);color:var(--pm-a);font:600 11px/1.5 var(--font);white-space:nowrap;
+}
+.pm-tpl-pill.pm-mode-shared_locked{background:var(--surface-2);color:var(--ink-2)}
+.pm-tpl-pill.pm-mode-private{background:var(--excel-soft);color:var(--excel)}
+.pm-tpl-pill.pm-files{background:var(--amber-soft);color:var(--amber)}
+.pm-tpl-pill.pm-warn{background:var(--coral-soft);color:var(--coral)}
+.pm-tpl-pill.pm-builtin{background:var(--bg);color:var(--muted);border:1px solid var(--line)}
+.pm-tpl-actions{display:flex;flex-wrap:wrap;justify-content:flex-end;gap:5px;flex:none;max-width:340px}
+
+.pm-label{display:grid;gap:6px;color:var(--ink-2);font-size:13px;font-weight:600}
+.pm-field{
+  width:100%;padding:8px 10px;border:1px solid var(--line-2);border-radius:8px;
+  color:var(--ink);background:var(--bg);font:400 13.5px/1.5 var(--font);
+}
+.pm-field:focus{outline:0;border-color:var(--pm-a);box-shadow:0 0 0 3px var(--pm-soft)}
+.pm-field:disabled{opacity:.7;cursor:not-allowed}
+.pm-note{margin:0;font-size:12px;line-height:1.7;color:var(--muted)}
+.pm-check{display:flex;align-items:flex-start;gap:8px;padding:4px 0;cursor:pointer;font-size:13px}
+.pm-check input{margin:3px 0 0;accent-color:var(--pm-a);width:15px;height:15px;flex:none}
+
+.pm-feedback{
+  position:fixed;bottom:24px;left:50%;transform:translateX(-50%);z-index:1300;
+  padding:10px 16px;border-radius:10px;background:var(--ink);color:var(--surface);
+  box-shadow:var(--shadow-lg);font-size:13px;pointer-events:none;
+}
+.pm-feedback.bad{background:var(--coral-soft);color:var(--ink);border:1px solid var(--coral)}
+
+@media(max-width:680px){
+  .pm-tpl-card{flex-direction:column}
+  .pm-tpl-actions{max-width:100%;justify-content:flex-start}
+}
+@media(prefers-reduced-motion:reduce){
+  .pm-desk *,.pm-desk *::before{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-label="切换浅色或深色主题">切换主题：浅色</button>
+
+<section class="pm-desk" aria-label="导图模板管理演示工作台">
+  <header class="pm-top">
+    <span class="pm-heading">项目集成管理 · r51b 模板权限中心</span>
+    <span class="pm-divider"></span>
+    <span class="pm-map-name" id="active-map-title">当前导图：2026 年报管理费用底稿协同</span>
+    <span class="pm-spacer"></span>
+    <div class="role-switch" role="group" aria-label="一键切换演示角色">
+      <button type="button" id="role-user" aria-pressed="false">普通用户（李审计）</button>
+      <button type="button" id="role-super" aria-pressed="true">超级管理员（系统超管）</button>
+    </div>
+  </header>
+
+  <div class="pm-toolbar" role="toolbar" aria-label="导图模板操作工具栏">
+    <button type="button" class="pm-btn pm-outline" id="btn-new-map">+ 新建导图</button>
+    <button type="button" class="pm-btn pm-template-button" id="btn-open-tpl">
+      <span>模板管理</span>
+      <span class="pm-tpl-badge" id="toolbar-badge">2</span>
+    </button>
+    <button type="button" class="pm-btn pm-outline" id="btn-save-tpl">另存当前导图为模板</button>
+    <span class="pm-spacer"></span>
+    <span class="pm-note" id="role-summary">超管视角：可查看「全部隐私模板」、审批「回收站彻底删除申请」并显示红点待审徽标。</span>
+  </div>
+
+  <main class="stage-wrap">
+    <section class="matrix-card" aria-label="模板三模式权限矩阵说明">
+      <div class="matrix-head">
+        <h2>模板三模式与回收站审批权限矩阵（可切换上方角色实时验证）</h2>
+        <button type="button" class="pm-btn pm-primary" id="btn-reopen-tpl">打开「模板管理」弹窗</button>
+      </div>
+      <table class="matrix-table">
+        <thead>
+          <tr>
+            <th>模板模式</th>
+            <th>可见与新建使用</th>
+            <th>编辑信息 / 覆盖更新 / 移入回收站</th>
+            <th>切换模板模式</th>
+            <th>回收站彻底删除</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="pm-tpl-pill">可编辑共享（shared_edit）</span></td>
+            <td>全员授权用户</td>
+            <td>全员授权用户（内置模板仅超管）</td>
+            <td>仅创建者 / 超管</td>
+            <td>普通用户提交申请，须超管同意</td>
+          </tr>
+          <tr>
+            <td><span class="pm-tpl-pill pm-mode-shared_locked">不可编辑共享（shared_locked）</span></td>
+            <td>全员授权用户</td>
+            <td>仅创建者 / 超管</td>
+            <td>仅创建者 / 超管</td>
+            <td>普通用户提交申请，须超管同意</td>
+          </tr>
+          <tr>
+            <td><span class="pm-tpl-pill pm-mode-private">隐私模板（private）</span></td>
+            <td>仅创建者 / 超管</td>
+            <td>仅创建者 / 超管</td>
+            <td>仅创建者 / 超管</td>
+            <td>普通用户提交申请，须超管同意</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section class="matrix-card" aria-label="当前导图附件与安全边界">
+      <div class="matrix-head">
+        <h2>当前导图参考附件快照（另存为模板时可选克隆）</h2>
+        <span class="pm-tpl-pill pm-files">3 份参考附件 · 共 2.46 MiB / 上限 100 MiB</span>
+      </div>
+      <p class="pm-note">包含：`管理费用底稿模板.xlsx`（1.12 MiB）、`科目分类规则表.xlsx`（0.48 MiB）、`审计说明示例.docx`（0.86 MiB）。另存为模板时严格过滤所有 API 密钥、执行结果与历史日志。</p>
+    </section>
+  </main>
+</section>
+
+<div class="pm-modal-backdrop" id="tpl-backdrop" hidden>
+  <div class="pm-tpl-dialog" role="dialog" aria-modal="true" aria-labelledby="tpl-modal-title">
+    <div class="pm-dialog-head">
+      <h2 id="tpl-modal-title">模板管理</h2>
+      <button type="button" class="pm-btn" id="tpl-close" aria-label="关闭模板管理弹窗">✕</button>
+    </div>
+    <div class="pm-dialog-body">
+      <div class="pm-tpl-tabs" id="tpl-tabs" role="tablist"></div>
+      <div id="tpl-recycle-banner"></div>
+      <div class="pm-tpl-list" id="tpl-list"></div>
+    </div>
+    <div class="pm-dialog-foot">
+      <button type="button" class="pm-btn pm-primary" id="tpl-save-current">+ 另存当前导图为模板</button>
+      <button type="button" class="pm-btn pm-outline" id="tpl-close-foot">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div class="pm-modal-backdrop sub-layer" id="sub-backdrop" hidden>
+  <div class="pm-tpl-dialog compact" role="dialog" aria-modal="true" aria-labelledby="sub-title">
+    <div class="pm-dialog-head">
+      <h2 id="sub-title">弹窗</h2>
+      <button type="button" class="pm-btn" id="sub-close" aria-label="关闭弹窗">✕</button>
+    </div>
+    <div class="pm-dialog-body" id="sub-body"></div>
+    <div class="pm-dialog-foot" id="sub-foot"></div>
+  </div>
+</div>
+
+<div class="pm-feedback" id="feedback" role="status" hidden></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const MODE_LABELS = {
+    shared_edit: '可编辑共享',
+    shared_locked: '不可编辑共享',
+    private: '隐私模板'
+  };
+
+  const doc = document;
+  const themeBtn = doc.getElementById('theme-toggle');
+  const btnRoleUser = doc.getElementById('role-user');
+  const btnRoleSuper = doc.getElementById('role-super');
+  const roleSummary = doc.getElementById('role-summary');
+  const activeMapTitle = doc.getElementById('active-map-title');
+  const toolbarBadge = doc.getElementById('toolbar-badge');
+  const btnOpenTpl = doc.getElementById('btn-open-tpl');
+  const tplBackdrop = doc.getElementById('tpl-backdrop');
+  const tplTabs = doc.getElementById('tpl-tabs');
+  const tplBanner = doc.getElementById('tpl-recycle-banner');
+  const tplList = doc.getElementById('tpl-list');
+  const subBackdrop = doc.getElementById('sub-backdrop');
+  const subTitle = doc.getElementById('sub-title');
+  const subBody = doc.getElementById('sub-body');
+  const subFoot = doc.getElementById('sub-foot');
+  const feedbackEl = doc.getElementById('feedback');
+
+  themeBtn.addEventListener('click', () => {
+    const next = doc.documentElement.dataset.theme === 'dark' ? 'light' : 'dark';
+    doc.documentElement.dataset.theme = next;
+    themeBtn.textContent = '切换主题：' + (next === 'dark' ? '深色' : '浅色');
+  });
+
+  const el = (tag, cls = '', text = null) => {
+    const n = doc.createElement(tag);
+    if (cls) n.className = cls;
+    if (text != null) n.textContent = text;
+    return n;
+  };
+
+  let toastTimer = 0;
+  function tell(msg, bad = false) {
+    clearTimeout(toastTimer);
+    feedbackEl.textContent = msg;
+    feedbackEl.classList.toggle('bad', bad);
+    feedbackEl.hidden = false;
+    toastTimer = setTimeout(() => { feedbackEl.hidden = true; }, 2800);
+  }
+
+  let currentUser = { name: '系统超管', is_superuser: true };
+  let currentMap = { title: '2026 年报管理费用底稿协同', refFiles: 3, refMiB: 2.46 };
+  let currentTab = 'recycle';
+  let seq = 20;
+
+  let templates = [
+    {
+      id: 't1', title: '项目协作示例', description: '内置标准多路汇聚演示模板，适合新人快速上手节点编排。',
+      mode: 'shared_locked', builtin: true, owner: '系统初始', updated_by: '系统初始', updated: '2026-04-01 09:00',
+      attachment_count: 1, trashed: false, purge_requested: false
+    },
+    {
+      id: 't2', title: '年报管理费用四步底稿流', description: '序时账分类 -> 底稿填入 -> Notes 回写 -> Word 附注生成，全员可协作维护。',
+      mode: 'shared_edit', builtin: false, owner: '李审计', updated_by: '王复核', updated: '2026-04-12 16:40',
+      attachment_count: 3, trashed: false, purge_requested: false
+    },
+    {
+      id: 't3', title: '上市公司合并抵销标准范本', description: '部门核定标准模板，全员可用，仅创建者与超管可调整结构。',
+      mode: 'shared_locked', builtin: false, owner: '张经理', updated_by: '张经理', updated: '2026-04-10 11:20',
+      attachment_count: 2, trashed: false, purge_requested: false
+    },
+    {
+      id: 't4', title: '李审计个人抽凭速查流程', description: '个人常用高风险科目抽凭提示词组合与复核清单。',
+      mode: 'private', builtin: false, owner: '李审计', updated_by: '李审计', updated: '2026-04-14 10:15',
+      attachment_count: 0, trashed: false, purge_requested: false
+    },
+    {
+      id: 't5', title: '陈项目总监内部专项预审流', description: '仅创建者与超管可见的私有底稿编排模板。',
+      mode: 'private', builtin: false, owner: '陈总监', updated_by: '陈总监', updated: '2026-04-13 18:05',
+      attachment_count: 2, trashed: false, purge_requested: false
+    },
+    {
+      id: 't6', title: '旧版 2024 研发加计扣除模板', description: '口径已随新政策调整，旧版本已移入回收站并提交彻底删除审批。',
+      mode: 'shared_edit', builtin: false, owner: '李审计', updated_by: '李审计', updated: '2026-03-19 14:10',
+      attachment_count: 2, trashed: true, trashed_at: '2026-04-11 09:30', trashed_by: '李审计',
+      purge_requested: true, purge_requested_by: '李审计', purge_reason: '已被 2026 新版替代，无需保留参考附件副本'
+    },
+    {
+      id: 't7', title: '测试草稿-银行函证核对', description: '测试阶段误建模板，已移入回收站等待超管同意彻底清除。',
+      mode: 'private', builtin: false, owner: '王复核', updated_by: '王复核', updated: '2026-04-08 17:45',
+      attachment_count: 1, trashed: true, trashed_at: '2026-04-12 10:05', trashed_by: '王复核',
+      purge_requested: true, purge_requested_by: '王复核', purge_reason: '测试草稿清理'
+    },
+    {
+      id: 't8', title: '历史季度费用分析模板', description: '暂时停用的历史模板，尚未发起彻底删除申请，可随时一键恢复。',
+      mode: 'shared_locked', builtin: false, owner: '李审计', updated_by: '李审计', updated: '2026-03-02 15:00',
+      attachment_count: 0, trashed: true, trashed_at: '2026-04-14 08:20', trashed_by: '李审计',
+      purge_requested: false
+    }
+  ];
+
+  function perm(t) {
+    const isSuper = currentUser.is_superuser;
+    const isOwner = t.owner === currentUser.name;
+    const canEdit = isSuper || (!t.builtin && (t.mode === 'shared_edit' || isOwner));
+    const canEditMode = isSuper || (!t.builtin && isOwner);
+    const canTrash = canEdit;
+    const canRestore = isSuper || (!t.purge_requested && canEdit);
+    const canPurgeRequest = !isSuper && !t.purge_requested && canEdit;
+    return { canEdit, canEditMode, canTrash, canRestore, canPurgeRequest };
+  }
+
+  function visibleRecycle() {
+    if (currentUser.is_superuser) return templates.filter((t) => t.trashed);
+    return templates.filter((t) => t.trashed && (t.mode !== 'private' || t.owner === currentUser.name));
+  }
+
+  function pendingPurgeCount() {
+    return templates.filter((t) => t.trashed && t.purge_requested).length;
+  }
+
+  function syncRoleAndBadges() {
+    const isSuper = currentUser.is_superuser;
+    btnRoleUser.setAttribute('aria-pressed', String(!isSuper));
+    btnRoleSuper.setAttribute('aria-pressed', String(isSuper));
+    roleSummary.textContent = isSuper
+      ? '超管视角：可查看「全部隐私模板」、审批「回收站彻底删除申请」并显示红点待审徽标。'
+      : '普通用户视角（李审计）：仅可见共享模板与本人隐私模板；回收站彻底删除须向超管提交申请。';
+
+    const n = isSuper ? pendingPurgeCount() : 0;
+    toolbarBadge.hidden = !n;
+    toolbarBadge.textContent = n > 99 ? '99+' : String(n);
+    btnOpenTpl.setAttribute('aria-label', n ? `模板管理，${n} 项待审彻底删除` : '模板管理');
+    activeMapTitle.textContent = '当前导图：' + currentMap.title;
+  }
+
+  function openSubModal(title, bodyNodes, footButtons) {
+    subTitle.textContent = title;
+    subBody.replaceChildren(...bodyNodes);
+    subFoot.replaceChildren(...footButtons);
+    subBackdrop.hidden = false;
+  }
+
+  function closeSubModal() {
+    subBackdrop.hidden = true;
+  }
+
+  function openNewMapDialog(initialValue = 'empty') {
+    const shared = templates.filter((t) => !t.trashed && t.mode !== 'private');
+    const mine = templates.filter((t) => !t.trashed && t.mode === 'private' && t.owner === currentUser.name);
+
+    const groups = [
+      { label: '空白导图', items: [{ value: 'empty', label: '空白导图' }] },
+      { label: '共享模板', items: shared.map((t) => ({ value: 'tpl:' + t.id, label: `${t.title}（${t.mode === 'shared_locked' ? '只读共享' : '可编辑共享'}）` })) },
+      { label: '我的隐私模板', items: mine.map((t) => ({ value: 'tpl:' + t.id, label: t.title })) }
+    ];
+
+    const nameInput = el('input', 'pm-field');
+    const selectEl = el('select', 'pm-field');
+    const hint = el('p', 'pm-note');
+
+    for (const g of groups) {
+      const og = el('optgroup');
+      og.label = g.label;
+      if (!g.items.length) {
+        const emptyOpt = el('option', '', '（暂无模板）');
+        emptyOpt.disabled = true;
+        og.append(emptyOpt);
+      } else {
+        for (const item of g.items) {
+          const opt = el('option', '', item.label);
+          opt.value = item.value;
+          og.append(opt);
+        }
+      }
+      selectEl.append(og);
+    }
+
+    const resolveMeta = (val) => {
+      if (val === 'empty') return { title: '新项目导图', hint: '从一个独立任务开始，按需拆分成并行任务。' };
+      const t = templates.find((x) => 'tpl:' + x.id === val);
+      return {
+        title: t ? t.title : '新项目导图',
+        hint: t ? (t.description || '基于所选模板新建导图，不复制密钥与执行结果。') : ''
+      };
+    };
+
+    selectEl.value = initialValue;
+    if (!selectEl.value) selectEl.value = 'empty';
+    let lastDefault = resolveMeta(selectEl.value).title;
+    nameInput.value = lastDefault;
+    hint.textContent = resolveMeta(selectEl.value).hint;
+
+    selectEl.onchange = () => {
+      const meta = resolveMeta(selectEl.value);
+      if (!nameInput.value.trim() || nameInput.value === lastDefault) nameInput.value = meta.title;
+      lastDefault = meta.title;
+      hint.textContent = meta.hint;
+    };
+
+    const f1 = el('label', 'pm-label'); f1.append(el('span', '', '导图名称'), nameInput);
+    const f2 = el('label', 'pm-label'); f2.append(el('span', '', '导图模板（按空白 / 共享 / 隐私分组）'), selectEl);
+
+    const cancelBtn = el('button', 'pm-btn pm-outline', '取消'); cancelBtn.type = 'button'; cancelBtn.onclick = closeSubModal;
+    const createBtn = el('button', 'pm-btn pm-primary', '创建导图'); createBtn.type = 'button';
+    createBtn.onclick = () => {
+      const title = nameInput.value.trim();
+      if (!title) { nameInput.focus(); return; }
+      currentMap.title = title;
+      closeSubModal();
+      tplBackdrop.hidden = true;
+      syncRoleAndBadges();
+      tell(`已基于「${selectEl.selectedOptions[0]?.textContent || '空白导图'}」新建导图「${title}」`);
+    };
+
+    openSubModal('新建导图', [f1, hint, f2], [cancelBtn, createBtn]);
+    nameInput.focus(); nameInput.select();
+  }
+
+  function openSaveTemplateDialog(presetTargetId = '') {
+    const editableTargets = templates.filter((t) => !t.trashed && perm(t).canEdit);
+
+    const kindSel = el('select', 'pm-field');
+    [['new', '另存为新模板'], ['overwrite', '覆盖更新已有模板']].forEach(([v, txt]) => {
+      const o = el('option', '', txt); o.value = v; kindSel.append(o);
+    });
+    kindSel.value = presetTargetId ? 'overwrite' : 'new';
+
+    const targetWrap = el('label', 'pm-label');
+    const targetSel = el('select', 'pm-field');
+    if (editableTargets.length) {
+      for (const t of editableTargets) {
+        const o = el('option', '', `${t.title}（${MODE_LABELS[t.mode]}）`);
+        o.value = t.id;
+        targetSel.append(o);
+      }
+      targetSel.value = presetTargetId || editableTargets[0].id;
+    } else {
+      const o = el('option', '', '（当前角色暂无可覆盖模板）'); o.value = ''; targetSel.append(o);
+    }
+    targetWrap.append(el('span', '', '目标模板'), targetSel);
+
+    const nameInp = el('input', 'pm-field'); nameInp.value = currentMap.title;
+    const descInp = el('textarea', 'pm-field'); descInp.rows = 2; descInp.placeholder = '简要描述适用场景与节点结构（选填）';
+    const modeSel = el('select', 'pm-field');
+    [
+      ['shared_edit', '可编辑共享导图模板（shared_edit）'],
+      ['shared_locked', '不可编辑共享导图模板（shared_locked）'],
+      ['private', '隐私导图模板（private）']
+    ].forEach(([v, txt]) => {
+      const o = el('option', '', txt); o.value = v; modeSel.append(o);
+    });
+
+    const modeHint = el('p', 'pm-note', '可编辑共享：全员可见可改；不可编辑共享：全员可见可用，仅创建者与超管可改；隐私：仅创建者与超管可见。模式后续仅创建者或超管可切换。');
+    const incLabel = el('label', 'pm-check');
+    const incBox = el('input'); incBox.type = 'checkbox'; incBox.checked = true;
+    incLabel.append(incBox, el('span', '', '一并保存节点输入的参考附件（如底稿模板文件）到模板中'));
+    const fileHint = el('p', 'pm-note', `当前导图含 ${currentMap.refFiles} 份节点原件（共 ${currentMap.refMiB.toFixed(2)} MiB，上限 100 MiB）。附件独立复制到模板存储区，严格排除 API 密钥与执行结果。`);
+
+    const applyTarget = () => {
+      const isOw = kindSel.value === 'overwrite';
+      targetWrap.hidden = !isOw;
+      if (isOw) {
+        const t = editableTargets.find((x) => x.id === targetSel.value);
+        if (t) {
+          nameInp.value = t.title;
+          descInp.value = t.description || '';
+          modeSel.value = t.mode;
+          modeSel.disabled = !perm(t).canEditMode;
+        }
+      } else {
+        nameInp.value = currentMap.title;
+        descInp.value = '';
+        modeSel.value = 'shared_edit';
+        modeSel.disabled = false;
+      }
+    };
+    kindSel.onchange = applyTarget;
+    targetSel.onchange = applyTarget;
+    applyTarget();
+
+    const fKind = el('label', 'pm-label'); fKind.append(el('span', '', '保存方式'), kindSel);
+    const fName = el('label', 'pm-label'); fName.append(el('span', '', '模板名称'), nameInp);
+    const fDesc = el('label', 'pm-label'); fDesc.append(el('span', '', '模板简介（选填）'), descInp);
+    const fMode = el('label', 'pm-label'); fMode.append(el('span', '', '模板模式'), modeSel);
+
+    const cancelBtn = el('button', 'pm-btn pm-outline', '取消'); cancelBtn.type = 'button'; cancelBtn.onclick = closeSubModal;
+    const saveBtn = el('button', 'pm-btn pm-primary', '保存模板'); saveBtn.type = 'button';
+    saveBtn.onclick = () => {
+      const title = nameInp.value.trim();
+      if (!title) { nameInp.focus(); return; }
+      const now = new Date().toLocaleString('zh-CN', { hour12: false }).slice(0, 16);
+      if (kindSel.value === 'overwrite') {
+        const target = editableTargets.find((x) => x.id === targetSel.value);
+        if (!target) return tell('暂无可覆盖的目标模板', true);
+        target.title = title;
+        target.description = descInp.value.trim();
+        if (perm(target).canEditMode) target.mode = modeSel.value;
+        target.attachment_count = incBox.checked ? currentMap.refFiles : 0;
+        target.updated_by = currentUser.name;
+        target.updated = now;
+        tell(`已覆盖更新模板「${title}」（已排除密钥与执行结果）`);
+      } else {
+        templates.unshift({
+          id: 't' + (++seq),
+          title,
+          description: descInp.value.trim() || '由当前导图另存生成，仅保留节点结构与参考附件。',
+          mode: modeSel.value,
+          builtin: false,
+          owner: currentUser.name,
+          updated_by: currentUser.name,
+          updated: now,
+          attachment_count: incBox.checked ? currentMap.refFiles : 0,
+          trashed: false,
+          purge_requested: false
+        });
+        currentTab = modeSel.value === 'private' ? 'mine' : 'shared';
+        tell(`已另存为${MODE_LABELS[modeSel.value]}「${title}」`);
+      }
+      closeSubModal();
+      syncRoleAndBadges();
+      renderTemplateManager();
+    };
+
+    openSubModal(presetTargetId ? '覆盖更新模板' : '另存为模板', [fKind, targetWrap, fName, fDesc, fMode, modeHint, incLabel, fileHint], [cancelBtn, saveBtn]);
+  }
+
+  function openEditMetaDialog(t) {
+    const p = perm(t);
+    const nameInp = el('input', 'pm-field'); nameInp.value = t.title;
+    const descInp = el('textarea', 'pm-field'); descInp.rows = 2; descInp.value = t.description || '';
+    const modeSel = el('select', 'pm-field');
+    [['shared_edit', '可编辑共享'], ['shared_locked', '不可编辑共享'], ['private', '隐私模板']].forEach(([v, txt]) => {
+      const o = el('option', '', txt); o.value = v; modeSel.append(o);
+    });
+    modeSel.value = t.mode;
+    modeSel.disabled = !p.canEditMode;
+
+    const f1 = el('label', 'pm-label'); f1.append(el('span', '', '模板名称'), nameInp);
+    const f2 = el('label', 'pm-label'); f2.append(el('span', '', '模板简介'), descInp);
+    const f3 = el('label', 'pm-label'); f3.append(el('span', '', '模板模式'), modeSel);
+    const note = el('p', 'pm-note', p.canEditMode ? '当前身份允许随时在三种模式间切换。' : '仅模板创建者或超级管理员可切换模板模式。');
+
+    const cancelBtn = el('button', 'pm-btn pm-outline', '取消'); cancelBtn.type = 'button'; cancelBtn.onclick = closeSubModal;
+    const saveBtn = el('button', 'pm-btn pm-primary', '保存修改'); saveBtn.type = 'button';
+    saveBtn.onclick = () => {
+      if (!nameInp.value.trim()) { nameInp.focus(); return; }
+      t.title = nameInp.value.trim();
+      t.description = descInp.value.trim();
+      if (p.canEditMode) t.mode = modeSel.value;
+      t.updated_by = currentUser.name;
+      t.updated = new Date().toLocaleString('zh-CN', { hour12: false }).slice(0, 16);
+      closeSubModal();
+      syncRoleAndBadges();
+      renderTemplateManager();
+      tell(`模板「${t.title}」信息已更新`);
+    };
+    openSubModal('编辑模板信息', [f1, f2, f3, note], [cancelBtn, saveBtn]);
+  }
+
+  function openPurgeRequestDialog(t) {
+    const reasonInp = el('textarea', 'pm-field');
+    reasonInp.rows = 3;
+    reasonInp.placeholder = '例如：旧口径已淘汰，参考附件无需保留（选填）';
+    const note = el('p', 'pm-note', '提交后模板将继续保留在回收站（不会自动清理），待超级管理员在审批区决定是否彻底删除。');
+    const f = el('label', 'pm-label'); f.append(el('span', '', '申请彻底删除原因（选填）'), reasonInp);
+
+    const cancelBtn = el('button', 'pm-btn pm-outline', '取消'); cancelBtn.type = 'button'; cancelBtn.onclick = closeSubModal;
+    const submitBtn = el('button', 'pm-btn pm-primary', '提交申请'); submitBtn.type = 'button';
+    submitBtn.onclick = () => {
+      t.purge_requested = true;
+      t.purge_requested_by = currentUser.name;
+      t.purge_reason = reasonInp.value.trim() || '发起彻底删除申请';
+      closeSubModal();
+      syncRoleAndBadges();
+      renderTemplateManager();
+      tell(`已为「${t.title}」提交彻底删除申请，切换超管角色即可在回收站审批`);
+    };
+    openSubModal('申请彻底删除模板', [note, f], [cancelBtn, submitBtn]);
+    reasonInp.focus();
+  }
+
+  function renderTemplateManager() {
+    const isSuper = currentUser.is_superuser;
+    const tabsDef = [['shared', '共享模板'], ['mine', '我的隐私']];
+    if (isSuper) tabsDef.push(['all_private', '全部隐私模板']);
+    tabsDef.push(['recycle', '回收站']);
+    if (!tabsDef.some(([k]) => k === currentTab)) currentTab = 'shared';
+
+    tplTabs.replaceChildren();
+    for (const [key, label] of tabsDef) {
+      const b = el('button', 'pm-tpl-tab' + (currentTab === key ? ' is-on' : ''), label);
+      b.type = 'button';
+      b.setAttribute('role', 'tab');
+      b.setAttribute('aria-selected', String(currentTab === key));
+      if (key === 'recycle' && isSuper && pendingPurgeCount() > 0) {
+        b.append(el('span', 'pm-tpl-badge', String(pendingPurgeCount())));
+      }
+      b.onclick = () => { currentTab = key; renderTemplateManager(); };
+      tplTabs.append(b);
+    }
+
+    tplBanner.replaceChildren();
+    if (currentTab === 'recycle' && isSuper && pendingPurgeCount() > 0) {
+      const bar = el('div', 'recycle-banner');
+      bar.append(
+        el('strong', '', `超管审批提醒：当前有 ${pendingPurgeCount()} 项模板正在等待彻底删除审批`),
+        el('span', 'pm-note', '可选择「驳回并恢复」「仅驳回申请」或「同意彻底删除」')
+      );
+      tplBanner.append(bar);
+    }
+
+    tplList.replaceChildren();
+    const notes = {
+      shared: '获项目导图授权的用户共享此模板库；「空白导图」为固定内置项，可在「新建导图」中选择。',
+      mine: '仅创建者与超级管理员可见并编辑的隐私模板。',
+      all_private: '超级管理员专属视图：查看全站所有授权用户的隐私模板（含创建人标注）。',
+      recycle: '模板移入回收站后永不自动过期；普通用户可恢复或提交彻底删除申请，所有彻底删除均须超级管理员同意。'
+    };
+    tplList.append(el('p', 'pm-note', notes[currentTab]));
+
+    let items = [];
+    if (currentTab === 'shared') items = templates.filter((t) => !t.trashed && t.mode !== 'private');
+    else if (currentTab === 'mine') items = templates.filter((t) => !t.trashed && t.mode === 'private' && t.owner === currentUser.name);
+    else if (currentTab === 'all_private') items = templates.filter((t) => !t.trashed && t.mode === 'private');
+    else items = visibleRecycle();
+
+    if (!items.length) {
+      tplList.append(el('p', 'pm-note', '当前分类暂无模板记录。'));
+      return;
+    }
+
+    for (const t of items) {
+      const p = perm(t);
+      const card = el('div', 'pm-tpl-card' + (t.trashed && t.purge_requested ? ' is-pending' : ''));
+      const main = el('div', 'pm-tpl-main');
+      const line = el('div', 'pm-tpl-titleline');
+      line.append(
+        el('strong', 'pm-tpl-title', t.title),
+        el('span', 'pm-tpl-pill pm-mode-' + t.mode, MODE_LABELS[t.mode])
+      );
+      if (t.builtin) line.append(el('span', 'pm-tpl-pill pm-builtin', '初始模板'));
+      if (t.attachment_count > 0) line.append(el('span', 'pm-tpl-pill pm-files', `含 ${t.attachment_count} 份参考附件`));
+      if (t.trashed && t.purge_requested) line.append(el('span', 'pm-tpl-pill pm-warn', '待超管审批彻底删除'));
+
+      main.append(line, el('p', 'pm-tpl-desc', t.description || '暂无简介'));
+
+      const actions = el('div', 'pm-tpl-actions');
+      if (currentTab === 'recycle') {
+        main.append(el('small', 'pm-tpl-meta', `创建人：${t.owner} · 移入时间：${t.trashed_at || '—'} · 删除人：${t.trashed_by || '—'}`));
+        if (t.purge_requested) {
+          main.append(el('small', 'pm-tpl-meta', `申请人：${t.purge_requested_by || '—'} · 原因：${t.purge_reason || '未填写'}`));
+        } else {
+          main.append(el('small', 'pm-tpl-meta', '回收站模板不会自动过期清理。'));
+        }
+
+        if (p.canRestore) {
+          const restoreBtn = el('button', 'pm-btn pm-primary', t.purge_requested && isSuper ? '驳回并恢复' : '恢复');
+          restoreBtn.type = 'button';
+          restoreBtn.onclick = () => {
+            t.trashed = false;
+            t.purge_requested = false;
+            syncRoleAndBadges();
+            renderTemplateManager();
+            tell(`已${isSuper && t.purge_requested_by ? '驳回申请并' : ''}恢复模板「${t.title}」`);
+          };
+          actions.append(restoreBtn);
+        } else if (t.purge_requested) {
+          const waitBtn = el('button', 'pm-btn pm-outline', '等待超管审批');
+          waitBtn.type = 'button';
+          waitBtn.disabled = true;
+          actions.append(waitBtn);
+        }
+
+        if (p.canPurgeRequest) {
+          const reqBtn = el('button', 'pm-btn pm-outline', '申请彻底删除');
+          reqBtn.type = 'button';
+          reqBtn.onclick = () => openPurgeRequestDialog(t);
+          actions.append(reqBtn);
+        }
+
+        if (isSuper) {
+          if (t.purge_requested) {
+            const dismissBtn = el('button', 'pm-btn pm-outline', '仅驳回申请');
+            dismissBtn.type = 'button';
+            dismissBtn.onclick = () => {
+              t.purge_requested = false;
+              syncRoleAndBadges();
+              renderTemplateManager();
+              tell(`已驳回「${t.title}」的彻底删除申请（模板继续保留在回收站）`);
+            };
+            actions.append(dismissBtn);
+          }
+          const purgeBtn = el('button', 'pm-btn pm-danger', t.purge_requested ? '同意彻底删除' : '彻底删除');
+          purgeBtn.type = 'button';
+          purgeBtn.onclick = () => {
+            templates = templates.filter((x) => x.id !== t.id);
+            syncRoleAndBadges();
+            renderTemplateManager();
+            tell(`已彻底删除模板「${t.title}」及其参考附件副本`);
+          };
+          actions.append(purgeBtn);
+        }
+      } else {
+        main.append(el('small', 'pm-tpl-meta', `创建人：${t.owner} · 最后修改：${t.updated_by} · ${t.updated}`));
+        const useBtn = el('button', 'pm-btn pm-primary', '使用模板');
+        useBtn.type = 'button';
+        useBtn.onclick = () => openNewMapDialog('tpl:' + t.id);
+        actions.append(useBtn);
+
+        if (p.canEdit) {
+          const editBtn = el('button', 'pm-btn pm-outline', '编辑信息');
+          editBtn.type = 'button';
+          editBtn.onclick = () => openEditMetaDialog(t);
+          const owBtn = el('button', 'pm-btn pm-outline', '覆盖更新');
+          owBtn.type = 'button';
+          owBtn.onclick = () => openSaveTemplateDialog(t.id);
+          actions.append(editBtn, owBtn);
+        }
+        if (p.canTrash) {
+          const trashBtn = el('button', 'pm-btn pm-danger', '移入回收站');
+          trashBtn.type = 'button';
+          trashBtn.onclick = () => {
+            t.trashed = true;
+            t.trashed_by = currentUser.name;
+            t.trashed_at = new Date().toLocaleString('zh-CN', { hour12: false }).slice(0, 16);
+            t.purge_requested = false;
+            syncRoleAndBadges();
+            renderTemplateManager();
+            tell(`已将「${t.title}」移入回收站（不会自动过期）`);
+          };
+          actions.append(trashBtn);
+        }
+      }
+
+      card.append(main, actions);
+      tplList.append(card);
+    }
+  }
+
+  function openTemplateManager(tab = currentTab) {
+    currentTab = tab;
+    renderTemplateManager();
+    tplBackdrop.hidden = false;
+  }
+
+  btnRoleUser.onclick = () => {
+    currentUser = { name: '李审计', is_superuser: false };
+    syncRoleAndBadges();
+    if (!tplBackdrop.hidden) renderTemplateManager();
+    tell('已切换为「普通用户（李审计）」视角');
+  };
+  btnRoleSuper.onclick = () => {
+    currentUser = { name: '系统超管', is_superuser: true };
+    syncRoleAndBadges();
+    if (!tplBackdrop.hidden) renderTemplateManager();
+    tell('已切换为「超级管理员」视角，待审红点已激活');
+  };
+
+  doc.getElementById('btn-new-map').onclick = () => openNewMapDialog('empty');
+  btnOpenTpl.onclick = () => openTemplateManager(currentUser.is_superuser && pendingPurgeCount() ? 'recycle' : 'shared');
+  doc.getElementById('btn-reopen-tpl').onclick = () => openTemplateManager();
+  doc.getElementById('btn-save-tpl').onclick = () => openSaveTemplateDialog('');
+  doc.getElementById('tpl-save-current').onclick = () => openSaveTemplateDialog('');
+  doc.getElementById('tpl-close').onclick = () => { tplBackdrop.hidden = true; };
+  doc.getElementById('tpl-close-foot').onclick = () => { tplBackdrop.hidden = true; };
+  doc.getElementById('sub-close').onclick = closeSubModal;
+  tplBackdrop.addEventListener('click', (e) => { if (e.target === tplBackdrop) tplBackdrop.hidden = true; });
+  subBackdrop.addEventListener('click', (e) => { if (e.target === subBackdrop) closeSubModal(); });
+
+  doc.addEventListener('keydown', (e) => {
+    if (e.key !== 'Escape') return;
+    if (!subBackdrop.hidden) closeSubModal();
+    else if (!tplBackdrop.hidden) tplBackdrop.hidden = true;
+  });
+
+  syncRoleAndBadges();
+  openTemplateManager('recycle');
+})();
+</script>
+</body>
+</html>

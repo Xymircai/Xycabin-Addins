@@ -1,0 +1,1806 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>FinAxis · 规则文件夹命名构建器与树形批量管理</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --shadow: 0 1px 2px rgba(27, 33, 48, .06), 0 12px 32px -12px rgba(27, 33, 48, .14);
+  --shadow-lg: 0 2px 4px rgba(27, 33, 48, .06), 0 28px 60px -20px rgba(27, 33, 48, .28);
+  --font: "PingFang SC", "Microsoft YaHei", "Noto Sans SC", system-ui, -apple-system, sans-serif;
+  --mono: "Cascadia Mono", Consolas, "SFMono-Regular", monospace;
+  --radius: 14px;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --shadow: 0 1px 2px rgba(0, 0, 0, .35), 0 12px 28px -12px rgba(0, 0, 0, .55);
+  --shadow-lg: 0 2px 6px rgba(0, 0, 0, .4), 0 28px 60px -20px rgba(0, 0, 0, .72);
+  color-scheme: dark;
+}
+*, *::before, *::after { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.6 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input, select, textarea { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 6px; }
+.num { font-variant-numeric: tabular-nums; }
+
+.theme-toggle {
+  position: fixed;
+  top: 14px;
+  right: 18px;
+  z-index: 900;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 13px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 12.5px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  transition: border-color .16s ease, background-color .16s ease, transform .14s ease;
+}
+.theme-toggle:hover { border-color: var(--word); color: var(--word); background: var(--word-soft); }
+.theme-toggle:active { transform: translateY(1px); }
+
+.page {
+  max-width: 1180px;
+  margin: 0 auto;
+  padding: 28px 22px 64px;
+  display: grid;
+  gap: 18px;
+}
+.page-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 12px;
+  padding-right: 150px;
+}
+.eyebrow {
+  display: block;
+  font-size: 11.5px;
+  font-weight: 700;
+  letter-spacing: .1em;
+  color: var(--word);
+  margin-bottom: 4px;
+}
+.page-head h1 { margin: 0; font-size: 24px; letter-spacing: -.02em; }
+.page-head p { margin: 4px 0 0; font-size: 13px; color: var(--muted); }
+
+.admin-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 16px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+  min-width: 0;
+}
+.admin-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.admin-toolbar h2, .admin-toolbar h3 { margin: 0; font-size: 17px; }
+.admin-group-detail-meta { display: block; margin-top: 3px; font-size: 12.5px; color: var(--muted); }
+.admin-row-actions { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-hint { margin: 6px 0 0; font-size: 12px; color: var(--muted); line-height: 1.55; }
+.admin-error {
+  margin: 8px 0 0;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--coral-soft);
+  color: var(--coral);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 6px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 9px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.35;
+  white-space: nowrap;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease, transform .12s ease;
+}
+.btn:hover:not(:disabled) { border-color: var(--word); color: var(--word); background: var(--word-soft); }
+.btn:active:not(:disabled) { transform: translateY(1px); }
+.btn:disabled { opacity: .45; cursor: not-allowed; }
+.btn.primary { background: var(--word); border-color: transparent; color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #0b0f17; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.07); background: var(--word); color: #fff; }
+:root[data-theme="dark"] .btn.primary:hover:not(:disabled) { color: #0b0f17; }
+.btn.sm { min-height: 31px; padding: 4px 10px; font-size: 12.5px; border-radius: 8px; }
+.btn.danger-link {
+  border-color: transparent;
+  background: transparent;
+  color: var(--coral);
+  padding-inline: 8px;
+}
+.btn.danger-link:hover:not(:disabled) { background: var(--coral-soft); border-color: transparent; color: var(--coral); }
+
+.admin-table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.admin-table { width: 100%; border-collapse: collapse; min-width: 720px; font-size: 13px; }
+.admin-table th {
+  padding: 10px 14px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 12px;
+  font-weight: 650;
+  text-align: left;
+  border-bottom: 1px solid var(--line);
+  white-space: nowrap;
+}
+.admin-table td {
+  padding: 12px 14px;
+  border-bottom: 1px solid var(--line);
+  vertical-align: middle;
+}
+.admin-table tbody tr:last-child td { border-bottom: 0; }
+.admin-table tbody tr:hover td { background: color-mix(in srgb, var(--word) 4%, var(--surface)); }
+.admin-table tbody tr.is-editing td { background: color-mix(in srgb, var(--word) 8%, var(--surface)); }
+.sort-btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font-weight: 650;
+}
+.sort-btn:hover { color: var(--word); }
+.sort-mark { font-size: 11px; color: var(--word); }
+.admin-rule-table-meta { display: grid; gap: 3px; }
+.admin-rule-table-meta strong { font-size: 13.5px; color: var(--ink); }
+.admin-rule-table-meta small { color: var(--muted); font-size: 12px; overflow-wrap: anywhere; }
+
+/* Rule builder */
+.builder-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 14px 18px;
+}
+.admin-field { display: grid; gap: 6px; align-content: start; }
+.admin-field.full { grid-column: 1 / -1; }
+.admin-field > label { font-size: 13px; font-weight: 650; color: var(--ink); }
+.admin-field input[type="text"],
+.admin-field input[type="search"],
+.admin-field select {
+  width: 100%;
+  min-width: 0;
+  min-height: 36px;
+  padding: 7px 11px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+  transition: border-color .15s ease, box-shadow .15s ease;
+}
+.admin-field input:focus, .admin-field select:focus {
+  outline: 0;
+  border-color: var(--word);
+  box-shadow: 0 0 0 3px var(--word-soft);
+}
+.toggle-row {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  font-size: 13px;
+  font-weight: 600;
+  cursor: pointer;
+}
+.toggle-row input { width: 16px; height: 16px; accent-color: var(--word); margin: 0; cursor: pointer; }
+
+.admin-rule-sep-bar, .admin-rule-ext-chips { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 2px; }
+.admin-rule-chip {
+  padding: 4px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--ink-2);
+  font-size: 12px;
+  line-height: 1.4;
+  transition: background-color .15s ease, border-color .15s ease, color .15s ease;
+}
+.admin-rule-chip:hover { background: var(--surface-2); border-color: var(--word); }
+.admin-rule-chip[aria-pressed="true"] {
+  border-color: var(--excel);
+  background: var(--excel-soft);
+  color: var(--excel);
+  font-weight: 650;
+}
+
+.admin-rule-fields-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.admin-rule-fields-list { display: grid; gap: 8px; }
+.admin-rule-field-row {
+  display: grid;
+  grid-template-columns: 30px minmax(120px, 1.2fr) minmax(105px, .85fr) auto minmax(130px, 1.15fr) auto;
+  gap: 8px;
+  align-items: center;
+  padding: 8px 10px;
+  border: 1px solid var(--line);
+  border-radius: 10px;
+  background: var(--bg);
+}
+.admin-rule-idx { font-size: 12px; font-weight: 700; color: var(--muted); text-align: center; }
+.admin-rule-field-req {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  white-space: nowrap;
+  cursor: pointer;
+}
+.admin-rule-field-req input { width: 15px; height: 15px; accent-color: var(--word); margin: 0; }
+.admin-rule-field-ops { display: inline-flex; gap: 4px; }
+.admin-rule-field-ops .btn { min-height: 30px; min-width: 30px; padding: 2px 7px; font-size: 12px; }
+
+.admin-rule-preview-box {
+  display: grid;
+  gap: 5px;
+  padding: 12px 14px;
+  border: 1px solid color-mix(in srgb, var(--excel) 34%, var(--line-2));
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--excel-soft) 55%, var(--surface));
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+.admin-rule-preview-box strong { color: var(--ink); font-family: var(--mono); overflow-wrap: anywhere; }
+.preview-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  width: fit-content;
+  margin-top: 2px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  background: var(--word-soft);
+  color: var(--word);
+}
+
+.validator-box {
+  border: 1px dashed var(--line-2);
+  border-radius: 11px;
+  padding: 12px 14px;
+  background: var(--bg);
+}
+.validator-box summary { font-size: 13px; font-weight: 650; color: var(--word); cursor: pointer; }
+.validator-grid {
+  margin-top: 10px;
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(175px, 1fr));
+  gap: 10px;
+}
+.validator-result {
+  margin-top: 10px;
+  padding: 9px 12px;
+  border-radius: 8px;
+  font-size: 12.5px;
+  background: var(--excel-soft);
+  color: var(--excel);
+}
+.validator-result.is-error { background: var(--coral-soft); color: var(--coral); }
+.validator-result code { font-family: var(--mono); font-weight: 700; color: var(--ink); }
+
+.builder-foot {
+  margin-top: 14px;
+  padding-top: 14px;
+  border-top: 1px solid var(--line);
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+/* Batch manage modal */
+dialog.admin-dialog {
+  width: min(840px, calc(100vw - 28px));
+  max-height: 90dvh;
+  padding: 0;
+  border: 1px solid var(--line-2);
+  border-radius: 18px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow-lg);
+  overflow: hidden;
+}
+dialog.admin-dialog::backdrop {
+  background: rgba(10, 14, 24, .54);
+  backdrop-filter: blur(4px);
+}
+dialog.admin-dialog[open] {
+  display: flex;
+  flex-direction: column;
+  animation: modal-pop .2s ease-out;
+}
+@keyframes modal-pop {
+  from { opacity: 0; transform: translateY(8px) scale(.98); }
+  to { opacity: 1; transform: none; }
+}
+.dialog-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  padding: 16px 20px;
+  border-bottom: 1px solid var(--line);
+  background: var(--surface);
+}
+.dialog-head h2 { margin: 0; font-size: 18px; }
+.dialog-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--muted);
+  font-size: 18px;
+  line-height: 1;
+}
+.dialog-close:hover { color: var(--ink); border-color: var(--line-2); }
+.dialog-body {
+  padding: 16px 20px;
+  overflow-y: auto;
+  flex: 1 1 auto;
+  min-height: 0;
+}
+.dialog-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 14px 20px;
+  border-top: 1px solid var(--line);
+  background: var(--surface);
+}
+
+.admin-rule-manage-summary {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding: 12px 14px;
+  border: 1px solid var(--line-2);
+  border-radius: 11px;
+  background: color-mix(in srgb, var(--word) 6%, var(--surface));
+}
+.admin-rule-manage-summary-main { display: grid; gap: 4px; min-width: 0; flex: 1 1 280px; }
+.admin-rule-manage-summary-main strong { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.admin-rule-manage-summary-main small { font-size: 12px; color: var(--muted); }
+.admin-rule-manage-pending {
+  display: inline-flex;
+  width: fit-content;
+  align-items: center;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 650;
+  background: color-mix(in srgb, var(--word) 14%, transparent);
+  color: var(--word);
+}
+.admin-rule-manage-copy-note { color: var(--excel); font-weight: 650; font-size: 12px; }
+.admin-rule-manage-summary-ops { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; }
+
+.admin-rule-manage-filters { display: grid; gap: 8px; margin-top: 12px; }
+.admin-rule-manage-libs { display: flex; flex-wrap: wrap; gap: 6px; }
+.admin-rule-manage-filter-row { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.admin-rule-manage-filter-row input[type="search"],
+.admin-rule-manage-filter-row select {
+  min-height: 35px;
+  padding: 6px 10px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--ink);
+  font-size: 13px;
+}
+.admin-rule-manage-filter-row input[type="search"] { flex: 1 1 200px; min-width: 0; }
+.admin-rule-manage-filter-row select { flex: 0 0 152px; }
+.admin-rule-manage-tree-ops { display: inline-flex; align-items: center; gap: 6px; flex: none; }
+
+.admin-rule-manage-tree {
+  margin-top: 10px;
+  border: 1px solid var(--line);
+  border-radius: 11px;
+  background: var(--bg);
+  max-height: min(44dvh, 390px);
+  overflow: auto;
+}
+.admin-rule-manage-tree > .admin-hint { padding: 20px 14px; margin: 0; text-align: center; }
+.admin-rule-manage-group {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  padding: 7px 12px;
+  font-size: 12px;
+  font-weight: 700;
+  color: var(--muted);
+  background: var(--surface-2);
+  border-bottom: 1px solid var(--line);
+}
+.admin-rule-manage-row {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px 8px calc(10px + var(--depth, 0) * 20px);
+  border-bottom: 1px solid var(--line);
+  transition: background-color .14s ease;
+}
+.admin-rule-manage-row.is-flat { grid-template-columns: minmax(0, 1fr) auto; padding-left: 12px; }
+.admin-rule-manage-row:last-child { border-bottom: 0; }
+.admin-rule-manage-row:hover { background: color-mix(in srgb, var(--word) 5%, var(--surface)); }
+.admin-rule-manage-row.is-changed {
+  background: color-mix(in srgb, var(--word) 8%, var(--bg));
+  box-shadow: inset 3px 0 0 var(--word);
+}
+.admin-rule-manage-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  border: 1px solid transparent;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--muted);
+  font-size: 12px;
+  line-height: 1;
+  transition: transform .16s ease, background-color .14s ease, color .14s ease;
+}
+.admin-rule-manage-toggle:hover { background: color-mix(in srgb, var(--word) 12%, transparent); color: var(--ink); }
+.admin-rule-manage-toggle.is-open { transform: rotate(90deg); color: var(--word); }
+.admin-rule-manage-toggle-spacer { display: inline-block; width: 24px; height: 24px; }
+.admin-rule-manage-check {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+  cursor: pointer;
+}
+.admin-rule-manage-row input[type="checkbox"] { width: 16px; height: 16px; margin: 0; accent-color: var(--word); cursor: pointer; }
+.admin-rule-manage-info { display: grid; gap: 2px; min-width: 0; }
+.admin-rule-manage-name { display: inline-flex; align-items: center; gap: 6px; min-width: 0; }
+.admin-rule-manage-name strong { font-size: 13.5px; color: var(--ink); overflow-wrap: anywhere; }
+.admin-rule-manage-info small { font-size: 11.5px; color: var(--muted); overflow-wrap: anywhere; }
+
+.admin-rule-manage-pill {
+  display: inline-flex;
+  align-items: center;
+  padding: 3px 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  border: 1px solid transparent;
+}
+.admin-rule-manage-pill.is-direct { background: var(--excel-soft); color: var(--excel); border-color: color-mix(in srgb, var(--excel) 35%, transparent); }
+.admin-rule-manage-pill.is-inherited { background: color-mix(in srgb, var(--word) 12%, transparent); color: var(--word); border-color: color-mix(in srgb, var(--word) 28%, transparent); }
+.admin-rule-manage-pill.is-apply { background: color-mix(in srgb, var(--excel) 18%, transparent); color: var(--excel); border-color: var(--excel); }
+.admin-rule-manage-pill.is-switch { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 45%, transparent); }
+.admin-rule-manage-pill.is-remove { background: var(--coral-soft); color: var(--coral); border-color: color-mix(in srgb, var(--coral) 40%, transparent); }
+.admin-rule-manage-pill.is-other { background: var(--amber-soft); color: var(--amber); border-color: color-mix(in srgb, var(--amber) 30%, transparent); }
+.admin-rule-manage-pill.is-disabled { background: var(--surface-2); color: var(--muted); border-color: var(--line-2); }
+.admin-rule-manage-pill.is-none { color: var(--muted); font-weight: 500; }
+
+.change-preview-bar {
+  font-size: 12.5px;
+  color: var(--muted);
+}
+.change-preview-bar strong { color: var(--ink); }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  padding: 10px 16px;
+  border-radius: 10px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow-lg);
+  pointer-events: none;
+  z-index: 1200;
+  transition: opacity .22s ease, transform .22s ease;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (max-width: 780px) {
+  .page-head { padding-right: 0; padding-top: 38px; }
+  .builder-grid { grid-template-columns: 1fr; }
+  .admin-rule-field-row { grid-template-columns: 26px minmax(0, 1fr) minmax(0, 1fr); }
+  .admin-rule-field-ops { grid-column: 1 / -1; justify-content: flex-end; }
+  .admin-rule-manage-row { grid-template-columns: auto minmax(0, 1fr); padding-left: calc(8px + min(var(--depth, 0), 3) * 14px); }
+  .admin-rule-manage-row.is-flat { grid-template-columns: minmax(0, 1fr); padding-left: 12px; }
+  .admin-rule-manage-pill { grid-column: 2; justify-self: start; white-space: normal; }
+  .admin-rule-manage-row.is-flat .admin-rule-manage-pill { grid-column: 1; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<button type="button" class="theme-toggle" id="theme-toggle" aria-pressed="false">切换主题（浅/深）</button>
+
+<main class="page">
+  <header class="page-head">
+    <div>
+      <span class="eyebrow">FINAXIS · 资源与管理 / 规则文件夹</span>
+      <h1>规则文件夹命名构建器与树形批量管理</h1>
+      <p>配置有序命名字段、连接符与后缀白名单，并通过全站目录树批量下发规则、精准控制子文件夹继承与禁用继承（none）。</p>
+    </div>
+  </header>
+
+  <section class="admin-card" aria-labelledby="rules-list-title">
+    <div class="admin-toolbar">
+      <div>
+        <h2 id="rules-list-title">规则文件夹模板</h2>
+        <small class="admin-group-detail-meta" id="rules-summary-meta">3 套规则 · 嵌套目录中层级越深（子文件夹）规则优先级越高</small>
+      </div>
+      <div class="admin-row-actions">
+        <button type="button" class="btn primary" id="btn-new-rule">新建规则文件夹</button>
+      </div>
+    </div>
+    <div class="admin-table-wrap">
+      <table class="admin-table">
+        <thead>
+          <tr>
+            <th scope="col"><button type="button" class="sort-btn" data-sort="name">规则名称 <span class="sort-mark"></span></button></th>
+            <th scope="col"><button type="button" class="sort-btn" data-sort="format">命名格式与示例 <span class="sort-mark"></span></button></th>
+            <th scope="col"><button type="button" class="sort-btn" data-sort="types">接收文件类型 <span class="sort-mark"></span></button></th>
+            <th scope="col"><button type="button" class="sort-btn" data-sort="count">已应用文件夹 <span class="sort-mark"></span></button></th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody id="rules-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+
+  <section class="admin-card" id="builder-card" aria-labelledby="builder-title">
+    <div class="admin-toolbar">
+      <div>
+        <h2 id="builder-title">编辑规则文件夹 · PDF 发票归档命名</h2>
+        <small class="admin-group-detail-meta" id="builder-subtitle">修改字段顺序、必填策略或连接符，下方将实时生成规范文件名与选填留空示例</small>
+      </div>
+      <div class="admin-row-actions">
+        <button type="button" class="btn sm" id="btn-open-manage-current">打开当前规则树形管理弹窗</button>
+      </div>
+    </div>
+
+    <form id="rule-builder-form" novalidate>
+      <div class="builder-grid">
+        <div class="admin-field">
+          <label for="rule-name">规则名称</label>
+          <input id="rule-name" type="text" maxlength="80" required placeholder="例如：PDF 发票归档命名、合同归档规则">
+          <p class="admin-hint">最多 80 字，规则名全站唯一（忽略大小写）。</p>
+        </div>
+
+        <div class="admin-field">
+          <label for="rule-desc">规则说明（选填）</label>
+          <input id="rule-desc" type="text" maxlength="240" placeholder="展示在对应文件夹顶部，方便上传者理解填写要求">
+          <p class="admin-hint">选填说明会在前台上传弹窗与目录横幅中透出。</p>
+        </div>
+
+        <div class="admin-field">
+          <label for="rule-sep">字段连接符</label>
+          <input id="rule-sep" type="text" maxlength="4" required value="—">
+          <div class="admin-rule-sep-bar" id="sep-chips"></div>
+          <p class="admin-hint">默认使用“—”连接各字段；选填字段留空时自动跳过，不产生多余连接符。</p>
+        </div>
+
+        <div class="admin-field">
+          <label class="toggle-row">
+            <input id="rule-limit-ext" type="checkbox">
+            <span>限制可上传的文件类型（后缀白名单）</span>
+          </label>
+          <div id="ext-wrap">
+            <input id="rule-exts" type="text" placeholder="例如：pdf, xlsx（逗号或空格分隔）" aria-label="允许接收的文件后缀">
+            <div class="admin-rule-ext-chips" id="ext-chips"></div>
+          </div>
+          <p class="admin-hint">勾选后仅接收白名单内后缀；未勾选则不限制文件类型。</p>
+        </div>
+
+        <div class="admin-field full">
+          <div class="admin-rule-fields-head">
+            <label>命名字段（1–12 个有序字段，至少 1 个必填）</label>
+            <button type="button" class="btn sm" id="btn-add-field">+ 添加字段</button>
+          </div>
+          <div class="admin-rule-fields-list" id="fields-list"></div>
+        </div>
+
+        <div class="admin-field full">
+          <div class="admin-rule-preview-box" id="rule-preview-box" aria-live="polite"></div>
+        </div>
+
+        <div class="admin-field full">
+          <details class="validator-box" id="validator-details">
+            <summary>交互试填：模拟前台上传时的字段校验与命名拼接（cabinRuleHelpers）</summary>
+            <div class="validator-grid" id="validator-inputs"></div>
+            <div class="validator-result" id="validator-result"></div>
+          </details>
+        </div>
+      </div>
+
+      <p class="admin-error" id="builder-error" role="alert" hidden></p>
+
+      <div class="builder-foot">
+        <span class="admin-hint" style="margin:0">提示：单必填字段规则在上传时会自动追加北京时间与递增序号，避免覆盖同名文件。</span>
+        <div class="admin-row-actions">
+          <button type="button" class="btn" id="btn-reset-builder">恢复当前规则</button>
+          <button type="submit" class="btn primary" id="btn-save-rule">保存规则更新</button>
+        </div>
+      </div>
+    </form>
+  </section>
+</main>
+
+<dialog id="rule-manage-dialog" class="admin-dialog" aria-labelledby="manage-dialog-title">
+  <div class="dialog-head">
+    <h2 id="manage-dialog-title">管理规则</h2>
+    <button type="button" class="dialog-close" id="btn-close-manage" aria-label="关闭弹窗">×</button>
+  </div>
+  <div class="dialog-body">
+    <div class="admin-rule-manage-summary">
+      <div class="admin-rule-manage-summary-main">
+        <strong id="manage-rule-summary"></strong>
+        <small id="manage-rule-stats" class="num"></small>
+        <span id="manage-pending-badge" class="admin-rule-manage-pending" hidden></span>
+        <small id="manage-copy-note" class="admin-rule-manage-copy-note" hidden></small>
+      </div>
+      <div class="admin-rule-manage-summary-ops">
+        <button type="button" class="btn sm" id="btn-duplicate-rule">复制规则</button>
+        <button type="button" class="btn sm" id="btn-clear-all-apply">移除全部应用</button>
+        <button type="button" class="btn sm" id="btn-reset-manage">重置修改</button>
+      </div>
+    </div>
+
+    <div class="admin-rule-manage-filters">
+      <div class="admin-rule-manage-libs" id="manage-lib-bar"></div>
+      <div class="admin-rule-manage-filter-row">
+        <input type="search" id="manage-search" placeholder="搜索文件夹名称或路径（自动平铺显示）" aria-label="搜索文件夹">
+        <select id="manage-status-filter" aria-label="按规则状态筛选">
+          <option value="all">全部文件夹</option>
+          <option value="active">已生效本规则</option>
+          <option value="inactive">未生效本规则</option>
+        </select>
+        <div class="admin-rule-manage-tree-ops" id="manage-tree-ops">
+          <button type="button" class="btn sm" id="btn-expand-all">全部展开</button>
+          <button type="button" class="btn sm" id="btn-collapse-all">全部收起</button>
+        </div>
+      </div>
+    </div>
+
+    <div class="admin-rule-manage-tree" id="manage-tree-box"></div>
+    <p class="admin-hint">勾选即为现有文件夹应用本规则，取消勾选即移除本规则限制（若上级目录仍使用本规则，将对该子文件夹设为禁用继承 <code>none</code>，不影响上级及其他同级目录）。规则仅作用于后续上传、重命名与移入的文件。</p>
+  </div>
+  <div class="dialog-foot">
+    <div class="change-preview-bar" id="manage-change-preview">当前无待保存变更</div>
+    <div class="admin-row-actions">
+      <button type="button" class="btn" id="btn-cancel-manage">取消</button>
+      <button type="button" class="btn primary" id="btn-save-manage">保存应用变更</button>
+    </div>
+  </div>
+</dialog>
+
+<div class="toast" id="toast" role="status" aria-live="polite"></div>
+
+<script>
+(() => {
+  'use strict';
+
+  const SEP_PRESETS = [
+    ['—', '— 全角破折号'],
+    ['-', '- 短横线'],
+    ['_', '_ 下划线'],
+    ['·', '· 间隔号']
+  ];
+  const COMMON_EXTS = ['pdf', 'xlsx', 'xls', 'docx', 'png', 'jpg', 'zip', 'md'];
+  const TYPE_LABELS = { text: '普通文本', date: '日期', number: '数字/金额' };
+  const FORBIDDEN_RE = /[\/\\:*?"<>|\x00-\x1f\x7f]/;
+  const NUMBER_RE = /^\d+(?:,\d{3})*(?:\.\d{1,4})?$/;
+
+  const libraries = [
+    { id: 'learning', name: '启学指南' },
+    { id: 'skills', name: 'Skill 仓库' },
+    { id: 'tools', name: '效率工具' }
+  ];
+
+  let nextRuleSeq = 4;
+  let rules = [
+    {
+      id: 'rule-1',
+      name: 'PDF 发票归档命名',
+      description: '用于报销票据与进项电子发票归档，自动按报销人与日期对齐排序。',
+      separator: '—',
+      allowed_extensions: ['pdf'],
+      fields: [
+        { key: 'f1', label: '报销人', field_type: 'text', required: true, placeholder: '如 张三' },
+        { key: 'f2', label: '开票日期', field_type: 'date', required: true, placeholder: '如 20261222' },
+        { key: 'f3', label: '含税金额', field_type: 'number', required: true, placeholder: '如 1280.50' },
+        { key: 'f4', label: '项目简称', field_type: 'text', required: false, placeholder: '选填，留空自动跳过' }
+      ]
+    },
+    {
+      id: 'rule-2',
+      name: '审计底稿复核记录',
+      description: '适用于年审工作底稿，强制包含科目编号与编制日期。',
+      separator: '-',
+      allowed_extensions: ['xlsx', 'docx', 'pdf'],
+      fields: [
+        { key: 'f1', label: '底稿索引号', field_type: 'text', required: true, placeholder: '如 ZB-01' },
+        { key: 'f2', label: '编制日期', field_type: 'date', required: true, placeholder: 'YYYYMMDD（勿含短横线）' },
+        { key: 'f3', label: '复核标记', field_type: 'text', required: false, placeholder: '如 二审定稿' }
+      ]
+    },
+    {
+      id: 'rule-3',
+      name: '银行回单单必填规则',
+      description: '仅 1 个必填项，上传时系统自动拼接北京时间与递增序号防止重名覆盖。',
+      separator: '_',
+      allowed_extensions: ['pdf', 'png', 'jpg'],
+      fields: [
+        { key: 'f1', label: '银行账户简称', field_type: 'text', required: true, placeholder: '如 招行基本户' },
+        { key: 'f2', label: '备注', field_type: 'text', required: false, placeholder: '选填' }
+      ]
+    }
+  ];
+
+  // Pre-ordered parent-before-child full-site folder tree (depth 1..3)
+  let folders = [
+    { id: 'f-10', library: 'learning', library_name: '启学指南', parent_id: '', name: '发票与报销规范', depth: 1, file_count: 6, rule_mode: 'custom', folder_rule_id: 'rule-1' },
+    { id: 'f-11', library: 'learning', library_name: '启学指南', parent_id: 'f-10', name: '差旅电子票据', depth: 2, file_count: 14, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-12', library: 'learning', library_name: '启学指南', parent_id: 'f-11', name: '2026Q4 高铁与机票', depth: 3, file_count: 23, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-13', library: 'learning', library_name: '启学指南', parent_id: 'f-11', name: '历史纸质扫描件（免规则）', depth: 3, file_count: 9, rule_mode: 'none', folder_rule_id: '' },
+    { id: 'f-14', library: 'learning', library_name: '启学指南', parent_id: 'f-10', name: '餐饮招待票据', depth: 2, file_count: 8, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-20', library: 'learning', library_name: '启学指南', parent_id: '', name: '年度审计底稿模板', depth: 1, file_count: 4, rule_mode: 'custom', folder_rule_id: 'rule-2' },
+    { id: 'f-21', library: 'learning', library_name: '启学指南', parent_id: 'f-20', name: '货币资金与银行函证', depth: 2, file_count: 11, rule_mode: 'custom', folder_rule_id: 'rule-3' },
+    { id: 'f-22', library: 'learning', library_name: '启学指南', parent_id: 'f-20', name: '收入与应收往来', depth: 2, file_count: 17, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-30', library: 'skills', library_name: 'Skill 仓库', parent_id: '', name: '财务对账技能集', depth: 1, file_count: 5, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-31', library: 'skills', library_name: 'Skill 仓库', parent_id: 'f-30', name: '发票核验样本库', depth: 2, file_count: 12, rule_mode: 'custom', folder_rule_id: 'rule-1' },
+    { id: 'f-32', library: 'skills', library_name: 'Skill 仓库', parent_id: 'f-30', name: '旧版调试脚本', depth: 2, file_count: 3, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-40', library: 'tools', library_name: '效率工具', parent_id: '', name: '交付成果模板包', depth: 1, file_count: 7, rule_mode: 'inherit', folder_rule_id: '' },
+    { id: 'f-41', library: 'tools', library_name: '效率工具', parent_id: 'f-40', name: 'Word 报告成稿范例', depth: 2, file_count: 5, rule_mode: 'custom', folder_rule_id: 'rule-2' }
+  ];
+
+  // State
+  let ruleSort = { key: '', direction: 'asc' };
+  let editingRuleId = rules[0].id; // null means creating new
+  let draftFields = [];
+  let validatorValues = {};
+  let toastTimer = null;
+
+  // Manage modal state
+  let manageRuleId = null;
+  let manageDraft = new Map();
+  let manageExpanded = new Set();
+  let manageActiveLib = '';
+  let manageStatusFilter = 'all';
+  let manageSearch = '';
+
+  const $ = id => document.getElementById(id);
+  const el = (tag, cls, text) => {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  };
+
+  function notify(msg) {
+    const t = $('toast');
+    t.textContent = msg;
+    t.classList.add('show');
+    clearTimeout(toastTimer);
+    toastTimer = setTimeout(() => t.classList.remove('show'), 2600);
+  }
+
+  // Theme toggle
+  const themeToggle = $('theme-toggle');
+  function applyTheme(next) {
+    document.documentElement.dataset.theme = next;
+    themeToggle.setAttribute('aria-pressed', String(next === 'dark'));
+    themeToggle.textContent = next === 'dark' ? '切换主题：深色' : '切换主题：浅色';
+  }
+  themeToggle.addEventListener('click', () => {
+    applyTheme(document.documentElement.dataset.theme === 'dark' ? 'light' : 'dark');
+  });
+  applyTheme('light');
+
+  // Rule helpers (aligned with site_shared.js cabinRuleHelpers)
+  function sampleFor(f) {
+    if (f.field_type === 'date') return '20261222';
+    if (f.field_type === 'number') return '1280.50';
+    return (f.label || '').trim() || '字段';
+  }
+  function sampleStamp() {
+    const d = new Date(), p = n => String(n).padStart(2, '0');
+    return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}—${p(d.getHours())}.${p(d.getMinutes())}`;
+  }
+  function isSingleRequired(fields) {
+    return fields.filter(f => f.required && f.label.trim()).length === 1;
+  }
+  function ruleFormatSummary(rule) {
+    const sep = rule.separator || '—';
+    return rule.fields.map(f => f.label + (f.required ? '' : '（选填）')).join(sep);
+  }
+  function ruleExample(rule) {
+    const sep = rule.separator || '—';
+    const ext = rule.allowed_extensions.length ? '.' + rule.allowed_extensions[0] : '.pdf';
+    return rule.fields.map(sampleFor).join(sep) + ext;
+  }
+  function ruleTypesText(rule) {
+    return rule.allowed_extensions.length
+      ? rule.allowed_extensions.map(e => e.toUpperCase()).join('、')
+      : '不限类型';
+  }
+  function validDate(value) {
+    const m = value.match(/^(\d{4})(\d{2})(\d{2})$/)
+      || value.match(/^(\d{4})[-.](\d{1,2})[-.](\d{1,2})$/)
+      || value.match(/^(\d{4})年(\d{1,2})月(\d{1,2})日$/);
+    if (!m) return false;
+    const y = +m[1], mo = +m[2], d = +m[3];
+    if (y < 1900 || y > 2100 || mo < 1 || mo > 12 || d < 1 || d > 31) return false;
+    const dt = new Date(y, mo - 1, d);
+    return dt.getFullYear() === y && dt.getMonth() === mo - 1 && dt.getDate() === d;
+  }
+  function validateField(field, raw, sep) {
+    const value = String(raw || '').trim(), label = field.label.trim() || '未命名字段';
+    if (!value) return field.required ? { value: '', error: `请填写必填字段「${label}」` } : { value: '', error: '' };
+    if (value.length > 60 || FORBIDDEN_RE.test(value)) {
+      return { value, error: `字段「${label}」须为 1 至 60 个合法文件名字符` };
+    }
+    if (sep && value.includes(sep)) {
+      if (field.field_type === 'date' && sep === '-') {
+        return { value, error: `字段「${label}」不能包含连接符「-」，日期请用 YYYYMMDD 或 YYYY.MM.DD` };
+      }
+      return { value, error: `字段「${label}」不能包含连接符「${sep}」` };
+    }
+    if (field.field_type === 'date' && !validDate(value)) {
+      const hint = sep === '-' ? '20261222 或 2026.12.22' : '20261222 或 2026-12-22';
+      return { value, error: `字段「${label}」请填写有效日期（例如 ${hint}）` };
+    }
+    if (field.field_type === 'number' && !NUMBER_RE.test(value)) {
+      return { value, error: `字段「${label}」请填写有效数字或金额（例如 1280 或 1280.50）` };
+    }
+    return { value, error: '' };
+  }
+
+  // Compute folder metadata & effective rules across the site
+  function getRuleName(id) {
+    const r = rules.find(x => x.id === id);
+    return r ? r.name : '';
+  }
+  function enrichFolders() {
+    const byId = new Map(folders.map(f => [f.id, f]));
+    const childCount = new Map();
+    folders.forEach(f => {
+      if (f.parent_id && byId.has(f.parent_id)) {
+        childCount.set(f.parent_id, (childCount.get(f.parent_id) || 0) + 1);
+      }
+    });
+    const effMap = new Map();
+    folders.forEach(f => {
+      const parts = [];
+      let cur = f;
+      while (cur) { parts.unshift(cur.name); cur = cur.parent_id ? byId.get(cur.parent_id) : null; }
+      f.path = parts.join(' / ');
+      f.parent_path = parts.slice(0, -1).join(' / ');
+      f.child_folder_count = childCount.get(f.id) || 0;
+      f.folder_rule_name = f.folder_rule_id ? getRuleName(f.folder_rule_id) : '';
+
+      const pEff = f.parent_id ? effMap.get(f.parent_id) : null;
+      let eff = { ruleId: '', ruleName: '', status: '', sourceId: '', sourceName: '', level: 0 };
+      if (f.rule_mode === 'custom' && f.folder_rule_id && getRuleName(f.folder_rule_id)) {
+        eff = { ruleId: f.folder_rule_id, ruleName: f.folder_rule_name, status: 'direct', sourceId: f.id, sourceName: f.name, level: f.depth };
+      } else if (f.rule_mode === 'none') {
+        eff = { ruleId: '', ruleName: '', status: pEff && pEff.ruleId ? 'disabled' : '', sourceId: f.id, sourceName: f.name, level: f.depth };
+      } else if (pEff && pEff.ruleId) {
+        eff = { ...pEff, status: 'inherited' };
+      }
+      effMap.set(f.id, eff);
+      f.effective_rule_id = eff.ruleId;
+    });
+    return effMap;
+  }
+
+  function countRuleUsage(ruleId) {
+    enrichFolders();
+    return folders.filter(f => f.effective_rule_id === ruleId).length;
+  }
+
+  // Render Rules Table
+  function renderRulesTable() {
+    enrichFolders();
+    $('rules-summary-meta').textContent = `${rules.length} 套规则 · 嵌套目录中层级越深（子文件夹）规则优先级越高`;
+    const ordered = rules.slice();
+    if (ruleSort.key) {
+      ordered.sort((a, b) => {
+        let cmp = 0;
+        if (ruleSort.key === 'count') {
+          cmp = countRuleUsage(a.id) - countRuleUsage(b.id);
+        } else {
+          const av = ruleSort.key === 'name' ? a.name : ruleSort.key === 'format' ? ruleFormatSummary(a) : ruleTypesText(a);
+          const bv = ruleSort.key === 'name' ? b.name : ruleSort.key === 'format' ? ruleFormatSummary(b) : ruleTypesText(b);
+          cmp = av.localeCompare(bv, 'zh-CN', { numeric: true, sensitivity: 'base' });
+        }
+        return ruleSort.direction === 'desc' ? -cmp : cmp;
+      });
+    }
+
+    document.querySelectorAll('.sort-btn').forEach(btn => {
+      const mark = btn.querySelector('.sort-mark');
+      if (btn.dataset.sort === ruleSort.key) {
+        mark.textContent = ruleSort.direction === 'asc' ? '↑' : '↓';
+      } else {
+        mark.textContent = '';
+      }
+    });
+
+    const tbody = $('rules-tbody');
+    tbody.replaceChildren();
+    if (!ordered.length) {
+      const tr = el('tr');
+      const td = el('td', '', '尚未设置任何规则文件夹，请点击右上角「新建规则文件夹」创建。');
+      td.colSpan = 5;
+      td.style.color = 'var(--muted)';
+      td.style.textAlign = 'center';
+      tr.append(td);
+      tbody.append(tr);
+      return;
+    }
+
+    ordered.forEach(rule => {
+      const tr = el('tr', rule.id === editingRuleId ? 'is-editing' : '');
+      const nameTd = el('td');
+      const nameMeta = el('div', 'admin-rule-table-meta');
+      nameMeta.append(el('strong', '', rule.name));
+      if (rule.description) nameMeta.append(el('small', '', rule.description));
+      nameTd.append(nameMeta);
+
+      const fmtTd = el('td');
+      const fmtMeta = el('div', 'admin-rule-table-meta');
+      fmtMeta.append(el('span', '', ruleFormatSummary(rule)));
+      fmtMeta.append(el('small', '', `连接符「${rule.separator}」 · 示例：${ruleExample(rule)}`));
+      fmtTd.append(fmtMeta);
+
+      const typeTd = el('td', '', ruleTypesText(rule));
+      const used = countRuleUsage(rule.id);
+      const countTd = el('td', 'num', `${used} 个`);
+
+      const opsTd = el('td');
+      const ops = el('div', 'admin-row-actions');
+      const editBtn = el('button', 'btn sm', '编辑');
+      editBtn.type = 'button';
+      editBtn.addEventListener('click', () => {
+        loadBuilder(rule.id);
+        $('builder-card').scrollIntoView({ behavior: 'smooth', block: 'start' });
+      });
+
+      const manageBtn = el('button', 'btn sm', '管理');
+      manageBtn.type = 'button';
+      manageBtn.addEventListener('click', () => openManageModal(rule.id));
+
+      const delBtn = el('button', 'btn sm danger-link', '删除');
+      delBtn.type = 'button';
+      delBtn.addEventListener('click', () => {
+        if (!window.confirm(`确认删除规则文件夹「${rule.name}」？已关联该规则的文件夹将自动回退为继承上级。`)) return;
+        rules = rules.filter(r => r.id !== rule.id);
+        folders.forEach(f => {
+          if (f.folder_rule_id === rule.id) {
+            f.rule_mode = 'inherit';
+            f.folder_rule_id = '';
+          }
+        });
+        if (editingRuleId === rule.id) loadBuilder(rules[0] ? rules[0].id : null);
+        renderRulesTable();
+        notify(`规则「${rule.name}」已删除`);
+      });
+
+      ops.append(editBtn, manageBtn, delBtn);
+      opsTd.append(ops);
+      tr.append(nameTd, fmtTd, typeTd, countTd, opsTd);
+      tbody.append(tr);
+    });
+  }
+
+  document.querySelectorAll('.sort-btn').forEach(btn => {
+    btn.addEventListener('click', () => {
+      const k = btn.dataset.sort;
+      if (ruleSort.key === k) ruleSort.direction = ruleSort.direction === 'asc' ? 'desc' : 'asc';
+      else { ruleSort.key = k; ruleSort.direction = k === 'count' ? 'desc' : 'asc'; }
+      renderRulesTable();
+    });
+  });
+
+  // Rule Builder
+  const sepChipsEl = $('sep-chips');
+  const extChipsEl = $('ext-chips');
+  const sepButtons = [];
+  const extButtons = [];
+
+  SEP_PRESETS.forEach(([val, label]) => {
+    const btn = el('button', 'admin-rule-chip', label);
+    btn.type = 'button';
+    btn.addEventListener('click', () => { $('rule-sep').value = val; updateBuilderPreview(); });
+    sepButtons.push({ val, btn });
+    sepChipsEl.append(btn);
+  });
+  COMMON_EXTS.forEach(ext => {
+    const btn = el('button', 'admin-rule-chip', ext.toUpperCase());
+    btn.type = 'button';
+    btn.addEventListener('click', () => {
+      const cur = parseExts();
+      const pos = cur.indexOf(ext);
+      if (pos >= 0) cur.splice(pos, 1);
+      else cur.push(ext);
+      $('rule-exts').value = cur.join(', ');
+      updateBuilderPreview();
+    });
+    extButtons.push({ ext, btn });
+    extChipsEl.append(btn);
+  });
+
+  function parseExts() {
+    return ($('rule-exts').value || '')
+      .split(/[,，;\s；]+/)
+      .map(x => x.trim().toLowerCase().replace(/^\.+/, ''))
+      .filter((x, i, arr) => x && arr.indexOf(x) === i);
+  }
+
+  function syncBuilderChips() {
+    const sep = $('rule-sep').value;
+    sepButtons.forEach(({ val, btn }) => btn.setAttribute('aria-pressed', String(sep === val)));
+    const exts = parseExts();
+    extButtons.forEach(({ ext, btn }) => btn.setAttribute('aria-pressed', String(exts.includes(ext))));
+  }
+
+  function renderValidator() {
+    const wrap = $('validator-inputs');
+    const sep = $('rule-sep').value || '—';
+    const valid = draftFields.filter(f => f.label.trim());
+    const exts = $('rule-limit-ext').checked ? parseExts() : [];
+    const extDot = exts.length ? '.' + exts[0] : '.pdf';
+    wrap.replaceChildren();
+    valid.forEach((f, idx) => {
+      const k = f.key || `tmp-${idx}`;
+      if (!(k in validatorValues)) validatorValues[k] = sampleFor(f);
+      const box = el('div', 'admin-field');
+      const lbl = el('label', '', `${f.label.trim()}（${f.required ? '必填' : '选填'} · ${TYPE_LABELS[f.field_type]}）`);
+      const inp = el('input');
+      inp.type = 'text';
+      inp.value = validatorValues[k];
+      inp.placeholder = f.placeholder || `输入${f.label.trim()}`;
+      inp.addEventListener('input', () => {
+        validatorValues[k] = inp.value;
+        updateValidatorResult(valid, sep, extDot);
+      });
+      box.append(lbl, inp);
+      wrap.append(box);
+    });
+    updateValidatorResult(valid, sep, extDot);
+  }
+
+  function updateValidatorResult(valid, sep, extDot) {
+    const out = $('validator-result');
+    if (!valid.length) {
+      out.className = 'validator-result is-error';
+      out.textContent = '请先在上方添加至少 1 个命名字段。';
+      return;
+    }
+    const parts = [];
+    let firstErr = '';
+    valid.forEach((f, idx) => {
+      const k = f.key || `tmp-${idx}`;
+      const res = validateField(f, validatorValues[k], sep);
+      if (res.error && !firstErr) firstErr = res.error;
+      if (res.value) parts.push(res.value);
+    });
+    let composed = parts.length ? parts.join(sep) + extDot : '';
+    if (!firstErr && composed.length > 160) firstErr = '按规则生成的文件名超过 160 个字符限制，请精简字段内容';
+    if (firstErr) {
+      out.className = 'validator-result is-error';
+      out.textContent = '校验未通过：' + firstErr;
+      return;
+    }
+    out.className = 'validator-result';
+    out.replaceChildren(el('span', '', '校验通过，将保存为：'));
+    if (isSingleRequired(valid) && composed) {
+      const stem = composed.slice(0, composed.length - extDot.length);
+      out.append(el('code', '', `${stem}${sep}${sampleStamp()}（1）${extDot}`));
+    } else {
+      out.append(el('code', '', composed));
+    }
+  }
+
+  function updateBuilderPreview() {
+    const box = $('rule-preview-box');
+    const sep = $('rule-sep').value || '—';
+    const valid = draftFields.filter(f => f.label.trim());
+    const limitOn = $('rule-limit-ext').checked;
+    const types = limitOn ? parseExts() : [];
+    const ext = types.length ? '.' + types[0] : '.pdf';
+    const fmt = valid.map(f => f.label.trim() + (f.required ? '' : '（选填）')).join(sep);
+    const fullSample = valid.length ? valid.map(sampleFor).join(sep) + ext : '请至少填写 1 个字段名称';
+    const reqOnly = valid.filter(f => f.required);
+    const reqSample = reqOnly.length && reqOnly.length < valid.length ? reqOnly.map(sampleFor).join(sep) + ext : '';
+
+    box.replaceChildren();
+    const l1 = el('div', '', '命名格式：'); l1.append(el('strong', '', fmt || '—'));
+    const l2 = el('div', '', '完整示例：'); l2.append(el('strong', '', fullSample));
+    box.append(l1, l2);
+    if (reqSample) {
+      const l3 = el('div', '', '选填留空示例：'); l3.append(el('strong', '', reqSample));
+      box.append(l3);
+    }
+    const typeDesc = limitOn
+      ? (types.length ? types.map(e => '.' + e).join('、') : '请至少填写或勾选 1 个文件后缀')
+      : '不限文件类型';
+    box.append(el('div', '', '接收类型：' + typeDesc));
+    if (isSingleRequired(valid)) {
+      box.append(el('span', 'preview-badge', `单必填字段自动防重名：末尾追加 ${sep}${sampleStamp()}（1）`));
+    }
+    syncBuilderChips();
+    renderValidator();
+  }
+
+  function renderFieldRows() {
+    const list = $('fields-list');
+    list.replaceChildren();
+    draftFields.forEach((entry, idx) => {
+      const row = el('div', 'admin-rule-field-row');
+      const idxSpan = el('span', 'admin-rule-idx', '#' + (idx + 1));
+
+      const labelInput = el('input');
+      labelInput.type = 'text';
+      labelInput.maxLength = 30;
+      labelInput.required = true;
+      labelInput.placeholder = '字段名（如 姓名）';
+      labelInput.value = entry.label;
+      labelInput.setAttribute('aria-label', `第 ${idx + 1} 个字段名称`);
+      labelInput.addEventListener('input', () => { entry.label = labelInput.value; updateBuilderPreview(); });
+
+      const typeSelect = el('select');
+      typeSelect.setAttribute('aria-label', `第 ${idx + 1} 个字段类型`);
+      [['text', '普通文本'], ['date', '日期'], ['number', '数字/金额']].forEach(([v, t]) => {
+        const opt = el('option', '', t); opt.value = v; typeSelect.append(opt);
+      });
+      typeSelect.value = entry.field_type || 'text';
+      typeSelect.addEventListener('change', () => {
+        entry.field_type = typeSelect.value;
+        validatorValues[entry.key || `tmp-${idx}`] = sampleFor(entry);
+        updateBuilderPreview();
+      });
+
+      const reqLabel = el('label', 'admin-rule-field-req');
+      const reqCheck = el('input');
+      reqCheck.type = 'checkbox';
+      reqCheck.checked = !!entry.required;
+      reqCheck.addEventListener('change', () => { entry.required = reqCheck.checked; updateBuilderPreview(); });
+      reqLabel.append(reqCheck, el('span', '', '必填'));
+
+      const hintInput = el('input');
+      hintInput.type = 'text';
+      hintInput.maxLength = 60;
+      hintInput.placeholder = '填写提示词（选填）';
+      hintInput.value = entry.placeholder || '';
+      hintInput.setAttribute('aria-label', `第 ${idx + 1} 个字段提示词`);
+      hintInput.addEventListener('input', () => { entry.placeholder = hintInput.value; });
+
+      const ops = el('div', 'admin-rule-field-ops');
+      const up = el('button', 'btn sm', '↑');
+      up.type = 'button'; up.disabled = idx === 0; up.title = '上移'; up.setAttribute('aria-label', '上移字段');
+      up.addEventListener('click', () => {
+        if (idx === 0) return;
+        [draftFields[idx - 1], draftFields[idx]] = [draftFields[idx], draftFields[idx - 1]];
+        renderFieldRows();
+      });
+      const down = el('button', 'btn sm', '↓');
+      down.type = 'button'; down.disabled = idx === draftFields.length - 1; down.title = '下移'; down.setAttribute('aria-label', '下移字段');
+      down.addEventListener('click', () => {
+        if (idx === draftFields.length - 1) return;
+        [draftFields[idx + 1], draftFields[idx]] = [draftFields[idx], draftFields[idx + 1]];
+        renderFieldRows();
+      });
+      const del = el('button', 'btn sm', '×');
+      del.type = 'button'; del.disabled = draftFields.length <= 1; del.title = '删除字段'; del.setAttribute('aria-label', '删除字段');
+      del.addEventListener('click', () => {
+        if (draftFields.length <= 1) return;
+        draftFields.splice(idx, 1);
+        renderFieldRows();
+      });
+      ops.append(up, down, del);
+      row.append(idxSpan, labelInput, typeSelect, reqLabel, hintInput, ops);
+      list.append(row);
+    });
+    updateBuilderPreview();
+  }
+
+  function loadBuilder(ruleId) {
+    editingRuleId = ruleId;
+    validatorValues = {};
+    $('builder-error').hidden = true;
+    const rule = ruleId ? rules.find(r => r.id === ruleId) : null;
+    if (rule) {
+      $('builder-title').textContent = `编辑规则文件夹 · ${rule.name}`;
+      $('btn-save-rule').textContent = '保存规则更新';
+      $('btn-open-manage-current').hidden = false;
+      $('rule-name').value = rule.name;
+      $('rule-desc').value = rule.description || '';
+      $('rule-sep').value = rule.separator || '—';
+      const hasExt = rule.allowed_extensions.length > 0;
+      $('rule-limit-ext').checked = hasExt;
+      $('rule-exts').value = hasExt ? rule.allowed_extensions.join(', ') : '';
+      draftFields = rule.fields.map(f => ({ ...f }));
+    } else {
+      $('builder-title').textContent = '新建规则文件夹';
+      $('btn-save-rule').textContent = '创建规则文件夹';
+      $('btn-open-manage-current').hidden = true;
+      $('rule-name').value = '';
+      $('rule-desc').value = '';
+      $('rule-sep').value = '—';
+      $('rule-limit-ext').checked = false;
+      $('rule-exts').value = '';
+      draftFields = [{ key: 'f1', label: '', field_type: 'text', required: true, placeholder: '' }];
+    }
+    $('ext-wrap').hidden = !$('rule-limit-ext').checked;
+    renderFieldRows();
+    renderRulesTable();
+  }
+
+  $('rule-sep').addEventListener('input', updateBuilderPreview);
+  $('rule-exts').addEventListener('input', updateBuilderPreview);
+  $('rule-limit-ext').addEventListener('change', () => {
+    $('ext-wrap').hidden = !$('rule-limit-ext').checked;
+    updateBuilderPreview();
+  });
+  $('btn-add-field').addEventListener('click', () => {
+    if (draftFields.length >= 12) { notify('最多设置 12 个命名字段'); return; }
+    draftFields.push({ key: 'f' + (Date.now() % 100000), label: '', field_type: 'text', required: false, placeholder: '' });
+    renderFieldRows();
+    const last = $('fields-list').querySelector('.admin-rule-field-row:last-child input[type="text"]');
+    if (last) last.focus();
+  });
+  $('btn-new-rule').addEventListener('click', () => {
+    loadBuilder(null);
+    $('rule-name').focus();
+  });
+  $('btn-reset-builder').addEventListener('click', () => {
+    loadBuilder(editingRuleId);
+    notify('已恢复当前构建器表单');
+  });
+  $('btn-open-manage-current').addEventListener('click', () => {
+    if (editingRuleId) openManageModal(editingRuleId);
+  });
+
+  $('rule-builder-form').addEventListener('submit', e => {
+    e.preventDefault();
+    const errEl = $('builder-error');
+    const showErr = msg => { errEl.textContent = msg; errEl.hidden = false; };
+    const name = $('rule-name').value.trim();
+    const desc = $('rule-desc').value.trim();
+    const sep = $('rule-sep').value;
+    const limitOn = $('rule-limit-ext').checked;
+    const exts = limitOn ? parseExts() : [];
+
+    if (!name) return showErr('请填写规则名称。');
+    if (rules.some(r => r.id !== editingRuleId && r.name.toLowerCase() === name.toLowerCase())) {
+      return showErr(`已存在同名规则「${name}」，请更换名称。`);
+    }
+    if (!sep) return showErr('请填写字段连接符。');
+    if (limitOn && !exts.length) return showErr('勾选限制文件类型后，请至少填写或勾选 1 个允许的文件后缀。');
+    const cleanedFields = draftFields.map((f, i) => ({
+      key: 'f' + (i + 1),
+      label: f.label.trim(),
+      field_type: f.field_type || 'text',
+      required: !!f.required,
+      placeholder: (f.placeholder || '').trim()
+    }));
+    if (cleanedFields.some(f => !f.label)) return showErr('存在未填写名称的命名字段，请补充或删除空行。');
+    if (!cleanedFields.some(f => f.required)) return showErr('至少需要将 1 个命名字段设为必填。');
+
+    errEl.hidden = true;
+    if (editingRuleId) {
+      const target = rules.find(r => r.id === editingRuleId);
+      if (target) {
+        Object.assign(target, { name, description: desc, separator: sep, allowed_extensions: exts, fields: cleanedFields });
+      }
+      notify(`规则文件夹「${name}」已更新`);
+    } else {
+      const created = {
+        id: 'rule-' + (nextRuleSeq++),
+        name, description: desc, separator: sep, allowed_extensions: exts, fields: cleanedFields
+      };
+      rules.push(created);
+      editingRuleId = created.id;
+      notify(`规则文件夹「${name}」已创建`);
+    }
+    loadBuilder(editingRuleId);
+  });
+
+  // Duplicate rule naming algorithm (aligned with folder_rules.py next_duplicate_rule_name)
+  function nextDuplicateRuleName(sourceName) {
+    const base = (sourceName || '').trim() || '规则文件夹';
+    const existing = new Set(rules.map(r => r.name.toLowerCase()));
+    for (let i = 1; i < 1000; i++) {
+      const suffix = i === 1 ? ' 副本' : ` 副本 ${i}`;
+      const prefix = base.slice(0, Math.max(1, 80 - suffix.length)).trimEnd() || base.slice(0, 1);
+      const candidate = prefix + suffix;
+      if (!existing.has(candidate.toLowerCase())) return candidate;
+    }
+    return base + ' 副本';
+  }
+
+  // Batch Tree Manage Modal (aligned with site_admin.js manageFolderRuleFolders)
+  const manageDialog = $('rule-manage-dialog');
+
+  function resetManageDraft() {
+    manageDraft.clear();
+    folders.forEach(f => {
+      manageDraft.set(f.id, {
+        mode: f.rule_mode,
+        ruleId: f.folder_rule_id || '',
+        ruleName: f.folder_rule_id ? getRuleName(f.folder_rule_id) : ''
+      });
+    });
+  }
+
+  function getTreeLookups() {
+    const byId = new Map(folders.map(f => [f.id, f]));
+    const childrenByParent = new Map();
+    folders.forEach(f => {
+      if (f.parent_id && byId.has(f.parent_id)) {
+        if (!childrenByParent.has(f.parent_id)) childrenByParent.set(f.parent_id, []);
+        childrenByParent.get(f.parent_id).push(f.id);
+      }
+    });
+    return { byId, childrenByParent };
+  }
+
+  function computeManagePreview(ruleId) {
+    const { childrenByParent } = getTreeLookups();
+    const result = new Map();
+    let directCount = 0, inheritedCount = 0;
+
+    folders.forEach(f => {
+      const parentState = f.parent_id ? result.get(f.parent_id) : null;
+      const parentEff = parentState && parentState.eff.ruleId ? parentState.eff : null;
+      const d = manageDraft.get(f.id);
+      let eff;
+      if (d.mode === 'custom' && d.ruleId) {
+        eff = { ruleId: d.ruleId, ruleName: d.ruleName || getRuleName(d.ruleId), status: 'direct', sourceId: f.id, sourceName: f.name, level: f.depth };
+      } else if (d.mode === 'none') {
+        eff = { ruleId: '', ruleName: '', status: parentEff ? 'disabled' : '', sourceId: f.id, sourceName: f.name, level: f.depth };
+      } else if (parentEff) {
+        eff = { ...parentEff, status: 'inherited' };
+      } else {
+        eff = { ruleId: '', ruleName: '', status: '', sourceId: '', sourceName: '', level: 0 };
+      }
+      if (eff.ruleId === ruleId) {
+        if (eff.status === 'direct') directCount++;
+        else if (eff.status === 'inherited') inheritedCount++;
+      }
+      const changed = d.mode !== f.rule_mode || d.ruleId !== (f.folder_rule_id || '');
+      const rowChanged = changed || ((f.effective_rule_id === ruleId) !== (eff.ruleId === ruleId));
+      result.set(f.id, { eff, parentEff, checked: eff.ruleId === ruleId, changed, rowChanged, draft: d });
+    });
+
+    const desc = new Map();
+    for (let i = folders.length - 1; i >= 0; i--) {
+      const node = folders[i];
+      const kids = childrenByParent.get(node.id) || [];
+      let total = 0, active = 0, chCount = 0;
+      kids.forEach(cid => {
+        const cs = result.get(cid), cd = desc.get(cid);
+        total += 1 + cd.total;
+        active += (cs.checked ? 1 : 0) + cd.active;
+        chCount += (cs.rowChanged ? 1 : 0) + cd.changed;
+      });
+      desc.set(node.id, { total, active, changed: chCount });
+    }
+    return { map: result, desc, directCount, inheritedCount };
+  }
+
+  function collectManageChanges(ruleId, previewMap) {
+    const applyIds = [], removeIds = [], restoreIds = [];
+    folders.forEach(f => {
+      const d = manageDraft.get(f.id);
+      if (d.mode === f.rule_mode && d.ruleId === (f.folder_rule_id || '')) return;
+      if (d.mode === 'custom' && d.ruleId === ruleId) applyIds.push(f.id);
+      else if (d.mode === 'inherit' && f.rule_mode === 'none' && previewMap.get(f.id).eff.ruleId === ruleId) restoreIds.push(f.id);
+      else removeIds.push(f.id);
+    });
+    return { apply_ids: applyIds, remove_ids: removeIds, restore_inherit_ids: restoreIds };
+  }
+
+  function toggleManageFolder(rule, f, wantChecked, previewMap) {
+    const state = previewMap.get(f.id);
+    const parentEff = state.parentEff;
+    const parentUsesThis = !!(parentEff && parentEff.ruleId === rule.id);
+    if (wantChecked) {
+      if (parentUsesThis) {
+        if (f.rule_mode === 'custom' && f.folder_rule_id === rule.id) {
+          manageDraft.set(f.id, { mode: 'custom', ruleId: rule.id, ruleName: rule.name });
+        } else {
+          manageDraft.set(f.id, { mode: 'inherit', ruleId: '', ruleName: '' });
+        }
+      } else {
+        manageDraft.set(f.id, { mode: 'custom', ruleId: rule.id, ruleName: rule.name });
+      }
+    } else {
+      if (parentUsesThis) {
+        // Unchecking a child under an active parent automatically marks it as none (disable inheritance)
+        manageDraft.set(f.id, { mode: 'none', ruleId: '', ruleName: '' });
+      } else if (f.rule_mode === 'custom' && f.folder_rule_id && f.folder_rule_id !== rule.id) {
+        manageDraft.set(f.id, { mode: f.rule_mode, ruleId: f.folder_rule_id, ruleName: f.folder_rule_name || '' });
+      } else if (f.rule_mode === 'none') {
+        manageDraft.set(f.id, { mode: 'none', ruleId: '', ruleName: '' });
+      } else {
+        manageDraft.set(f.id, { mode: 'inherit', ruleId: '', ruleName: '' });
+      }
+    }
+  }
+
+  function describeManageRow(ruleId, f, state) {
+    const eff = state.eff, d = state.draft, origActive = f.effective_rule_id === ruleId;
+    if (state.changed) {
+      if (d.mode === 'custom' && d.ruleId === ruleId) {
+        if (f.rule_mode === 'custom' && f.folder_rule_id && f.folder_rule_id !== ruleId) {
+          return { text: `将从「${f.folder_rule_name}」切换为本规则`, cls: 'is-switch' };
+        }
+        return { text: '将应用本规则', cls: 'is-apply' };
+      }
+      if (d.mode === 'inherit' && f.rule_mode === 'none' && eff.ruleId === ruleId) {
+        return { text: '将恢复继承本规则', cls: 'is-apply' };
+      }
+      if (d.mode === 'none' && state.parentEff && state.parentEff.ruleId === ruleId) {
+        return { text: '将排除本规则（禁用继承）', cls: 'is-remove' };
+      }
+      return { text: '将移除本规则', cls: 'is-remove' };
+    }
+    if (origActive && !state.checked) return { text: '随上级解除本规则', cls: 'is-remove' };
+    if (!origActive && state.checked && eff.status === 'inherited') return { text: `将继承自「${eff.sourceName}」`, cls: 'is-apply' };
+    if (eff.ruleId === ruleId) {
+      return eff.status === 'direct' ? { text: '直接应用', cls: 'is-direct' } : { text: `继承自「${eff.sourceName}」`, cls: 'is-inherited' };
+    }
+    if (eff.ruleId) return { text: `${eff.status === 'direct' ? '其他规则 · ' : '继承其他规则 · '}${eff.ruleName}`, cls: 'is-other' };
+    if (eff.status === 'disabled') return { text: '已禁用规则', cls: 'is-disabled' };
+    return { text: '未应用', cls: 'is-none' };
+  }
+
+  function renderManageTree(focusKey) {
+    const rule = rules.find(r => r.id === manageRuleId);
+    if (!rule) return;
+    enrichFolders();
+    const { byId, childrenByParent } = getTreeLookups();
+    const hasNested = childrenByParent.size > 0;
+    const preview = computeManagePreview(rule.id);
+    const pmap = preview.map, dmap = preview.desc;
+    const diff = collectManageChanges(rule.id, pmap);
+    const pendingTotal = diff.apply_ids.length + diff.remove_ids.length + diff.restore_inherit_ids.length;
+
+    $('manage-rule-summary').textContent = `${ruleFormatSummary(rule)}  ·  ${ruleTypesText(rule)}`;
+    $('manage-rule-stats').textContent = `当前生效 ${preview.directCount + preview.inheritedCount} 个文件夹（直接应用 ${preview.directCount} 个，继承 ${preview.inheritedCount} 个 / 共 ${folders.length} 个）`;
+
+    const badge = $('manage-pending-badge');
+    if (pendingTotal) {
+      const parts = [];
+      const addN = diff.apply_ids.length + diff.restore_inherit_ids.length;
+      if (addN) parts.push(`+${addN} 应用`);
+      if (diff.remove_ids.length) parts.push(`-${diff.remove_ids.length} 移除/排除`);
+      badge.textContent = '待保存：' + parts.join(' · ');
+      badge.hidden = false;
+    } else {
+      badge.hidden = true;
+    }
+
+    const footPreview = $('manage-change-preview');
+    if (pendingTotal) {
+      const segs = [];
+      if (diff.apply_ids.length) segs.push(`新应用 ${diff.apply_ids.length} 个`);
+      if (diff.restore_inherit_ids.length) segs.push(`恢复继承 ${diff.restore_inherit_ids.length} 个`);
+      if (diff.remove_ids.length) segs.push(`移除或禁用继承 ${diff.remove_ids.length} 个`);
+      footPreview.replaceChildren(el('strong', '', '待保存变更摘要：'), el('span', '', segs.join('，')));
+    } else {
+      footPreview.textContent = '当前无待保存变更';
+    }
+
+    $('btn-clear-all-apply').disabled = preview.directCount === 0;
+    $('btn-reset-manage').disabled = pendingTotal === 0;
+
+    // Library filter chips
+    const libBar = $('manage-lib-bar');
+    libBar.replaceChildren();
+    const allBtn = el('button', 'admin-rule-chip', `全部栏目 (${folders.length})`);
+    allBtn.type = 'button';
+    allBtn.setAttribute('aria-pressed', String(manageActiveLib === ''));
+    allBtn.addEventListener('click', () => { manageActiveLib = ''; renderManageTree(); });
+    libBar.append(allBtn);
+
+    libraries.forEach(lib => {
+      const libFolders = folders.filter(f => f.library === lib.id);
+      const libActive = libFolders.filter(f => pmap.get(f.id).checked).length;
+      const chip = el('button', 'admin-rule-chip', `${lib.name} (${libActive ? libActive + '/' : ''}${libFolders.length})`);
+      chip.type = 'button';
+      chip.setAttribute('aria-pressed', String(manageActiveLib === lib.id));
+      chip.addEventListener('click', () => { manageActiveLib = lib.id; renderManageTree(); });
+      libBar.append(chip);
+    });
+
+    const kw = manageSearch.trim().toLowerCase();
+    const isFlat = !!(kw || manageStatusFilter !== 'all');
+    $('manage-tree-ops').hidden = !hasNested;
+    if (hasNested) {
+      const scopeParents = folders.filter(f => (!manageActiveLib || f.library === manageActiveLib) && childrenByParent.has(f.id));
+      $('btn-expand-all').disabled = isFlat || !scopeParents.length || scopeParents.every(f => manageExpanded.has(f.id));
+      $('btn-collapse-all').disabled = isFlat || !scopeParents.some(f => manageExpanded.has(f.id));
+    }
+
+    let visible;
+    if (isFlat) {
+      visible = folders.filter(f => {
+        if (manageActiveLib && f.library !== manageActiveLib) return false;
+        const st = pmap.get(f.id);
+        if (manageStatusFilter === 'active' && !st.checked) return false;
+        if (manageStatusFilter === 'inactive' && st.checked) return false;
+        if (kw && !f.name.toLowerCase().includes(kw) && !f.path.toLowerCase().includes(kw) && !f.library_name.toLowerCase().includes(kw)) return false;
+        return true;
+      });
+    } else {
+      const shownIds = new Set();
+      visible = folders.filter(f => {
+        if (manageActiveLib && f.library !== manageActiveLib) return false;
+        const isRoot = !f.parent_id || !byId.has(f.parent_id);
+        const showRow = isRoot || (shownIds.has(f.parent_id) && manageExpanded.has(f.parent_id));
+        if (showRow) shownIds.add(f.id);
+        return showRow;
+      });
+    }
+
+    const treeBox = $('manage-tree-box');
+    treeBox.replaceChildren();
+    if (!visible.length) {
+      treeBox.append(el('p', 'admin-hint', '当前筛选条件下没有匹配的文件夹。'));
+      return;
+    }
+
+    let lastLib = '', focusTarget = null;
+    const showToggleCol = !isFlat && hasNested;
+
+    visible.forEach(f => {
+      if (f.library !== lastLib) {
+        lastLib = f.library;
+        treeBox.append(el('div', 'admin-rule-manage-group', f.library_name));
+      }
+      const st = pmap.get(f.id), dInfo = dmap.get(f.id), pillInfo = describeManageRow(rule.id, f, st);
+      const kids = childrenByParent.get(f.id) || [], hasKids = kids.length > 0, isOpen = hasKids && manageExpanded.has(f.id);
+
+      const row = el('div', 'admin-rule-manage-row' + (st.rowChanged ? ' is-changed' : '') + (showToggleCol ? '' : ' is-flat') + (isOpen ? ' is-expanded' : ''));
+      row.style.setProperty('--depth', String(isFlat ? 0 : Math.max(0, f.depth - 1)));
+
+      if (showToggleCol) {
+        if (hasKids) {
+          const tBtn = el('button', 'admin-rule-manage-toggle' + (isOpen ? ' is-open' : ''), '▸');
+          tBtn.type = 'button';
+          tBtn.setAttribute('aria-expanded', String(isOpen));
+          tBtn.setAttribute('aria-label', `${isOpen ? '收起子文件夹' : '展开子文件夹'}：${f.path}`);
+          tBtn.addEventListener('click', () => {
+            if (manageExpanded.has(f.id)) manageExpanded.delete(f.id);
+            else manageExpanded.add(f.id);
+            renderManageTree('toggle:' + f.id);
+          });
+          if (focusKey === 'toggle:' + f.id) focusTarget = tBtn;
+          row.append(tBtn);
+        } else {
+          const spacer = el('span', 'admin-rule-manage-toggle-spacer');
+          spacer.setAttribute('aria-hidden', 'true');
+          row.append(spacer);
+        }
+      }
+
+      const checkWrap = el('label', 'admin-rule-manage-check');
+      const cb = el('input');
+      cb.type = 'checkbox';
+      cb.checked = st.checked;
+      cb.setAttribute('aria-label', `${st.checked ? '移除规则' : '应用规则'}：${f.library_name} / ${f.path}`);
+      cb.addEventListener('change', () => {
+        toggleManageFolder(rule, f, cb.checked, pmap);
+        renderManageTree('check:' + f.id);
+      });
+      if (focusKey === 'check:' + f.id) focusTarget = cb;
+
+      const info = el('span', 'admin-rule-manage-info');
+      const titleLine = el('span', 'admin-rule-manage-name');
+      titleLine.append(el('strong', '', f.name));
+      info.append(titleLine);
+
+      const metaParts = [];
+      if (f.parent_path && (isFlat || f.depth > 1)) metaParts.push(f.parent_path);
+      if (hasKids && !isOpen && !isFlat) {
+        if (dInfo.total > kids.length) metaParts.push(`${kids.length} 个直接子夹 / 共 ${dInfo.total} 个下级`);
+        else metaParts.push(`${kids.length} 个子夹`);
+        if (st.checked && dInfo.active < dInfo.total) metaParts.push(`下级已排除 ${dInfo.total - dInfo.active} 个`);
+        else if (!st.checked && dInfo.active > 0) metaParts.push(`含 ${dInfo.active} 个下级生效`);
+        if (dInfo.changed > 0) metaParts.push(`含 ${dInfo.changed} 处下级待保存`);
+      } else if (f.child_folder_count) {
+        metaParts.push(`${f.child_folder_count} 个子夹`);
+      }
+      metaParts.push(`${f.file_count} 个文件`);
+      info.append(el('small', '', metaParts.join(' · ')));
+
+      checkWrap.append(cb, info);
+      row.append(checkWrap, el('span', 'admin-rule-manage-pill ' + pillInfo.cls, pillInfo.text));
+      treeBox.append(row);
+    });
+
+    if (focusTarget) focusTarget.focus({ preventScroll: true });
+  }
+
+  function openManageModal(ruleId) {
+    const rule = rules.find(r => r.id === ruleId);
+    if (!rule) return;
+    enrichFolders();
+    manageRuleId = rule.id;
+    manageActiveLib = '';
+    manageStatusFilter = 'all';
+    manageSearch = '';
+    manageExpanded = new Set(); // Multi-level folders collapse by default showing only top-level
+    $('manage-search').value = '';
+    $('manage-status-filter').value = 'all';
+    $('manage-copy-note').hidden = true;
+    $('manage-dialog-title').textContent = `管理规则 · ${rule.name}`;
+    resetManageDraft();
+    renderManageTree();
+    manageDialog.showModal();
+  }
+
+  $('manage-search').addEventListener('input', e => { manageSearch = e.target.value; renderManageTree(); });
+  $('manage-status-filter').addEventListener('change', e => { manageStatusFilter = e.target.value; renderManageTree(); });
+  $('btn-expand-all').addEventListener('click', () => {
+    const { childrenByParent } = getTreeLookups();
+    folders.forEach(f => {
+      if ((!manageActiveLib || f.library === manageActiveLib) && childrenByParent.has(f.id)) manageExpanded.add(f.id);
+    });
+    renderManageTree();
+  });
+  $('btn-collapse-all').addEventListener('click', () => {
+    folders.forEach(f => { if (!manageActiveLib || f.library === manageActiveLib) manageExpanded.delete(f.id); });
+    renderManageTree();
+  });
+  $('btn-clear-all-apply').addEventListener('click', () => {
+    folders.forEach(f => {
+      if (f.rule_mode === 'custom' && f.folder_rule_id === manageRuleId) {
+        manageDraft.set(f.id, { mode: 'inherit', ruleId: '', ruleName: '' });
+      } else {
+        manageDraft.set(f.id, { mode: f.rule_mode, ruleId: f.folder_rule_id || '', ruleName: f.folder_rule_name || '' });
+      }
+    });
+    renderManageTree();
+  });
+  $('btn-reset-manage').addEventListener('click', () => { resetManageDraft(); renderManageTree(); });
+  $('btn-duplicate-rule').addEventListener('click', () => {
+    const src = rules.find(r => r.id === manageRuleId);
+    if (!src) return;
+    const copyName = nextDuplicateRuleName(src.name);
+    const cloned = {
+      id: 'rule-' + (nextRuleSeq++),
+      name: copyName,
+      description: src.description,
+      separator: src.separator,
+      allowed_extensions: src.allowed_extensions.slice(),
+      fields: src.fields.map(f => ({ ...f }))
+    };
+    rules.push(cloned);
+    renderRulesTable();
+    const noteEl = $('manage-copy-note');
+    noteEl.textContent = `已直接创建副本「${copyName}」`;
+    noteEl.hidden = false;
+    notify(`已新建规则副本「${copyName}」`);
+  });
+  $('btn-save-manage').addEventListener('click', () => {
+    const preview = computeManagePreview(manageRuleId);
+    const diff = collectManageChanges(manageRuleId, preview.map);
+    const total = diff.apply_ids.length + diff.remove_ids.length + diff.restore_inherit_ids.length;
+    if (!total) {
+      manageDialog.close();
+      notify('未作变更');
+      return;
+    }
+    folders.forEach(f => {
+      const d = manageDraft.get(f.id);
+      f.rule_mode = d.mode;
+      f.folder_rule_id = d.mode === 'custom' ? d.ruleId : '';
+    });
+    renderRulesTable();
+    manageDialog.close();
+    const msgs = [];
+    if (diff.apply_ids.length) msgs.push(`新应用 ${diff.apply_ids.length} 个`);
+    if (diff.restore_inherit_ids.length) msgs.push(`恢复继承 ${diff.restore_inherit_ids.length} 个`);
+    if (diff.remove_ids.length) msgs.push(`移除/禁用继承 ${diff.remove_ids.length} 个`);
+    notify(`文件夹规则已更新：${msgs.join('，')}`);
+  });
+  $('btn-close-manage').addEventListener('click', () => manageDialog.close());
+  $('btn-cancel-manage').addEventListener('click', () => manageDialog.close());
+
+  // Initial render
+  loadBuilder(rules[0].id);
+})();
+</script>
+</body>
+</html>

@@ -110,11 +110,13 @@ def main():
     build.mkdir(parents=True, exist_ok=True)
     with tempfile.TemporaryDirectory(dir=build, prefix='guide-slots-') as temp:
         resource = {'id': 'word', 'guides': [{'id': '01', 'title': '演示'}]}
-        directory = Path(temp) / tutorial_directory(resource, '01')
-        directory.mkdir(parents=True)
-        (directory / '01.mp4').touch()
-        (directory / '02.png').write_bytes(bytes(256 * 1024 + 1))
-        (directory / '03.png').write_bytes((ROOT / config['ICONS']['home']).read_bytes())
+        image_dir = Path(temp) / tutorial_directory(resource, '01', kind='graphic')
+        video_dir = Path(temp) / tutorial_directory(resource, '01', kind='video')
+        image_dir.mkdir(parents=True)
+        video_dir.mkdir(parents=True)
+        (video_dir / '01.mp4').touch()
+        (image_dir / '02.png').write_bytes(bytes(256 * 1024 + 1))
+        (image_dir / '03.png').write_bytes((ROOT / config['ICONS']['home']).read_bytes())
         attach_tutorials(Path(temp), resource, offline=True)
         assert [item['step'] for item in resource['guides'][0]['tutorials']] == [3]
         attach_tutorials(Path(temp), resource)

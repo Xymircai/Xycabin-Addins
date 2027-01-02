@@ -1,0 +1,814 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light" data-palette="blue">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>05 · 黑胶唱片机音乐盒与音柱按钮 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --header-height: 68px;
+  --control-edge: color-mix(in srgb, var(--line-2) 65%, transparent);
+  --shadow: 0 1px 2px rgb(27 33 48 / 6%), 0 12px 28px -14px rgb(27 33 48 / 14%);
+  --font: Inter, "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --shadow: 0 2px 12px rgb(0 0 0 / 36%);
+  color-scheme: dark;
+}
+
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  min-height: 100vh;
+  background: radial-gradient(ellipse 65% 32rem at 82% 0%, color-mix(in srgb, var(--word) 14%, transparent), transparent 76%), var(--bg);
+  color: var(--ink);
+  font: 400 14px/1.65 var(--font);
+  transition: background-color 180ms ease, color 180ms ease;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+[hidden] { display: none !important; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); white-space: nowrap; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 8px; }
+
+/* 顶栏与五柱音柱状态按钮 */
+.top {
+  position: sticky; top: 0; z-index: 40; height: var(--header-height);
+  border-bottom: 1px solid var(--line);
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  backdrop-filter: blur(16px) saturate(1.4);
+}
+.top-inner {
+  max-width: 1120px; height: 100%; margin: 0 auto; padding: 0 24px;
+  display: flex; align-items: center; justify-content: space-between; gap: 16px;
+}
+.brand { font-size: 20px; font-weight: 740; letter-spacing: -.03em; }
+.brand span { color: var(--word); }
+.audio-wrap { position: relative; display: flex; align-items: center; gap: 10px; }
+.state-tag {
+  font-size: 12px; color: var(--muted); padding: 4px 10px; border-radius: 999px;
+  border: 1px solid var(--line); background: var(--surface-2);
+}
+.icon-btn {
+  position: relative; display: inline-flex; align-items: center; justify-content: center;
+  width: 38px; height: 38px; border-radius: 10px; border: 1px solid var(--line);
+  background: var(--surface); color: var(--muted);
+  transition: color 160ms ease, background-color 160ms ease, border-color 160ms ease;
+}
+.icon-btn:hover { background: var(--surface-2); color: var(--ink); }
+.toolbar-icon { position: relative; display: inline-flex; align-items: center; justify-content: center; width: 20px; height: 20px; }
+.toolbar-icon svg { width: 19px; height: 19px; }
+.muted-icon::after {
+  content: ""; position: absolute; left: -1px; top: 9px; width: 22px; height: 2px;
+  background: currentColor; transform: rotate(-45deg); box-shadow: 0 0 0 1.5px var(--surface);
+}
+.sound-levels { display: none; }
+#sound-toggle[data-sound="muted"] #sound-off { display: inline-flex !important; }
+#sound-toggle:is([data-sound="muted"], [data-sound="playing"]) #sound-waves { display: none; }
+#sound-toggle[data-sound="playing"] {
+  color: var(--word);
+  border-color: color-mix(in srgb, var(--word) 45%, var(--line));
+  background: var(--word-soft);
+}
+#sound-toggle[data-sound="muted"] {
+  color: var(--coral);
+  border-color: color-mix(in srgb, var(--coral) 45%, var(--line));
+  background: var(--coral-soft);
+}
+#sound-toggle[data-sound="playing"] .sound-levels {
+  display: inline-flex; align-items: center; justify-content: center; gap: 2px; height: 19px;
+}
+.sound-levels i {
+  width: 2.5px; height: 100%; border-radius: 9px; background: currentColor;
+  transform: scaleY(.42); transform-origin: 50% 50%;
+}
+.sound-levels i:nth-child(2) { transform: scaleY(.82); animation-delay: -.41s; }
+.sound-levels i:nth-child(3) { transform: scaleY(.6); animation-delay: -.23s; }
+.sound-levels i:nth-child(4) { transform: scaleY(1); animation-delay: -.59s; }
+.sound-levels i:nth-child(5) { transform: scaleY(.32); animation-delay: -.1s; }
+@keyframes cabin-levels {
+  0%, 100% { transform: scaleY(.23); }
+  28% { transform: scaleY(.92); }
+  54% { transform: scaleY(.45); }
+  78% { transform: scaleY(.74); }
+}
+@media (prefers-reduced-motion: no-preference) {
+  .sound-levels i { animation: cabin-levels .93s ease-in-out infinite; }
+}
+
+/* 弹出黑胶音乐盒面板 */
+.audio-panel {
+  position: absolute; right: 0; top: calc(100% + 12px); z-index: 50;
+  width: min(392px, calc(100vw - 24px)); max-height: calc(100dvh - var(--header-height) - 24px);
+  overflow: auto; overscroll-behavior: contain; padding: 16px;
+  border: 1px solid var(--control-edge); border-radius: 20px;
+  background: color-mix(in srgb, var(--surface) 92%, transparent);
+  backdrop-filter: blur(18px) saturate(1.4);
+  box-shadow: 0 22px 65px #07112c30;
+  animation: pop-in 160ms ease-out;
+}
+@keyframes pop-in { from { opacity: 0; transform: translateY(5px); } }
+.audio-heading { display: flex; align-items: center; justify-content: space-between; gap: 10px; margin-bottom: 12px; }
+.audio-heading strong { font-size: 16px; }
+.audio-close {
+  width: 28px; height: 28px; border: 0; border-radius: 8px;
+  background: var(--surface-2); color: var(--muted); font-size: 18px; line-height: 1;
+}
+.audio-close:hover { color: var(--ink); }
+
+/* 黑胶唱片机机芯 */
+.audio-player {
+  padding: 17px 15px 12px; border-radius: 16px; color: #f5f7ff;
+  background: radial-gradient(ellipse at top left, #39435b, transparent 65%), linear-gradient(130deg, #1a2232, #10131d);
+  border: 1px solid #828fa63d; box-shadow: inset 0 1px 0 #f0f4ff1c;
+}
+.deck { display: grid; grid-template-columns: 43% minmax(0, 1fr); align-items: center; gap: 10px; }
+.platter { position: relative; width: 100%; aspect-ratio: 1.13; }
+.platter::before {
+  content: ""; position: absolute; inset: 0 auto 0 0; aspect-ratio: 1; border-radius: 50%;
+  background: conic-gradient(#bcd9ff var(--played, 0%), #ffffff20 0);
+}
+.vinyl {
+  position: absolute; inset: 3% auto 3% 2.65%; aspect-ratio: 1; border-radius: 50%; touch-action: none;
+  background: repeating-radial-gradient(circle, #11121a 0 1px, #242632 1.7px 2.2px, #0c0d13 2.6px 3.2px);
+  box-shadow: 0 4px 9px #0008, inset 0 0 0 3px #0b0c10; cursor: grab;
+}
+.vinyl:active { cursor: grabbing; }
+.vinyl::before, .vinyl::after, .vinyl i, .tonearm::before, .tonearm::after { content: ""; position: absolute; }
+.vinyl::before {
+  inset: 0; border-radius: 50%;
+  background: conic-gradient(from 20deg, transparent 10%, #edf3ff36 18%, transparent 27% 58%, #d4dfff29 68%, transparent 77%);
+}
+.vinyl::after {
+  inset: 33%; border-radius: 50%;
+  background: radial-gradient(circle, #111626 0 9%, #dfebff 10% 13%, transparent 14%),
+    linear-gradient(145deg, #b7d2fa, #86a1f3 65%, #4d64be);
+  box-shadow: 0 0 0 3px #090d18;
+}
+.vinyl i { inset: 35% auto auto 49%; width: 3%; height: 8%; background: #23345e; border-radius: 6px; z-index: 1; }
+.tonearm {
+  position: absolute; top: 2%; right: 3%; height: 52%; width: 4px;
+  transform-origin: 50% 5%; transform: rotate(-5deg); border-radius: 5px;
+  box-shadow: 1px 3px 4px #000a; background: linear-gradient(90deg, #9eabc0, #fff, #8a98a9);
+  pointer-events: none; transition: transform .5s ease;
+}
+.tonearm::before {
+  top: -4px; left: -6px; width: 16px; height: 16px; border-radius: 50%;
+  background: radial-gradient(#d1d9e6 15%, #576175 20% 40%, #adb5c6 48%, #596173 68%);
+}
+.tonearm::after {
+  bottom: -6px; left: -4px; width: 9px; height: 16px; transform: rotate(23deg);
+  border-radius: 2px; background: #d8e2f3; box-shadow: 0 2px 4px #0009;
+}
+[data-playing="true"] .tonearm { transform: rotate(25deg); }
+
+.deck-track { min-width: 0; }
+#music-title { display: block; font-size: 16px; line-height: 1.4; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.audio-status { font-size: 12px; line-height: 1.5; margin: 4px 0 11px; color: #b3c0d7; }
+.audio-playback { display: flex; flex-wrap: wrap; align-items: center; gap: 5px; }
+.deck-btn {
+  position: relative; display: grid; place-items: center; width: 32px; height: 32px; padding: 0;
+  border: 0; border-radius: 50%; background: transparent; color: #e4ebfb; transition: transform 140ms ease;
+}
+.deck-btn:hover { transform: scale(1.08); }
+.deck-btn.primary { width: 40px; height: 40px; color: #101622; background: #edf3ff; }
+.deck-btn::before {
+  content: ""; position: absolute; inset: 0; margin: auto; width: 14px; height: 14px; background: currentColor;
+  clip-path: polygon(0 3%, 85% 50%, 0 97%);
+}
+#music-play[aria-pressed="true"]::before {
+  clip-path: polygon(12% 0, 40% 0, 40% 100%, 12% 100%, 12% 0, 60% 0, 88% 0, 88% 100%, 60% 100%, 60% 0);
+}
+:is(#music-prev, #music-next)::before {
+  clip-path: polygon(0 4%, 80% 47%, 80% 5%, 97% 5%, 97% 95%, 80% 95%, 80% 53%, 0 96%);
+}
+#music-prev::before { transform: rotate(180deg); }
+.music-mode-btn {
+  margin-inline-start: auto; height: 28px; padding: 0 10px; border-radius: 999px;
+  border: 1px solid #9db2d945; background: #ffffff12; color: #dce6fb;
+  font-size: 11.5px; font-weight: 500; white-space: nowrap;
+}
+.music-mode-btn:hover { background: #ffffff24; border-color: #b6cbff88; }
+.music-mode-btn[data-mode="single"] { background: #b6cbff2e; border-color: #b6cbff99; color: #fff; }
+.music-mode-btn[data-mode="shuffle"] { background: #8bd8bd2a; border-color: #8bd8bd88; color: #e5fff5; }
+.music-mode-btn[data-mode="sequence"] { background: #f2b65a28; border-color: #f2b65a88; color: #fff4de; }
+
+.record-time { display: flex; align-items: center; gap: 10px; margin-top: 12px; color: #d8e3ff; font-size: 11px; font-variant-numeric: tabular-nums; }
+#music-seek { min-width: 0; flex: 1; cursor: pointer; accent-color: #b6cbff; height: 16px; margin: 0; }
+
+/* 播放列表与调音台 */
+.audio-fieldset { min-width: 0; border: 0; margin: 13px 0 0; padding: 0; }
+.audio-fieldset legend { margin-bottom: 6px; color: var(--muted); font-size: 12px; }
+.audio-scenes { max-height: 184px; overflow: auto; border: 1px solid var(--line-2); border-radius: 10px; background: var(--bg); }
+.audio-scene { position: relative; display: block; padding: 9px 12px; color: var(--ink); cursor: pointer; }
+.audio-scene + .audio-scene { border-top: 1px solid var(--line); }
+.audio-scene:hover { background: var(--surface-2); }
+.audio-scene:has(input:checked) { background: var(--word-soft); box-shadow: inset 3px 0 var(--word); }
+.audio-scene > span { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 9px; }
+.audio-scene strong { font-size: 13px; }
+.audio-scene small { color: var(--muted); font-size: 11px; }
+
+.audio-mixer { border-top: 1px solid var(--line); margin-top: 12px; padding-top: 10px; }
+.audio-slider { display: grid; grid-template-columns: 1fr auto; gap: 4px; color: var(--muted); font-size: 12px; }
+.audio-slider + .audio-slider { margin-top: 8px; }
+.audio-slider input { grid-column: 1 / -1; width: 100%; margin: 0; accent-color: var(--word); }
+.audio-mixer-actions { display: flex; align-items: center; justify-content: space-between; gap: 8px; margin-top: 10px; }
+.audio-check { display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; }
+.audio-check input { accent-color: var(--word); margin: 0; }
+.btn {
+  display: inline-flex; align-items: center; justify-content: center; gap: 6px;
+  min-height: 34px; padding: 0 12px; border-radius: 9px; border: 1px solid var(--line-2);
+  background: var(--surface); font-size: 13px; font-weight: 600;
+}
+.btn:hover { border-color: var(--word); color: var(--word); }
+.btn[aria-pressed="true"] { border-color: var(--coral); background: var(--coral-soft); color: var(--coral); }
+
+/* 页面演示区 */
+.page { max-width: 1060px; margin: 0 auto; padding: 28px 24px 84px; display: grid; gap: 18px; }
+.card {
+  max-width: 600px; padding: 22px; border-radius: 18px; border: 1px solid var(--line);
+  background: var(--surface); box-shadow: var(--shadow); display: grid; gap: 14px;
+}
+.card h1, .card h2 { margin: 0; font-size: 18px; }
+.card p { margin: 0; color: var(--ink-2); }
+.fx-pad { display: flex; flex-wrap: wrap; gap: 10px; }
+.fx-btn {
+  min-height: 40px; padding: 0 16px; border-radius: 11px; border: 1px solid var(--line-2);
+  background: var(--bg); font-weight: 600; font-size: 13px;
+  transition: transform 120ms ease, border-color 140ms ease, background-color 140ms ease;
+}
+.fx-btn:hover { border-color: var(--word); background: var(--word-soft); color: var(--word); }
+.fx-btn:active { transform: scale(.97); }
+.status-bar {
+  padding: 11px 14px; border-radius: 12px; border: 1px solid var(--line);
+  background: var(--surface-2); color: var(--ink-2); font-size: 13px;
+}
+.floating-theme {
+  position: fixed; right: 18px; bottom: 18px; z-index: 45;
+  min-height: 38px; padding: 0 14px; border-radius: 999px; border: 1px solid var(--line-2);
+  background: var(--surface); color: var(--ink); font-size: 13px; font-weight: 600; box-shadow: var(--shadow);
+}
+@media (max-width: 860px) { .card { max-width: none; } }
+@media (prefers-reduced-motion: reduce) {
+  .sound-levels i, .tonearm { animation: none !important; transition: none !important; }
+  .vinyl { transform: none !important; }
+}
+</style>
+</head>
+<body>
+<header class="top">
+  <div class="top-inner">
+    <div class="brand">Fin<span>Axis</span> · 黑胶音乐盒</div>
+    <div class="audio-wrap">
+      <span class="state-tag" id="top-state-tag">状态：已暂停</span>
+      <button id="sound-toggle" class="icon-btn" type="button" data-sound="paused" aria-label="音乐盒" aria-expanded="true" aria-controls="audio-panel" title="打开/收起音乐盒">
+        <span class="sound-levels" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <span id="sound-waves" class="toolbar-icon" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+          </svg>
+        </span>
+        <span id="sound-off" class="toolbar-icon muted-icon" style="display:none" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+            <path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/>
+          </svg>
+        </span>
+      </button>
+
+      <section id="audio-panel" class="audio-panel" data-playing="false" aria-labelledby="audio-title">
+        <div class="audio-heading">
+          <strong id="audio-title">音乐盒</strong>
+          <button id="audio-close" class="audio-close" type="button" aria-label="关闭音乐盒" title="关闭音乐盒">×</button>
+        </div>
+        <div class="audio-player">
+          <div class="deck">
+            <div class="platter">
+              <div id="vinyl" class="vinyl" aria-hidden="true" title="按住顺/逆时针拖动唱片调整进度"><i></i></div>
+              <span class="tonearm" aria-hidden="true"></span>
+            </div>
+            <div class="deck-track">
+              <strong id="music-title">午后暖阳</strong>
+              <p id="audio-status" class="audio-status" role="status" aria-live="polite">背景音已暂停</p>
+              <div class="audio-playback" role="group" aria-label="播放控制">
+                <button id="music-prev" class="deck-btn" type="button" aria-label="上一首" title="上一首"></button>
+                <button id="music-play" class="deck-btn primary" type="button" aria-label="播放" aria-pressed="false" title="播放 / 暂停"></button>
+                <button id="music-next" class="deck-btn" type="button" aria-label="下一首" title="下一首"></button>
+                <button id="music-mode" class="music-mode-btn" type="button" data-mode="list" title="切换播放模式">列表循环</button>
+              </div>
+            </div>
+          </div>
+          <div class="record-time">
+            <span id="music-elapsed">0:00</span>
+            <input id="music-seek" type="range" min="0" max="60" value="0" step="0.1" aria-label="调整播放进度">
+            <span id="music-duration">0:28</span>
+          </div>
+        </div>
+        <fieldset class="audio-fieldset">
+          <legend>播放列表（Web Audio 离线实时合成纯音乐）</legend>
+          <div id="audio-scenes" class="audio-scenes"></div>
+        </fieldset>
+        <div class="audio-mixer">
+          <div class="audio-slider">
+            <label for="background-volume">背景音量</label>
+            <output id="background-value" for="background-volume">28%</output>
+            <input id="background-volume" type="range" min="0" max="100" step="1" value="28">
+          </div>
+          <div class="audio-slider">
+            <label for="effects-volume">音效音量</label>
+            <output id="effects-value" for="effects-volume">40%</output>
+            <input id="effects-volume" type="range" min="0" max="100" step="1" value="40">
+          </div>
+          <div class="audio-mixer-actions">
+            <label class="audio-check"><input id="effects-enabled" type="checkbox" checked><span>按钮音效（640Hz · 70ms）</span></label>
+            <button id="audio-mute" class="btn" type="button" aria-pressed="false">全部静音</button>
+          </div>
+        </div>
+      </section>
+    </div>
+  </div>
+</header>
+
+<main class="page">
+  <section class="card">
+    <h1>黑胶唱片机音乐盒与 640Hz 点击音效</h1>
+    <p>完全离线由浏览器 Web Audio API 实时合成：支持 4 首柔和纯音乐、唱臂落针/抬臂联动、按住黑胶旋转搓盘调进度、4 种播放模式循环，以及顶栏五柱音柱 / 音符 / 静音斜杠状态切换。</p>
+    <div class="status-bar" id="status-msg" role="status" aria-live="polite">提示：点击右侧音乐盒中的「播放」启动 Web Audio 合成纯音乐，或点击下方按钮试听 640Hz 70ms 正弦点击音效。</div>
+  </section>
+
+  <section class="card">
+    <h2>640Hz 正弦点击音效实景试听区</h2>
+    <p>以下示例控件均挂载与生产源码一致的 <code>640Hz / 70ms / sine / 100ms 节流</code> 脉冲发声，实时受“按钮音效”开关、音效音量滑块与总静音控制。</p>
+    <div class="fx-pad">
+      <button type="button" class="fx-btn" data-fx="试听标准点击">点击试听 · 640Hz 正弦脉冲</button>
+      <button type="button" class="fx-btn" data-fx="模拟切换分类">模拟切换分类标签</button>
+      <button type="button" class="fx-btn" data-fx="模拟下载确认">模拟确认导出底稿</button>
+    </div>
+  </section>
+</main>
+
+<button type="button" class="floating-theme" id="theme-switch-btn">切换主题（浅/深）</button>
+
+<script>
+(function () {
+  "use strict";
+  const AudioClass = window.AudioContext || window.webkitAudioContext;
+  const SOUND_CFG = { waveform: "sine", frequency_hz: 640, duration_ms: 70, max_gain: 0.45 };
+  const BG_MAX_GAIN = 0.65;
+  const MODE_ORDER = ["list", "single", "shuffle", "sequence"];
+  const MODE_LABELS = { list: "列表循环", single: "单曲循环", shuffle: "随机播放", sequence: "顺序播放" };
+
+  const TRACKS = [
+    { id: "afternoon", name: "午后暖阳", description: "柔和琴音 · 68 BPM 温暖分解和弦", length: 28.2, bpm: 68, stepDiv: 1, filterHz: 2100 },
+    { id: "velvet_jazz", name: "绒光爵士", description: "慢摇和声 · 96 BPM 轻刷与漫步低音", length: 40.0, bpm: 96, stepDiv: 2, filterHz: 1850 },
+    { id: "graceful_nocturne", name: "微风夜曲", description: "宁静夜色 · 66 BPM 钢琴琶音", length: 43.6, bpm: 66, stepDiv: 2, filterHz: 1650 },
+    { id: "sunny_stroll", name: "晴日漫步", description: "清透节拍 · 108 BPM 轻快小品", length: 35.5, bpm: 108, stepDiv: 2, filterHz: 2450 }
+  ];
+
+  const el = id => document.getElementById(id);
+  const button = el("sound-toggle"), panel = el("audio-panel"), disc = el("vinyl"), seek = el("music-seek");
+  const modeBtn = el("music-mode"), statusMsg = el("status-msg");
+
+  let ctx = null, master = null, effects = null, ambience = null;
+  let fxEnabled = true, fxVolume = 40, bgVolume = 28, muted = false;
+  let scene = TRACKS[0].id, playMode = "list", playing = false;
+  let offset = 0, group = null, drag = null, frame = null, lastClick = -Infinity;
+
+  const currentTrack = () => TRACKS.find(t => t.id === scene) || TRACKS[0];
+  const repeatTrack = () => playMode === "single";
+  const clock = s => Math.floor(s / 60) + ":" + String(Math.floor(s % 60)).padStart(2, "0");
+  const hz = midi => 440 * Math.pow(2, (midi - 69) / 12);
+
+  function ensureContext() {
+    if (!AudioClass) return null;
+    if (!ctx || ctx.state === "closed") {
+      ctx = new AudioClass();
+      master = ctx.createGain();
+      effects = ctx.createGain();
+      ambience = ctx.createGain();
+      effects.connect(master);
+      ambience.connect(master);
+      master.connect(ctx.destination);
+      applyLevels();
+    }
+    if (ctx.state === "suspended") ctx.resume().catch(() => {});
+    return ctx;
+  }
+
+  function smoothParam(param, val) {
+    if (!ctx) return;
+    param.cancelScheduledValues(ctx.currentTime);
+    param.setTargetAtTime(val, ctx.currentTime, 0.015);
+  }
+
+  function applyLevels() {
+    if (!ctx || ctx.state === "closed") return;
+    smoothParam(master.gain, muted ? 0 : 1);
+    smoothParam(effects.gain, fxEnabled ? SOUND_CFG.max_gain * fxVolume / 100 : 0);
+    smoothParam(ambience.gain, BG_MAX_GAIN * bgVolume / 100);
+  }
+
+  // 640Hz 70ms 正弦按钮点击音效（100ms 防连击节流）
+  function playClick() {
+    if (!AudioClass || !fxEnabled || muted || fxVolume === 0) return;
+    const stamp = performance.now();
+    if (stamp - lastClick < 100) return;
+    lastClick = stamp;
+    const c = ensureContext();
+    if (!c) return;
+    const now = c.currentTime, dur = SOUND_CFG.duration_ms / 1000;
+    const osc = c.createOscillator(), g = c.createGain();
+    osc.type = SOUND_CFG.waveform;
+    osc.frequency.setValueAtTime(SOUND_CFG.frequency_hz, now);
+    g.gain.setValueAtTime(0.0001, now);
+    g.gain.linearRampToValueAtTime(1, now + 0.004);
+    g.gain.exponentialRampToValueAtTime(0.0001, now + dur);
+    osc.connect(g);
+    g.connect(effects);
+    osc.onended = () => { osc.disconnect(); g.disconnect(); };
+    osc.start(now);
+    osc.stop(now + dur + 0.01);
+  }
+
+  function position() {
+    if (!group || !ctx) return offset;
+    const elapsed = group.offset + ctx.currentTime - group.started;
+    if (repeatTrack()) return elapsed % group.length;
+    return Math.min(group.length, Math.max(0, elapsed));
+  }
+
+  function disposeGroup(g) {
+    if (!g) return;
+    g.stopped = true;
+    clearInterval(g.timer);
+    g.sources.forEach(s => { try { s.stop(); } catch (_) {} });
+    g.nodes.forEach(n => { try { n.disconnect(); } catch (_) {} });
+    g.sources.clear();
+    g.nodes.clear();
+  }
+
+  function nextAutoScene() {
+    if (playMode === "single") return scene;
+    if (playMode === "shuffle") {
+      const others = TRACKS.filter(t => t.id !== scene);
+      return others[Math.floor(Math.random() * others.length)].id;
+    }
+    const idx = TRACKS.findIndex(t => t.id === scene);
+    return TRACKS[(idx + 1) % TRACKS.length].id;
+  }
+
+  function advanceAfterEnd(ended) {
+    if (!group || group !== ended || ended.stopped || !playing) return;
+    if (playMode === "sequence" && scene === TRACKS[TRACKS.length - 1].id) {
+      stopMusic(true);
+      scene = TRACKS[0].id;
+      syncUI();
+      statusMsg.textContent = "顺序播放已完成整张列表并停在首曲。";
+      return;
+    }
+    const nextId = nextAutoScene();
+    if (nextId === scene) {
+      stopMusic(true);
+      startMusic();
+    } else {
+      chooseScene(nextId, true);
+    }
+  }
+
+  function buildSoundscape(track) {
+    const g = { nodes: new Set(), sources: new Set(), timer: null, stopped: false, length: track.length, offset: offset % track.length, started: ctx.currentTime };
+    const own = n => { g.nodes.add(n); return n; };
+    const bus = own(ctx.createGain());
+    bus.gain.setValueAtTime(0, ctx.currentTime);
+    bus.gain.linearRampToValueAtTime(1, ctx.currentTime + 0.16);
+    const filter = own(ctx.createBiquadFilter());
+    filter.type = "lowpass";
+    filter.frequency.setValueAtTime(track.filterHz, ctx.currentTime);
+    bus.connect(filter);
+    filter.connect(ambience);
+
+    function tone(freq, when, len, amount, wave = "sine", atk = 0.025) {
+      const osc = own(ctx.createOscillator()), env = own(ctx.createGain());
+      osc.type = wave;
+      osc.frequency.setValueAtTime(freq, when);
+      env.gain.setValueAtTime(0.0001, when);
+      env.gain.exponentialRampToValueAtTime(Math.max(0.0002, amount), when + atk);
+      env.gain.exponentialRampToValueAtTime(0.0001, when + Math.max(atk + 0.02, len));
+      osc.connect(env);
+      env.connect(bus);
+      g.sources.add(osc);
+      osc.onended = () => { osc.disconnect(); env.disconnect(); g.sources.delete(osc); g.nodes.delete(osc); g.nodes.delete(env); };
+      osc.start(when);
+      osc.stop(when + len + 0.04);
+    }
+
+    const afternoonChords = [[53, 57, 60, 65], [50, 53, 57, 62], [46, 53, 58, 62], [48, 55, 60, 64]];
+    const afternoonMelody = [69, 72, 74, 72, 69, 67, 65, 67, 69, 65, 62, 65, 67, 69, 72, 69];
+    const jazzChords = [[55, 58, 62, 65, 69], [48, 52, 55, 58, 62], [53, 57, 60, 64, 67], [50, 53, 57, 60, 64]];
+    const jazzLead = [74, 0, 77, 0, 76, 74, 72, 0, 70, 0, 72, 74, 0, 72, 69, 0];
+    const nocturneChords = [[50, 57, 61, 66], [54, 57, 61, 64], [47, 54, 57, 62], [55, 59, 62, 66]];
+    const nocturneLead = [74, 0, 0, 78, 0, 76, 73, 0, 0, 71, 0, 0];
+    const sunnyChords = [[48, 55, 59, 64], [45, 52, 55, 60], [50, 53, 57, 60], [55, 59, 62, 65]];
+    const sunnyLead = [72, 0, 76, 79, 0, 76, 74, 72, 76, 0, 79, 81, 0, 79, 76, 0];
+
+    const stepSec = (60 / track.bpm) / track.stepDiv;
+    let step = Math.ceil(g.offset / stepSec);
+    let next = g.started + 0.04 + step * stepSec - g.offset;
+
+    function schedule() {
+      if (g.stopped || ctx.state !== "running") return;
+      const elapsed = g.offset + ctx.currentTime - g.started;
+      if (elapsed >= g.length) {
+        if (repeatTrack()) {
+          g.offset = 0; g.started = ctx.currentTime; step = 0; next = ctx.currentTime + 0.04;
+        } else {
+          advanceAfterEnd(g);
+          return;
+        }
+      }
+      if (next < ctx.currentTime) next = ctx.currentTime + 0.04;
+      const stopAt = g.started + (g.length - g.offset) - 0.1;
+      const limit = repeatTrack() ? ctx.currentTime + 2.4 : Math.min(ctx.currentTime + 2.4, stopAt);
+      while (next < limit) {
+        if (track.id === "velvet_jazz") {
+          const swing = step % 2 === 1 ? stepSec * 0.25 : 0;
+          const t = next + swing, bar = Math.floor(step / 8) % jazzChords.length, inBar = step % 8;
+          if (inBar === 0 || inBar === 3 || inBar === 6) {
+            jazzChords[bar].forEach((m, i) => tone(hz(m), t + i * 0.014, 1.1, 0.1, "sine", 0.02));
+          }
+          const jl = jazzLead[step % jazzLead.length];
+          if (jl) tone(hz(jl), t + 0.02, 0.6, 0.14, "sine", 0.02);
+        } else if (track.id === "graceful_nocturne") {
+          const bar = Math.floor(step / 6) % nocturneChords.length, pos = step % 6;
+          const nc = nocturneChords[bar];
+          tone(hz(nc[[0, 1, 2, 3, 2, 1][pos]]), next, 2.2, pos === 0 ? 0.19 : 0.13, "triangle", 0.045);
+          if (pos === 0) tone(hz(nc[0] - 12), next, 3.2, 0.16, "sine", 0.08);
+          const nl = nocturneLead[step % nocturneLead.length];
+          if (nl) tone(hz(nl), next + 0.03, 1.8, 0.15, "sine", 0.04);
+        } else if (track.id === "sunny_stroll") {
+          const bar = Math.floor(step / 8) % sunnyChords.length, pos = step % 8;
+          const sc = sunnyChords[bar];
+          if (pos === 0 || pos === 3 || pos === 6) sc.forEach((m, i) => tone(hz(m), next + i * 0.01, 0.5, 0.1, "triangle", 0.012));
+          if (pos === 0 || pos === 4) tone(hz(sc[0] - 12), next, 0.35, 0.18, "sine", 0.015);
+          const sl = sunnyLead[step % sunnyLead.length];
+          if (sl) tone(hz(sl), next, 0.32, 0.16, "triangle", 0.01);
+        } else {
+          const chord = afternoonChords[Math.floor(step / 8) % afternoonChords.length];
+          tone(hz(chord[step % 4]), next, 2.5, 0.24, "triangle");
+          if (step % 2 === 0) tone(hz(afternoonMelody[Math.floor(step / 2) % afternoonMelody.length]), next + 0.1, 1.7, 0.18, "sine");
+          if (step % 8 === 0) tone(hz(chord[0] - 12), next, 4.2, 0.18, "sine");
+        }
+        next += stepSec;
+        step++;
+      }
+    }
+    schedule();
+    g.timer = setInterval(schedule, 260);
+    return g;
+  }
+
+  function startMusic() {
+    const c = ensureContext();
+    if (!c) return;
+    disposeGroup(group);
+    playing = true;
+    group = buildSoundscape(currentTrack());
+    syncUI();
+    statusMsg.textContent = "正在播放「" + currentTrack().name + "」· 唱臂已落针，可拖动黑胶唱片或进度滑块定位。";
+  }
+
+  function stopMusic(reset = false) {
+    if (group) offset = position();
+    if (reset) { offset = 0; drag = null; }
+    playing = false;
+    disposeGroup(group);
+    group = null;
+    syncUI();
+  }
+
+  function chooseScene(nextId, forcePlay = false) {
+    const shouldResume = forcePlay || playing;
+    stopMusic(true);
+    scene = nextId;
+    if (shouldResume) startMusic();
+    else {
+      syncUI();
+      statusMsg.textContent = "已切至曲目「" + currentTrack().name + "」。";
+    }
+  }
+
+  function showPosition() {
+    const len = currentTrack().length;
+    const t = drag ? drag.time : position();
+    seek.max = len;
+    seek.value = t;
+    el("music-elapsed").textContent = clock(t);
+    el("music-duration").textContent = clock(len);
+    disc.style.transform = "rotate(" + (t * 60) + "deg)";
+    panel.style.setProperty("--played", (len ? t / len * 100 : 0) + "%");
+    if (!panel.hidden && playing && !drag && frame === null) {
+      frame = requestAnimationFrame(() => { frame = null; showPosition(); });
+    }
+  }
+
+  function syncUI() {
+    const track = currentTrack();
+    el("music-title").textContent = track.name;
+    el("music-play").setAttribute("aria-pressed", String(playing));
+    el("music-play").setAttribute("aria-label", playing ? "暂停" : "播放");
+    el("audio-mute").textContent = muted ? "取消静音" : "全部静音";
+    el("audio-mute").setAttribute("aria-pressed", String(muted));
+    el("effects-enabled").checked = fxEnabled;
+    el("background-value").textContent = bgVolume + "%";
+    el("effects-value").textContent = fxVolume + "%";
+    modeBtn.textContent = MODE_LABELS[playMode];
+    modeBtn.dataset.mode = playMode;
+
+    panel.dataset.playing = String(playing);
+    const silent = muted || (playing && bgVolume === 0);
+    const mode = silent ? "muted" : playing ? "playing" : "paused";
+    button.dataset.sound = mode;
+    el("audio-status").textContent = playing ? (silent ? "已静音 · 正在播放" : "正在播放") : (muted ? "已静音" : "背景音已暂停");
+    el("top-state-tag").textContent = mode === "playing" ? "音柱跃动 · " + track.name : mode === "muted" ? "状态：已静音" : "状态：已暂停";
+    TRACKS.forEach(t => {
+      const radio = el("scene-" + t.id);
+      if (radio) radio.checked = t.id === scene;
+    });
+    showPosition();
+  }
+
+  // 渲染播放列表
+  const scenesWrap = el("audio-scenes");
+  TRACKS.forEach(t => {
+    const label = document.createElement("label");
+    label.className = "audio-scene";
+    const radio = document.createElement("input");
+    radio.className = "sr"; radio.type = "radio"; radio.name = "audio-scene"; radio.id = "scene-" + t.id; radio.value = t.id;
+    const span = document.createElement("span");
+    const strong = document.createElement("strong"); strong.textContent = t.name;
+    const small = document.createElement("small"); small.textContent = t.description;
+    span.append(strong, small);
+    label.append(radio, span);
+    radio.addEventListener("change", () => { playClick(); chooseScene(t.id, playing); });
+    scenesWrap.append(label);
+  });
+
+  // 滑块与黑胶搓盘拖动定位
+  function commitSeek(time, resume) {
+    const len = currentTrack().length;
+    if (playing) stopMusic(false);
+    offset = Math.max(0, Math.min(time, len - 0.05));
+    if (resume) startMusic();
+    else showPosition();
+  }
+  seek.addEventListener("input", () => {
+    if (!drag) drag = { time: position(), resume: playing };
+    drag.time = Number(seek.value);
+    showPosition();
+  });
+  function releaseSeek() {
+    if (!drag) return;
+    const prev = drag;
+    drag = null;
+    commitSeek(prev.time, prev.resume);
+  }
+  seek.addEventListener("change", releaseSeek);
+  seek.addEventListener("blur", releaseSeek);
+
+  function discAngle(e) {
+    const r = disc.getBoundingClientRect();
+    return Math.atan2(e.clientY - r.top - r.height / 2, e.clientX - r.left - r.width / 2);
+  }
+  disc.addEventListener("pointerdown", e => {
+    if (drag || e.button !== 0) return;
+    disc.setPointerCapture(e.pointerId);
+    drag = { id: e.pointerId, angle: discAngle(e), time: position(), resume: playing };
+    if (playing) stopMusic(false);
+  });
+  disc.addEventListener("pointermove", e => {
+    if (!drag || drag.id !== e.pointerId) return;
+    const next = discAngle(e), delta = next - drag.angle;
+    drag.angle = next;
+    const seconds = Math.atan2(Math.sin(delta), Math.cos(delta)) * 3 / Math.PI;
+    drag.time = Math.max(0, Math.min(currentTrack().length, drag.time + seconds));
+    showPosition();
+  });
+  disc.addEventListener("lostpointercapture", e => { if (drag && drag.id === e.pointerId) releaseSeek(); });
+
+  // 面板开关与控件事件
+  function closePanel(restore) {
+    panel.hidden = true;
+    button.setAttribute("aria-expanded", "false");
+    if (restore) button.focus({ preventScroll: true });
+  }
+  button.addEventListener("click", () => {
+    playClick();
+    panel.hidden = !panel.hidden;
+    button.setAttribute("aria-expanded", String(!panel.hidden));
+    showPosition();
+  });
+  el("audio-close").addEventListener("click", () => { playClick(); closePanel(true); });
+  document.addEventListener("click", e => {
+    if (!panel.hidden && !panel.contains(e.target) && !button.contains(e.target) && !e.target.closest(".fx-pad")) closePanel(false);
+  });
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && !panel.hidden) { e.preventDefault(); closePanel(true); }
+  });
+
+  el("music-play").addEventListener("click", () => {
+    playClick();
+    if (playing) { stopMusic(false); statusMsg.textContent = "背景音已暂停，唱臂抬起归位。"; }
+    else startMusic();
+  });
+  el("music-prev").addEventListener("click", () => {
+    playClick();
+    const idx = TRACKS.findIndex(t => t.id === scene);
+    chooseScene(TRACKS[(idx - 1 + TRACKS.length) % TRACKS.length].id, playing);
+  });
+  el("music-next").addEventListener("click", () => {
+    playClick();
+    const idx = TRACKS.findIndex(t => t.id === scene);
+    chooseScene(TRACKS[(idx + 1) % TRACKS.length].id, playing);
+  });
+  modeBtn.addEventListener("click", () => {
+    playClick();
+    playMode = MODE_ORDER[(MODE_ORDER.indexOf(playMode) + 1) % MODE_ORDER.length];
+    syncUI();
+    statusMsg.textContent = "播放模式已切换为「" + MODE_LABELS[playMode] + "」。";
+  });
+  el("audio-mute").addEventListener("click", () => {
+    muted = !muted;
+    applyLevels();
+    syncUI();
+    statusMsg.textContent = muted ? "已全部静音：顶栏按钮切换为斜杠静音态。" : "已取消静音，恢复输出。";
+  });
+  el("effects-enabled").addEventListener("change", e => {
+    fxEnabled = e.target.checked;
+    applyLevels();
+    if (fxEnabled) playClick();
+    statusMsg.textContent = fxEnabled ? "已开启 640Hz 按钮点击音效。" : "已关闭按钮点击音效。";
+  });
+  el("background-volume").addEventListener("input", e => {
+    bgVolume = Number(e.target.value);
+    applyLevels();
+    syncUI();
+  });
+  el("effects-volume").addEventListener("input", e => {
+    fxVolume = Number(e.target.value);
+    applyLevels();
+    syncUI();
+  });
+
+  document.querySelectorAll(".fx-btn").forEach(btn => {
+    btn.addEventListener("click", () => {
+      playClick();
+      const heard = fxEnabled && !muted && fxVolume > 0;
+      statusMsg.textContent = heard
+        ? "已触发「" + btn.dataset.fx + "」：发出 640Hz / 70ms 正弦脉冲（音效音量 " + fxVolume + "%）。"
+        : "点击了「" + btn.dataset.fx + "」，当前因静音或按钮音效关闭未发声。";
+    });
+  });
+
+  el("theme-switch-btn").addEventListener("click", () => {
+    playClick();
+    const root = document.documentElement;
+    root.dataset.theme = root.dataset.theme === "dark" ? "light" : "dark";
+  });
+
+  syncUI();
+})();
+</script>
+</body>
+</html>

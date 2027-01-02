@@ -2775,9 +2775,20 @@ def weather_anime_picture(request, name):
     return _picture(request, 'weather-v3.zip', name)
 
 
+def _resource_archive(archive):
+    for candidate in (
+        settings.SITE_ROOT / 'AB-Resource' / 'D1-Graphic' / archive,
+        settings.SITE_ROOT / 'AB-Resource' / archive,
+        settings.SITE_ROOT / 'AB-Graphic' / archive,
+    ):
+        if candidate.is_file():
+            return candidate
+    return settings.SITE_ROOT / 'AB-Resource' / 'D1-Graphic' / archive
+
+
 def _picture(request, archive, name):
     try:
-        with ZipFile(settings.SITE_ROOT / 'AB-Graphic' / archive) as bundle:
+        with ZipFile(_resource_archive(archive)) as bundle:
             entry = bundle.getinfo(name)
             content = bundle.read(entry) if request.method == 'GET' else b''
     except (FileNotFoundError, KeyError):
@@ -2794,7 +2805,7 @@ def atlas_item(request, name):
     # Only one requested illustration is read. Photos never enter the HTML or session.
     if not re.fullmatch(r'(?:[0-3]\d-(?:[01]\.jpg|map\.webp)|credits\.json)', name):
         raise Http404()
-    path = settings.SITE_ROOT / 'AB-Graphic/atlas-v1.zip'
+    path = _resource_archive('atlas-v1.zip')
     try:
         with ZipFile(path) as bundle:
             entry = bundle.getinfo(name)

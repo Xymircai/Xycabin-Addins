@@ -57,7 +57,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 **R-02** 仓库根目录仅保留必要文件与目录：可见业务目录限于 C-00-Shared、C-01-ExcelIterate、C-02-WordUpdater、C-03-Website·Xycabin、C-04-Devlog；AGENTS.md、README.md、LICENSE、.gitattributes、.gitignore、verify_devlog.py、verify_shared.py 是现行协作、许可、校验所必需的根级文件，Git 元数据与 Agent 记忆/协作文件只放在 .git、.workbuddy 等既定隐藏目录。除上述现行必要项外不得新增根级文件或目录，GitHub 协作文件归入既有 GitHub 配置目录；脚本、探针、日志、截图、临时下载及发布命令不得创建根级 build 或其他临时散件。
 
-三个产品根目录只保留 AA-Program、AB-Graphic、AC-Original Code，可按需新增唯一的 AD-Temporary Space；不得保留产品根级脚本、project.json、src、lib、build、__pycache__、日志或产品级 .workbuddy。AA-Program 只放配置器、启动器和正式产物；AB-Graphic 只放 PNG、SVG、README.txt、.gitkeep 及网站允许的媒体；AC-Original Code 统一存放产品 project.json、薄入口、加载/生成源码、安装与验证工具、必要 lib 依赖及按菜单归类的功能源码，其中基础设施位于 AC-Original Code/src，依赖位于 AC-Original Code/lib，功能树沿用既有分类。AD-Temporary Space 统一存放 build、scr、缓存、日志、探针输出、暂存包和其他可再生成临时文件；产品构建写入本产品 AD-Temporary Space/build，跨项目构建、发布与验证证据写入 C-03-Website·Xycabin/AD-Temporary Space/build，根级 build 出现即布局失败。整体迁入的网站根级旧 build 只能封存于 C-03-Website·Xycabin/AD-Temporary Space/build/root-build-preserved-YYYYMMDD；其中历史文件不作为现行维护副本，稳定版本确认后按 H-01 清理，不把 AD 当作长期无序堆积区。
+两个 WPS 加载项（C-01-ExcelIterate、C-02-WordUpdater）根目录只保留 AA-Program、AB-Graphic、AC-Original Code，网站项目（C-03-Website·Xycabin）根目录只保留 AA-Program、AB-Resource、AC-Original Code（C-03 旧目录 AB-Graphic 出现即失败），三者均可按需新增唯一的 AD-Temporary Space；不得保留产品根级脚本、project.json、src、lib、build、__pycache__、日志或产品级 .workbuddy。AA-Program 只放配置器、启动器和正式产物；加载项 AB-Graphic 只放 PNG、SVG、README.txt、.gitkeep；网站 AB-Resource 必须包含且仅包含四个一级目录 D1-Graphic（按栏目归档的图片及四份既定运行期图集 ZIP）、D2-Solution（按功能域建一级子目录存放的按钮与页面实现方案，强制校验同名 .html 与 .md 成对存在）、D3-Video（按栏目归档的视频）和 D4-Music（按用途归档的音频），以及必要的 README.txt、.gitkeep；AC-Original Code 统一存放产品 project.json、薄入口、加载/生成源码、安装与验证工具、必要 lib 依赖及按菜单归类的功能源码，其中基础设施位于 AC-Original Code/src，依赖位于 AC-Original Code/lib，功能树沿用既有分类。AD-Temporary Space 统一存放 build、scr、缓存、日志、探针输出、暂存包和其他可再生成临时文件；产品构建写入本产品 AD-Temporary Space/build，跨项目构建、发布与验证证据写入 C-03-Website·Xycabin/AD-Temporary Space/build，根级 build 出现即布局失败。整体迁入的网站根级旧 build 只能封存于 C-03-Website·Xycabin/AD-Temporary Space/build/root-build-preserved-YYYYMMDD；其中历史文件不作为现行维护副本，稳定版本确认后按 H-01 清理，不把 AD 当作长期无序堆积区。
 
 后续所有 Agent 修改均须遵守“先分类、后创建、同步引用、复核归位”：不得随意新建文件、平行目录或便利副本；确需新增时先归入上述唯一责任目录，并在同一修改中更新构建、索引、文档链接与忽略规则。网站正式产物保存在 AA-Program；发布核验只允许在 C-03-Website·Xycabin/AD-Temporary Space/build/release-audit/<批次>/ 的 backup/XyCabin.html 和 downloaded/XyCabin.html 保留同名审计副本。AP1-程序、AP2-美工、AP3-说明、icons、src/documentation 出现即失败。
 
@@ -81,7 +81,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 
 **R-12** 文档内本地链接与标题锚点必须可达；审计证据在源码携带时可缺，正式 strict-evidence 要求齐全。
 
-**R-13** 文档图片只允许三个项目 AB-Graphic 下的 PNG、SVG；禁远程地址、绝对路径、越界路径与重解析点。
+**R-13** 内嵌至加载项的文档图片只允许各项目 AB-Graphic 下的 PNG、SVG；禁远程地址、绝对路径、越界路径与重解析点。网站资源通过相对路径链接至 `C-03-Website·Xycabin/AB-Resource` 对应分区。
 
 **R-14** 内嵌资源清单、文档与图片摘要必须与实际字节一致；A-UserGuide 与 B2 各整份内嵌一份，图片按摘要去重。
 
@@ -164,7 +164,7 @@ H-01 冗余清理与 H-02 代码优化是仅有的两项人工专项，不映射
 ## 1. 文档、版本与经验归属
 
 
-**R-22** 网站文档直接适用 R-01–R-16；PRODUCTS 版本新到旧，摘要与 B1 对应章节逐字一致，每版 trim 后不超过 200 字，每个功能按 1.、2. 连续编号。
+**R-22** 网站文档直接适用 R-01–R-16；PRODUCTS 版本新到旧，摘要与 B1 对应章节逐字一致，每版 trim 后不超过 200 字，每个功能按 1.、2. 连续编号。凡新增或改动网站图片、视频、音乐或按钮/弹窗/页面 UI 交互方案，交付前须按 B2 第四章第 12 节同步沉淀至 `C-03-Website·Xycabin/AB-Resource` 的 `D1-Graphic`、`D2-Solution`、`D3-Video`、`D4-Music`，且 `D2-Solution` 保持 `.html` 与 `.md` 同名成对完整并通过 R-02（`layout_probe.py`）校验。
 
 ## 2. 验证、编码与缓存
 

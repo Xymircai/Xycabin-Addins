@@ -1,0 +1,1133 @@
+<!doctype html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>FinAxis · 登录注册找回与密码显隐强度条</title>
+<style>
+:root{
+  --bg:#f5f6f8;--surface:#ffffff;--surface-2:#eef0f4;
+  --ink:#1b2130;--ink-2:#3a4253;--muted:#6a7385;
+  --line:#e2e5eb;--line-2:#cfd4dd;
+  --word:#2f5bd3;--word-soft:#e8eefc;
+  --excel:#178553;--excel-soft:#e2f3ea;
+  --amber:#d98b16;--amber-soft:#fbf0dc;
+  --coral:#d9513b;--coral-soft:#fbe8e4;
+  --accent:var(--word);--accent-soft:var(--word-soft);
+  --action-fill:#2f5bd3;--action-hover:#2448b5;--board-cta-text:#ffffff;
+  --horizon:color-mix(in srgb,var(--word) 66%,#51d8d0);
+  --control-edge:color-mix(in srgb,var(--line-2) 60%,transparent);
+  --control-glass:color-mix(in srgb,var(--surface) 45%,transparent);
+  --control-glass-hover:color-mix(in srgb,var(--word-soft) 64%,transparent);
+  --control-glint:rgb(255 255 255 / 86%);
+  --control-reflection:rgb(255 255 255 / 31%);
+  --control-shade:color-mix(in srgb,var(--ink) 10%,transparent);
+  --control-sheen:linear-gradient(124deg,var(--control-reflection),transparent 33% 76%,var(--control-reflection));
+  --control-depth:inset 0 1px 0 var(--control-glint),inset 1px 0 0 var(--control-reflection),0 2px 6px -3px var(--control-shade);
+  --control-lift:inset 0 1px 0 var(--control-glint),inset 1px 0 0 var(--control-glint),0 4px 12px -3px var(--control-shade);
+  --control-radius:9px;
+  --shadow:0 1px 2px rgb(27 33 48 / 5%),0 12px 32px -12px rgb(27 33 48 / 16%);
+  --shadow-lg:0 2px 4px rgb(27 33 48 / 6%),0 32px 64px -24px rgb(27 33 48 / 26%);
+  --font:Inter,"Segoe UI","PingFang SC","Microsoft YaHei","Noto Sans SC",system-ui,sans-serif;
+  color-scheme:light;
+}
+:root[data-theme="dark"]{
+  --bg:#0f131b;--surface:#161b25;--surface-2:#1d2430;
+  --ink:#e8ecf3;--ink-2:#c3cad6;--muted:#98a2b3;
+  --line:#262e3d;--line-2:#354055;
+  --word:#82a2ff;--word-soft:#1c2747;
+  --excel:#4cc38a;--excel-soft:#15301f;
+  --amber:#f2b65a;--amber-soft:#3a2c14;
+  --coral:#f07a62;--coral-soft:#3a1d18;
+  --action-fill:#82a2ff;--action-hover:#6c90fa;--board-cta-text:#0b0f17;
+  --horizon:color-mix(in srgb,var(--word) 66%,#51d8d0);
+  --control-glint:rgb(255 255 255 / 26%);
+  --control-reflection:rgb(255 255 255 / 9%);
+  --control-shade:rgb(0 0 0 / 26%);
+  --shadow:0 1px 2px rgb(0 0 0 / 32%),0 12px 32px -12px rgb(0 0 0 / 55%);
+  --shadow-lg:0 2px 4px rgb(0 0 0 / 36%),0 32px 64px -24px rgb(0 0 0 / 70%);
+  color-scheme:dark;
+}
+*{box-sizing:border-box}
+[hidden]{display:none!important}
+body{
+  margin:0;min-height:100dvh;background:var(--bg);color:var(--ink);
+  font:400 14px/1.6 var(--font);-webkit-font-smoothing:antialiased;
+  overflow-x:hidden;
+}
+button,input{font:inherit;color:inherit}
+button{cursor:pointer}
+:focus-visible{outline:2px solid var(--word);outline-offset:2px}
+
+#welcome-view{
+  position:fixed;inset:0;z-index:0;
+  background:radial-gradient(ellipse 70% 50% at 50% 54%,color-mix(in srgb,var(--word) 14%,transparent),transparent),var(--bg);
+}
+.cabin-atmosphere{
+  position:fixed;inset:0;width:100%;height:100%;pointer-events:none;z-index:0;
+}
+
+.preview-topbar{
+  position:fixed;inset:14px 16px auto;z-index:30;
+  display:flex;align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap;
+  pointer-events:none;
+}
+.preview-topbar>*{pointer-events:auto}
+.mode-pills{
+  display:inline-flex;align-items:center;gap:4px;padding:4px;
+  border:1px solid var(--line);border-radius:12px;
+  background:color-mix(in srgb,var(--surface) 84%,transparent);
+  backdrop-filter:blur(14px);box-shadow:var(--shadow);
+}
+.mode-pills button{
+  height:32px;padding:0 12px;border:0;border-radius:8px;
+  background:transparent;color:var(--muted);font-size:13px;font-weight:600;
+  transition:background .18s,color .18s;
+}
+.mode-pills button:hover{color:var(--ink);background:var(--surface-2)}
+.mode-pills button[aria-pressed="true"]{background:var(--word-soft);color:var(--word)}
+
+.theme-toggle{
+  display:inline-flex;align-items:center;gap:7px;height:38px;padding:0 14px;
+  border:1px solid var(--line-2);border-radius:11px;
+  background:color-mix(in srgb,var(--surface) 88%,transparent);
+  backdrop-filter:blur(14px);color:var(--ink);font-size:13px;font-weight:600;
+  box-shadow:var(--shadow);transition:border-color .18s,background .18s;
+}
+.theme-toggle:hover{border-color:var(--word);background:var(--word-soft);color:var(--word)}
+.theme-dot{width:9px;height:9px;border-radius:50%;background:var(--word);box-shadow:0 0 0 3px var(--word-soft)}
+
+.gate-stage{
+  position:relative;z-index:10;min-height:100dvh;
+  display:grid;place-items:center;padding:72px 16px 56px;
+}
+
+#auth-dialog{
+  position:relative;inset:auto;margin:0;
+  width:464px;max-width:calc(100vw - 32px);max-height:calc(100dvh - 112px);
+  padding:0;border:1px solid var(--line);border-radius:18px;
+  background:color-mix(in srgb,var(--surface) 94%,transparent);
+  backdrop-filter:blur(18px);
+  color:var(--ink);box-shadow:var(--shadow-lg);
+  overflow:auto;overscroll-behavior:contain;
+}
+#auth-dialog[open]{animation:cabin-dialog-enter .22s ease-out}
+@keyframes cabin-dialog-enter{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
+
+.auth-dialog-head{
+  display:flex;align-items:flex-start;justify-content:space-between;gap:16px;
+  padding:22px 28px 19px;border-bottom:1px solid var(--line);
+  background:color-mix(in srgb,var(--surface) 92%,transparent);
+}
+.auth-preview-badge{
+  display:inline-block;border:1px solid var(--line);border-radius:5px;
+  padding:1px 7px;font-size:11px;color:var(--muted);background:var(--surface-2);margin-bottom:9px;
+}
+.auth-dialog-head h2{font-size:25px;line-height:1.3;letter-spacing:-.6px;margin:0 0 6px}
+.auth-dialog-head p{font-size:13px;line-height:1.6;color:var(--muted);margin:0}
+.auth-dialog-close{
+  display:grid;place-items:center;flex:none;width:32px;height:32px;
+  border:1px solid var(--control-edge);border-radius:var(--control-radius);
+  background:var(--control-glass);background-image:var(--control-sheen);
+  box-shadow:var(--control-depth);color:var(--muted);font-size:22px;line-height:1;
+}
+.auth-dialog-close:hover{background-color:var(--control-glass-hover);color:var(--ink);box-shadow:var(--control-lift)}
+
+.auth-dialog-body{padding:21px 28px 22px}
+.auth-form{display:grid;gap:13px;margin:0}
+.auth-field{display:flex;flex-direction:column;gap:6px;min-width:0;position:relative}
+.auth-field>label,.auth-label-row{
+  display:flex;align-items:center;justify-content:space-between;gap:8px;
+  font-size:13px;font-weight:600;line-height:1.5;color:var(--ink);
+}
+.auth-counter{font-size:12px;font-weight:600;color:var(--muted);font-variant-numeric:tabular-nums}
+.auth-counter.is-pass{color:var(--excel)}
+.auth-counter.is-over{color:var(--coral)}
+.auth-field input{
+  display:block;width:100%;min-width:0;height:43px;padding:10px 12px;
+  border:1px solid var(--line-2);border-radius:8px;background:var(--bg);color:var(--ink);
+  font-size:14px;line-height:1.5;transition:border-color .15s,box-shadow .15s;
+}
+.auth-field input::placeholder{color:var(--muted);opacity:.85}
+.auth-field input:focus{border-color:var(--word);box-shadow:0 0 0 3px var(--word-soft);outline:none}
+.auth-field input[aria-invalid="true"]{border-color:var(--coral)}
+.auth-field-hint{display:block;font-size:12px;line-height:1.65;color:var(--muted)}
+.auth-field-error{display:block;font-size:12px;line-height:1.6;color:var(--coral)}
+.auth-field-error:empty{display:none}
+.sample-chips{display:flex;flex-wrap:wrap;gap:6px;margin-top:2px}
+.sample-chip{
+  border:1px solid var(--line);border-radius:6px;background:var(--surface-2);
+  color:var(--ink-2);font-size:11px;padding:2px 8px;line-height:1.6;
+}
+.sample-chip:hover{border-color:var(--word);color:var(--word);background:var(--word-soft)}
+
+.auth-input-row{display:flex;gap:9px;align-items:center;min-width:0}
+.auth-input-row>input{flex:1;min-width:0}
+.auth-captcha-button{
+  display:flex;align-items:center;justify-content:center;gap:6px;flex:none;
+  min-height:43px;padding:3px 7px;border:1px solid var(--control-edge);border-radius:8px;
+  background-color:var(--control-glass);background-image:var(--control-sheen);
+  box-shadow:var(--control-depth);color:var(--word);font-size:11px;font-weight:600;
+}
+.auth-captcha-button:hover{background-color:var(--control-glass-hover);box-shadow:var(--control-lift)}
+.auth-captcha-svg{display:block;width:96px;height:35px;border-radius:5px;border:1px solid var(--line)}
+
+.auth-login-password{
+  display:flex;align-items:center;min-width:0;padding-inline-end:6px;
+  border:1px solid var(--line-2);border-radius:8px;background:var(--bg);
+}
+.auth-login-password:focus-within{border-color:var(--word);box-shadow:0 0 0 3px var(--word-soft)}
+.auth-login-password:has(input[aria-invalid="true"]){border-color:var(--coral)}
+.auth-login-password input,.auth-login-password input:focus{
+  flex:1;min-width:0;border:0;box-shadow:none;background:transparent;
+}
+.auth-login-password button{
+  flex:none;display:grid;place-items:center;min-height:40px;padding:0 8px;
+  border:0;border-radius:6px;background:transparent;color:var(--word);
+}
+.auth-login-password button:hover{background:var(--word-soft)}
+.auth-login-password .auth-password-icon{width:40px;padding:0;color:var(--muted)}
+.auth-login-password .auth-forgot-link{font-size:13px;font-weight:600;white-space:nowrap}
+.auth-login-password .auth-forgot-link:hover{text-decoration:underline;text-underline-offset:3px}
+
+.auth-password-wrap{position:relative}
+.auth-password-wrap input{padding-right:46px}
+.auth-password-wrap button.auth-password-icon{
+  position:absolute;right:2px;top:50%;transform:translateY(-50%);width:40px;height:calc(100% - 4px);
+  background:transparent;padding:0;border:0;color:var(--muted);
+  display:grid;place-items:center;border-radius:7px;
+}
+.auth-password-wrap .auth-password-icon:hover{background:var(--word-soft)}
+:is(.auth-login-password,.auth-password-wrap) button.auth-password-icon[aria-pressed="true"]{color:var(--word)}
+.auth-eye{display:block;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;transform-origin:center}
+.auth-eye-slash{stroke-dasharray:23;stroke-dashoffset:0;transition:stroke-dashoffset .35s}
+.auth-password-icon[aria-pressed="true"] .auth-eye-slash{stroke-dashoffset:23}
+.auth-login-password input::-ms-reveal,.auth-password-wrap input::-ms-reveal{display:none}
+
+.auth-checks{display:grid;gap:6px;min-width:0;color:var(--muted);font-size:12px;line-height:1.5;margin-top:2px}
+.auth-strength{display:grid;grid-template-columns:repeat(4,minmax(0,1fr)) 2.4em;gap:5px;align-items:center;--tone:var(--excel)}
+.auth-strength[data-score="1"]{--tone:var(--coral)}
+.auth-strength[data-score="2"]{--tone:var(--amber)}
+.auth-strength i{height:4px;border-radius:4px;background:var(--line);overflow:hidden}
+.auth-strength i::after{
+  content:"";display:block;height:100%;background:var(--tone);border-radius:inherit;
+  transform-origin:left;transform:scaleX(0);
+  transition:transform .34s cubic-bezier(.22,1.6,.42,1),background .2s;
+}
+.auth-strength i.is-lit::after{transform:scaleX(1)}
+.auth-grade{color:var(--tone);font-weight:650;text-align:right;min-height:1.5em}
+.auth-rules{display:flex;flex-wrap:wrap;gap:5px 14px;list-style:none;padding:0;margin:0}
+.auth-rules li{display:flex;align-items:center;gap:5px;white-space:nowrap}
+.auth-rules li::before{content:"";box-sizing:border-box;width:13px;height:13px;border-radius:50%;border:1px solid var(--line-2)}
+.auth-rules .is-pass,.auth-match.is-pass{color:var(--excel)}
+.auth-rules .is-pass::before{
+  content:"✓";display:grid;place-content:center;background:var(--excel);color:var(--surface);
+  border-color:transparent;font:700 10px/1 system-ui;animation:auth-pop .32s ease-out;
+}
+.auth-match{position:absolute;right:0;top:0;font:600 12px/20px var(--font);color:var(--coral)}
+.auth-codepoint-meta{font-size:11px;color:var(--muted);font-variant-numeric:tabular-nums}
+
+.auth-code-head{display:flex;align-items:center;justify-content:space-between;gap:8px}
+.auth-code-head label{font-size:13px;font-weight:600;color:var(--ink)}
+.auth-code-button{
+  min-height:34px;padding:4px 12px;border:1px solid transparent;border-radius:8px;
+  font-size:12px;font-weight:600;color:var(--word);background:var(--word-soft);
+}
+.auth-code-button:enabled:hover{border-color:var(--word)}
+.auth-code-button:disabled{color:var(--muted);background:var(--surface-2);cursor:default}
+
+.auth-button{
+  display:inline-flex;align-items:center;justify-content:center;
+  border:1px solid var(--action-fill);border-radius:10px;
+  background:var(--action-fill);color:var(--board-cta-text);
+  font-weight:600;font-size:14px;line-height:1.5;padding:9px 18px;
+  transition:background .15s,border-color .15s,transform .15s;
+}
+.auth-button:enabled:hover{background:var(--action-hover);border-color:var(--action-hover)}
+.auth-button:disabled{opacity:.65;cursor:default}
+.auth-submit{width:100%;min-height:44px;margin-top:4px;font-size:15px}
+
+.auth-commit{
+  width:100%;justify-self:center;position:relative;min-height:44px;
+  transition:width .32s cubic-bezier(.3,.8,.3,1),background .2s,border-radius .3s;
+}
+button.auth-commit.auth-sleep,button.auth-commit.auth-sleep:enabled:hover{
+  color:var(--muted);background:var(--surface-2);border:1px solid var(--line-2);
+}
+button.auth-commit.auth-awake:enabled{
+  background:var(--action-fill);color:var(--board-cta-text);border:1px solid transparent;
+  animation:auth-wake .4s ease-out;
+}
+button.auth-commit.auth-awake:enabled:hover{background:var(--action-hover)}
+button.auth-commit.auth-awake:enabled:active{transform:scale(.985)}
+button.auth-commit.auth-success:disabled{
+  opacity:1;width:44px;padding-inline:0;overflow:hidden;white-space:nowrap;
+  border-radius:24px;background:var(--excel);border-color:transparent;color:transparent;
+}
+.auth-success::after{
+  content:"";position:absolute;top:calc(50% - 7px);left:calc(50% - 8px);
+  width:16px;height:9px;border:solid var(--surface);border-width:0 0 2.5px 2.5px;
+  transform:rotate(-45deg);animation:auth-check .25s .22s backwards;
+}
+
+#guest-enter{
+  margin-top:10px;display:flex;align-items:center;justify-content:center;gap:9px;
+  min-height:42px;width:100%;padding:7px 12px;border-radius:10px;
+  font:600 14px/1.4 var(--font);
+  border:1px solid color-mix(in srgb,var(--word) 25%,var(--line));
+  background:color-mix(in srgb,var(--word) 4%,var(--surface));color:var(--word);
+}
+#guest-enter::after{content:"→";font-size:17px}
+#guest-enter:is(:hover,:focus-visible){border-color:var(--word);background:var(--word-soft)}
+
+.auth-form-status{
+  padding:10px 12px;margin:0;border:1px solid var(--line);border-left:3px solid var(--excel);
+  border-radius:7px;background:var(--excel-soft);color:var(--ink);font-size:13px;line-height:1.7;
+}
+.auth-status-error{border-left-color:var(--coral);background:var(--coral-soft)}
+
+.auth-switch{
+  display:flex;align-items:center;justify-content:center;gap:8px;flex-wrap:wrap;
+  color:var(--muted);font-size:13px;margin-top:18px;
+}
+.auth-switch button{
+  display:inline-flex;align-items:center;justify-content:center;min-height:32px;padding:4px 11px;
+  border:1px solid var(--control-edge);border-radius:var(--control-radius);
+  background-color:var(--control-glass);background-image:var(--control-sheen);
+  box-shadow:var(--control-depth);color:var(--word);font-size:13px;font-weight:600;
+}
+.auth-switch button:hover{background-color:var(--control-glass-hover);box-shadow:var(--control-lift)}
+
+.auth-disclaimer{
+  font-size:12px;line-height:1.75;text-align:center;color:var(--muted);
+  margin:18px 0 0;padding-top:14px;border-top:1px solid var(--line);
+}
+
+.guest-banner{
+  width:min(440px,calc(100vw - 32px));padding:28px;border:1px solid var(--line);border-radius:18px;
+  background:color-mix(in srgb,var(--surface) 92%,transparent);backdrop-filter:blur(18px);
+  box-shadow:var(--shadow-lg);text-align:center;display:grid;gap:12px;
+}
+.guest-banner h3{margin:0;font-size:21px}
+.guest-banner p{margin:0;color:var(--muted);font-size:13px;line-height:1.75}
+.guest-actions{display:flex;justify-content:center;gap:10px;margin-top:6px}
+
+.gate-footer{
+  position:fixed;inset:auto 0 0;z-index:20;display:flex;align-items:center;justify-content:center;
+  gap:14px;min-height:38px;padding:6px 16px;font-size:12px;color:var(--muted);
+  background:color-mix(in srgb,var(--bg) 72%,transparent);backdrop-filter:blur(10px);
+}
+.gate-footer code{
+  font-family:ui-monospace,Consolas,monospace;padding:1px 6px;border-radius:5px;
+  background:var(--surface-2);color:var(--word);font-weight:600;
+}
+
+@keyframes auth-pop{0%{transform:scale(.8)}55%{transform:scale(1.1)}100%{transform:scale(1)}}
+@keyframes auth-wake{0%{transform:scale(.98)}50%{transform:scale(1.025)}100%{transform:scale(1)}}
+@keyframes auth-check{from{opacity:0;transform:rotate(-45deg) scale(.25)}}
+
+@media(max-width:520px){
+  .auth-dialog-head{padding:18px 20px 15px}
+  .auth-dialog-body{padding:18px 20px}
+  .auth-field input{font-size:16px}
+  .auth-rules{gap:4px 10px}
+}
+@media(prefers-reduced-motion:reduce){
+  *,*::before,*::after{animation:none!important;transition:none!important}
+}
+</style>
+</head>
+<body id="login-gate">
+<div id="welcome-view" aria-hidden="true"></div>
+
+<header class="preview-topbar">
+  <nav class="mode-pills" aria-label="账号视图切换">
+    <button type="button" data-pill-mode="login" aria-pressed="true">登录视图</button>
+    <button type="button" data-pill-mode="register" aria-pressed="false">注册与强度条</button>
+    <button type="button" data-pill-mode="reset" aria-pressed="false">找回密码</button>
+  </nav>
+  <button id="theme-toggle" class="theme-toggle" type="button" aria-pressed="false">
+    <span class="theme-dot" aria-hidden="true"></span>
+    <span id="theme-label">切换主题：浅色</span>
+  </button>
+</header>
+
+<main class="gate-stage">
+  <dialog id="auth-dialog" class="auth-dialog" aria-labelledby="auth-title" aria-describedby="auth-disclaimer">
+    <div class="auth-dialog-head">
+      <div>
+        <span class="auth-preview-badge">FinAxis 账号</span>
+        <h2 id="auth-title">登录 FinAxis</h2>
+        <p id="auth-intro">欢迎回来。</p>
+      </div>
+      <button id="auth-close" class="auth-dialog-close" type="button" aria-label="关闭登录注册窗口">×</button>
+    </div>
+
+    <div class="auth-dialog-body">
+      <section id="login-panel">
+        <form id="login-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="login-username">用户名</label>
+            <input id="login-username" name="username" autocomplete="username" required maxlength="64" placeholder="请输入用户名" aria-describedby="login-username-error">
+            <small id="login-username-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="login-password">密码</label>
+            <div class="auth-login-password">
+              <input id="login-password" name="password" type="password" autocomplete="current-password" placeholder="请输入密码" aria-describedby="login-password-error">
+              <button class="auth-password-icon" type="button" data-password-target="login-password" aria-controls="login-password" aria-label="显示密码" aria-pressed="false"></button>
+              <button class="auth-forgot-link" id="auth-forgot" type="button" data-auth-mode="reset">忘记密码？</button>
+            </div>
+            <small id="login-password-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="login-captcha">图形验证码</label>
+            <div class="auth-input-row">
+              <input id="login-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" placeholder="输入右侧字符" aria-describedby="login-captcha-error">
+              <button class="auth-captcha-button" type="button" data-captcha-mode="login" aria-label="图形验证码，点击更换">
+                <span class="auth-captcha-slot" id="login-captcha-slot"></span>
+                <span>换一张</span>
+              </button>
+            </div>
+            <small id="login-captcha-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <p id="login-status" class="auth-form-status" role="status" hidden></p>
+          <button id="login-submit" class="auth-button auth-submit" type="submit">登录</button>
+        </form>
+        <button id="guest-enter" type="button">以游客身份浏览</button>
+        <div class="auth-switch">
+          <span>还没有账号？</span>
+          <button type="button" data-auth-mode="register">立即注册</button>
+        </div>
+      </section>
+
+      <section id="register-panel" hidden>
+        <form id="register-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <div class="auth-label-row">
+              <label for="register-username">用户名</label>
+              <span id="register-username-count" class="auth-counter" aria-live="polite">0 / 15 字符</span>
+            </div>
+            <input id="register-username" name="username" autocomplete="username" required placeholder="请输入用户名" aria-describedby="register-username-hint register-username-error">
+            <small id="register-username-hint" class="auth-field-hint">1–15 个字符，支持中文、符号和表情（按 Unicode 码点计数）。</small>
+            <div class="sample-chips" aria-label="用户名示例">
+              <button type="button" class="sample-chip" data-sample-user="审计师✨">填入：审计师✨（4 码点）</button>
+              <button type="button" class="sample-chip" data-sample-user="财税·FinAxis_01">填入：财税·FinAxis_01（13 码点）</button>
+            </div>
+            <small id="register-username-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <div class="auth-label-row">
+              <label for="register-password">密码</label>
+              <span id="register-password-meta" class="auth-codepoint-meta">0 码点</span>
+            </div>
+            <div class="auth-password-wrap">
+              <input id="register-password" name="password" type="password" autocomplete="new-password" required placeholder="设置 8–64 位密码" aria-describedby="register-password-error">
+              <button class="auth-password-icon" type="button" data-password-target="register-password" aria-controls="register-password" aria-label="显示密码" aria-pressed="false"></button>
+            </div>
+            <div class="sample-chips" aria-label="密码强度测试示例">
+              <button type="button" class="sample-chip" data-sample-pw="audit2027" data-target-prefix="register">缺符号示例</button>
+              <button type="button" class="sample-chip" data-sample-pw="审计师2027！" data-target-prefix="register">中文标点示例（8码点）</button>
+              <button type="button" class="sample-chip" data-sample-pw="FinAxis·2027✨" data-target-prefix="register">很强密码示例</button>
+            </div>
+            <small id="register-password-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="register-confirm">确认密码</label>
+            <div class="auth-password-wrap">
+              <input id="register-confirm" name="confirmPassword" type="password" autocomplete="new-password" required placeholder="请再次输入密码" aria-describedby="register-confirm-error">
+              <button class="auth-password-icon" type="button" data-password-target="register-confirm" aria-controls="register-confirm" aria-label="显示密码" aria-pressed="false"></button>
+            </div>
+            <small id="register-confirm-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="register-email">邮箱</label>
+            <input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="请输入邮箱地址" aria-describedby="register-email-error">
+            <small id="register-email-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="register-captcha">图形验证码</label>
+            <div class="auth-input-row">
+              <input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" placeholder="输入右侧字符" aria-describedby="register-captcha-error">
+              <button class="auth-captcha-button" type="button" data-captcha-mode="register" aria-label="图形验证码，点击更换">
+                <span class="auth-captcha-slot" id="register-captcha-slot"></span>
+                <span>换一张</span>
+              </button>
+            </div>
+            <small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <div class="auth-code-head">
+              <label for="register-email-code">邮箱验证码</label>
+              <button id="register-send-code" class="auth-code-button" type="button">获取验证码</button>
+            </div>
+            <input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled placeholder="先获取验证码（演示码 202701）" aria-describedby="register-email-code-error register-email-preview">
+            <small id="register-email-preview" class="auth-field-hint" role="status">请先填写邮箱与图形验证码，再获取邮件验证码。</small>
+            <small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <p id="register-status" class="auth-form-status" role="status" hidden></p>
+          <button id="register-submit" class="auth-button auth-submit" type="submit">提交注册</button>
+        </form>
+        <div class="auth-switch">
+          <span>已有账号？</span>
+          <button type="button" data-auth-mode="login">去登录</button>
+        </div>
+      </section>
+
+      <section id="reset-panel" hidden>
+        <form id="reset-form" class="auth-form" novalidate>
+          <div class="auth-field">
+            <label for="reset-email">邮箱</label>
+            <input id="reset-email" name="email" type="email" autocomplete="email" required maxlength="254" placeholder="请输入已验证的邮箱地址" aria-describedby="reset-email-error">
+            <small id="reset-email-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="reset-captcha">图形验证码</label>
+            <div class="auth-input-row">
+              <input id="reset-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" placeholder="输入右侧字符" aria-describedby="reset-captcha-error">
+              <button class="auth-captcha-button" type="button" data-captcha-mode="reset" aria-label="图形验证码，点击更换">
+                <span class="auth-captcha-slot" id="reset-captcha-slot"></span>
+                <span>换一张</span>
+              </button>
+            </div>
+            <small id="reset-captcha-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <div class="auth-code-head">
+              <label for="reset-email-code">邮箱验证码</label>
+              <button id="reset-send-code" class="auth-code-button" type="button">获取验证码</button>
+            </div>
+            <input id="reset-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled placeholder="6 位数字验证码（演示码 202701）" aria-describedby="reset-email-code-error reset-email-preview">
+            <small id="reset-email-preview" class="auth-field-hint" role="status">请先填写图形验证码。邮件验证码 10 分钟内有效。</small>
+            <small id="reset-email-code-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <div class="auth-label-row">
+              <label for="reset-password">新密码</label>
+              <span id="reset-password-meta" class="auth-codepoint-meta">0 码点</span>
+            </div>
+            <div class="auth-password-wrap">
+              <input id="reset-password" name="password" type="password" autocomplete="new-password" required placeholder="设置 8–64 位密码" aria-describedby="reset-password-error">
+              <button class="auth-password-icon" type="button" data-password-target="reset-password" aria-controls="reset-password" aria-label="显示密码" aria-pressed="false"></button>
+            </div>
+            <small id="reset-password-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <div class="auth-field">
+            <label for="reset-confirm">确认新密码</label>
+            <div class="auth-password-wrap">
+              <input id="reset-confirm" name="confirmPassword" type="password" autocomplete="new-password" required placeholder="请再次输入密码" aria-describedby="reset-confirm-error">
+              <button class="auth-password-icon" type="button" data-password-target="reset-confirm" aria-controls="reset-confirm" aria-label="显示密码" aria-pressed="false"></button>
+            </div>
+            <small id="reset-confirm-error" class="auth-field-error" aria-live="polite"></small>
+          </div>
+          <p id="reset-status" class="auth-form-status" role="status" hidden></p>
+          <button id="reset-submit" class="auth-button auth-submit" type="submit">保存新密码</button>
+        </form>
+        <div class="auth-switch">
+          <button type="button" data-auth-mode="login">返回登录</button>
+        </div>
+      </section>
+
+      <p id="auth-disclaimer" class="auth-disclaimer">游客可浏览公开内容，下载和投稿需登录。</p>
+    </div>
+  </dialog>
+
+  <section id="guest-banner" class="guest-banner" hidden aria-live="polite">
+    <span class="auth-preview-badge" style="justify-self:center;margin:0">游客预览会话</span>
+    <h3 id="guest-banner-title">已进入游客浏览模式</h3>
+    <p id="guest-banner-desc">当前处于离线交互演示状态，游客可浏览公开文档与演示舞台；如需下载安装包、上传资料或同步配置，请返回登录账号。</p>
+    <div class="guest-actions">
+      <button id="reopen-login" class="auth-button" type="button">返回登录弹窗</button>
+      <button id="reopen-register" class="theme-toggle" type="button">打开注册视图</button>
+    </div>
+  </section>
+</main>
+
+<footer class="gate-footer">
+  <span>离线交互预览 · 连续 Canvas 氛围背景已启用</span>
+  <span>当前演示邮箱码 <code>202701</code></span>
+</footer>
+
+<script>
+(function(){
+  "use strict";
+  const SVG_NS = "http://www.w3.org/2000/svg";
+  const DEMO_OTP = "202701";
+  const CAPTCHA_CHARS = "ABCDEFGHJKLMNPQRSTUVWXYZ23456789";
+  const CONTROL_RE = /[\u0000-\u001f\u007f-\u009f\u2028\u2029\ud800-\udfff]/u;
+  const el = id => document.getElementById(id);
+  const reduced = () => window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+
+  function cabinPasswordEye(doc, input, button, show = "显示密码", hide = "隐藏密码") {
+    function part(tag, attrs) {
+      const node = doc.createElementNS(SVG_NS, tag);
+      for (const k in attrs) node.setAttribute(k, attrs[k]);
+      return node;
+    }
+    const eye = part("svg", { class: "auth-eye", viewBox: "0 0 24 24", width: 17, height: 17, "aria-hidden": "true" });
+    eye.append(
+      part("path", { d: "M2.5 12S6 5.5 12 5.5 21.5 12 21.5 12 18 18.5 12 18.5 2.5 12 2.5 12z" }),
+      part("circle", { cx: 12, cy: 12, r: 3 }),
+      part("path", { class: "auth-eye-slash", d: "M4 4l16 16" })
+    );
+    button.type = "button";
+    button.className = "auth-password-icon";
+    button.replaceChildren(eye);
+    button.setAttribute("aria-controls", input.id);
+    button.setAttribute("aria-label", show);
+    let blink = null, fade = null;
+    function change(visible, animate) {
+      input.type = visible ? "text" : "password";
+      button.title = visible ? hide : show;
+      button.setAttribute("aria-label", visible ? hide : show);
+      button.setAttribute("aria-pressed", String(visible));
+      if (blink) blink.cancel();
+      if (fade) fade.cancel();
+      if (!animate || !eye.animate || !input.animate || reduced()) return;
+      blink = eye.animate({ transform: ["scaleY(1)", "scaleY(.1)", "scaleY(1)"] }, { duration: 260, easing: "ease-in-out" });
+      if (input.value) {
+        fade = input.animate([
+          { opacity: 0, filter: "blur(4px)", transform: "translateY(" + (visible ? 4 : -4) + "px)" },
+          { opacity: 1, filter: "none", transform: "none" }
+        ], { duration: 300, easing: "ease-out" });
+      }
+    }
+    button.addEventListener("click", () => change(input.type === "password", true));
+    change(false, false);
+    return () => change(false, false);
+  }
+
+  function passwordChecks(password, confirm, submit, metaNode) {
+    const box = document.createElement("div");
+    box.className = "auth-checks";
+    box.id = password.id + "-rules";
+    const meter = document.createElement("div");
+    meter.className = "auth-strength";
+    const label = document.createElement("span");
+    label.className = "auth-grade";
+    const rules = document.createElement("ul");
+    rules.className = "auth-rules";
+    const match = document.createElement("small");
+    match.className = "auth-match";
+    match.id = confirm.id + "-match";
+    match.setAttribute("role", "status");
+
+    password.removeAttribute("maxlength");
+    confirm.removeAttribute("maxlength");
+    password.setAttribute("aria-describedby", ((password.getAttribute("aria-describedby") || "") + " " + box.id).trim());
+    confirm.setAttribute("aria-describedby", ((confirm.getAttribute("aria-describedby") || "") + " " + match.id).trim());
+
+    const bars = Array.from({ length: 4 }, () => document.createElement("i"));
+    const checks = ["8–64 个字符", "包含数字", "包含符号"].map(text => {
+      const li = document.createElement("li");
+      li.textContent = text;
+      return li;
+    });
+    meter.append(...bars, label);
+    rules.append(...checks);
+    box.append(meter, rules);
+    password.parentElement.after(box);
+    confirm.parentElement.before(match);
+    submit.classList.add("auth-commit");
+
+    function update() {
+      const value = password.value;
+      const length = Array.from(value).length;
+      const passed = [
+        length >= 8 && length <= 64,
+        /\p{Nd}/u.test(value),
+        /[\p{P}\p{S}]/u.test(value)
+      ];
+      const valid = passed.every(Boolean);
+      const same = !!confirm.value && value === confirm.value;
+      const score = valid
+        ? 3 + Number(length >= 12 || (/[A-Z]/.test(value) && /[a-z]/.test(value)))
+        : length ? Math.max(1, passed.filter(Boolean).length) : 0;
+
+      if (metaNode) {
+        const diff = value.length !== length ? "（UTF-16 " + value.length + " 单元）" : "";
+        metaNode.textContent = length + " 码点" + diff;
+      }
+      checks.forEach((node, i) => {
+        node.classList.toggle("is-pass", passed[i]);
+        node.setAttribute("aria-label", node.textContent + (passed[i] ? "，符合" : "，未符合"));
+      });
+      meter.dataset.score = String(score);
+      bars.forEach((bar, i) => bar.classList.toggle("is-lit", i < score));
+      label.textContent = ["", "弱", "一般", "强", "很强"][score];
+      match.textContent = confirm.value ? (same ? "一致" : "不一致") : "";
+      match.classList.toggle("is-pass", same);
+      submit.classList.toggle("auth-sleep", !valid || !same);
+      submit.classList.toggle("auth-awake", valid && same);
+
+      if (!passed[0]) return "密码需要 8–64 个字符。";
+      if (!passed[1]) return "请在密码中加入数字。";
+      if (!passed[2]) return "请加入符号，例如 !、@ 或中文标点（汉字不算符号）。";
+      return "";
+    }
+    password.addEventListener("input", update);
+    confirm.addEventListener("input", update);
+    update();
+    return { update };
+  }
+
+  function cabinAtmosphere(gate) {
+    const root = document.documentElement;
+    const host = el("welcome-view");
+    const canvas = document.createElement("canvas");
+    const ctx = canvas.getContext("2d");
+    if (!ctx || !host) return;
+    canvas.className = "cabin-atmosphere";
+    canvas.setAttribute("aria-hidden", "true");
+    host.prepend(canvas);
+    const reduce = matchMedia("(prefers-reduced-motion: reduce)");
+    const contrast = matchMedia("(forced-colors: active)");
+    const { sin, cos, PI } = Math;
+    const fade = window.CSS && CSS.supports("color", "rgb(from red r g b / 0)")
+      ? color => "rgb(from " + color + " r g b / 0)"
+      : () => "transparent";
+    let w = 0, h = 0, ink = "#2f5bd3", glint = "#51d8d0", dark = false;
+    let frame = 0, last = 0, t = 0, paused = false;
+    let x = 0.5, y = 0.42, tx = x, ty = y;
+    const stars = Array.from({ length: 92 }, (_, i) => ({
+      u: (i * 0.618034) % 1,
+      v: (i * 0.317837) % 1,
+      phase: i * 7.12,
+      r: 0.75 + (i % 5) * 0.24
+    }));
+
+    function line(color, alpha, width = 1) {
+      ctx.globalAlpha = alpha; ctx.strokeStyle = color; ctx.lineWidth = width; ctx.stroke();
+    }
+    function light(cx, cy, r, color, alpha) {
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, r);
+      g.addColorStop(0, color); g.addColorStop(1, fade(color));
+      ctx.fillStyle = g; ctx.globalAlpha = alpha; ctx.fillRect(cx - r, cy - r, 2 * r, 2 * r);
+    }
+    function spark(a, b, r, color, alpha) {
+      ctx.beginPath(); ctx.arc(a, b, r, 0, 2 * PI);
+      ctx.globalAlpha = alpha; ctx.fillStyle = color; ctx.fill();
+    }
+    function floorGrid() {
+      const cx = w * (0.5 + 0.08 * (x - 0.5)), cy = h * (0.53 + 0.045 * (y - 0.5));
+      const depth = h - cy, pitch = Math.max(82, w / 15);
+      ctx.beginPath();
+      for (let i = -38; i <= 38; i++) {
+        ctx.moveTo(cx + i * pitch * 0.09, cy);
+        ctx.lineTo(cx + i * pitch, h);
+      }
+      line(ink, 0.14, 0.8);
+      for (let i = 0; i < 20; i++) {
+        const p = ((i + t * 0.65) % 20) / 20;
+        const row = cy + depth * p * p;
+        ctx.beginPath(); ctx.moveTo(0, row); ctx.lineTo(w, row); line(glint, 0.05 + 0.17 * p);
+      }
+      for (let i = 0; i < 16; i++) {
+        const p = (i * 0.38197 + t * (0.09 + (i % 3) * 0.021)) % 1;
+        const dx = ((i % 2 ? -1 : 1) * (2 + (i * 7) % 17)) * pitch;
+        const z = p * p;
+        ctx.beginPath();
+        ctx.moveTo(cx + dx * (0.09 + 0.91 * z), cy + depth * z);
+        ctx.lineTo(cx + dx * (0.09 + 0.91 * z * 0.8), cy + depth * z * 0.8);
+        line(glint, 0.8 * sin(PI * p), 1.8);
+        light(cx + dx * (0.09 + 0.91 * z), cy + depth * z, 5 + z * 8, glint, 0.5 * sin(PI * p));
+      }
+      const points = [], reach = Math.min(185, w * 0.12 + 52);
+      for (let i = 0; i < Math.min(stars.length, 20 + w / 19); i++) {
+        const s = stars[i];
+        const a = w * s.u + 18 * cos(t * 0.29 + s.phase);
+        const b = h * 0.58 * s.v + 23 * sin(t * 0.27 + s.phase);
+        const focus = 1 - Math.min(1, Math.hypot(a - x * w, b - y * h) / 190);
+        for (const [u, v] of points) {
+          const d = (a - u) ** 2 + (b - v) ** 2;
+          if (d < reach ** 2) {
+            ctx.beginPath(); ctx.moveTo(a, b); ctx.lineTo(u, v);
+            line(ink, (0.29 + focus * 0.42) * (1 - d / reach ** 2), 0.9);
+          }
+        }
+        points.push([a, b]);
+        spark(a, b, s.r + focus * 1.5, ink, 0.36 + 0.3 * focus + 0.16 * sin(t + s.phase));
+        if (i % 6 === 0 || focus > 0.5) light(a, b, 10, glint, 0.36);
+      }
+    }
+    function terrain() {
+      const phase = t * 0.32, span = 0.16;
+      const count = w < 640 ? 17 : 27, n = Math.ceil(w / 16);
+      const scale = Math.min(h, 980), opacity = 0.32;
+      for (let i = 0; i < count; i++) {
+        const z = i / (count - 1), color = i % 4 ? ink : glint;
+        const shift = phase + z * 2, pulse = (t * 0.052 + i * 0.193) % 1;
+        ctx.beginPath();
+        for (let j = 0; j <= n; j++) {
+          const u = j / n;
+          const v = (z - 0.5) * span + span * (
+            0.47 * sin(5 * u + shift) +
+            0.24 * cos(10 * u - 1.2 * z - phase * 0.72) +
+            0.1 * sin(14 * u + shift + 0.5 * t) +
+            0.34 * (y - 0.5) * cos(5 * (u - x))
+          );
+          ctx.lineTo(w * u, h * 0.48 + scale * v);
+        }
+        line(color, opacity * (0.45 + 0.55 * sin(z * PI)), 0.94);
+        if (i % 6 === 0) {
+          const a = w * pulse;
+          const beam = ctx.createLinearGradient(a - w * 0.1, 0, a, 0);
+          beam.addColorStop(0, fade(color)); beam.addColorStop(0.91, color); beam.addColorStop(1, fade(color));
+          line(beam, opacity * 2.4, 1.95);
+        }
+      }
+    }
+    function draw(now) {
+      frame = 0;
+      const active = !reduce.matches && !paused;
+      if (active) frame = requestAnimationFrame(draw);
+      if (last && now - last < (gate ? 39 : 55)) return;
+      if (active) {
+        t += Math.min(now - last || 16, 80) / 1000;
+        x += (tx - x) * 0.13; y += (ty - y) * 0.13;
+      }
+      last = now;
+      ctx.clearRect(0, 0, w, h);
+      const r = Math.max(w * 0.42, h * 0.56), drift = 0.08 * sin(0.2 * t);
+      light(w * (0.12 + drift), h * (0.4 + drift), r, ink, 0.24);
+      light(w * (0.86 - drift), h * (0.5 - drift), r, glint, 0.26);
+      floorGrid();
+      ctx.save(); ctx.scale(1, 0.21);
+      light(w * 0.5, h * 0.53 / 0.21, w * 0.71, glint, dark ? 0.56 : 0.34);
+      ctx.restore();
+      terrain();
+    }
+    function refresh() {
+      cancelAnimationFrame(frame); frame = last = 0;
+      canvas.hidden = contrast.matches;
+      if (document.hidden || canvas.hidden) return;
+      const style = getComputedStyle(root);
+      ink = style.getPropertyValue("--word").trim() || "#2f5bd3";
+      glint = style.getPropertyValue("--horizon").trim() || ink;
+      dark = root.dataset.theme === "dark";
+      w = canvas.clientWidth; h = canvas.clientHeight;
+      if (!w || !h) return;
+      const ratio = Math.min(1.6, devicePixelRatio || 1, Math.sqrt(2300000 / (w * h)));
+      canvas.width = Math.round(w * ratio); canvas.height = Math.round(h * ratio);
+      ctx.setTransform(ratio, 0, 0, ratio, 0, 0);
+      draw(performance.now());
+    }
+    new MutationObserver(refresh).observe(root, { attributes: true, attributeFilter: ["data-theme"] });
+    document.addEventListener("pointermove", e => {
+      if (canvas.hidden || paused || reduce.matches || e.pointerType === "touch") return;
+      if (w && h) { tx = e.clientX / w; ty = e.clientY / h; }
+    }, { passive: true });
+    document.addEventListener("visibilitychange", refresh);
+    reduce.addEventListener("change", refresh);
+    contrast.addEventListener("change", refresh);
+    window.addEventListener("resize", refresh);
+    refresh();
+  }
+
+  const captchas = { login: "", register: "", reset: "" };
+  function svgPart(tag, attrs, text) {
+    const n = document.createElementNS(SVG_NS, tag);
+    for (const k in attrs) n.setAttribute(k, attrs[k]);
+    if (text !== undefined) n.textContent = text;
+    return n;
+  }
+  function refreshCaptcha(which) {
+    let code = "";
+    for (let i = 0; i < 4; i++) code += CAPTCHA_CHARS[Math.floor(Math.random() * CAPTCHA_CHARS.length)];
+    captchas[which] = code;
+    const style = getComputedStyle(document.documentElement);
+    const bg = style.getPropertyValue("--surface").trim() || "#ffffff";
+    const word = style.getPropertyValue("--word").trim() || "#2f5bd3";
+    const muted = style.getPropertyValue("--muted").trim() || "#6a7385";
+    const svg = svgPart("svg", { class: "auth-captcha-svg", viewBox: "0 0 96 35", "aria-hidden": "true" });
+    svg.append(svgPart("rect", { x: 0, y: 0, width: 96, height: 35, rx: 5, fill: bg }));
+    for (let i = 0; i < 3; i++) {
+      svg.append(svgPart("path", {
+        d: "M" + (4 + i * 8) + " " + (8 + i * 9) + " Q " + (34 + i * 11) + " " + (30 - i * 10) + " 92 " + (10 + (i * 11) % 20),
+        fill: "none", stroke: muted, "stroke-width": "1.1", opacity: "0.45"
+      }));
+    }
+    for (let i = 0; i < 4; i++) {
+      const rot = (Math.random() * 24 - 12).toFixed(1);
+      const tx = 14 + i * 20, ty = 24 + (i % 2 ? -2 : 2);
+      svg.append(svgPart("text", {
+        x: tx, y: ty, fill: i % 2 ? word : muted,
+        "font-size": "18", "font-weight": "700", "font-family": "ui-monospace,Consolas,monospace",
+        transform: "rotate(" + rot + " " + tx + " " + ty + ")"
+      }, code[i]));
+    }
+    const slot = el(which + "-captcha-slot");
+    if (slot) slot.replaceChildren(svg);
+    const input = el(which + "-captcha");
+    if (input) { input.value = ""; setError(which + "-captcha", ""); }
+  }
+
+  const dialog = el("auth-dialog");
+  const guestBanner = el("guest-banner");
+  const panels = ["login", "register", "reset"];
+  const metaCopy = {
+    login: { title: "登录 FinAxis", intro: "欢迎回来。", disclaimer: "游客可浏览公开内容，下载和投稿需登录。" },
+    register: { title: "注册账号", intro: "欢迎来到 FinAxis。", disclaimer: "请验证邮箱并提交注册，审核通过后会收到通知邮件。" },
+    reset: { title: "重置密码", intro: "填写账号已验证的邮箱，获取验证码后设置新密码。", disclaimer: "密码重置成功后，原来的登录会话将失效。" }
+  };
+  let mode = "login";
+  const concealPasswords = [];
+  const passwords = {};
+  const cooldownTimers = { register: 0, reset: 0 };
+  let tickHandle = null;
+
+  function setError(id, msg) {
+    const err = el(id + "-error");
+    const inp = el(id);
+    if (err) err.textContent = msg || "";
+    if (inp) inp.setAttribute("aria-invalid", msg ? "true" : "false");
+  }
+  function setStatus(which, msg, ok) {
+    const node = el(which + "-status");
+    node.textContent = msg || "";
+    node.hidden = !msg;
+    node.classList.toggle("auth-status-error", !!msg && !ok);
+  }
+  function isEmail(v) { return /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(v); }
+
+  function updateUsernameLive() {
+    const input = el("register-username");
+    const countNode = el("register-username-count");
+    const trimmed = input.value.trim();
+    const len = Array.from(trimmed).length;
+    const hasBad = CONTROL_RE.test(trimmed);
+    countNode.textContent = len + " / 15 字符";
+    countNode.classList.toggle("is-pass", len >= 1 && len <= 15 && !hasBad);
+    countNode.classList.toggle("is-over", len > 15 || hasBad);
+    if (!trimmed) {
+      setError("register-username", "");
+    } else if (len > 15 || hasBad) {
+      setError("register-username", "请输入 1–15 个字符，支持中文、符号和表情，不含控制字符。");
+    } else {
+      setError("register-username", "");
+    }
+  }
+
+  async function confirmSuccess(button) {
+    if (reduced()) return;
+    button.disabled = true;
+    button.classList.add("auth-success");
+    await new Promise(resolve => setTimeout(resolve, 640));
+    button.classList.remove("auth-success");
+    button.disabled = false;
+  }
+
+  function updateCooldowns() {
+    let anyActive = false;
+    ["register", "reset"].forEach(which => {
+      const btn = el(which + "-send-code");
+      const left = Math.max(0, Math.ceil((cooldownTimers[which] - Date.now()) / 1000));
+      if (left > 0) {
+        anyActive = true;
+        btn.disabled = true;
+        btn.textContent = left + " 秒后重试";
+      } else {
+        btn.disabled = false;
+        btn.textContent = "获取验证码";
+      }
+    });
+    if (!anyActive && tickHandle) { clearInterval(tickHandle); tickHandle = null; }
+  }
+
+  function startCooldown(which, sec) {
+    cooldownTimers[which] = Date.now() + sec * 1000;
+    if (!tickHandle) tickHandle = setInterval(updateCooldowns, 500);
+    updateCooldowns();
+  }
+
+  function switchMode(next) {
+    mode = next;
+    concealPasswords.forEach(fn => fn());
+    panels.forEach(m => {
+      el(m + "-panel").hidden = m !== mode;
+      setStatus(m, "", true);
+    });
+    el("auth-title").textContent = metaCopy[mode].title;
+    el("auth-intro").textContent = metaCopy[mode].intro;
+    el("auth-disclaimer").textContent = metaCopy[mode].disclaimer;
+    document.querySelectorAll("[data-pill-mode]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.pillMode === mode));
+    });
+    guestBanner.hidden = true;
+    if (!dialog.open) dialog.show();
+    refreshCaptcha(mode);
+    if (passwords[mode]) passwords[mode].update();
+    if (mode === "register") updateUsernameLive();
+    const first = el(mode === "reset" ? "reset-email" : mode + "-username");
+    if (first) first.focus({ preventScroll: true });
+  }
+
+  document.querySelectorAll("[data-password-target]").forEach(btn => {
+    concealPasswords.push(cabinPasswordEye(document, el(btn.dataset.passwordTarget), btn));
+  });
+  passwords.register = passwordChecks(el("register-password"), el("register-confirm"), el("register-submit"), el("register-password-meta"));
+  passwords.reset = passwordChecks(el("reset-password"), el("reset-confirm"), el("reset-submit"), el("reset-password-meta"));
+
+  el("register-username").addEventListener("input", updateUsernameLive);
+  document.querySelectorAll("[data-sample-user]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      el("register-username").value = btn.dataset.sampleUser;
+      updateUsernameLive();
+      el("register-username").focus();
+    });
+  });
+  document.querySelectorAll("[data-sample-pw]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const p = btn.dataset.targetPrefix;
+      el(p + "-password").value = btn.dataset.samplePw;
+      el(p + "-confirm").value = btn.dataset.samplePw;
+      passwords[p].update();
+      el(p + "-password").focus();
+    });
+  });
+
+  ["register", "reset"].forEach(which => {
+    el(which + "-send-code").addEventListener("click", () => {
+      const email = el(which + "-email").value.trim();
+      const cap = el(which + "-captcha").value.trim().toUpperCase();
+      setError(which + "-email", ""); setError(which + "-captcha", "");
+      if (!isEmail(email)) { setError(which + "-email", "请输入有效的邮箱地址。"); el(which + "-email").focus(); return; }
+      if (cap !== captchas[which]) {
+        setError(which + "-captcha", "图形验证码不正确（当前为 " + captchas[which] + "），已自动刷新。");
+        refreshCaptcha(which);
+        el(which + "-captcha").focus();
+        return;
+      }
+      const codeInput = el(which + "-email-code");
+      codeInput.disabled = false;
+      el(which + "-email-preview").textContent = "模拟验证码已发送至 " + email + "，离线演示码：" + DEMO_OTP + "（10 分钟内有效）。";
+      startCooldown(which, 60);
+      codeInput.focus();
+    });
+    el(which + "-email").addEventListener("input", () => {
+      const codeInput = el(which + "-email-code");
+      if (!codeInput.disabled) {
+        codeInput.value = "";
+        codeInput.disabled = true;
+        cooldownTimers[which] = 0;
+        updateCooldowns();
+        el(which + "-email-preview").textContent = "邮箱已更换，请重新获取验证码。";
+      }
+    });
+  });
+
+  el("login-form").addEventListener("submit", e => {
+    e.preventDefault();
+    const user = el("login-username").value.trim();
+    const pw = el("login-password").value;
+    const cap = el("login-captcha").value.trim().toUpperCase();
+    setError("login-username", ""); setError("login-password", ""); setError("login-captcha", "");
+    if (!user) { setError("login-username", "请输入用户名。"); el("login-username").focus(); return; }
+    if (!pw) { setError("login-password", "请输入密码。"); el("login-password").focus(); return; }
+    if (cap !== captchas.login) {
+      setError("login-captcha", "图形验证码不正确（当前为 " + captchas.login + "），已自动刷新。");
+      refreshCaptcha("login"); el("login-captcha").focus(); return;
+    }
+    setStatus("login", "欢迎回来，" + user + "！离线演示登录校验通过。", true);
+    refreshCaptcha("login");
+  });
+
+  el("register-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const user = el("register-username").value.trim();
+    const pw = el("register-password").value;
+    const cf = el("register-confirm").value;
+    const email = el("register-email").value.trim();
+    const code = el("register-email-code").value.trim();
+    const uLen = Array.from(user).length;
+    setStatus("register", "", true);
+    if (!uLen || uLen > 15 || CONTROL_RE.test(user)) {
+      setError("register-username", "请输入 1–15 个字符，支持中文、符号和表情，不含控制字符。");
+      el("register-username").focus(); return;
+    }
+    const issue = passwords.register.update();
+    if (issue) { setError("register-password", issue); el("register-password").focus(); return; }
+    if (cf !== pw) { setError("register-confirm", "两次输入的密码不一致。"); el("register-confirm").focus(); return; }
+    if (!isEmail(email)) { setError("register-email", "请输入有效的邮箱地址。"); el("register-email").focus(); return; }
+    if (code !== DEMO_OTP) {
+      setError("register-email-code", "请先获取验证码并填写离线演示码 " + DEMO_OTP + "。");
+      (el("register-email-code").disabled ? el("register-send-code") : el("register-email-code")).focus();
+      return;
+    }
+    setError("register-email-code", "");
+    await confirmSuccess(el("register-submit"));
+    setStatus("register", "注册申请已提交（用户名：" + user + "），审核通过后将发送通知邮件。", true);
+  });
+
+  el("reset-form").addEventListener("submit", async e => {
+    e.preventDefault();
+    const email = el("reset-email").value.trim();
+    const code = el("reset-email-code").value.trim();
+    const pw = el("reset-password").value;
+    const cf = el("reset-confirm").value;
+    setStatus("reset", "", true);
+    if (!isEmail(email)) { setError("reset-email", "请输入有效的邮箱地址。"); el("reset-email").focus(); return; }
+    if (code !== DEMO_OTP) {
+      setError("reset-email-code", "请先获取验证码并填写离线演示码 " + DEMO_OTP + "。");
+      (el("reset-email-code").disabled ? el("reset-send-code") : el("reset-email-code")).focus();
+      return;
+    }
+    const issue = passwords.reset.update();
+    if (issue) { setError("reset-password", issue); el("reset-password").focus(); return; }
+    if (cf !== pw) { setError("reset-confirm", "两次输入的密码不一致。"); el("reset-confirm").focus(); return; }
+    setError("reset-email-code", "");
+    await confirmSuccess(el("reset-submit"));
+    switchMode("login");
+    setStatus("login", "密码已重置成功，请使用新密码登录。", true);
+  });
+
+  document.querySelectorAll("[data-auth-mode]").forEach(btn => {
+    btn.addEventListener("click", () => switchMode(btn.dataset.authMode));
+  });
+  document.querySelectorAll("[data-pill-mode]").forEach(btn => {
+    btn.addEventListener("click", () => switchMode(btn.dataset.pillMode));
+  });
+  document.querySelectorAll("[data-captcha-mode]").forEach(btn => {
+    btn.addEventListener("click", () => refreshCaptcha(btn.dataset.captchaMode));
+  });
+
+  function enterGuest(title, desc) {
+    dialog.close();
+    el("guest-banner-title").textContent = title;
+    el("guest-banner-desc").textContent = desc;
+    guestBanner.hidden = false;
+    el("reopen-login").focus();
+  }
+  el("guest-enter").addEventListener("click", () => {
+    enterGuest("已进入游客浏览模式", "当前处于离线游客预览状态，可浏览公开内容；下载安装包与投稿需先登录账号。");
+  });
+  el("auth-close").addEventListener("click", () => {
+    enterGuest("账号弹窗已收起", "连续 Canvas 氛围背景保持运行，可随时重新打开登录或注册视图。");
+  });
+  el("reopen-login").addEventListener("click", () => switchMode("login"));
+  el("reopen-register").addEventListener("click", () => switchMode("register"));
+
+  const themeBtn = el("theme-toggle");
+  const themeLabel = el("theme-label");
+  themeBtn.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme === "dark";
+    const next = dark ? "light" : "dark";
+    document.documentElement.dataset.theme = next;
+    themeBtn.setAttribute("aria-pressed", String(next === "dark"));
+    themeLabel.textContent = "切换主题：" + (next === "dark" ? "深色" : "浅色");
+    refreshCaptcha(mode);
+  });
+
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && dialog.open) {
+      e.preventDefault();
+      el("auth-close").click();
+    }
+  });
+
+  cabinAtmosphere(true);
+  switchMode("login");
+})();
+</script>
+</body>
+</html>

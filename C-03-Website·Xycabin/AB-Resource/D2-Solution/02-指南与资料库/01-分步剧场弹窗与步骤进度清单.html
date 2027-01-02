@@ -1,0 +1,1651 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light" data-product="word">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>01 · 分步剧场弹窗与步骤进度清单 · FinAxis 资产预览</title>
+<style>
+@property --accent { syntax: "<color>"; inherits: true; initial-value: #2f5bd3; }
+@property --accent-soft { syntax: "<color>"; inherits: true; initial-value: #e8eefc; }
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --accent-soft: var(--word-soft);
+  --shadow: 0 1px 2px rgba(27,33,48,.06), 0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg: 0 2px 4px rgba(27,33,48,.05), 0 32px 64px -24px rgba(27,33,48,.28);
+  --rail-spring: cubic-bezier(.22,1,.36,1);
+  --radius: 14px;
+  --font: Inter, "PingFang SC", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color-scheme: light;
+  transition: --accent .35s ease, --accent-soft .35s ease;
+}
+:root[data-product="excel"] {
+  --accent: var(--excel);
+  --accent-soft: var(--excel-soft);
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg: 0 2px 4px rgba(0,0,0,.3), 0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 15px/1.7 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+  transition: border-color .2s, background .2s;
+}
+.theme-fab:hover { border-color: var(--accent); color: var(--accent); }
+
+.wrap { max-width: 1220px; margin: 0 auto; padding: 32px 24px 64px; }
+.page-head {
+  display: flex;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 16px;
+  flex-wrap: wrap;
+  margin-bottom: 24px;
+  padding-right: 140px;
+}
+.eyebrow { font-size: 12px; font-weight: 650; letter-spacing: .08em; color: var(--accent); margin-bottom: 6px; }
+.page-head h1 { margin: 0 0 6px; font-size: clamp(22px, 2.4vw, 30px); line-height: 1.25; }
+.page-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 62ch; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 38px;
+  padding: 0 16px;
+  border-radius: 10px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  transition: border-color .2s, background .2s, filter .2s;
+}
+.btn:hover:not(:disabled) { border-color: var(--accent); color: var(--accent); }
+.btn.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .btn.primary { color: #0b0f17; }
+.btn.primary:hover:not(:disabled) { filter: brightness(1.08); color: #fff; }
+:root[data-theme="dark"] .btn.primary:hover:not(:disabled) { color: #0b0f17; }
+.btn.sm { min-height: 34px; padding: 0 12px; font-size: 13px; border-radius: 8px; }
+.btn:disabled { opacity: .45; cursor: default; }
+
+.guide {
+  display: grid;
+  grid-template-columns: 288px minmax(0, 1fr);
+  gap: 24px;
+  align-items: start;
+}
+.guide > * { min-width: 0; }
+.toc {
+  position: sticky;
+  top: 24px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 12px;
+  box-shadow: var(--shadow);
+}
+.toc-switch {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 4px;
+  padding: 4px;
+  background: var(--surface-2);
+  border-radius: 12px;
+  margin-bottom: 10px;
+}
+.toc-switch button {
+  border: 0;
+  background: transparent;
+  height: 34px;
+  border-radius: 9px;
+  font-size: 13px;
+  color: var(--muted);
+  font-weight: 600;
+  transition: background .2s, color .2s;
+}
+.toc-switch button[aria-pressed="true"] {
+  background: var(--surface);
+  color: var(--accent);
+  box-shadow: var(--shadow);
+}
+.toc-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: 4px 10px 8px;
+  font-size: 12px;
+  color: var(--muted);
+}
+.toc ol { list-style: none; margin: 0; padding: 0; display: grid; gap: 4px; }
+.toc li button {
+  width: 100%;
+  display: grid;
+  grid-template-columns: 24px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 8px;
+  text-align: left;
+  border: 0;
+  background: none;
+  padding: 10px;
+  border-radius: 10px;
+  font-size: 14px;
+  color: var(--ink-2);
+  transition: background .18s, color .18s;
+}
+.toc li button:hover { background: var(--surface-2); }
+.toc li button[aria-current="true"] { background: var(--accent-soft); color: var(--ink); font-weight: 600; }
+.toc li .n { font-size: 13px; color: var(--muted); }
+.toc li .title-text { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ring { width: 20px; height: 20px; flex: none; }
+.ring circle { fill: none; stroke-width: 3; }
+.ring .bg { stroke: var(--line-2); }
+.ring .fg {
+  stroke: var(--accent);
+  stroke-linecap: round;
+  transition: stroke-dasharray .35s var(--rail-spring);
+  transform: rotate(-90deg);
+  transform-origin: center;
+}
+.toc-summary {
+  margin-top: 12px;
+  padding: 10px 12px;
+  border-radius: 12px;
+  background: var(--surface-2);
+  font-size: 12px;
+  color: var(--muted);
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.main-stack { display: grid; gap: 20px; }
+.case-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 250px), 1fr));
+  gap: 16px;
+}
+.case-tile {
+  --case-color: #97bcff;
+  --case-depth: #243e6a;
+  isolation: isolate;
+  display: flex;
+  flex-direction: column;
+  position: relative;
+  overflow: hidden;
+  padding: 0;
+  text-align: left;
+  border-radius: 18px;
+  color: #f0f5ff;
+  background: #10151f;
+  border: 1px solid #ffffff1a;
+  box-shadow: 0 6px 18px rgba(7,9,30,.12);
+  transition: transform .3s var(--rail-spring), box-shadow .25s, border-color .25s;
+}
+.case-tile[data-product="excel"] { --case-color: #83e4bf; --case-depth: #144b48; }
+.case-tile[data-kind="pdf"] { --case-color: #ffb8af; --case-depth: #4c2329; }
+.case-tile:is(:hover, :focus-visible), .case-tile[aria-current="true"] {
+  border-color: var(--case-color);
+  transform: translateY(-3px);
+  box-shadow: 0 16px 28px rgba(16,21,37,.22);
+}
+.case-preview { height: 158px; position: relative; background: #111d32; overflow: hidden; }
+.case-zoom {
+  position: absolute;
+  z-index: 2;
+  top: 10px;
+  right: 12px;
+  font-weight: 600;
+  font-size: 11px;
+  line-height: 1.5;
+  padding: 3px 10px;
+  border: 1px solid #ffffff24;
+  color: #f5fbff;
+  border-radius: 30px;
+  background: #111c31e0;
+  backdrop-filter: blur(10px);
+}
+.case-zoom::before {
+  content: "";
+  display: inline-block;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  margin: 0 6px 1px 0;
+  background: var(--case-color);
+}
+.case-copy {
+  flex: 1;
+  padding: 14px 16px 16px;
+  background: linear-gradient(125deg, #182334, #101722);
+  border-top: 1px solid #ffffff18;
+}
+.case-index { float: right; font: 600 12px/1.6 var(--font); color: var(--case-color); margin-left: 10px; }
+.case-copy h3 { color: #f2f6ff; font-size: 16px; line-height: 1.45; margin: 0 0 4px; }
+.case-copy p { margin: 0; color: #b9c6d9; font-size: 12.5px; line-height: 1.65; }
+
+.article {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 20px;
+  padding: 26px 28px;
+  box-shadow: var(--shadow);
+}
+.article-head {
+  display: flex;
+  align-items: flex-start;
+  justify-content: space-between;
+  gap: 14px;
+  flex-wrap: wrap;
+  margin-bottom: 6px;
+}
+.article-head h2 { margin: 0; font-size: 22px; }
+.article-tools { display: flex; gap: 8px; flex-wrap: wrap; }
+.article .summary { color: var(--muted); font-size: 14px; margin: 0 0 18px; }
+.bar { height: 6px; border-radius: 99px; background: var(--surface-2); overflow: hidden; margin-bottom: 8px; }
+.bar i {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+  border-radius: inherit;
+  transition: width .35s var(--rail-spring);
+}
+.bar-label {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  font-size: 13px;
+  color: var(--muted);
+  margin-bottom: 16px;
+}
+.checklist { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.checklist li { display: grid; grid-template-columns: minmax(0, 1fr) auto; gap: 8px; align-items: stretch; }
+.checklist label {
+  display: grid;
+  grid-template-columns: 28px minmax(0, 1fr);
+  gap: 12px;
+  align-items: start;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--line);
+  cursor: pointer;
+  transition: border-color .2s, background .2s;
+}
+.checklist label:hover { border-color: var(--line-2); background: var(--surface-2); }
+.checklist input { position: absolute; opacity: 0; pointer-events: none; }
+.checklist .box {
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  border: 1.5px solid var(--line-2);
+  display: grid;
+  place-items: center;
+  font-size: 13px;
+  font-weight: 700;
+  color: var(--muted);
+  transition: all .2s;
+}
+.checklist .box svg { width: 15px; height: 15px; display: none; }
+.checklist input:checked + .box { background: var(--accent); border-color: var(--accent); color: #fff; }
+:root[data-theme="dark"] .checklist input:checked + .box { color: #0b0f17; }
+.checklist input:checked + .box span { display: none; }
+.checklist input:checked + .box svg { display: block; }
+.checklist input:focus-visible + .box { outline: 2px solid var(--accent); outline-offset: 2px; }
+.checklist input:checked ~ .txt { color: var(--muted); text-decoration: line-through; text-decoration-color: var(--line-2); }
+.checklist .txt { padding-top: 2px; font-size: 14px; line-height: 1.65; }
+.step-jump {
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--surface);
+  color: var(--muted);
+  padding: 0 12px;
+  font-size: 12px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+.step-jump:hover { border-color: var(--accent); color: var(--accent); background: var(--accent-soft); }
+.note {
+  margin-top: 18px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 10px;
+  padding: 13px 16px;
+  border-radius: 12px;
+  background: var(--amber-soft);
+  font-size: 13px;
+  color: var(--ink-2);
+}
+.note strong { color: var(--ink); }
+
+.case-viewer {
+  --case-color: #97bcff;
+  --case-depth: #243e6a;
+  padding: 0;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  color: var(--ink);
+  border-radius: 22px;
+  width: min(1200px, 95vw);
+  max-width: 95vw;
+  max-height: 92dvh;
+  box-shadow: 0 48px 125px #02071266;
+  overscroll-behavior: contain;
+}
+.case-viewer[data-product="excel"] { --case-color: #83e4bf; --case-depth: #144b48; }
+.case-viewer[data-kind="pdf"] { --case-color: #ffb8af; --case-depth: #4c2329; }
+.case-viewer::backdrop { background: #050b16bb; backdrop-filter: blur(10px); }
+.case-viewer[open] { animation: fly-in .26s var(--rail-spring); }
+@keyframes fly-in { from { opacity: 0; transform: translateY(12px) scale(.98); } }
+.case-head, .case-arrows, .case-marker, .case-player { display: flex; align-items: center; gap: 12px; }
+.case-head {
+  padding: 14px 20px;
+  border-bottom: 1px solid var(--line);
+  position: sticky;
+  top: 0;
+  background: var(--surface);
+  z-index: 5;
+}
+.case-badge {
+  display: inline-grid;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-weight: 800;
+  font-size: 13px;
+  flex: none;
+}
+.case-head strong { font-size: 15px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.case-head .num { color: var(--muted); font-size: 13px; white-space: nowrap; }
+.case-exit, .case-mode {
+  color: var(--ink);
+  background: var(--surface-2);
+  flex: none;
+  border: 0;
+  height: 34px;
+  border-radius: 18px;
+}
+.case-mode { margin-left: auto; padding: 0 15px; font-size: 13px; font-weight: 600; }
+.case-mode:hover, .case-exit:hover { background: var(--accent-soft); color: var(--accent); }
+.case-exit { font-size: 20px; width: 34px; line-height: 1; }
+.case-layout { display: grid; grid-template-columns: minmax(0, 1.45fr) minmax(0, 1fr); }
+.case-scene, .case-all .case-slot, .demo-stage.mini {
+  background: radial-gradient(ellipse at 20% 10%, var(--case-depth, #20345e), transparent 74%), linear-gradient(145deg, #17263c, #0b1322 85%);
+  color: #f4f8ff;
+  min-width: 0;
+}
+.case-scene {
+  display: grid;
+  grid-template-rows: auto 1fr auto;
+  grid-template-columns: 100%;
+  padding: 0 clamp(16px, 2.4vw, 32px);
+  min-height: min(540px, 72dvh);
+}
+.case-marker {
+  justify-content: space-between;
+  color: var(--case-color);
+  font-weight: 600;
+  font-size: 13px;
+  letter-spacing: .04em;
+  padding: 16px 0;
+}
+.case-counter { font-size: 13px; font-weight: 500; color: #cad8f1; letter-spacing: .12em; }
+.case-mount { min-width: 0; align-self: center; }
+.case-slot { min-width: 0; display: grid; align-content: center; grid-template-columns: 100%; gap: 12px; }
+.case-player {
+  padding: 14px 0 18px;
+  justify-content: center;
+  gap: 8px;
+  margin-top: 16px;
+  border-top: 1px solid #ffffff1f;
+}
+.case-player button {
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1;
+  white-space: nowrap;
+  color: #eef5ff;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 36px;
+  padding: 0 15px;
+  height: 36px;
+}
+.case-player button:hover:not(:disabled) { background: #ffffff17; }
+.case-player button:disabled { opacity: .42; cursor: default; }
+.case-player .case-auto { border-color: #ffffff42; background: #ffffff0d; }
+.case-player .case-auto::before {
+  content: "";
+  display: inline-block;
+  margin-right: 8px;
+  border-left: 8px solid currentColor;
+  border-block: 5px solid transparent;
+}
+.case-player .case-auto[aria-pressed="true"] { color: var(--case-color); border-color: currentColor; }
+.case-player .case-auto[aria-pressed="true"]::before {
+  width: 8px;
+  height: 10px;
+  border: 0;
+  border-inline: 3px solid currentColor;
+}
+.case-prev::before { content: "‹"; margin-right: 6px; }
+.case-next::after { content: "›"; margin-left: 6px; }
+
+.case-instructions {
+  display: flex;
+  flex-direction: column;
+  padding: clamp(18px, 2.2vw, 30px);
+  min-width: 0;
+  max-height: max(540px, calc(92dvh - 64px));
+  overflow: auto;
+}
+.case-intro h2 { font-size: 22px; line-height: 1.35; margin: 0; }
+.case-intro .guide-summary { margin: 6px 0 14px; font-size: 14px; color: var(--muted); }
+.check-progress { display: flex; align-items: center; gap: 12px; color: var(--muted); font-size: 12px; margin-bottom: 14px; }
+.check-meter { height: 4px; flex: 1; background: var(--surface-2); border-radius: 99px; overflow: hidden; }
+.check-meter i { height: 100%; display: block; background: var(--excel); transition: width .25s; }
+.case-steps, .case-all { padding: 0; margin: 0; list-style: none; }
+.case-steps { display: grid; gap: 7px; overflow: auto; align-content: start; }
+.case-step {
+  display: grid;
+  grid-template-columns: 19px minmax(0, 1fr);
+  align-items: start;
+  gap: 0 9px;
+  padding-left: 12px;
+  border-radius: 13px;
+  border: 1px solid transparent;
+}
+.case-step:has([aria-current="step"]) {
+  background: var(--accent-soft);
+  border-color: color-mix(in srgb, var(--accent) 35%, transparent);
+}
+.case-step:not(:has([aria-current="step"])):hover { background: var(--surface-2); }
+.case-step input { width: 17px; height: 17px; margin: 14px 0; cursor: pointer; accent-color: var(--excel); }
+.case-select {
+  display: flex;
+  text-align: left;
+  align-items: baseline;
+  gap: 10px;
+  width: 100%;
+  border: 0;
+  padding: 10px 12px 10px 0;
+  font-size: 14px;
+  line-height: 1.7;
+  color: var(--ink-2);
+  background: none;
+}
+.case-select b { font-size: 12px; font-weight: 600; color: var(--muted); flex: none; }
+.case-select[aria-current="step"] { color: var(--ink); font-weight: 600; }
+.case-select[aria-current="step"] b { color: var(--accent); }
+.case-step:has(input:checked) .case-select b { color: var(--excel); }
+.case-arrows { justify-content: space-between; margin-top: auto; padding-top: 18px; }
+.case-layout.expanded { display: block; padding: clamp(16px, 2.2vw, 28px); }
+.case-all { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(430px, 100%), 1fr)); gap: 18px; }
+.case-all .case-step {
+  background: var(--surface);
+  border-color: var(--line);
+  padding-left: 0;
+  grid-template-columns: 44px minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: 0;
+  overflow: hidden;
+  border-radius: 16px;
+}
+.case-all .case-step input { margin-left: 15px; }
+.case-all .case-slot { grid-column: 1 / -1; grid-row: 1; padding: 18px 16px; }
+.case-all .case-select { padding: 12px 16px 14px 0; }
+
+.demo-stage {
+  position: relative;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  grid-template-columns: 100%;
+  container-type: inline-size;
+  gap: 18px;
+  color: #f4f8ff;
+  --office: #3166ce;
+  --tint: #e4efff;
+  --glow: var(--case-color, #a5c9ff);
+}
+.demo-stage[data-kind="sheet"] { --office: #117453; --tint: #dff5ea; }
+.demo-stage[data-kind="pdf"] { --office: #b74243; --tint: #ffeded; --glow: #ffb8af; }
+.demo-stage.mini { height: 100%; padding: 26px 14px 12px; overflow: hidden; }
+.demo-window {
+  font: 500 clamp(10px, 2.4cqi, 15px)/1.45 var(--font);
+  font-variant-numeric: tabular-nums;
+  width: min(100%, 38em);
+  min-width: 0;
+  border-radius: .85em;
+  background: #fff;
+  overflow: hidden;
+  color: #1e3043;
+  box-shadow: 0 1.4em 3em #0004, 0 .2em .3em #0002;
+  transition: transform .35s var(--rail-spring);
+  color-scheme: light;
+  text-align: left;
+}
+.mini .demo-window {
+  font-size: clamp(7px, 2.6cqi, 8.5px);
+  width: min(94%, 34em);
+  transform: perspective(850px) rotateX(4deg) rotateY(-5deg) translateY(3px);
+  box-shadow: 0 1.5em 3em #020a1a77, 0 0 0 1px #fff4;
+}
+.case-tile:is(:hover, :focus-visible) .mini .demo-window { transform: perspective(850px) scale(1.035); }
+.demo-bar, .demo-ribbon, .demo-foot { display: flex; align-items: center; gap: 1em; min-width: 0; }
+.demo-bar { font-size: .89em; height: 2.8em; padding: 0 1.1em; background: #edf1f6; color: #34455d; }
+.demo-logo {
+  display: grid;
+  place-items: center;
+  flex: none;
+  background: var(--office);
+  width: 1.75em;
+  height: 1.75em;
+  border-radius: .35em;
+  color: #fff;
+  font-size: .9em;
+  font-weight: 750;
+  font-style: normal;
+}
+.demo-chrome { margin-left: auto; color: #6a7787; white-space: nowrap; font-size: .92em; }
+.demo-ribbon {
+  height: 2.8em;
+  font-size: .88em;
+  gap: 1.3em;
+  padding-inline: 1.2em;
+  color: #58677b;
+  white-space: nowrap;
+  border-bottom: 1px solid #dbe2ec;
+}
+.demo-ribbon b { color: var(--office); position: relative; line-height: 2.8em; }
+.demo-ribbon b::after { content: ""; position: absolute; inset: auto 0 0; height: .2em; border-radius: 1em; background: var(--office); }
+.demo-ribbon em {
+  margin-left: auto;
+  background: var(--office);
+  font-style: normal;
+  color: #fff;
+  font-weight: 600;
+  border-radius: .45em;
+  padding: .2em .8em;
+}
+.demo-desk {
+  position: relative;
+  background: #e9eef4;
+  padding: 1.05em 1.8em;
+  min-height: 11.6em;
+  display: grid;
+  grid-template-columns: 100%;
+  align-content: center;
+}
+.demo-inset {
+  border: 1px solid #d6dfea;
+  border-radius: .55em;
+  background: #fff;
+  box-shadow: 0 .2em 1em #253c5c12;
+  padding: .8em 1.1em;
+}
+.demo-inset strong { display: block; color: #1d314c; font-size: 1em; margin-bottom: .45em; }
+.demo-row { display: grid; grid-template-columns: minmax(0, 38%) minmax(0, 1fr); align-items: center; font-size: .92em; }
+.demo-row + .demo-row { margin-top: .35em; }
+.demo-row > div { padding: .34em .6em; min-width: 0; display: grid; grid-template-columns: minmax(0, 1fr); }
+.demo-row > div:first-child { color: #51627a; }
+.demo-stage[data-kind="panel"] .demo-row > div + div { border: 1px solid #cbd6e4; border-radius: .34em; background: #fbfcff; }
+.demo-stage[data-kind="sheet"] .demo-desk { padding: 0; background: #fff; align-content: start; }
+.demo-fx { display: flex; align-items: center; gap: .8em; background: #fafbfc; padding: .42em 1em; border-bottom: 1px solid #d5dfe9; font-size: .86em; }
+.demo-fx i { font: italic 1.15em Georgia, serif; color: #637285; }
+.demo-fx div { background: #fff; flex: 1; border: 1px solid #dce3eb; padding: .12em .7em; border-radius: .2em; display: grid; }
+.demo-sheet { display: grid; grid-template-columns: 2.5em repeat(3, minmax(0, 1fr)); text-align: center; grid-auto-rows: minmax(2.45em, auto); font-size: .92em; }
+.demo-sheet > * { min-width: 0; position: relative; display: grid; place-items: center; font-style: normal; border: solid #d4dee5; border-width: 0 1px 1px 0; padding: .2em; }
+.demo-sheet > i { background: #eff3f6; color: #647284; font-size: .9em; }
+.demo-stage[data-kind="pdf"] .demo-desk { display: flex; gap: 1.1em; justify-content: center; align-items: center; padding: 1.3em; }
+.demo-page {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  justify-content: center;
+  text-align: center;
+  background: #fff;
+  box-shadow: 0 .3em 1em #1a334329;
+  border-radius: .26em;
+  padding: .65em;
+  width: 27%;
+  aspect-ratio: .8;
+}
+.demo-page b { font-size: .83em; }
+.demo-lines { display: block; height: .26em; width: 100%; border-radius: .2em; background: #d9dfe9; box-shadow: 0 .52em #e3e8ef; margin: .5em 0 1.2em; }
+.demo-lines.short { width: 72%; }
+.demo-stamp {
+  position: absolute;
+  left: 0;
+  top: 44%;
+  width: 100%;
+  transform: rotate(-30deg);
+  font-size: 1.08em;
+  font-weight: 750;
+  color: #ce4242;
+}
+.demo-foot { background: #f5f7fa; color: #496079; padding: 0 1.2em; border-top: 1px solid #dae1ed; min-height: 2.5em; font-size: .83em; }
+.demo-foot small { margin-left: auto; }
+.demo-message { display: grid; min-width: 0; }
+.demo-message > span { grid-area: 1 / 1; }
+.demo-message > .demo-after { opacity: 0; }
+.demo-ready { border-radius: 50%; width: .62em; height: .62em; background: var(--office); flex: none; }
+
+.demo-mark { position: relative; isolation: isolate; }
+.demo-mark > .demo-before, .demo-mark > .demo-after { grid-area: 1 / 1; max-width: 100%; }
+.demo-mark > .demo-after, .demo-stamp { opacity: 0; }
+.demo-mark::after, .demo-processed::after {
+  content: "";
+  position: absolute;
+  inset: -1px;
+  border: 2px solid var(--office);
+  background: color-mix(in srgb, var(--office) 12%, transparent);
+  border-radius: inherit;
+  pointer-events: none;
+  opacity: .3;
+}
+.demo-pointer {
+  display: block;
+  position: absolute;
+  z-index: 2;
+  width: 1.4em;
+  height: 1.65em;
+  left: 62%;
+  top: 48%;
+  filter: drop-shadow(.08em .18em .16em #16243c50);
+  pointer-events: none;
+}
+.demo-pointer::after, .demo-pointer::before { position: absolute; content: ""; }
+.demo-pointer::after { inset: 0; background: #15233b; clip-path: polygon(0 0, 100% 53%, 56% 59%, 84% 96%, 62% 100%, 36% 65%, 8% 92%); }
+.demo-pointer::before { width: 2em; height: 2em; left: -1em; top: -1em; border-radius: 50%; border: .12em solid var(--office); opacity: 0; }
+.demo-stage.is-after .demo-before { opacity: 0; }
+.demo-stage.is-after :is(.demo-after, .demo-mark::after, .demo-stamp, .demo-processed::after) { opacity: 1; }
+.demo-stage.is-after .demo-pointer { display: none; }
+.demo-stage.is-after .demo-foot { background: var(--tint); color: var(--office); }
+
+@media (prefers-reduced-motion: no-preference) {
+  .demo-stage:not(.is-after) :is(.demo-after, .demo-stamp) { animation: case-reveal 4.6s ease-in-out infinite; }
+  .demo-stage:not(.is-after) .demo-before { animation: case-original 4.6s ease-in-out infinite; }
+  .demo-stage:not(.is-after) :is(.demo-mark, .demo-processed)::after { animation: case-select 4.6s ease-out infinite; }
+  .demo-stage:not(.is-after) .demo-pointer { animation: case-aim 4.6s ease-in-out infinite; }
+  .demo-stage:not(.is-after) .demo-pointer::before { animation: case-ripple 4.6s ease-out infinite; }
+  .case-tile:not(:hover, :focus-visible) .mini *, .case-tile:not(:hover, :focus-visible) .mini *::before, .case-tile:not(:hover, :focus-visible) .mini *::after { animation: none !important; }
+  .is-after :is(.demo-after, .demo-stamp) { animation: case-confirm .28s ease-out both; }
+}
+@keyframes case-aim { 0%,6%{transform:translate(4em,2em);opacity:0} 18%{opacity:1} 32%,41%{transform:none;opacity:1} 36%{transform:scale(.78)} 68%,100%{transform:translate(1.2em,.6em);opacity:0} }
+@keyframes case-ripple { 0%,32%,100%{opacity:0;transform:scale(.15)} 37%{opacity:.95} 53%{opacity:0;transform:scale(1.5)} }
+@keyframes case-select { 0%,29%,100%{opacity:.15;clip-path:inset(0 100% 0 0)} 42%,84%{opacity:1;clip-path:inset(0)} 94%{opacity:0;clip-path:inset(0)} }
+@keyframes case-confirm { from{opacity:.1;filter:blur(2px)} to{opacity:1;filter:none} }
+@keyframes case-reveal { 0%,36%,96%,100%{opacity:0} 44%,86%{opacity:1} }
+@keyframes case-original { 0%,36%,96%,100%{opacity:1} 44%,86%{opacity:0} }
+
+.demo-actions {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-wrap: wrap;
+  gap: 8px;
+  max-width: 100%;
+  padding: 7px;
+  border-radius: 27px;
+  border: 1px solid #ffffff26;
+  background: linear-gradient(125deg, #ffffff18, #ffffff08);
+  box-shadow: 0 8px 20px #050c1b29;
+  backdrop-filter: blur(16px);
+  font: 500 13px/1.2 var(--font);
+}
+.demo-param, .demo-state, .demo-toggle {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 36px;
+  border-radius: 20px;
+  border: 1px solid #ffffff26;
+  padding: 0 14px;
+  color: #e3ecfc;
+  background: #06152880;
+  white-space: nowrap;
+}
+.demo-state::before { content: ""; width: 6px; height: 6px; border-radius: 50%; background: #b5c9e5; }
+.is-after .demo-state { color: #94f6c4; }
+.is-after .demo-state::before { background: #76f2b4; box-shadow: 0 0 8px #46f99fb3; }
+.demo-param:focus-within { border-color: var(--glow); }
+.demo-param span { color: #bfcee3; font-size: 12px; }
+.demo-param input {
+  min-width: 0;
+  width: 8.6em;
+  font: 600 13px var(--font);
+  color: #fff;
+  background: transparent;
+  border: 0;
+  padding: 0 0 0 9px;
+  border-left: 1px solid #ffffff35;
+  outline: none;
+}
+.demo-param input[aria-invalid="true"] { color: #ffc8bf; }
+.demo-toggle { color: #0e1f34; background: var(--glow); font-weight: 650; min-width: 98px; }
+.demo-toggle:hover:not(:disabled) { filter: brightness(1.08); }
+.is-after .demo-toggle { color: #eff7ff; background: #ffffff1a; }
+
+.kbd-hint { font-size: 12px; color: var(--muted); }
+.kbd-hint kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  background: var(--surface-2);
+  font-size: 11px;
+  color: var(--ink-2);
+}
+
+@media (max-width: 960px) {
+  .guide { grid-template-columns: 1fr; }
+  .toc { position: static; }
+  .case-layout { grid-template-columns: 100%; }
+  .case-scene { min-height: 0; }
+  .case-instructions { max-height: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题 · 浅色</button>
+
+<main class="wrap">
+  <header class="page-head">
+    <div>
+      <div class="eyebrow">02 · 指南与资料库 · 交互组件资产</div>
+      <h1>分步剧场弹窗与步骤进度清单</h1>
+      <p>还原 FinAxis 操作指南的功能案例卡片、分步剧场弹窗（支持数字键 1–4 切步、自动连播与手动操作自动暂停、展开全部步骤切换、实时水印参数预览）以及与侧栏 SVG 环形进度联动的步骤勾选清单。</p>
+    </div>
+  </header>
+
+  <section class="guide" aria-label="指南导览与分步清单">
+    <aside class="toc" aria-label="案例目录与完成度">
+      <div class="toc-switch" role="group" aria-label="切换产品视角">
+        <button type="button" data-product-switch="word" aria-pressed="true">WordUpdater</button>
+        <button type="button" data-product-switch="excel" aria-pressed="false">Excel-Iterate</button>
+      </div>
+      <div class="toc-head">
+        <span>功能案例进度</span>
+        <span id="toc-total-rate" class="num">0%</span>
+      </div>
+      <ol id="toc-list"></ol>
+      <div class="toc-summary">
+        <span>已勾选总步骤</span>
+        <strong id="toc-total-count" class="num">0 / 12</strong>
+      </div>
+    </aside>
+
+    <div class="main-stack">
+      <section aria-label="功能案例卡片">
+        <div id="case-grid" class="case-grid"></div>
+      </section>
+
+      <article class="article" aria-live="polite">
+        <div class="article-head">
+          <div>
+            <h2 id="article-title"></h2>
+          </div>
+          <div class="article-tools">
+            <button id="open-theater" class="btn primary sm" type="button">打开分步剧场</button>
+            <button id="reset-ticks" class="btn sm" type="button">重置本案例勾选</button>
+          </div>
+        </div>
+        <p id="article-summary" class="summary"></p>
+        <div class="bar" role="progressbar" id="article-bar" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><i id="article-bar-fill" style="width:0%"></i></div>
+        <div class="bar-label">
+          <span id="article-bar-text" class="num">0 / 4 步已完成</span>
+          <span class="kbd-hint">剧场快捷键：<kbd>1</kbd>–<kbd>4</kbd> 切步骤 · <kbd>Esc</kbd> 关闭</span>
+        </div>
+        <ol id="article-checklist" class="checklist"></ol>
+        <div id="article-note" class="note"></div>
+      </article>
+    </div>
+  </section>
+</main>
+
+<dialog id="case-viewer" class="case-viewer" aria-label="功能案例详览"></dialog>
+
+<script>
+(function () {
+  "use strict";
+
+  const CASES = [
+    {
+      id: "watermark",
+      product: "word",
+      productName: "WordUpdater",
+      badge: "W",
+      kind: "pdf",
+      title: "PDF 指定页添加水印",
+      summary: "仅对送审稿第 3 页加盖可自定义文字与倾角的半透明水印，保留其余页面原样。",
+      note: "提示：在演示区输入自定义水印文字（最多 6 字），可自动透传至后续步骤并实时预览红印效果。",
+      steps: [
+        "在工具面板选择「PDF 水印」，载入需要处理的送审稿文件。",
+        "输入水印文字（如「仅供复核」）并将适用范围限定为第 3 页。",
+        "预览第 3 页水印居中、−30° 倾斜与 40% 透明度效果，确认无遮挡。",
+        "点击「输出副本」，生成保留原文件完好且带指定页水印的新 PDF。"
+      ],
+      param: { label: "水印文字", fallback: "仅供复核", maxLength: 6, fromStep: 1 },
+      scene(step, value) {
+        const text = value || "仅供复核";
+        const scenes = [
+          {
+            kind: "panel",
+            title: "编辑 PDF · 载入文件",
+            action: "添加送审稿",
+            rows: [
+              ["功能模块", { before: "拆分 PDF", after: "PDF 水印" }],
+              ["源文件", { before: "未选择", after: "送审稿.pdf（共 4 页）" }],
+              ["默认范围", "全部页面"]
+            ],
+            result: "送审稿.pdf 已载入工作台"
+          },
+          {
+            kind: "panel",
+            title: "水印参数设置",
+            action: "预览水印参数",
+            rows: [
+              ["水印文字", { before: "请输入文字", after: text }],
+              ["指定页面", { before: "全部页面", after: "仅第 3 页" }],
+              ["样式参数", "居中 · −30° · 透明度 40%"]
+            ],
+            result: "参数已锁定：仅对第 3 页生效"
+          },
+          {
+            kind: "pdf",
+            title: "送审稿.pdf · 实时预览",
+            action: "加盖水印预览",
+            pages: ["第 2 页", "第 3 页", "第 4 页"],
+            stamp: text,
+            result: "第 3 页已实时预览「" + text + "」水印"
+          },
+          {
+            kind: "panel",
+            title: "导出带水印副本",
+            action: "导出副本",
+            rows: [
+              ["输出文件名", { before: "待生成", after: "送审稿_水印版.pdf" }],
+              ["水印摘要", "第 3 页 · 「" + text + "」"],
+              ["原件保护", { before: "只读保护", after: "已安全保留原件" }]
+            ],
+            result: "已导出送审稿_水印版.pdf（共 4 页）"
+          }
+        ];
+        return scenes[step];
+      }
+    },
+    {
+      id: "round-check",
+      product: "excel",
+      productName: "Excel-Iterate",
+      badge: "X",
+      kind: "sheet",
+      title: "审定金额尾差一键核对",
+      summary: "批量检测报表单元格显示值与存储精度差异，一键写入 ROUND 公式消除合计尾差。",
+      note: "提示：可在步骤中修改示例金额，对比四舍五入前后的单元格公式与尾差消除结果。",
+      steps: [
+        "框选需要排查尾差的金额区域，启动「精度尾差检查」。",
+        "定位显示为两位小数但实际含多位小数的单元格（如 1234.568）。",
+        "批量包裹 ROUND(..., 2) 公式并预览修正后的合计行。",
+        "确认合计无尾差后写回底稿并保留原值批注记录。"
+      ],
+      param: { label: "输入金额", fallback: "1234.568", isNumber: true, fromStep: 1 },
+      scene(step, value) {
+        const raw = Number.isFinite(Number(value)) ? Number(value) : 1234.568;
+        const rounded = (Math.round(raw * 100) / 100).toFixed(2);
+        const scenes = [
+          {
+            kind: "sheet",
+            title: "科目余额表.xlsx · 扫描区域",
+            action: "扫描尾差",
+            formula: { before: "=SUM(B2:B3)", after: "发现 1 处精度尾差" },
+            rows: [
+              ["1", "项目", "未审数", "状态"],
+              ["2", "营业收入", { before: String(raw), after: raw.toFixed(3) + " !" }, "待核对"],
+              ["3", "其他业务", "500.00", "正常"]
+            ],
+            result: "已定位 B2 含 3 位隐藏小数"
+          },
+          {
+            kind: "sheet",
+            title: "科目余额表.xlsx · 包裹 ROUND",
+            action: "应用 ROUND",
+            formula: { before: "=" + raw, after: "=ROUND(" + raw + ", 2)" },
+            rows: [
+              ["1", "项目", "审定金额", "差异"],
+              ["2", "营业收入", { before: String(raw), after: rounded }, { before: "+0.002", after: "0.00" }],
+              ["3", "合计", { before: (raw + 500).toFixed(3), after: (Number(rounded) + 500).toFixed(2) }, "已平衡"]
+            ],
+            result: "ROUND 公式已生效，尾差清零"
+          },
+          {
+            kind: "panel",
+            title: "复核修正明细",
+            action: "校验合计",
+            rows: [
+              ["原单元格值", String(raw)],
+              ["修正后数值", { before: "待确认", after: rounded }],
+              ["合计勾稽关系", { before: "差 0.01", after: "完全勾稽一致" }]
+            ],
+            result: "全部 12 张附表合计勾稽通过"
+          },
+          {
+            kind: "panel",
+            title: "写回审计底稿",
+            action: "写回并留痕",
+            rows: [
+              ["写回方式", "保留公式并添加审定批注"],
+              ["修改单元格", { before: "1 处待写回", after: "B2 已写回" }],
+              ["回滚快照", { before: "未生成", after: "已自动存档快照" }]
+            ],
+            result: "审定金额已写回并生成可回滚快照"
+          }
+        ];
+        return scenes[step];
+      }
+    },
+    {
+      id: "merge-pdf",
+      product: "word",
+      productName: "WordUpdater",
+      badge: "W",
+      kind: "panel",
+      title: "多份附件顺序合订为 PDF",
+      summary: "将正文、附表与签字页按预设编号顺序合并为单个带书签目录的 PDF 合订本。",
+      note: "提示：若合并列表包含 OFD 或表格原件，系统会在合订完成后自动提示可回落打包 ZIP。",
+      steps: [
+        "拖入正文、附表与签字页扫描件，按编号核对页面顺序。",
+        "开启「自动生成书签目录」与「统一 A4 纵向幅面」。",
+        "预览合并后的页码衔接（共 7 页），确认签字页位于末页。",
+        "点击「立即合并」，输出带目录书签的审计报告合订本。"
+      ],
+      param: null,
+      scene(step) {
+        const scenes = [
+          {
+            kind: "panel",
+            title: "合并顺序确认",
+            action: "锁定顺序",
+            rows: [
+              ["01 正文.pdf", "第 1–3 页"],
+              ["02 附表.pdf", "第 4–6 页"],
+              ["03 签字页.png", { before: "图片待转换", after: "自动转为第 7 页" }]
+            ],
+            result: "3 份材料顺序已锁定（共 7 页）"
+          },
+          {
+            kind: "panel",
+            title: "版式与书签设置",
+            action: "应用版式",
+            rows: [
+              ["书签目录", { before: "关闭", after: "按文件名自动生成" }],
+              ["纸张统一", { before: "原始尺寸", after: "统一 A4 纵向" }],
+              ["页码重排", "连续编排 1 / 7"]
+            ],
+            result: "已启用书签与统一 A4 版式"
+          },
+          {
+            kind: "pdf",
+            title: "合订本.pdf · 页面预览",
+            action: "检查衔接",
+            pages: ["第 1 页 · 正文", "第 4 页 · 附表", "第 7 页 · 签字"],
+            stamp: "",
+            result: "7 页版式对齐，书签索引无误"
+          },
+          {
+            kind: "panel",
+            title: "导出合订本",
+            action: "生成合订本",
+            rows: [
+              ["输出文件", { before: "生成中", after: "审计报告合订本.pdf" }],
+              ["总页数 / 大小", "7 页 · 2.4 MB"],
+              ["导出状态", { before: "等待确认", after: "合并完成，顺序不变" }]
+            ],
+            result: "已输出审计报告合订本.pdf"
+          }
+        ];
+        return scenes[step];
+      }
+    }
+  ];
+
+  const STORAGE_KEY = "finaxis-d2-01-ticks";
+  const RING_CIRCUMFERENCE = 2 * Math.PI * 7.5;
+  const $ = id => document.getElementById(id);
+
+  function loadAllTicks() {
+    try {
+      const parsed = JSON.parse(localStorage.getItem(STORAGE_KEY) || "{}");
+      return parsed && typeof parsed === "object" ? parsed : {};
+    } catch {
+      return {};
+    }
+  }
+  const tickStore = loadAllTicks();
+  let activeCaseIndex = 0;
+  let activeFilterProduct = "word";
+
+  function getDoneSet(item) {
+    const arr = Array.isArray(tickStore[item.id]) ? tickStore[item.id] : [];
+    return new Set(arr.filter(n => Number.isInteger(n) && n >= 0 && n < item.steps.length));
+  }
+  function saveDoneSet(item, set) {
+    tickStore[item.id] = [...set].sort((a, b) => a - b);
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(tickStore)); } catch {}
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function buildRingSvg(ratio) {
+    const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+    svg.setAttribute("class", "ring");
+    svg.setAttribute("viewBox", "0 0 20 20");
+    svg.setAttribute("aria-hidden", "true");
+    const bg = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    bg.setAttribute("class", "bg");
+    bg.setAttribute("cx", "10");
+    bg.setAttribute("cy", "10");
+    bg.setAttribute("r", "7.5");
+    const fg = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+    fg.setAttribute("class", "fg");
+    fg.setAttribute("cx", "10");
+    fg.setAttribute("cy", "10");
+    fg.setAttribute("r", "7.5");
+    const filled = +(RING_CIRCUMFERENCE * ratio).toFixed(2);
+    fg.style.strokeDasharray = filled + " " + RING_CIRCUMFERENCE.toFixed(2);
+    svg.append(bg, fg);
+    return svg;
+  }
+
+  function drawScene(screen, item, scene) {
+    const bar = el("div", "demo-bar");
+    bar.append(el("i", "demo-logo", scene.kind === "pdf" ? "P" : item.badge), el("b", "", scene.title), el("span", "demo-chrome", "─ □ ×"));
+    const ribbon = el("div", "demo-ribbon");
+    ribbon.append(el("span", "", "文件"), el("span", "", "开始"), el("b", "", item.productName), el("em", "", scene.action));
+    const desk = el("div", "demo-desk");
+    let target = null;
+
+    function fillCell(cell, data) {
+      if (data && typeof data === "object") {
+        cell.classList.add("demo-mark");
+        cell.append(el("span", "demo-before", data.before), el("span", "demo-after", data.after));
+        if (!target) target = cell;
+      } else {
+        cell.append(el("span", "", String(data)));
+      }
+      return cell;
+    }
+
+    if (scene.kind === "sheet") {
+      const fx = el("div", "demo-fx");
+      fx.append(el("i", "", "ƒx"), fillCell(el("div"), scene.formula));
+      desk.append(fx);
+      const grid = el("div", "demo-sheet");
+      grid.append(el("i", "", "◢"), el("i", "", "A"), el("i", "", "B"), el("i", "", "C"));
+      for (const [num, ...cells] of scene.rows) {
+        grid.append(el("i", "", num));
+        for (const c of cells) grid.append(fillCell(el("div"), c));
+      }
+      desk.append(grid);
+    } else if (scene.kind === "pdf") {
+      scene.pages.forEach((name, idx) => {
+        const page = el("div", "demo-page");
+        page.append(el("b", "", name), el("i", "demo-lines"), el("i", "demo-lines short"));
+        if (!scene.stamp || idx === 1) page.classList.add("demo-processed");
+        if (idx === 1) {
+          target = page;
+          if (scene.stamp) page.append(el("strong", "demo-stamp", scene.stamp));
+        }
+        desk.append(page);
+      });
+    } else {
+      const inset = el("div", "demo-inset");
+      inset.append(el("strong", "", scene.title));
+      for (const [label, value] of scene.rows) {
+        const row = el("div", "demo-row");
+        row.append(fillCell(el("div"), label), fillCell(el("div"), value));
+        inset.append(row);
+      }
+      desk.append(inset);
+    }
+
+    if (target) target.append(el("i", "demo-pointer"));
+    const foot = el("div", "demo-foot");
+    const msg = el("div", "demo-message");
+    msg.append(el("span", "demo-before", "就绪 · " + scene.action), el("span", "demo-after", scene.result));
+    foot.append(el("i", "demo-ready"), msg, el("small", "", "100%"));
+    screen.replaceChildren(bar, ribbon, desk, foot);
+  }
+
+  function createDemoStage(item, stepIndex, interactive, sharedValues) {
+    const stage = el("div", "demo-stage");
+    const screen = el("div", "demo-window");
+    const paramDef = item.param && stepIndex >= item.param.fromStep ? item.param : null;
+    const initVal = sharedValues[stepIndex] ?? (paramDef ? paramDef.fallback : "");
+    let scene = item.scene(stepIndex, initVal);
+    stage.dataset.kind = scene.kind;
+    screen.setAttribute("aria-hidden", "true");
+    drawScene(screen, item, scene);
+    stage.append(screen);
+    if (!interactive) {
+      stage.classList.add("mini");
+      stage.setAttribute("aria-hidden", "true");
+      return stage;
+    }
+
+    const actions = el("div", "demo-actions");
+    const stateBadge = el("span", "demo-state");
+    stateBadge.setAttribute("aria-live", "polite");
+    const actBtn = el("button", "demo-toggle", scene.action);
+    actBtn.type = "button";
+
+    function setAfter(after) {
+      stage.classList.toggle("is-after", after);
+      stateBadge.textContent = after ? "已生效" : "操作前";
+      actBtn.textContent = after ? "还原示例" : scene.action;
+      actBtn.setAttribute("aria-pressed", String(after));
+    }
+    actBtn.addEventListener("click", () => setAfter(!stage.classList.contains("is-after")));
+
+    if (paramDef) {
+      const label = el("label", "demo-param");
+      const input = el("input");
+      if (paramDef.maxLength) input.maxLength = paramDef.maxLength;
+      if (paramDef.isNumber) { input.type = "number"; input.step = "any"; }
+      input.value = initVal;
+      input.setAttribute("aria-label", paramDef.label);
+      input.addEventListener("input", () => {
+        const next = input.value.trim();
+        const invalid = !next || (paramDef.isNumber && !Number.isFinite(Number(next)));
+        actBtn.disabled = invalid;
+        input.setAttribute("aria-invalid", String(invalid));
+        if (!invalid) {
+          sharedValues[stepIndex] = next;
+          if (!stage.closest(".case-all")) {
+            for (let j = stepIndex + 1; j < item.steps.length; j++) sharedValues[j] = next;
+          }
+          scene = item.scene(stepIndex, next);
+          drawScene(screen, item, scene);
+        }
+        setAfter(false);
+      });
+      label.append(el("span", "", paramDef.label), input);
+      actions.append(label);
+    }
+
+    setAfter(false);
+    actions.append(stateBadge, actBtn);
+    stage.append(actions);
+    return stage;
+  }
+
+  function renderTocAndStats() {
+    const tocList = $("toc-list");
+    tocList.replaceChildren();
+    let totalDone = 0;
+    let totalSteps = 0;
+
+    CASES.forEach((item, idx) => {
+      const done = getDoneSet(item);
+      totalDone += done.size;
+      totalSteps += item.steps.length;
+      const li = el("li");
+      const btn = el("button");
+      btn.type = "button";
+      if (idx === activeCaseIndex) btn.setAttribute("aria-current", "true");
+      btn.append(
+        el("span", "n num", String(idx + 1).padStart(2, "0")),
+        el("span", "title-text", item.title),
+        buildRingSvg(done.size / item.steps.length)
+      );
+      btn.addEventListener("click", () => {
+        activeCaseIndex = idx;
+        syncProductTheme(item.product);
+        renderAll();
+      });
+      li.append(btn);
+      tocList.append(li);
+    });
+
+    const pct = totalSteps ? Math.round((100 * totalDone) / totalSteps) : 0;
+    $("toc-total-rate").textContent = pct + "%";
+    $("toc-total-count").textContent = totalDone + " / " + totalSteps;
+  }
+
+  function renderCaseCards() {
+    const grid = $("case-grid");
+    grid.replaceChildren();
+    CASES.forEach((item, idx) => {
+      const tile = el("button", "case-tile");
+      tile.type = "button";
+      tile.dataset.product = item.product;
+      tile.dataset.kind = item.kind;
+      if (idx === activeCaseIndex) tile.setAttribute("aria-current", "true");
+      const preview = el("div", "case-preview");
+      preview.append(createDemoStage(item, Math.min(2, item.steps.length - 1), false, []));
+      const copy = el("div", "case-copy");
+      copy.append(
+        el("span", "case-index num", String(idx + 1).padStart(2, "0")),
+        el("h3", "", item.title),
+        el("p", "", item.summary)
+      );
+      tile.append(preview, el("span", "case-zoom", item.steps.length + " 步图解"), copy);
+      tile.addEventListener("click", () => {
+        activeCaseIndex = idx;
+        syncProductTheme(item.product);
+        renderAll();
+        openTheater(idx, 0, tile);
+      });
+      grid.append(tile);
+    });
+  }
+
+  function renderChecklistPanel() {
+    const item = CASES[activeCaseIndex];
+    const done = getDoneSet(item);
+    $("article-title").textContent = item.title;
+    $("article-summary").textContent = item.summary;
+    const pct = Math.round((100 * done.size) / item.steps.length);
+    $("article-bar").setAttribute("aria-valuenow", String(pct));
+    $("article-bar-fill").style.width = pct + "%";
+    $("article-bar-text").textContent = done.size + " / " + item.steps.length + " 步已完成";
+    $("article-note").innerHTML = "<strong>提示</strong><span></span>";
+    $("article-note").lastElementChild.textContent = item.note;
+
+    const list = $("article-checklist");
+    list.replaceChildren();
+    item.steps.forEach((text, stepIdx) => {
+      const li = el("li");
+      const label = el("label");
+      const check = el("input");
+      check.type = "checkbox";
+      check.checked = done.has(stepIdx);
+      check.addEventListener("change", () => {
+        const next = getDoneSet(item);
+        if (check.checked) next.add(stepIdx); else next.delete(stepIdx);
+        saveDoneSet(item, next);
+        renderTocAndStats();
+        renderChecklistPanel();
+      });
+      const box = el("span", "box");
+      box.append(el("span", "num", String(stepIdx + 1)));
+      const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+      svg.setAttribute("viewBox", "0 0 16 16");
+      const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+      path.setAttribute("d", "M3.5 8.5 6.5 11.5 12.5 4.5");
+      path.setAttribute("fill", "none");
+      path.setAttribute("stroke", "currentColor");
+      path.setAttribute("stroke-width", "2.2");
+      path.setAttribute("stroke-linecap", "round");
+      path.setAttribute("stroke-linejoin", "round");
+      svg.append(path);
+      box.append(svg);
+
+      label.append(check, box, el("span", "txt", text));
+      const jump = el("button", "step-jump", "剧场第 " + (stepIdx + 1) + " 步");
+      jump.type = "button";
+      jump.addEventListener("click", () => openTheater(activeCaseIndex, stepIdx, jump));
+      li.append(label, jump);
+      list.append(li);
+    });
+  }
+
+  function syncProductTheme(product) {
+    activeFilterProduct = product;
+    document.documentElement.dataset.product = product;
+    document.querySelectorAll("[data-product-switch]").forEach(btn => {
+      btn.setAttribute("aria-pressed", String(btn.dataset.productSwitch === product));
+    });
+  }
+
+  function renderAll() {
+    renderTocAndStats();
+    renderCaseCards();
+    renderChecklistPanel();
+  }
+
+  const viewer = $("case-viewer");
+  let stopAutoplay = null;
+  let returnFocusEl = null;
+
+  function closeTheater() {
+    if (stopAutoplay) { stopAutoplay(); stopAutoplay = null; }
+    viewer.onkeydown = null;
+    if (viewer.open) viewer.close();
+    viewer.replaceChildren();
+    renderAll();
+    if (returnFocusEl && returnFocusEl.isConnected) returnFocusEl.focus({ preventScroll: true });
+    returnFocusEl = null;
+  }
+
+  viewer.addEventListener("cancel", e => { e.preventDefault(); closeTheater(); });
+  viewer.addEventListener("click", e => { if (e.target === viewer) closeTheater(); });
+
+  function openTheater(caseIdx, startStep, triggerEl) {
+    if (stopAutoplay) { stopAutoplay(); stopAutoplay = null; }
+    activeCaseIndex = caseIdx;
+    returnFocusEl = triggerEl || document.activeElement;
+    const item = CASES[caseIdx];
+    syncProductTheme(item.product);
+
+    const values = [];
+    let current = startStep || 0;
+    let expanded = false;
+    let playing = false;
+    let timer = null;
+
+    const shell = el("div", "case-sheet");
+    const head = el("div", "case-head");
+    const main = el("div", "case-layout");
+    const exitBtn = el("button", "case-exit", "×");
+    exitBtn.type = "button";
+    exitBtn.setAttribute("aria-label", "关闭分步剧场");
+    exitBtn.addEventListener("click", closeTheater);
+
+    const modeBtn = el("button", "case-mode");
+    modeBtn.type = "button";
+    modeBtn.addEventListener("click", () => {
+      setPlaying(false);
+      expanded = !expanded;
+      renderView();
+      viewer.scrollTop = 0;
+    });
+
+    head.append(
+      el("span", "case-badge", item.badge),
+      el("strong", "", item.productName + " · " + item.title),
+      el("span", "num", (caseIdx + 1) + " / " + CASES.length),
+      modeBtn,
+      exitBtn
+    );
+
+    const sceneWrap = el("div", "case-scene");
+    const marker = el("div", "case-marker");
+    const counter = el("span", "case-counter num");
+    marker.append(el("span", "", "分步剧场"), counter);
+    const mount = el("div", "case-mount");
+    const player = el("nav", "case-player");
+    player.setAttribute("aria-label", "步骤播放控制");
+    const prevBtn = el("button", "case-prev", "上一步");
+    const autoBtn = el("button", "case-auto", "自动连播");
+    const nextBtn = el("button", "case-next", "下一步");
+    [prevBtn, autoBtn, nextBtn].forEach(b => { b.type = "button"; });
+    prevBtn.addEventListener("click", () => choose(current - 1, true));
+    nextBtn.addEventListener("click", () => choose(current + 1, true));
+    autoBtn.addEventListener("click", () => setPlaying(!playing));
+    player.append(prevBtn, autoBtn, nextBtn);
+    sceneWrap.append(marker, mount, player);
+
+    const progress = el("div", "check-progress");
+    const countLabel = el("span", "num");
+    const meter = el("span", "check-meter");
+    const meterFill = el("i");
+    meter.append(meterFill);
+    progress.append(countLabel, meter);
+
+    const stepsList = el("ol", "case-steps");
+
+    function updateProgressUi() {
+      const done = getDoneSet(item);
+      countLabel.textContent = done.size + " / " + item.steps.length + " 步已完成";
+      meterFill.style.width = ((100 * done.size) / item.steps.length) + "%";
+      renderTocAndStats();
+      renderChecklistPanel();
+    }
+
+    function schedule() {
+      clearTimeout(timer);
+      if (!playing || document.hidden) return;
+      timer = setTimeout(() => choose((current + 1) % item.steps.length, false), 4200);
+    }
+
+    function setPlaying(on) {
+      playing = on && item.steps.length > 1 && !expanded;
+      autoBtn.setAttribute("aria-pressed", String(playing));
+      autoBtn.textContent = playing ? "暂停连播" : "自动连播";
+      schedule();
+    }
+
+    document.addEventListener("visibilitychange", schedule);
+    stopAutoplay = () => {
+      clearTimeout(timer);
+      document.removeEventListener("visibilitychange", schedule);
+    };
+
+    mount.addEventListener("pointerdown", () => setPlaying(false));
+    mount.addEventListener("focusin", e => { if (e.target.matches("input")) setPlaying(false); });
+
+    function buildStepRow(text, j) {
+      const row = el("li", "case-step");
+      const check = el("input");
+      check.type = "checkbox";
+      check.checked = getDoneSet(item).has(j);
+      check.setAttribute("aria-label", "标记第 " + (j + 1) + " 步已完成");
+      check.addEventListener("change", () => {
+        const done = getDoneSet(item);
+        if (check.checked) done.add(j); else done.delete(j);
+        saveDoneSet(item, done);
+        updateProgressUi();
+      });
+      const select = el("button", "case-select");
+      select.type = "button";
+      select.append(el("b", "num", String(j + 1).padStart(2, "0")), el("span", "", text));
+      select.addEventListener("click", () => {
+        if (expanded) {
+          current = j;
+          expanded = false;
+          renderView();
+          viewer.scrollTop = 0;
+          modeBtn.focus({ preventScroll: true });
+        } else {
+          choose(j, true);
+        }
+      });
+      row.append(check, select);
+      return row;
+    }
+
+    function buildStageSlot(j) {
+      const slot = el("div", "case-slot");
+      slot.append(createDemoStage(item, j, true, values));
+      return slot;
+    }
+
+    function choose(j, manual) {
+      if (j < 0 || j >= item.steps.length) return;
+      if (manual) setPlaying(false);
+      current = j;
+      if (expanded) {
+        expanded = false;
+        renderView();
+        viewer.scrollTop = 0;
+        return;
+      }
+      Array.from(stepsList.children).forEach((row, n) => {
+        const btn = row.querySelector("button");
+        if (n === j) btn.setAttribute("aria-current", "step");
+        else btn.removeAttribute("aria-current");
+      });
+      counter.textContent = String(j + 1).padStart(2, "0") + " / " + String(item.steps.length).padStart(2, "0");
+      prevBtn.disabled = j === 0;
+      nextBtn.disabled = j === item.steps.length - 1;
+      mount.replaceChildren(buildStageSlot(j));
+      schedule();
+    }
+
+    const arrows = el("nav", "case-arrows");
+    arrows.setAttribute("aria-label", "切换相邻案例");
+    [-1, 1].forEach(delta => {
+      const navBtn = el("button", "btn sm", delta < 0 ? "← 上一案例" : "下一案例 →");
+      navBtn.type = "button";
+      navBtn.disabled = !CASES[caseIdx + delta];
+      navBtn.addEventListener("click", () => openTheater(caseIdx + delta, 0, returnFocusEl));
+      arrows.append(navBtn);
+    });
+
+    function renderView() {
+      main.replaceChildren();
+      mount.replaceChildren();
+      modeBtn.textContent = expanded ? "返回分步剧场" : "展开全部步骤";
+      modeBtn.setAttribute("aria-expanded", String(expanded));
+      main.classList.toggle("expanded", expanded);
+
+      const intro = el("div", "case-intro");
+      intro.append(el("h2", "", item.title), el("p", "guide-summary", item.summary), progress);
+      const note = el("div", "note");
+      note.append(el("strong", "", "提示"), el("span", "", item.note));
+      updateProgressUi();
+
+      if (expanded) {
+        const all = el("ol", "case-all");
+        item.steps.forEach((text, j) => {
+          const row = buildStepRow(text, j);
+          row.append(buildStageSlot(j));
+          all.append(row);
+        });
+        main.append(intro, all, note, arrows);
+      } else {
+        const side = el("div", "case-instructions");
+        stepsList.replaceChildren(...item.steps.map(buildStepRow));
+        side.append(intro, stepsList, note, arrows);
+        main.append(sceneWrap, side);
+        choose(current, false);
+      }
+    }
+
+    shell.append(head, main);
+    viewer.dataset.product = item.product;
+    viewer.dataset.kind = item.kind;
+    viewer.replaceChildren(shell);
+    setPlaying(false);
+    renderView();
+    if (!viewer.open) viewer.showModal();
+    viewer.scrollTop = 0;
+    exitBtn.focus({ preventScroll: true });
+
+    viewer.onkeydown = e => {
+      if (
+        e.defaultPrevented ||
+        e.isComposing ||
+        e.altKey ||
+        e.metaKey ||
+        e.ctrlKey ||
+        e.target.closest("input:not([type=checkbox]),textarea,select,[contenteditable=true]")
+      ) return;
+      if (/^[1-9]$/.test(e.key) && Number(e.key) <= item.steps.length) {
+        e.preventDefault();
+        choose(Number(e.key) - 1, true);
+      } else if (e.key === "ArrowLeft" && CASES[caseIdx - 1]) {
+        e.preventDefault();
+        openTheater(caseIdx - 1, 0, returnFocusEl);
+      } else if (e.key === "ArrowRight" && CASES[caseIdx + 1]) {
+        e.preventDefault();
+        openTheater(caseIdx + 1, 0, returnFocusEl);
+      }
+    };
+  }
+
+  $("open-theater").addEventListener("click", e => openTheater(activeCaseIndex, 0, e.currentTarget));
+  $("reset-ticks").addEventListener("click", () => {
+    saveDoneSet(CASES[activeCaseIndex], new Set());
+    renderAll();
+  });
+
+  document.querySelectorAll("[data-product-switch]").forEach(btn => {
+    btn.addEventListener("click", () => {
+      const targetProd = btn.dataset.productSwitch;
+      const found = CASES.findIndex(c => c.product === targetProd);
+      if (found >= 0) activeCaseIndex = found;
+      syncProductTheme(targetProd);
+      renderAll();
+    });
+  });
+
+  const themeBtn = $("theme-toggle");
+  themeBtn.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题 · 深色" : "切换主题 · 浅色";
+  });
+
+  renderAll();
+})();
+</script>
+</body>
+</html>

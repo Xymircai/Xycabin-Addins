@@ -1,0 +1,945 @@
+<!DOCTYPE html>
+<html lang="zh-CN" data-theme="light">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>03 · 行内操作菜单与 F2 重命名拖拽移动 · FinAxis 资产预览</title>
+<style>
+:root {
+  --bg: #f5f6f8;
+  --surface: #ffffff;
+  --surface-2: #eef0f4;
+  --ink: #1b2130;
+  --ink-2: #3a4253;
+  --muted: #6a7385;
+  --line: #e2e5eb;
+  --line-2: #cfd4dd;
+  --word: #2f5bd3;
+  --word-soft: #e8eefc;
+  --excel: #178553;
+  --excel-soft: #e2f3ea;
+  --amber: #d98b16;
+  --amber-soft: #fbf0dc;
+  --coral: #d9513b;
+  --coral-soft: #fbe8e4;
+  --accent: var(--word);
+  --shadow: 0 1px 2px rgba(27,33,48,.06), 0 12px 32px -12px rgba(27,33,48,.18);
+  --shadow-lg: 0 2px 4px rgba(27,33,48,.05), 0 32px 64px -24px rgba(27,33,48,.28);
+  --font: Inter, "PingFang SC", "Segoe UI", "Microsoft YaHei", system-ui, sans-serif;
+  color-scheme: light;
+}
+:root[data-theme="dark"] {
+  --bg: #0f131b;
+  --surface: #161b25;
+  --surface-2: #1d2430;
+  --ink: #e8ecf3;
+  --ink-2: #c3cad6;
+  --muted: #98a2b3;
+  --line: #262e3d;
+  --line-2: #354055;
+  --word: #82a2ff;
+  --word-soft: #1c2747;
+  --excel: #4cc38a;
+  --excel-soft: #15301f;
+  --amber: #f2b65a;
+  --amber-soft: #3a2c14;
+  --coral: #f07a62;
+  --coral-soft: #3a1d18;
+  --shadow: 0 1px 2px rgba(0,0,0,.3), 0 12px 32px -12px rgba(0,0,0,.6);
+  --shadow-lg: 0 2px 4px rgba(0,0,0,.3), 0 32px 64px -24px rgba(0,0,0,.7);
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font: 400 14.5px/1.65 var(--font);
+  -webkit-font-smoothing: antialiased;
+}
+button, input { font: inherit; color: inherit; }
+button { cursor: pointer; }
+:focus-visible { outline: 2px solid var(--word); outline-offset: 2px; border-radius: 6px; }
+[hidden] { display: none !important; }
+.num { font-variant-numeric: tabular-nums; }
+
+.theme-fab {
+  position: fixed;
+  top: 16px;
+  right: 16px;
+  z-index: 90;
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13px;
+  font-weight: 600;
+  box-shadow: var(--shadow);
+}
+.theme-fab:hover { border-color: var(--word); color: var(--word); }
+
+.wrap { max-width: 1180px; margin: 0 auto; padding: 30px 24px 72px; }
+.page-head { margin-bottom: 20px; padding-right: 150px; }
+.eyebrow { font-size: 12px; font-weight: 650; letter-spacing: .08em; color: var(--word); margin-bottom: 6px; }
+.page-head h1 { margin: 0 0 6px; font-size: clamp(22px, 2.3vw, 28px); line-height: 1.25; }
+.page-head p { margin: 0; color: var(--muted); font-size: 14px; max-width: 68ch; }
+
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 13px;
+  border-radius: 9px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 13.5px;
+  font-weight: 600;
+  text-decoration: none;
+}
+.btn:hover:not(:disabled) { border-color: var(--word); color: var(--word); }
+
+.learning-workspace {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: 18px;
+  padding: 20px 22px;
+  box-shadow: var(--shadow);
+}
+.toolbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: wrap;
+  gap: 10px 14px;
+  margin-bottom: 14px;
+}
+.breadcrumb {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 6px;
+  font-size: 13.5px;
+}
+.breadcrumb-link {
+  padding: 4px 10px;
+  border-radius: 8px;
+  border: 1px solid transparent;
+  background: var(--surface-2);
+  color: var(--ink-2);
+  text-decoration: none;
+  font-weight: 600;
+}
+.breadcrumb-link:hover { color: var(--word); border-color: var(--word); }
+.breadcrumb-sep { color: var(--muted); }
+.breadcrumb-cur { font-weight: 700; color: var(--ink); padding: 4px 6px; }
+
+.toolbar-right { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
+.search-box {
+  width: min(260px, 100%);
+  min-height: 36px;
+  padding: 5px 12px;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--bg);
+}
+
+.hint-strip {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 16px;
+  padding: 10px 14px;
+  margin-bottom: 14px;
+  border-radius: 10px;
+  background: var(--surface-2);
+  font-size: 12.5px;
+  color: var(--ink-2);
+}
+.hint-strip kbd {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+  background: var(--surface);
+  font-size: 11px;
+  color: var(--ink);
+}
+
+.table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 12px; }
+.learning-table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.learning-table :is(th, td) {
+  padding: 11px 12px;
+  text-align: center;
+  vertical-align: middle;
+  border: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--ink) 7%, transparent);
+  white-space: nowrap;
+}
+.learning-table thead th {
+  background: color-mix(in srgb, var(--word) 4%, var(--surface));
+  color: var(--ink-2);
+  font-weight: 600;
+}
+.learning-table tbody tr:last-child td { border-bottom: 0; }
+.learning-table tbody tr:hover:not(.learning-drop-target) > td {
+  background: color-mix(in srgb, var(--word) 5%, transparent);
+}
+.learning-table tbody tr[data-active-row] > td {
+  background: color-mix(in srgb, var(--word) 8%, var(--surface));
+}
+.learning-table tbody tr[data-active-row] > td:first-child {
+  box-shadow: inset 3px 0 var(--word);
+}
+.learning-table tbody tr { outline: none; }
+
+.learning-table-name {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  text-align: left;
+  min-width: 240px;
+}
+.learning-glyph {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 34px;
+  height: 34px;
+  border-radius: 8px;
+  font-size: 12px;
+  font-weight: 700;
+  background: var(--word-soft);
+  color: var(--word);
+}
+.learning-draggable .learning-glyph { cursor: grab; }
+.learning-glyph.folder { background: var(--amber-soft); color: var(--amber); }
+.learning-glyph.sheet { background: var(--excel-soft); color: var(--excel); }
+.learning-glyph.pdf { background: var(--coral-soft); color: var(--coral); }
+
+.learning-title-link {
+  color: var(--ink);
+  text-decoration: none;
+  font-weight: 550;
+  cursor: pointer;
+}
+.learning-title-link:hover { color: var(--word); text-decoration: underline; }
+.folder-count {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 1px 7px;
+  border-radius: 99px;
+  background: var(--surface-2);
+  color: var(--muted);
+  font-size: 11.5px;
+  font-weight: 600;
+}
+
+.inline-rename-wrap {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex: 1;
+  min-width: 200px;
+}
+.inline-rename-input {
+  flex: 1;
+  min-width: 140px;
+  height: 32px;
+  padding: 3px 9px;
+  border: 1.5px solid var(--word);
+  border-radius: 7px;
+  background: var(--surface);
+  color: var(--ink);
+  font-size: 14px;
+}
+.inline-rename-hint { font-size: 11.5px; color: var(--muted); white-space: nowrap; }
+
+.learning-row-actions { display: inline-flex; align-items: center; justify-content: center; gap: 8px; }
+.text-link { border: 0; background: transparent; color: var(--word); font-size: 13.5px; font-weight: 600; padding: 4px 6px; border-radius: 6px; }
+.text-link:hover { background: var(--word-soft); }
+
+button.cabin-row-more {
+  display: inline-flex;
+  justify-content: center;
+  align-items: center;
+  flex: none;
+  width: 32px;
+  height: 32px;
+  background: transparent;
+  border: 1px solid var(--line);
+  border-radius: 8px;
+  color: var(--ink-2);
+  font: 600 18px/1 var(--font);
+  padding: 0;
+}
+button.cabin-row-more:is(:hover, [aria-expanded="true"]) {
+  border-color: var(--word);
+  background: var(--word-soft);
+  color: var(--word);
+}
+
+.cabin-row-menu {
+  position: fixed;
+  z-index: 10000;
+  inset: 0 auto auto 0;
+  width: max-content;
+  min-width: min(192px, calc(100vw - 16px));
+  max-width: calc(100vw - 16px);
+  max-height: calc(100dvh - 16px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 5px;
+  border: 1px solid var(--line-2);
+  border-radius: 12px;
+  background: var(--surface);
+  box-shadow: var(--shadow-lg);
+  color: var(--ink);
+}
+.cabin-row-menu hr { border: 0; border-top: 1px solid var(--line); margin: 5px 7px; }
+.cabin-row-menu button {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 14px;
+  width: 100%;
+  padding: 7px 12px;
+  text-align: left;
+  background: none;
+  border: 0;
+  border-radius: 7px;
+  color: inherit;
+  font: 500 14px/1.5 var(--font);
+}
+.cabin-row-menu button:is(:hover, :focus-visible) { color: var(--word); background: var(--word-soft); outline: 0; }
+.cabin-row-menu button.danger { color: var(--coral); }
+.cabin-row-menu button.danger:is(:hover, :focus-visible) { background: var(--coral-soft); color: var(--coral); }
+.cabin-row-menu kbd {
+  font: 11.5px/1 var(--font);
+  color: var(--muted);
+  padding: 3px 5px;
+  border-radius: 5px;
+  border: 1px solid var(--line-2);
+}
+
+:root.learning-drag-active, :root.learning-drag-active * { cursor: grabbing !important; user-select: none; }
+.learning-table tr.learning-drag-source { opacity: .48; }
+.learning-workspace .learning-drop-target,
+.learning-table tbody tr.learning-drop-target > td {
+  background: var(--excel-soft) !important;
+  outline: 2px solid var(--excel);
+  outline-offset: -2px;
+}
+.learning-drop-target .learning-glyph { background: var(--excel); color: #fff; }
+.learning-drag-feedback {
+  position: fixed;
+  z-index: 10010;
+  max-width: min(300px, calc(100vw - 16px));
+  padding: 6px 12px;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  pointer-events: none;
+  border: 1px solid var(--line-2);
+  border-radius: 8px;
+  background: var(--surface);
+  color: var(--ink);
+  box-shadow: var(--shadow);
+  font-size: 13px;
+  line-height: 1.5;
+}
+.learning-drag-feedback[data-valid] {
+  border-color: var(--excel);
+  color: var(--excel);
+  background: var(--excel-soft);
+  font-weight: 600;
+}
+.learning-drag-feedback::before { content: "↳"; font-weight: 750; margin-inline-end: 8px; }
+
+.toast {
+  position: fixed;
+  left: 50%;
+  bottom: 24px;
+  transform: translate(-50%, 16px);
+  opacity: 0;
+  pointer-events: none;
+  z-index: 10020;
+  padding: 10px 18px;
+  border-radius: 12px;
+  background: var(--ink);
+  color: var(--bg);
+  font-size: 13.5px;
+  font-weight: 550;
+  box-shadow: var(--shadow-lg);
+  transition: opacity .22s, transform .22s;
+}
+.toast.show { opacity: 1; transform: translate(-50%, 0); }
+
+@media (pointer: coarse) {
+  button.cabin-row-more { width: 40px; height: 40px; }
+  .cabin-row-menu button { min-height: 44px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after { animation: none !important; transition: none !important; }
+}
+</style>
+</head>
+<body>
+<button id="theme-toggle" class="theme-fab" type="button" aria-pressed="false">切换主题 · 浅色</button>
+
+<main class="wrap">
+  <header class="page-head">
+    <div class="eyebrow">02 · 指南与资料库 · 交互组件资产</div>
+    <h1>行内操作菜单与 F2 重命名拖拽移动</h1>
+    <p>还原单监听共享浮层菜单 <code>cabinRowMenu</code>（行尾 <code>⋮</code> 与整行右键双触发、防溢出定位与键盘导航）、活动行左蓝条高亮、<code>F2</code> / <code>Shift+F2</code> 行内重命名（输入态不拦截键入），以及 6px 阈值鼠标拖动移动到文件夹。</p>
+  </header>
+
+  <section id="learning-workspace" class="learning-workspace" aria-label="文件行操作演练台">
+    <div class="toolbar">
+      <nav id="breadcrumb" class="breadcrumb" aria-label="当前路径"></nav>
+      <div class="toolbar-right">
+        <button id="btn-up" class="btn" type="button" hidden>← 上一级</button>
+        <input id="filter-input" class="search-box" type="search" placeholder="输入态防拦截测试：聚焦此框按 F2" aria-label="筛选文件名">
+        <button id="btn-reset" class="btn" type="button">重置示例数据</button>
+      </div>
+    </div>
+
+    <div class="hint-strip">
+      <span>操作提示：点击行选中（左蓝条高亮） · 右键整行或点 <kbd>⋮</kbd> 唤出共享菜单 · 按 <kbd>F2</kbd> 或 <kbd>Shift+F2</kbd> 行内重命名（<kbd>Enter</kbd> 保存 / <kbd>Esc</kbd> 取消）</span>
+      <span>拖拽移动：按住<strong>文件名链接</strong>拖动 ≥ 6px 至文件夹或面包屑（<kbd>Esc</kbd> 取消，松开不误触点击）</span>
+    </div>
+
+    <div class="table-wrap">
+      <table class="learning-table" aria-label="当前文件夹内容">
+        <thead>
+          <tr>
+            <th scope="col" style="width:42px"><span class="sr">选择</span></th>
+            <th scope="col" style="text-align:left">名称（按住文件名拖动可移动）</th>
+            <th scope="col">类型</th>
+            <th scope="col">大小</th>
+            <th scope="col">修改时间</th>
+            <th scope="col">操作</th>
+          </tr>
+        </thead>
+        <tbody id="file-tbody"></tbody>
+      </table>
+    </div>
+  </section>
+</main>
+
+<div id="drag-feedback" class="learning-drag-feedback" role="status" hidden></div>
+<div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+<script>
+(function () {
+  "use strict";
+
+  const INITIAL_ITEMS = [
+    { id: "dir-audit", parent: "", kind: "folder", name: "01-审计底稿归档", type: "文件夹", size: "—", modified: "2026-04-12" },
+    { id: "dir-invoice", parent: "", kind: "folder", name: "02-发票合订中心", type: "文件夹", size: "—", modified: "2026-04-10" },
+    { id: "f-1", parent: "", kind: "file", name: "收入截止性测试底稿.xlsx", badge: "XLS", badgeCls: "sheet", type: "Excel 表格", size: "1.4 MB", modified: "2026-04-12" },
+    { id: "f-2", parent: "", kind: "file", name: "送审稿签章规范指引.pdf", badge: "PDF", badgeCls: "pdf", type: "PDF 文档", size: "2.8 MB", modified: "2026-04-11" },
+    { id: "f-3", parent: "", kind: "file", name: "年度复核意见汇总.docx", badge: "DOC", badgeCls: "", type: "Word 文档", size: "620 KB", modified: "2026-04-09" },
+    { id: "f-4", parent: "dir-audit", kind: "file", name: "银行函证控制表.xlsx", badge: "XLS", badgeCls: "sheet", type: "Excel 表格", size: "530 KB", modified: "2026-04-08" },
+    { id: "f-5", parent: "dir-invoice", kind: "file", name: "2026Q1差旅电子发票汇总.pdf", badge: "PDF", badgeCls: "pdf", type: "PDF 文档", size: "4.1 MB", modified: "2026-04-07" }
+  ];
+
+  let items = INITIAL_ITEMS.map(x => ({ ...x }));
+  let currentFolder = "";
+  let activeId = "f-1";
+  let toastTimer = 0;
+
+  const $ = id => document.getElementById(id);
+  const tbody = $("file-tbody");
+  const dragFeedback = $("drag-feedback");
+  const filterInput = $("filter-input");
+  const btnUp = $("btn-up");
+
+  function notify(msg) {
+    const t = $("toast");
+    clearTimeout(toastTimer);
+    t.textContent = msg;
+    t.classList.add("show");
+    toastTimer = setTimeout(() => t.classList.remove("show"), 2600);
+  }
+
+  function el(tag, cls, text) {
+    const node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+
+  function cabinRowMenu(doc, win) {
+    if (doc.cabinRowMenu) return doc.cabinRowMenu;
+    const handlers = new WeakMap();
+    const editable = 'input,textarea,select,[contenteditable]:not([contenteditable="false"])';
+    let menu = null, trigger = null, anchorRect = null;
+    const visible = row => row && row.isConnected && !row.closest("[hidden],[inert]") && row.offsetHeight > 0;
+
+    function activate(row) {
+      const old = doc.querySelector("[data-active-row]");
+      if (old && old !== row) old.removeAttribute("data-active-row");
+      row.setAttribute("data-active-row", "");
+      if (row.dataset.itemId) activeId = row.dataset.itemId;
+    }
+
+    function close(restore = false) {
+      if (!menu) return;
+      const anchor = trigger;
+      anchor.setAttribute("aria-expanded", "false");
+      menu.remove();
+      menu = trigger = anchorRect = null;
+      if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
+    }
+
+    function show(row, source, x, y) {
+      close();
+      const actions = handlers.get(row).items();
+      if (!actions.some(a => a && a !== "-")) return;
+      activate(row);
+      trigger = source;
+      trigger.setAttribute("aria-expanded", "true");
+      menu = el("div", "cabin-row-menu");
+      menu.setAttribute("role", "menu");
+      menu.setAttribute("aria-label", "文件操作");
+      let divider = false;
+      for (const option of actions) {
+        if (!option) continue;
+        if (option === "-") { divider = !!menu.firstChild; continue; }
+        if (divider) { menu.append(doc.createElement("hr")); divider = false; }
+        const btn = doc.createElement("button");
+        btn.type = "button";
+        btn.tabIndex = -1;
+        btn.setAttribute("role", "menuitem");
+        btn.textContent = option.label;
+        if (option.danger) btn.className = "danger";
+        if (option.rename) {
+          const kbd = doc.createElement("kbd");
+          kbd.textContent = "F2 / Shift+F2";
+          btn.append(kbd);
+          btn.setAttribute("aria-keyshortcuts", "F2 Shift+F2");
+        }
+        btn.addEventListener("click", () => {
+          close(true);
+          if (visible(row)) option.run(source);
+        });
+        menu.append(btn);
+      }
+      doc.body.append(menu);
+      const vw = Math.min(doc.body.clientWidth || win.innerWidth, doc.documentElement.clientWidth || win.innerWidth);
+      const vh = doc.documentElement.clientHeight || win.innerHeight;
+      menu.style.maxWidth = Math.max(1, vw - 16) + "px";
+      const { width, height } = menu.getBoundingClientRect();
+      menu.style.left = Math.max(8, Math.min(x, vw - width - 8)) + "px";
+      menu.style.top = Math.max(8, Math.min(y, vh - height - 8)) + "px";
+      menu.querySelector("button")?.focus({ preventScroll: true });
+      anchorRect = source.getBoundingClientRect();
+    }
+
+    function bind(row, actions, options = {}) {
+      const more = el("button", "cabin-row-more", "⋮");
+      more.type = "button";
+      more.title = "更多操作";
+      more.setAttribute("aria-label", "更多操作");
+      more.setAttribute("aria-haspopup", "menu");
+      more.setAttribute("aria-expanded", "false");
+      row.setAttribute("data-cabin-row", "");
+      row.tabIndex = -1;
+      handlers.set(row, { items: typeof actions === "function" ? actions : () => actions, checked: options.checked, more });
+
+      row.addEventListener("click", e => {
+        if (!e.target.closest(editable)) activate(row);
+      }, true);
+
+      row.addEventListener("contextmenu", e => {
+        if (e.defaultPrevented || e.target.closest(editable) || win.getSelection()?.isCollapsed === false) return;
+        e.preventDefault();
+        show(row, more, e.clientX, e.clientY);
+      });
+
+      more.addEventListener("click", e => {
+        e.stopPropagation();
+        if (trigger === more) { close(true); return; }
+        const rect = more.getBoundingClientRect();
+        show(row, more, rect.left, rect.bottom + 4);
+      });
+      return more;
+    }
+
+    doc.addEventListener("keydown", e => {
+      if (e.defaultPrevented || e.isComposing || !menu) return;
+      if (e.key === "Escape") { e.preventDefault(); close(true); return; }
+      if (e.key === "Tab") { close(true); return; }
+      if (["ArrowDown", "ArrowUp", "Home", "End"].includes(e.key)) {
+        e.preventDefault();
+        const btns = Array.from(menu.querySelectorAll("button"));
+        const i = btns.indexOf(doc.activeElement);
+        const next = e.key === "Home" ? 0 : e.key === "End" ? btns.length - 1 : (i + (e.key === "ArrowUp" ? -1 : 1) + btns.length) % btns.length;
+        btns[next].focus({ preventScroll: true });
+      }
+    });
+
+    doc.addEventListener("keydown", e => {
+      if (
+        (e.key !== "F2" && e.code !== "F2") ||
+        e.defaultPrevented || e.isComposing || e.repeat ||
+        e.ctrlKey || e.altKey || e.metaKey ||
+        e.target.closest?.(editable) ||
+        doc.querySelector("dialog[open]")
+      ) return;
+      let row = doc.querySelector("[data-active-row]");
+      if (!visible(row)) {
+        const selected = Array.from(doc.querySelectorAll("[data-cabin-row]")).filter(r => handlers.get(r)?.checked?.() && visible(r));
+        if (selected.length !== 1) return;
+        row = selected[0];
+      }
+      const record = handlers.get(row);
+      const renameAction = record?.items().find(item => item?.rename);
+      if (!renameAction) return;
+      e.preventDefault();
+      close();
+      activate(row);
+      renameAction.run(record.more);
+    }, true);
+
+    doc.addEventListener("pointerdown", e => {
+      if (menu && !menu.contains(e.target) && !trigger.contains(e.target)) close();
+    }, true);
+
+    doc.addEventListener("scroll", e => {
+      if (!menu || menu.contains(e.target)) return;
+      const rect = trigger.getBoundingClientRect();
+      if (!trigger.isConnected || rect.top !== anchorRect?.top || rect.left !== anchorRect?.left) close();
+    }, true);
+
+    ["resize", "blur"].forEach(type => win.addEventListener(type, () => close()));
+    doc.cabinRowMenu = { bind, close, activate };
+    return doc.cabinRowMenu;
+  }
+
+  const rowMenu = cabinRowMenu(document, window);
+
+  let drag = null;
+  let dragDestination = null;
+  let draggedPointer = null;
+
+  function clearDrag() {
+    if (drag?.started) drag.source.classList.remove("learning-drag-source");
+    if (dragDestination) dragDestination.classList.remove("learning-drop-target");
+    drag = dragDestination = null;
+    document.documentElement.classList.remove("learning-drag-active");
+    dragFeedback.hidden = true;
+    dragFeedback.removeAttribute("data-valid");
+  }
+
+  function isDescendant(candidateId, folderId) {
+    let cursor = items.find(i => i.id === candidateId);
+    while (cursor && cursor.parent) {
+      if (cursor.parent === folderId) return true;
+      cursor = items.find(i => i.id === cursor.parent);
+    }
+    return false;
+  }
+
+  function destinationAt(x, y) {
+    const target = document.elementFromPoint(x, y)?.closest("[data-learning-drop-target]");
+    if (!target || !target.isConnected) return null;
+    const destId = target.dataset.learningDropTarget;
+    if (destId === drag.item.id || destId === drag.item.parent) return null;
+    if (drag.item.kind === "folder" && isDescendant(destId, drag.item.id)) return null;
+    return target;
+  }
+
+  function showDragFeedback(target, x, y) {
+    if (target !== dragDestination) {
+      if (dragDestination) dragDestination.classList.remove("learning-drop-target");
+      dragDestination = target;
+      if (target) target.classList.add("learning-drop-target");
+    }
+    const label = target ? "移到 " + target.dataset.learningDropLabel : drag.item.name;
+    if (dragFeedback.textContent !== label) dragFeedback.textContent = label;
+    dragFeedback.toggleAttribute("data-valid", !!target);
+    dragFeedback.hidden = false;
+    const w = dragFeedback.offsetWidth;
+    const h = dragFeedback.offsetHeight;
+    dragFeedback.style.left = Math.max(8, Math.min(x + 16, innerWidth - w - 8)) + "px";
+    dragFeedback.style.top = (y + h + 14 <= innerHeight ? y + 14 : Math.max(8, y - h - 12)) + "px";
+  }
+
+  function beginDrag(e, item, row) {
+    if (e.button !== 0 || e.pointerType === "touch" || e.ctrlKey || e.metaKey || e.altKey || e.shiftKey) return;
+    const control = e.target.closest("a,button,input,textarea,select,.learning-row-actions,.inline-rename-wrap");
+    if (control && !control.classList.contains("learning-title-link")) return;
+    drag = { item, source: row, pointer: e.pointerId, x: e.clientX, y: e.clientY, started: false };
+  }
+
+  document.addEventListener("pointerdown", () => { draggedPointer = null; }, true);
+  document.addEventListener("click", e => {
+    if (draggedPointer === null || e.detail === 0 || (e.pointerId != null && e.pointerId !== draggedPointer)) return;
+    draggedPointer = null;
+    e.preventDefault();
+    e.stopImmediatePropagation();
+  }, true);
+
+  document.addEventListener("pointermove", e => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    if (!(e.buttons & 1) || !drag.source.isConnected) { clearDrag(); return; }
+    const x = e.clientX, y = e.clientY;
+    if (!drag.started) {
+      if (Math.hypot(x - drag.x, y - drag.y) < 6) return;
+      drag.started = true;
+      draggedPointer = e.pointerId;
+      rowMenu.close();
+      drag.source.classList.add("learning-drag-source");
+      document.documentElement.classList.add("learning-drag-active");
+      window.getSelection()?.removeAllRanges();
+    }
+    e.preventDefault();
+    showDragFeedback(destinationAt(x, y), x, y);
+  });
+
+  document.addEventListener("pointerup", e => {
+    if (!drag || e.pointerId !== drag.pointer) return;
+    const started = drag.started;
+    const item = drag.item;
+    const target = started ? destinationAt(e.clientX, e.clientY) : null;
+    clearDrag();
+    if (!started) return;
+    e.preventDefault();
+    if (target) {
+      const destId = target.dataset.learningDropTarget;
+      const destName = target.dataset.learningDropLabel;
+      item.parent = destId;
+      notify("已将「" + item.name + "」移动到「" + destName + "」");
+      render();
+    }
+  });
+  document.addEventListener("pointercancel", clearDrag);
+  document.addEventListener("keydown", e => {
+    if (e.key === "Escape" && drag) {
+      e.preventDefault();
+      clearDrag();
+      notify("已取消拖动移动");
+    }
+  });
+  window.addEventListener("blur", clearDrag);
+
+  function startInlineRename(item, row, titleContainer) {
+    if (titleContainer.querySelector(".inline-rename-input")) return;
+    const wrap = el("div", "inline-rename-wrap");
+    const input = el("input", "inline-rename-input");
+    input.type = "text";
+    input.value = item.name;
+    input.maxLength = 120;
+    input.setAttribute("aria-label", "重命名 " + item.name);
+    const hint = el("span", "inline-rename-hint", "Enter 保存 · Esc 取消");
+    wrap.append(input, hint);
+
+    const backup = Array.from(titleContainer.childNodes);
+    titleContainer.replaceChildren(wrap);
+    input.focus();
+    const dot = item.kind === "file" ? item.name.lastIndexOf(".") : -1;
+    input.setSelectionRange(0, dot > 0 ? dot : item.name.length);
+
+    let settled = false;
+    function finish(save) {
+      if (settled) return;
+      settled = true;
+      const next = input.value.trim();
+      if (save) {
+        if (!next) {
+          notify("名称不能为空，已恢复原名");
+        } else if (/[\\/:*?"<>|]/.test(next)) {
+          notify("名称包含非法字符 \\ / : * ? \" < > |，已恢复原名");
+        } else if (next !== item.name) {
+          item.name = next;
+          notify("已重命名为「" + next + "」");
+        }
+      } else {
+        notify("已取消重命名");
+      }
+      render();
+      const restored = tbody.querySelector('tr[data-item-id="' + item.id + '"] .learning-title-link');
+      restored?.focus({ preventScroll: true });
+    }
+
+    input.addEventListener("keydown", e => {
+      if (e.isComposing) return;
+      if (e.key === "Enter") { e.preventDefault(); e.stopPropagation(); finish(true); }
+      else if (e.key === "Escape") { e.preventDefault(); e.stopPropagation(); finish(false); }
+    });
+    input.addEventListener("blur", () => finish(true));
+  }
+
+  function renderBreadcrumb() {
+    const nav = $("breadcrumb");
+    nav.replaceChildren();
+    const chain = [{ id: "", name: "启学指南根目录" }];
+    if (currentFolder) {
+      const folderObj = items.find(i => i.id === currentFolder);
+      if (folderObj) chain.push({ id: folderObj.id, name: folderObj.name });
+    }
+    btnUp.hidden = !currentFolder;
+    if (currentFolder) {
+      btnUp.dataset.learningDropTarget = "";
+      btnUp.dataset.learningDropLabel = "启学指南根目录";
+    } else {
+      delete btnUp.dataset.learningDropTarget;
+      delete btnUp.dataset.learningDropLabel;
+    }
+
+    chain.forEach((crumb, idx) => {
+      if (idx > 0) nav.append(el("span", "breadcrumb-sep", "/"));
+      if (idx === chain.length - 1) {
+        const cur = el("span", "breadcrumb-cur", crumb.name);
+        cur.setAttribute("aria-current", "location");
+        nav.append(cur);
+      } else {
+        const a = el("a", "breadcrumb-link", crumb.name);
+        a.href = "#";
+        a.dataset.learningDropTarget = crumb.id;
+        a.dataset.learningDropLabel = crumb.name;
+        a.addEventListener("click", e => {
+          e.preventDefault();
+          currentFolder = crumb.id;
+          render();
+        });
+        nav.append(a);
+      }
+    });
+  }
+
+  function render() {
+    rowMenu.close();
+    renderBreadcrumb();
+    const q = filterInput.value.trim().toLowerCase();
+    const visibleItems = items
+      .filter(i => i.parent === currentFolder && (!q || i.name.toLowerCase().includes(q)))
+      .sort((a, b) => (a.kind === b.kind ? a.name.localeCompare(b.name, "zh-CN") : a.kind === "folder" ? -1 : 1));
+
+    const rows = visibleItems.map(item => {
+      const tr = el("tr", "learning-draggable");
+      tr.dataset.itemId = item.id;
+      if (item.id === activeId) tr.setAttribute("data-active-row", "");
+      if (item.kind === "folder") {
+        tr.dataset.learningDropTarget = item.id;
+        tr.dataset.learningDropLabel = item.name;
+      }
+
+      const selTd = el("td");
+      const cb = el("input");
+      cb.type = "checkbox";
+      cb.setAttribute("aria-label", "勾选 " + item.name);
+      selTd.append(cb);
+
+      const nameTd = el("td");
+      const nameWrap = el("div", "learning-table-name");
+      const glyph = el("span", "learning-glyph " + (item.kind === "folder" ? "folder" : item.badgeCls || ""), item.kind === "folder" ? "DIR" : item.badge);
+      const titleBox = el("div");
+      const link = el("a", "learning-title-link", item.name);
+      link.href = "#";
+      link.draggable = false;
+      link.addEventListener("click", e => {
+        e.preventDefault();
+        if (item.kind === "folder") {
+          currentFolder = item.id;
+          render();
+        } else {
+          notify("打开文件预览：" + item.name);
+        }
+      });
+      titleBox.append(link);
+      if (item.kind === "folder") {
+        const count = items.filter(child => child.parent === item.id).length;
+        titleBox.append(el("span", "folder-count num", count + " 项"));
+      }
+      nameWrap.append(glyph, titleBox);
+      nameTd.append(nameWrap);
+
+      const actionsTd = el("td");
+      const controls = el("div", "learning-row-actions");
+      const quickBtn = el("button", "text-link", item.kind === "folder" ? "进入" : "预览");
+      quickBtn.type = "button";
+      quickBtn.addEventListener("click", () => link.click());
+
+      const menuActions = [
+        { label: item.kind === "folder" ? "打开文件夹" : "在线预览", run: () => link.click() },
+        item.kind === "file" ? { label: "下载文件", run: () => notify("开始下载：" + item.name) } : null,
+        "-",
+        { label: "重命名", rename: true, run: () => startInlineRename(item, tr, titleBox) },
+        currentFolder ? {
+          label: "移回根目录",
+          run: () => {
+            item.parent = "";
+            notify("已将「" + item.name + "」移回根目录");
+            render();
+          }
+        } : null,
+        "-",
+        {
+          label: "移入回收站",
+          danger: true,
+          run: () => {
+            items = items.filter(x => x.id !== item.id && x.parent !== item.id);
+            notify("已移入回收站：" + item.name);
+            render();
+          }
+        }
+      ];
+
+      const moreBtn = rowMenu.bind(tr, menuActions, { checked: () => cb.checked });
+      controls.append(quickBtn, moreBtn);
+      actionsTd.append(controls);
+
+      tr.addEventListener("pointerdown", e => beginDrag(e, item, tr));
+      tr.addEventListener("dragstart", e => e.preventDefault());
+
+      tr.append(selTd, nameTd, el("td", "", item.type), el("td", "num", item.size), el("td", "num", item.modified), actionsTd);
+      return tr;
+    });
+
+    if (!rows.length) {
+      const tr = el("tr");
+      const td = el("td", "", "当前目录暂无文件，可从根目录拖入或重置示例数据");
+      td.colSpan = 6;
+      td.style.color = "var(--muted)";
+      td.style.padding = "28px 12px";
+      tr.append(td);
+      rows.push(tr);
+    }
+    tbody.replaceChildren(...rows);
+  }
+
+  btnUp.addEventListener("click", () => { currentFolder = ""; render(); });
+  filterInput.addEventListener("input", render);
+  $("btn-reset").addEventListener("click", () => {
+    items = INITIAL_ITEMS.map(x => ({ ...x }));
+    currentFolder = "";
+    activeId = "f-1";
+    filterInput.value = "";
+    notify("已重置目录与文件列表");
+    render();
+  });
+
+  const themeBtn = $("theme-toggle");
+  themeBtn.addEventListener("click", () => {
+    const dark = document.documentElement.dataset.theme !== "dark";
+    document.documentElement.dataset.theme = dark ? "dark" : "light";
+    themeBtn.setAttribute("aria-pressed", String(dark));
+    themeBtn.textContent = dark ? "切换主题 · 深色" : "切换主题 · 浅色";
+  });
+
+  render();
+})();
+</script>
+</body>
+</html>

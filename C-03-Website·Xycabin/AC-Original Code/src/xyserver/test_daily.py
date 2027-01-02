@@ -19,22 +19,32 @@ class DaybookTests(TestCase):
         return self.client.post(self.endpoint, obj, content_type='application/json')
 
     @patch('xyserver.views.consume_captcha')
-    def test_registration_uses_optional_birthday_only(self, captcha):
+    def test_registration_uses_optional_birthday_and_time(self, captcha):
         SiteSettings.objects.create(key='main', data={'email_verification_enabled': False})
         password = 'Seasonal*Sample+72'
         client = Client()
-        for name, birthday in [('withdate', '1992-02-29'), ('nodate', '')]:
+        cases = [
+            ('withdatetime', '1992-02-29', '04:25', {'birthday': '1992-02-29', 'pillars': '', 'time': '04:25'}),
+            ('withdateonly', '1995-09-01', '', {'birthday': '1995-09-01', 'pillars': '', 'time': ''}),
+            ('nodate', '', '04:25', None),
+        ]
+        for name, birthday, birth_time, expected in cases:
             result = client.post('/api/auth/register/', {
                 'username': name, 'email': name+'@example.org', 'password': password, 'confirm': password,
-                'birthday': birthday, 'time': '04:26', 'pillars': '甲辰丙寅甲子甲子'
+                'birthday': birthday, 'time': birth_time, 'pillars': '甲辰丙寅甲子甲子'
             }, content_type='application/json')
             self.assertEqual(result.status_code, 201, result.content)
             member = User.objects.get(username=name)
             self.assertFalse(member.is_active)
             saved = daily.reading(member, 480, True)
-            self.assertEqual(saved['configured'], bool(birthday))
-            if birthday:
-                self.assertEqual(saved['profile'], {'birthday': birthday, 'pillars': '', 'time': ''})
+            self.assertEqual(saved['configured'], expected is not None)
+            if expected is not None:
+                self.assertEqual(saved['profile'], expected)
+        bad_time = client.post('/api/auth/register/', {
+            'username': 'badtime', 'email': 'badtime@example.org', 'password': password, 'confirm': password,
+            'birthday': '1992-02-29', 'time': '26:00'
+        }, content_type='application/json')
+        self.assertEqual(bad_time.status_code, 400)
 
     def test_account_isolation_edit_delete_and_no_plaintext(self):
         self.assertEqual(self.client.get(self.endpoint).json(), {'configured': False})

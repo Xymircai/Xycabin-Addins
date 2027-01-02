@@ -91,14 +91,59 @@ function cabinRouteParts(hash) {
  // Consume the one-shot sign-in cue before first paint, even on a deep link.
  if (root.dataset.role !== "guest") {
   try {
-   const age = Date.now() - Number(sessionStorage.getItem("xy-cabin-arrival"));
-   sessionStorage.removeItem("xy-cabin-arrival");
-   if (age >= 0 && age < 30000 && !root.dataset.preview && !document.hidden &&
-       ["", "welcome", "home", "top"].includes(location.hash.slice(1)) &&
-       !matchMedia("(prefers-reduced-motion: reduce)").matches) {
-    root.dataset.cabinArrival = "";
+   const waveRaw = sessionStorage.getItem("xy-cabin-wave-enter");
+   if (waveRaw) {
+    sessionStorage.removeItem("xy-cabin-wave-enter");
+    sessionStorage.removeItem("xy-cabin-arrival");
+    const wave = JSON.parse(waveRaw);
+    const age = Date.now() - Number(wave && wave.t);
+    if (age >= 0 && age < 20000 && !root.dataset.preview && !document.hidden &&
+        ["", "welcome", "home", "top"].includes(location.hash.slice(1)) &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+     root.dataset.cabinWaveEnter = "1";
+     window.__cabinWaveEnter = wave;
+     if (document.head && typeof document.createElement === "function") {
+      const vt = document.createElement("style");
+      vt.id = "cabin-vt-nav";
+      vt.textContent = "@view-transition{navigation:auto}";
+      document.head.appendChild(vt);
+     }
+     if (typeof window.addEventListener === "function") {
+      window.addEventListener("pagereveal", function (e) {
+       if (e && e.viewTransition) {
+        if (window.cabinGlassSweep && window.__cabinWaveEnter) {
+         const payload = window.__cabinWaveEnter;
+         window.__cabinWaveEnter = null;
+         window.cabinGlassSweep.attachNavigationTransition(e.viewTransition, payload);
+        } else {
+         window.__cabinPendingVT = e.viewTransition;
+        }
+       }
+      }, { once: true });
+     }
+    }
    }
   } catch (_) {}
+  try {
+   if (typeof URL === "function" && typeof history === "object" && history && history.replaceState) {
+    const clean = new URL(location.href);
+    if (clean.searchParams.has("cabin_enter")) {
+     clean.searchParams.delete("cabin_enter");
+     history.replaceState(null, "", clean.pathname + clean.search + clean.hash);
+    }
+   }
+  } catch (_) {}
+  if (!("cabinWaveEnter" in root.dataset)) {
+   try {
+    const age = Date.now() - Number(sessionStorage.getItem("xy-cabin-arrival"));
+    sessionStorage.removeItem("xy-cabin-arrival");
+    if (age >= 0 && age < 30000 && !root.dataset.preview && !document.hidden &&
+        ["", "welcome", "home", "top"].includes(location.hash.slice(1)) &&
+        !matchMedia("(prefers-reduced-motion: reduce)").matches) {
+     root.dataset.cabinArrival = "";
+    }
+   } catch (_) {}
+  }
  }
  try {
   const theme = localStorage.getItem("xy-home-theme"), palette = localStorage.getItem("xy-home-palette");
@@ -632,7 +677,7 @@ function cabinRouteParts(hash) {
 <div class="auth-field"><label for="register-email" data-text="auth_email"></label><input id="register-email" name="email" type="email" autocomplete="email" required maxlength="254" data-auth-placeholder="auth_email_placeholder" aria-describedby="register-email-error"><small id="register-email-error" class="auth-field-error" aria-live="polite"></small></div>
 <div class="auth-field"><label for="register-captcha" data-text="auth_captcha"></label><div class="auth-input-row"><input id="register-captcha" name="captcha" autocomplete="off" spellcheck="false" required maxlength="4" data-auth-placeholder="auth_captcha_placeholder" aria-describedby="register-captcha-error"><button class="auth-captcha-button" type="button" data-captcha-mode="register"><img id="register-captcha-image" alt="图形验证码，点击更换" width="110" height="40"><span data-text="auth_refresh_captcha"></span></button></div><small id="register-captcha-error" class="auth-field-error" aria-live="polite"></small></div>
 <div id="register-email-code-field" class="auth-field" hidden><div class="auth-code-head"><label for="register-email-code" data-text="auth_email_code"></label><button id="register-send-code" class="auth-button auth-code-button" type="button" data-text="auth_send_code"></button></div><div class="auth-otp"><input id="register-email-code" name="emailCode" inputmode="numeric" autocomplete="one-time-code" maxlength="6" disabled aria-describedby="register-email-code-error register-email-preview"></div><small id="register-email-code-error" class="auth-field-error" aria-live="polite"></small><small id="register-email-preview" class="auth-field-hint" role="status" hidden></small></div>
-<div class="auth-field day-birth"><label for="register-birthday">公历生日 <small>选填</small></label><input type="date" id="register-birthday" autocomplete="bday" aria-describedby="register-birthday-hint"><small class="auth-field-hint" id="register-birthday-hint">默认仅用于模拟人生。登录后可修改、删除或另行开启周运与月运个性化。</small></div>
+<div class="auth-field day-birth"><label for="register-birthday-trigger">公历生日与时间 <small>选填</small></label><input type="hidden" id="register-birthday" autocomplete="bday"><input type="hidden" id="register-birth-time"><div id="register-birthday-reel"></div></div>
 <p id="register-status" class="auth-form-status" role="status" hidden></p><button id="register-submit" class="auth-button auth-submit" type="submit" data-text="auth_submit_register"></button>
 </form><div class="auth-switch"><span data-text="auth_have_account"></span><button type="button" data-auth-mode="login" data-text="auth_go_login"></button></div>
 </section>

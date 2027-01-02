@@ -2021,7 +2021,7 @@ class WebsiteAccounts(TestCase):
             downloads.mkdir(parents=True)
             relative_src = Path('AC-Original Code/src')
             (root / relative_src).mkdir(parents=True)
-            for name in ('site_gate.js', 'site_api.js', 'site_auth.js'):
+            for name in ('site_motion.js', 'site_gate.js', 'site_api.js', 'site_auth.js'):
                 (root / relative_src / name).write_bytes((source / relative_src / name).read_bytes())
             from site_core import ASSET_PATTERN
             import re
